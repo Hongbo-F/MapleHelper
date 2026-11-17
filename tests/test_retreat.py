@@ -1,17 +1,22 @@
 """On the Lie Detector, away to a safe place within 10 s (behavior.retreat; the user, 2026-10-24): where she goes
-(`choose`), that the hunt stops and the retreat runs there (`on_alarm`), with her moves alone (Actions.moves_only), and
-in the simulator the player seeing it (sim.fakes.FakePlayer.alarm_at) and the retreat on Tree Dungeon. The real-map
+(`choose`, `nearest_safe_place`), that the hunt stops and the retreat runs there (`on_alarm`), with her moves alone
+(Actions.moves_only), the parker the agent runs (`retreat_to_safety`: nothing sent when blocked, ended by its cancel),
+and in the simulator the player seeing it (sim.fakes.FakePlayer.alarm_at) and the retreat on Tree Dungeon. The real-map
 tests are skipped without the game data."""
 
 import dataclasses
 import math
+import random
+import time
 from types import SimpleNamespace
 
 import pytest
 
+from gamelab import paths
 from gamelab.attack import danger
 from gamelab.behavior import retreat
 from gamelab.behavior.retreat import Place, choose, on_alarm, trip_s
+from gamelab.behavior.safety import SafetyStop, StopAsked
 from gamelab.control import client
 from gamelab.control.actions import Actions
 from gamelab.control.alarm import PET_FOOD, RETREAT, RETREAT_S
@@ -137,6 +142,53 @@ def test_small_kinds_count_for_a_retreat_too():
     c = next(p for p in m.places if not m.safe(p.id))
     x = (c.left + c.right) / 2
     assert d.at(c.id, x, None) == 0.0 and danger.every_kind(d).at(c.id, x, None) > 0.0
+
+
+def test_nearest_safe_place_is_pure_and_matches_choose_and_park_place(monkeypatch):
+    """retreat.nearest_safe_place, the parker's choice: `choose`'s body and `park_place`'s filter, from the map, her
+    danger model, the route planner and a look alone (no hunter, no navigator: nothing there sends a key or takes a
+    look), the same place for the same inputs, its inputs left as they were; `choose` and `park_place` hand it theirs.
+    A park takes only a safe place (Place.safe), else she stays and it says so."""
+    from gamelab.localization.monsters import Monster
+    m = tree_map()
+
+    def refuse(*a, **k):
+        raise AssertionError("a key sent while choosing a place")
+    monkeypatch.setattr(client, "send", refuse)
+    monkeypatch.setattr(client, "submit", refuse)
+    planner = Planner(m)
+    h, nav = SimpleNamespace(danger=danger.of_map(m, danger.Her(752, 24))), SimpleNamespace(model=m, planner=planner)
+    horny = Monster(SimpleNamespace(kind="horny-mushroom"), 207.0, m.platform(28).y_at(207.0), 28)
+    for pid, x, monsters in ((26, 150.0, ()), (24, 231.0, ()), (33, 0.0, ()), (28, 207.0, (horny,))):
+        s = SimpleNamespace(where=SimpleNamespace(platform=m.platform(pid), x=x), monsters=list(monsters))
+        for hang in (True, False):
+            for left in (2.0, 9.5):
+                assert retreat.nearest_safe_place(m, h.danger, planner, s, hang, left) == choose(h, nav, s, left, hang)
+            parked = retreat.nearest_safe_place(m, h.danger, planner, s, hang, math.inf, park=True)
+            assert parked == retreat.park_place(h, nav, s, hang) and parked.safe
+        assert s.monsters == list(monsters) and (s.where.platform.id, s.where.x) == (pid, x)  # (as they were)
+    s = SimpleNamespace(where=SimpleNamespace(platform=m.platform(33), x=0.0), monsters=[])
+    assert retreat.nearest_safe_place(m, h.danger, planner, s, True, 2.0).why.endswith("the safest within reach")
+    assert retreat.nearest_safe_place(m, h.danger, planner, s, True, 9.5).why == "a safe rope"
+    assert retreat.nearest_safe_place(m, h.danger, planner, s, False, 9.5).rope is None
+    with pytest.MonkeyPatch.context() as mp:  # a map with no safe place (test_guard's): a park stays, and says so
+        mp.setattr(retreat, "wholly_safe", lambda model, pid: False)
+        mp.setattr(danger.Danger, "on_rope", lambda self, rope, y, seen=None: 0.5)
+        mp.setattr(danger.Danger, "at", lambda self, pid, x, seen=None: 0.5)
+        p = retreat.nearest_safe_place(m, h.danger, planner, s, True, math.inf)
+        assert p.why.endswith("the safest within reach") and not p.safe
+        assert retreat.nearest_safe_place(m, h.danger, planner, s, True, math.inf, park=True) == \
+            Place(33, 0.0, "here: no safe place on this map", 0.0, p.danger) == retreat.park_place(h, nav, s)
+    # what a park takes, by a place's why and its danger
+    safe = [Place(26, 150.0, "here: a safe platform", 0.0), Place(26, None, "a safe platform", 3.0),
+            Place(32, 146.0, "a safe rope", 4.0), Place(None, 146.0, "here: a safe rope", 0.0),
+            Place(28, 207.0, "safe enough", 2.0, 0.0), Place(28, 207.0, "here: safe enough", 0.0, 0.0),
+            Place(1, 100.0, "here: nothing on this map can touch her", 0.0)]
+    unsafe = [Place(28, 207.0, "safe enough", 2.0, 0.004), Place(25, 150.0, "here: safe enough", 0.0, 0.01),
+              Place(33, 0.0, "the safest within reach", 1.0, 0.2),
+              Place(33, 0.0, "here: the safest within reach", 0.0, 0.0),
+              Place(33, 0.0, "here: no safe place on this map", 0.0, 0.0)]
+    assert all(p.safe for p in safe) and not any(p.safe for p in unsafe)
 
 
 # --- the hunt stops, and the retreat runs there --------------------------------------------------------------------
@@ -319,6 +371,283 @@ def test_hanging_on_a_rope_within_a_monsters_reach_she_gets_off_it_for_a_safe_pl
     getting_off = next(line for line in out["log"].splitlines() if "getting off" in line)
     assert float(getting_off.split()[0]) < 1.0
     assert out["played"] and out["then"]["safe"], out["log"]
+
+
+# --- the parker the agent runs: retreat_to_safety ----------------------------------------------------------------------
+
+class _Ports:
+    """What retreat_to_safety asks before it sends anything (gamelab.agent's ports, the simulator's): all well but what's
+    given. `alarm`: the Lie Detector alarm's record (None: not up)."""
+
+    def __init__(self, alarm=None, present=True, minimized=False, front=True, player=True):
+        self.alarm = SimpleNamespace(info=lambda: alarm)
+        self.window = SimpleNamespace(present=lambda: present, minimized=lambda: minimized, in_front=lambda: front)
+        self.input = SimpleNamespace(up=lambda: player)
+
+
+def test_retreat_to_safety_sends_nothing_when_blocked(monkeypatch):
+    """The parker (retreat.retreat_to_safety): with the Lie Detector alarm up (but for its own retreat), the game
+    minimized, behind another window or gone, the player down, its cancel set already, or the Lie Detector's terms with
+    no time of the sighting (`since`: from now, its window would never be over; the review of C16 had her moved 11 s
+    after it so), nothing is chosen or sent and the log says why; else `away` runs, from `since`, its Retreat the
+    Outcome's, with the cancel's one check at her looks and glances and before her plans while it runs. It writes no
+    file. The alarm goes by what the terms are (Why.kind), not by which preset: the Lie Detector's with numbers of its
+    own goes too. A port that answers neither True nor False (None: it couldn't tell) blocks as well, saying so: the
+    review of C16 had an unknown minimized() let a park go, the game in front (a minimized game can still be)."""
+    went, said = [], []
+    done = retreat.Retreat(1.0, Place(26, None, "a safe platform", 2.0), "arrived", 3.5, (26, 120.0))
+    h = SimpleNamespace(senses=SimpleNamespace(checks=[], glance_checks=[]), log=said.append)
+
+    def away(h, seen, why, log=None, rng=None, *, before_play=None):
+        went.append((seen, why, log, rng))
+        hooked.append(before_play is not None and before_play in h.senses.checks
+                      and before_play in h.senses.glance_checks)
+        return done
+    hooked = []
+    monkeypatch.setattr(retreat, "away", away)
+
+    def refuse(*a, **k):
+        raise AssertionError("a key sent")
+    monkeypatch.setattr(client, "send", refuse)
+    monkeypatch.setattr(client, "submit", refuse)
+    rng = random.Random(1)
+
+    def session(**ports):
+        return SimpleNamespace(hunter=h, log=said.append, rng=rng, ports=_Ports(**ports))
+    up, cancelled = {"reason": "Lie Detector", "time": "21:02:00"}, retreat.Cancel()
+    cancelled.set()
+    up_why, unseen = "the Lie Detector alarm is up: nothing moves her", "when the Lie Detector was seen isn't known"
+    ld = dataclasses.replace(retreat.LIE_DETECTOR, seconds=9.0, window=9.0)  # (the Lie Detector's, its own numbers)
+    for terms, ports, cancel, since, why in [(retreat.PARK, dict(alarm=up), None, None, up_why),
+                                             (retreat.SAFETY, dict(alarm=up), None, None, up_why),
+                                             (retreat.KEY_CHECK, dict(alarm=up), None, None, up_why),
+                                             (retreat.PARK, dict(minimized=True), None, None, "the game is minimized"),
+                                             (retreat.LIE_DETECTOR, dict(front=False), None, 3.0,
+                                              "the game isn't in front"),
+                                             (retreat.SAFETY, dict(present=False), None, None, "no game window"),
+                                             (retreat.LIE_DETECTOR, dict(player=False), None, 3.0,
+                                              "the player isn't running"),
+                                             (retreat.PARK, {}, cancelled, None, "cancelled"),
+                                             (retreat.LIE_DETECTOR, dict(alarm=up), None, None, unseen),
+                                             (ld, dict(alarm=up), retreat.Cancel(), None, unseen),
+                                             (retreat.PARK, dict(minimized=None), retreat.Cancel(), None,
+                                              "whether the game is minimized isn't known"),
+                                             (retreat.SAFETY, dict(present=None), None, None,
+                                              "whether the game window is there isn't known"),
+                                             (retreat.PARK, dict(front=None), None, None,
+                                              "whether the game is in front isn't known"),
+                                             (retreat.LIE_DETECTOR, dict(player=None), None, 3.0,
+                                              "whether the player is running isn't known")]:
+        out = retreat.retreat_to_safety(session(**ports), terms, cancel, since=since)
+        assert out == retreat.Outcome(False, None, f"blocked: {why}", 0.0), (terms.label, out)
+        assert out.said() == f"not parked: blocked: {why}" and said[-1] == f"{terms.label}: nothing sent: {why}"
+    assert went == [] and h.senses.checks == [] and h.senses.glance_checks == []
+    assert [w.kind for w in (retreat.LIE_DETECTOR, retreat.KEY_CHECK, retreat.SAFETY, retreat.PARK)] == \
+        ["lie_detector", "key_check", "stop", "park"]
+    assert (retreat.why_of(StopAsked()).kind, retreat.why_of(SafetyStop(300.0, 2.0, 5, 378.0)).kind) == ("park", "stop")
+    out = retreat.retreat_to_safety(session(alarm=up), ld, retreat.Cancel(), since=12.5)
+    assert went == [(12.5, ld, said.append, rng)] and hooked == [True]  # (its cancel's check at looks, glances, plans)
+    assert h.senses.checks == [] and h.senses.glance_checks == []  # (... gone with it)
+    assert out == retreat.Outcome(True, done.place, "arrived", 3.5, done) and out.said() == done.said()
+    out = retreat.retreat_to_safety(session(), retreat.PARK)
+    assert went[-1][1] is retreat.PARK and out.there and hooked[-1] is False  # (no cancel: nothing asked)
+    assert not any(p.exists() for p in (paths.PARKED, paths.PARK_NOTE, paths.STOP_HUNT))
+
+
+def test_a_cancel_ends_a_park_at_its_next_look():
+    """The agent's park (retreat.retreat_to_safety) ends where she is once its Cancel is set, from any thread (a hunt
+    asked for while she parks, a stop): the look after it raises Cancelled (a Senses.checks entry, gone with the park;
+    a glance or a plan before it would have: the tests below), nothing is sent from that look on, and the park says
+    "cancelled", her last look saying where she is. In the simulator: a park from Tree Dungeon's floor, its Cancel set
+    1.5 s in, on her way (her walk to the rope's foot, no glance in it); no lab file written."""
+    tree_map()
+
+    def run(sim):
+        tour = sim.tour_stack()
+        senses, cancel, looks, at = tour.h.senses, retreat.Cancel(), [], {}
+        checks, start = list(senses.checks), len(sim.trace.plans)
+        senses.listeners.append(lambda s: looks.append(len(sim.trace.plans)))  # (the plans sent by each look)
+
+        def stop(w):
+            at.update(look=len(looks), sent=len(sim.trace.plans))  # (the look after this one raises)
+            cancel.set()
+        sim.world.call_at(sim.clock.now + 1.5, stop)
+        session = SimpleNamespace(hunter=tour.h, log=sim.log, rng=random.Random(1), ports=_Ports())
+        out = retreat.retreat_to_safety(session, retreat.PARK, cancel)
+        return {"outcome": out.outcome, "there": out.there, "said": out.said(), "where": out.retreat.where,
+                "looks": looks, "at": at, "start": start, "sent": len(sim.trace.plans),
+                "checks": senses.checks == checks}
+
+    tr = scenarios.run_scenario(scenarios.Scenario("park_cancelled", run, (33, 0.0), map_id=TREE))
+    out, log = tr["result"], "\n".join(tr["log"])
+    assert isinstance(out, dict), (out, log)
+    assert out["at"] and out["at"]["sent"] > out["start"], log  # (she was on her way when it was set)
+    cut = out["at"]["look"]  # the look after it was set
+    assert out["outcome"] == "cancelled" and not out["there"] and out["where"] is not None, log
+    assert out["said"].startswith("not parked: cancelled"), out["said"]
+    assert cut < len(out["looks"]) <= cut + 2, log  # that look, and the last one, which says where she is
+    assert out["sent"] == out["looks"][cut], log  # nothing sent from that look on
+    assert out["checks"] and not [f for f in tr["files"] if f.endswith(("parked.json", "park_note.json"))]
+
+
+@pytest.mark.parametrize("first", ["look", "glance", "plan", "a chain or watched move", "her last look",
+                                   "her last look, after a failed go"])
+def test_a_cancel_is_taken_at_her_next_look_glance_or_plan_and_her_last_look_still_says_where_she_is(monkeypatch,
+                                                                                                    first):
+    """retreat_to_safety's cancel is one check, raised once, at a look (Senses.checks), at a glance (Senses.
+    glance_checks: a chain's watch, a hang on a rope) and before a plan, once her lock is waited out (her retreat's
+    Actions.hold_back: a plan she plays, a navigator's chain, Navigator.follow, and a watched move, Mover._watched,
+    each go to the player as it returns): the first of them to find it set ends the retreat "cancelled" with nothing
+    sent, and her last look (`_end`'s) goes through and says where she is. Set after the last look of the retreat's go
+    (it arrived, or failed: the loop over), that last look is the first: it says "cancelled" and is taken again (the
+    review of C16: its Cancelled was taken as no look, `where` None and `there` False with her on the place). Her
+    looks, her navigator and its go faked: one go, the cancel set in it. The hunter's own actions ask nothing."""
+    sent, said = [], []
+    monkeypatch.setattr(client, "send", lambda events, **kw: sent.append(kw.get("name")))
+    monkeypatch.setattr(client, "submit", lambda events, **kw: sent.append(kw.get("name")))
+    senses, cancel, made = SimpleNamespace(checks=[], glance_checks=[]), retreat.Cancel(), {}
+
+    def look(**kw):  # her look (on 26 at x 120), its checks after it
+        s = SimpleNamespace(where=SimpleNamespace(platform=SimpleNamespace(id=26), x=120.0), monsters=[],
+                            t=time.monotonic(), mode="ground", confidence=0.99)
+        for check in senses.checks:
+            check(s)
+        return s
+
+    def go(*a, **kw):  # her go: the cancel set on her way, then her next look, glance or plan; or none, and it's over
+        cancel.set()
+        if first == "look":
+            look()
+        elif first == "glance":
+            for check in senses.glance_checks:
+                check(SimpleNamespace(dot=(1.0, 1.0), hp=1.0))
+        elif first == "plan":
+            made["actions"].play([[0, "left", "down"], [40, "left", "up"]], "walk")
+        elif first == "a chain or watched move":  # (as Navigator.follow and Mover._watched hand theirs over)
+            made["actions"].hold_back([[0, "left", "down"], [40, "left", "up"]])
+            client.send([[0, "left", "down"], [40, "left", "up"]], name="flow")
+        elif first.endswith("failed go"):
+            raise RuntimeError("a move the mover can't make from where she is")
+        return SimpleNamespace(result="arrived", short="")
+    nav = SimpleNamespace(mover=SimpleNamespace(locate=look), model=SimpleNamespace(ropes=[]), go=go,
+                          _onto_platform=lambda s: s)
+
+    def navigator(senses_, actions, model, **kw):
+        made["actions"] = actions  # (her retreat's: Actions.moves_only)
+        return nav
+    monkeypatch.setattr(retreat, "Navigator", navigator)
+    monkeypatch.setattr(retreat, "choose", lambda h, nav, s, left, hang=True: Place(26, None, "a safe platform", 2.0))
+    h = SimpleNamespace(actions=Actions(SIM_KEYS_PET), senses=senses, model=None, log=said.append, danger=None,
+                        memory=None)
+    terms = dataclasses.replace(retreat.SAFETY, tries=1)  # (one go: after it, her last look)
+    session = SimpleNamespace(hunter=h, log=said.append, rng=random.Random(1), ports=_Ports())
+    out = retreat.retreat_to_safety(session, terms, cancel)
+    assert out.outcome == "cancelled" and out.retreat.where == (26, 120.0) and out.there, (first, out, said)
+    assert out.said().startswith("parked on platform 26 (a safe platform)") and sent == [], (out.said(), sent)
+    assert said[-1].startswith("SAFETY STOP: retreat over (cancelled): on platform 26 at x 120"), said
+    assert senses.checks == [] and senses.glance_checks == [] and h.actions.before_play is None
+    assert "hold_back" not in vars(h.actions) and "hold_back" in vars(made["actions"])  # (her retreat's alone)
+
+
+def test_a_cancel_ends_a_park_hanging_on_a_rope_at_her_next_glance(monkeypatch):
+    """The review of C16: while her park hangs under a rope's top for the way up to clear (control.navigator's
+    ROPE_HANG: up to HANG_S on glances alone, then the climb, `hang_up`), no look comes, so a cancel taken at looks
+    alone let the climb go out up to 1.75 s after the stop. The agent's stop (gamelab.agent, C23: the park's Cancel set
+    and every plan in flight cut, client.cut_running) is taken at her next glance (a Senses.glance_checks entry):
+    nothing is sent from it on, the climb never goes, and the park ends "cancelled" a glance or two later, her last look
+    having her on the rope. In the simulator: a park from Tree Dungeon's 19 (world seed 3, every monster), which hangs
+    on the rope at 111 for a Green Mushroom on 18 by its top; the stop 0.3 s into the hang."""
+    tree_map()
+    from gamelab.control import navigator
+
+    def run(sim):
+        tour = sim.tour_stack()
+        cancel, at, hangs, hang = retreat.Cancel(), {}, [], navigator.Navigator._hang
+
+        def stop(w):  # (the agent's: the Cancel, then client.cut_running)
+            at.update(t=sim.clock.now, sent=len(sim.trace.plans))
+            cancel.set()
+            for p in list(sim.player.order):
+                if p.state not in ("withdrawn", "untaken", "cut") and sim.clock.now < p.end:
+                    sim.player.cancel(p.id)
+
+        def hanging(self, rope, y, why):
+            hangs.append(round(rope.x))
+            if len(hangs) == 1:
+                sim.world.call_at(sim.clock.now + 0.3, stop)
+            return hang(self, rope, y, why)
+        monkeypatch.setattr(navigator.Navigator, "_hang", hanging)
+        session = SimpleNamespace(hunter=tour.h, log=sim.log, rng=random.Random(3), ports=_Ports())
+        out = retreat.retreat_to_safety(session, retreat.PARK, cancel)
+        return {"outcome": out.outcome, "where": out.retreat.where, "hangs": hangs, "stopped": bool(at),
+                "after": [p[1] for p in sim.trace.plans[at["sent"]:]] if at else None,
+                "ended_s": sim.clock.now - at["t"] if at else None}
+
+    tr = scenarios.run_scenario(scenarios.Scenario("park_cancelled_hanging", run, (19, 135.8), map_id=TREE, seed=3,
+                                                   monsters="all"))
+    out, log = tr["result"], "\n".join(tr["log"])
+    assert isinstance(out, dict) and out["hangs"] and out["stopped"], (out, log)  # (it hung, the stop came in it)
+    assert out["after"] == [] and "hang_up" not in [p[1] for p in tr["plans"]], (out, log)  # nothing sent from the stop
+    assert out["outcome"] == "cancelled" and out["ended_s"] < 0.5, (out, log)  # (at her next glance, not seconds on)
+    assert out["where"] is not None and out["where"][0] is None, (out, log)  # (her last look: on the rope)
+
+
+@pytest.mark.parametrize("terms", ["SAFETY", "PARK"])
+@pytest.mark.parametrize("start, first", [((33, 0.0), "flow"), ((7, -48.8), "drop")])
+def test_a_cancel_while_her_first_plan_waits_out_her_attack_lock_lets_nothing_go(monkeypatch, start, first, terms):
+    """The review of C16: a retreat or a park begun right after a throw (a stop's; the agent's park at a hunt's end)
+    waits out her attack lock (Actions.hold_back; Actions.moves_only copies her locks) before her first plan goes, and
+    a navigator's chain (Navigator.follow) or a watched move (Mover._watched) went to the player as that wait ended,
+    unasked, so a stop in it (the Cancel set and every plan in flight cut, as C23's will be) was followed by her first
+    chain or move, its keys in the world (from the floor: the chain handed over at 0.8 s, 'right' down 10 ms on). Asked
+    as the wait ends (retreat._asked_before_plans), the cancel ends it there, "cancelled": nothing is sent from the
+    stop on, and her last look has her where she was. In the simulator: from Tree Dungeon's floor (her first plan a
+    chain) and from 7 (a drop, watched), her locks 0.8 s on, the stop 0.5 s in."""
+    tree_map()
+    from gamelab.control import actions as actions_mod
+    from gamelab.control import mover, navigator
+    hold, follow, watched = actions_mod.Actions.hold_back, navigator.Navigator.follow, mover.Mover._watched
+
+    def run(sim):
+        tour = sim.tour_stack()
+        a, now, cancel, at, waits, went = tour.h.actions, sim.clock.now, retreat.Cancel(), {}, [], []
+        a.lock_until = a.arrow_until = now + 0.8  # (her last throw just before: her attack and arrow locks)
+
+        def waiting(self, events):  # (her plans' waits for her locks: from when to when)
+            t = sim.clock.now
+            hold(self, events)
+            waits.append((t, sim.clock.now))
+
+        def following(self, *args, **kw):  # (a chain on its way to the player)
+            went.append("flow")
+            return follow(self, *args, **kw)
+
+        def watching(self, events, name):  # (a watched move on its way)
+            went.append(name)
+            return watched(self, events, name)
+
+        def stop(w):  # (the agent's: the Cancel, then client.cut_running)
+            at.update(t=sim.clock.now, sent=len(sim.trace.plans))
+            cancel.set()
+            for p in list(sim.player.order):
+                if p.state not in ("withdrawn", "untaken", "cut") and sim.clock.now < p.end:
+                    sim.player.cancel(p.id)
+        monkeypatch.setattr(actions_mod.Actions, "hold_back", waiting)
+        monkeypatch.setattr(navigator.Navigator, "follow", following)
+        monkeypatch.setattr(mover.Mover, "_watched", watching)
+        sim.world.call_at(now + 0.5, stop)
+        session = SimpleNamespace(hunter=tour.h, log=sim.log, rng=random.Random(1), ports=_Ports())
+        out = retreat.retreat_to_safety(session, getattr(retreat, terms), cancel)
+        return {"outcome": out.outcome, "where": out.retreat.where, "went": went, "stopped": bool(at),
+                "in_wait": bool(at) and any(t0 < at["t"] < t1 for t0, t1 in waits),
+                "after": [p[1] for p in sim.trace.plans[at["sent"]:]] if at else None}
+
+    tr = scenarios.run_scenario(scenarios.Scenario("cancelled_in_her_lock", run, start, map_id=TREE))
+    out, log = tr["result"], "\n".join(tr["log"])
+    assert isinstance(out, dict) and out["stopped"] and out["in_wait"], (out, log)  # (the stop came in her wait ...)
+    assert out["went"] == [first], (out, log)  # (... her first plan's: a chain's, or a watched move's)
+    assert out["after"] == [] and out["outcome"] == "cancelled", (out, log)  # nothing sent from the stop on
+    assert out["where"] is not None and out["where"][0] == start[0], (out, log)  # (her last look: where she was)
 
 
 # (loop_tree_lie_detector, _28 and _23 are checked with every scenario: test_sim's

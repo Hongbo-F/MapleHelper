@@ -31,6 +31,12 @@ time limit, from a look sure of her place (`sure_look`), again and again from wh
 hunter has; no map's platform or coordinates anywhere. A map where nothing can touch her, or with no safe place: she stays
 and it says so. `told` says how it came out, any retreat's, for whoever asked.
 
+Both choices are `nearest_safe_place`'s, from the map, her danger model, the route planner and a look alone: nothing
+there sends a key or takes a look (`choose` and `park_place` hand it the hunter's and the navigator's). For whoever
+drives her from outside a hunt (gamelab.agent: a park, a stop's or the Lie Detector's retreat), `retreat_to_safety`
+asks its ports first and sends nothing unless all's well (the alarm, the game window there, not minimized, in front, the
+player up), ends at her next look, glance or plan once its `Cancel` is set, and says how it went (`Outcome`): no file.
+
 How: her moves alone, as the navigator plans them keeping clear of monsters (navigator.AVOID: never a fight; the
 quickest way; a monster in the way of a move waited out where she can stand, or gone round, as on any trip), its plans of
 kind alarm.RETREAT, which the player takes for alarm.RETREAT_WINDOW_S (12 s) after the sighting and cuts there: her arrows,
@@ -59,13 +65,14 @@ import json
 import math
 import os
 import random
+import threading
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 
 from .. import paths, telemetry
-from ..attack import ropes
+from ..attack import ropes as rope_model  # (the module: `ropes` here says whether a rope will do, Why.ropes)
 from ..attack.danger import every_kind
 from ..attack.ropes import Refuge
 from ..control import alarm, client
@@ -143,6 +150,10 @@ STOP_REFUGES = True
 # (from the side she comes from), and the place nearest her was the one at the edge of a monster's reach (on 25, from 24
 # at 231: x 219, its danger 0 there and 0.071 at 224). 0: at its x alone, as before.
 PLACE_SLACK = 20.0
+# The places no monster can touch her at, by why they were chosen (Place.safe): a wholly safe platform, a rope she's
+# safe on (nearest_safe_place's, safe_rope's), and where she is on a map where nothing can (a park's)
+SAFE_PLACES = ("here: a safe platform", "a safe platform", "a safe rope", "here: a safe rope",
+               "here: nothing on this map can touch her")
 
 
 @dataclass(frozen=True)
@@ -157,6 +168,14 @@ class Place:
     danger: float = 0.0
     rope: Refuge | None = None
     way: float = 0.0  # s its way is dearer by monsters of the look on it (DODGE: _way_cost), for choosing among them
+
+    @property
+    def safe(self) -> bool:
+        """Whether it's a safe place, one a park goes to (nearest_safe_place with `park`): a wholly safe platform, a
+        rope she's safe on, where she is on a map where nothing can touch her (SAFE_PLACES), or a place no monster of
+        any kind reaches ("safe enough" at danger 0). Not a place merely safe enough, the safest within reach, nor
+        "here: no safe place on this map" (whatever its danger: on a map where no kind's touch is known it reads 0)."""
+        return self.why in SAFE_PLACES or (self.why.endswith("safe enough") and self.danger == 0.0)
 
     def text(self) -> str:
         if self.rope is not None:
@@ -202,6 +221,51 @@ class Retreat:
                 "where": None if self.where is None else [self.where[0], round(self.where[1], 1)]}
 
 
+@dataclass(frozen=True)
+class Outcome:
+    """How a retreat or a park `retreat_to_safety` ran came out, for whoever ran it (gamelab.agent): whether her last
+    look has her there (Retreat.there), the place it went for (None: none chosen, or blocked), its result in words
+    (Retreat.result; "blocked: <why>" when nothing was sent), s from its start (the sighting, the stop) to her last look
+    (0.0 when blocked), and the whole record (None when blocked)."""
+    there: bool
+    place: Place | None
+    outcome: str
+    took_s: float | None
+    retreat: Retreat | None = None
+
+    def said(self) -> str:
+        """How it came out, as `gamelab stop` says it (Retreat.said), or "not parked: blocked: <why>"."""
+        return self.retreat.said() if self.retreat is not None else f"not parked: {self.outcome}"
+
+
+class Cancelled(Exception):
+    """A look, a glance or a plan of a retreat found its Cancel set (`retreat_to_safety`): it ends where she is."""
+
+
+class Cancel:
+    """Asks, from any thread, that a retreat or a park end where she is (gamelab.agent's: a hunt asked for while she
+    parks, a stop): once it's set, `retreat_to_safety` raises Cancelled at her next look or glance (a chain's watch, a
+    hang on a rope: no look for up to seconds), or before the next plan her actions hand the player (a move, a chain, a
+    watched move: once her attack lock is waited out), whichever comes first, and the retreat ends there ("cancelled")
+    with nothing more sent (a chain handed over already is cut at that glance). A threading.Event's, here so the
+    behavior layer needs nothing of the agent."""
+
+    def __init__(self) -> None:
+        self._event = threading.Event()
+
+    def set(self) -> None:
+        self._event.set()
+
+    def is_set(self) -> bool:
+        return self._event.is_set()
+
+    def clear(self) -> None:
+        self._event.clear()
+
+    def wait(self, timeout: float | None = None) -> bool:
+        return self._event.wait(timeout)
+
+
 class Watch:
     """What `on_alarm` saw: the retreat, if the alarm or a stop came (None: neither did, or the retreat failed), and
     what came of saving the recording after a stop that keeps it (`kept`: what the log said of it; None: none)."""
@@ -221,21 +285,23 @@ class Why:
     tries: int = TRIES  # goes at most
     ropes: bool = ROPES  # a rope will do
     park: bool = False  # to `park_place`, with a sure look to set off from
+    kind: str = "stop"  # what it is, whatever its numbers: "lie_detector", "key_check", "stop" (a stop's: the safety
+                        # stop, out of darts) or "park" (a park's, `park` set)
 
 
-LIE_DETECTOR = Why("LIE DETECTOR", "Lie Detector", "after it was seen")
-SAFETY = Why(SafetyStop.label, SafetyStop.title, "after the stop", STOP_S, STOP_S, STOP_TRIES)
+LIE_DETECTOR = Why("LIE DETECTOR", "Lie Detector", "after it was seen", kind="lie_detector")
+SAFETY = Why(SafetyStop.label, SafetyStop.title, "after the stop", STOP_S, STOP_S, STOP_TRIES, kind="stop")
 # Before the key check that follows a doubt of her regular attack's key (behavior.keycheck: a monster near her, the game's
 # KEY BINDINGS window is opened from a safe place)
-KEY_CHECK = Why("KEY CHECK", "Key check", "after the doubt", ropes=False)
-PARK = Why("PARK", "Park", "after it began", PARK_S, PARK_S, PARK_TRIES, park=True)
+KEY_CHECK = Why("KEY CHECK", "Key check", "after the doubt", ropes=False, kind="key_check")
+PARK = Why("PARK", "Park", "after it began", PARK_S, PARK_S, PARK_TRIES, park=True, kind="park")
 
 
 def why_of(stop: HuntStop) -> Why:
     """A stop's retreat's words (SAFETY for the safety stop's)."""
     if stop.parks:
-        return Why(stop.label, stop.title, "after the stop", PARK_S, PARK_S, PARK_TRIES, park=True)
-    return Why(stop.label, stop.title, "after the stop", STOP_S, STOP_S, STOP_TRIES)
+        return Why(stop.label, stop.title, "after the stop", PARK_S, PARK_S, PARK_TRIES, park=True, kind="park")
+    return Why(stop.label, stop.title, "after the stop", STOP_S, STOP_S, STOP_TRIES, kind="stop")
 
 
 @contextmanager
@@ -285,24 +351,116 @@ def retreat(h, log: Callable[[str], None] | None = None, rng: random.Random | No
     return away(h, seen, LIE_DETECTOR, log, rng)
 
 
+def retreat_to_safety(session, terms: Why, cancel: Cancel | None = None, *, since: float | None = None) -> Outcome:
+    """Her retreat or park by `terms` (`away`), for whoever drives her from outside a hunt (gamelab.agent: a park, a
+    stop's or the Lie Detector's retreat): `session` is anything with the `hunter` that knows her map (its senses,
+    danger model, actions), the `log` and `rng` her trips go by, and the `ports` it asks first (`_blocked`). Unless
+    all's well there (the cancel not set, the Lie Detector alarm not up but for its own retreat, the game window there,
+    not minimized and in front: nothing here brings it forward, the player up), nothing is chosen or sent: "blocked:
+    <why>", said in the log. While it runs, `cancel` set (from any thread) raises Cancelled at her next look or glance
+    (a Senses.checks and glance_checks entry: a chain's watch and a hang on a rope glance for seconds with no look), or
+    before the next plan her retreat's actions hand the player, once her attack lock is waited out (a move, a chain, a
+    watched move: `_asked_before_plans`), whichever comes first, and she stays where her next look has her
+    ("cancelled"). From `since` (time.monotonic: the sighting, the stop; by default now), which the Lie Detector's
+    terms can't go without: their time runs from the sighting, and from now it would never be too late, so without it
+    nothing is sent ("when the Lie Detector was seen isn't known", as control.player.alarm_refusal refuses such a
+    retreat). It writes no file: what came of it is the Outcome's."""
+    h = session.hunter
+    why = _blocked(session.ports, terms, cancel, since)
+    if why is not None:
+        (session.log or h.log)(f"{terms.label}: nothing sent: {why}")
+        return Outcome(False, None, f"blocked: {why}", 0.0)
+    check = None if cancel is None else _cancel_check(cancel)
+    hooks = () if check is None else (h.senses.checks, h.senses.glance_checks)
+    for hook in hooks:
+        hook.append(check)
+    try:
+        out = away(h, time.monotonic() if since is None else since, terms, session.log, session.rng,
+                   before_play=check)
+    finally:
+        for hook in hooks:
+            if check in hook:
+                hook.remove(check)
+    return Outcome(out.there(), out.place, out.result, out.took, out)
+
+
+def _blocked(ports, terms: Why, cancel: Cancel | None, since: float | None = None) -> str | None:
+    """Why `retreat_to_safety` sends nothing (None: nothing stands in the way): its cancel set, the Lie Detector's
+    terms with no sighting to go from (`since`), or by `ports` (gamelab.agent's, the simulator's): `alarm.info()` (the
+    Lie Detector alarm's record, None while it isn't up), `window.present()`, `window.minimized()`, `window.in_front()`
+    (the game window's), `input.up()` (the key player running). Each of those four lets her go only on a plain True
+    (minimized(): False); the other bool blocks with its words, and any other answer (None: the port couldn't tell)
+    blocks too, saying it isn't known (fail closed: a minimized game can still be the window in front, so in_front()
+    doesn't stand in for an unknown minimized())."""
+    if cancel is not None and cancel.is_set():
+        return "cancelled"
+    if terms.kind == "lie_detector" and since is None:  # (fail closed, as the player: a window with no known start)
+        return "when the Lie Detector was seen isn't known"
+    if terms.kind != "lie_detector" and ports.alarm.info() is not None:  # (guard.stop's words)
+        return "the Lie Detector alarm is up: nothing moves her"
+    for ask, well, no, what in (
+            (ports.window.present, True, "no game window", "whether the game window is there"),
+            (ports.window.minimized, False, "the game is minimized", "whether the game is minimized"),
+            (ports.window.in_front, True, "the game isn't in front", "whether the game is in front"),
+            (ports.input.up, True, "the player isn't running", "whether the player is running")):
+        if (answer := ask()) is not well:  # (asked in turn: none past the first that blocks)
+            return no if isinstance(answer, bool) else f"{what} isn't known"
+    return None
+
+
+def _cancel_check(cancel: Cancel) -> Callable[..., None]:
+    """`cancel` as one check, at a look (a Senses.checks entry), at a glance (a Senses.glance_checks entry) and before a
+    plan (`_asked_before_plans`): Cancelled at the first of them that finds it set, once (`_away` ends the retreat
+    there, and her last look, `_end`'s, which says where she is, goes through; if that look is the first, `_end` says
+    "cancelled" and takes it again)."""
+    raised = False
+
+    def check(*_) -> None:
+        nonlocal raised
+        if not raised and cancel.is_set():
+            raised = True
+            raise Cancelled("the retreat was cancelled")
+    return check
+
+
+def _asked_before_plans(actions, check: Callable[[], None]) -> None:
+    """Her retreat's `actions` ask `check` (which may raise: then nothing goes) before each plan of theirs goes to the
+    player, right after its wait for her attack lock (Actions.hold_back): a plan Actions.play plays (her moves, the
+    climb after a hang), a navigator's chain (Navigator.follow) and a watched move (Mover._watched) each go the moment
+    hold_back returns. Play asks it as before_play too (the same check: once raised, it's spent), but the chain and the
+    move have no such hook, and her retreat begun right after a throw waits there for her locks (Actions.moves_only
+    copies them: up to 0.9 s after a jump throw), so with before_play alone a cancel set in that wait let her first
+    chain or move go out after it, its keys in the world (the review of C16). The chains a chain's watch queues or
+    replans wait for no lock: its glances (Senses.glance_checks) are asked before them."""
+    hold_back = actions.hold_back
+
+    def held(events: list) -> None:
+        hold_back(events)
+        check()
+    actions.before_play, actions.hold_back = check, held
+
+
 def away(h, seen: float, why: Why, log: Callable[[str], None] | None = None,
-         rng: random.Random | None = None) -> Retreat:
+         rng: random.Random | None = None, *, before_play: Callable[[], None] | None = None) -> Retreat:
     """Her retreat, hunter `h`'s (its senses, map and danger; its actions' keys and locks), from `seen` (time.monotonic:
     the Lie Detector's sighting, or the safety stop): where to (`choose`), then there; and again from wherever she ends
     up if that wasn't it (a touch knocked her back, the rope missed), TRIES goes at most while RETREAT_S has time for
     one, all within the player's window (the Lie Detector's RETREAT_WINDOW_S: the safety stop's trips are cut there
     too). `why`: what it's for, in its log lines and events. Returns how it went (also logged). Meanwhile the hunter's
-    safety stop isn't raised at her looks (Hunter.retreating): the Lie Detector's way isn't cut short by it."""
+    safety stop isn't raised at her looks (Hunter.retreating): the Lie Detector's way isn't cut short by it.
+    `before_play`: asked before each plan her retreat's actions hand the player, right after its wait for her attack
+    lock (`_asked_before_plans`: a move's, the climb after a hang, a navigator's chain, a watched move), and may raise:
+    `retreat_to_safety`'s cancel, so none goes once it's set; None: nothing asked, as before."""
     was = getattr(h, "retreating", False)
     h.retreating = True
     try:
-        return _away(h, seen, why, log, rng)
+        return _away(h, seen, why, log, rng, before_play=before_play)
     finally:
         h.retreating = was
 
 
 def _away(h, seen: float, why: Why, log: Callable[[str], None] | None = None,
-          rng: random.Random | None = None) -> Retreat:
+          rng: random.Random | None = None, before_play: Callable[[], None] | None = None) -> Retreat:
     """away's retreat."""
     log = log or h.log
     out = Retreat(time.monotonic() - seen)
@@ -311,10 +469,12 @@ def _away(h, seen: float, why: Why, log: Callable[[str], None] | None = None,
         log(f"{why.label}: seen {out.began:.1f} s ago, past the {why.seconds:g} s a retreat has: she stays where she is")
         return _end(out, seen, log, None, why=why)
     actions = h.actions.moves_only()
+    if before_play is not None:  # (retreat_to_safety's cancel: none of her plans goes once it's set)
+        _asked_before_plans(actions, before_play)
     # no escort: she keeps clear of monsters (DODGE: of her memory's too, refuges' ties by her danger model)
     nav = Navigator(h.senses, actions, h.model, log=log, variety=0, rng=rng,
                     **({"memory": getattr(h, "memory", None), "danger": lambda: every_kind(h.danger)} if DODGE else {}))
-    stop = why is not LIE_DETECTOR and why is not KEY_CHECK  # (a stop's: the safety stop, out of darts)
+    stop = why.kind not in ("lie_detector", "key_check")  # (a stop's: the safety stop, out of darts; a park's)
     s = None
     try:
         for go in range(why.tries):
@@ -384,6 +544,8 @@ def _away(h, seen: float, why: Why, log: Callable[[str], None] | None = None,
                 break
     except client.LieDetectorAlarm as e:  # a plan past the player's window, or one it refused
         out.result = f"stopped: {e}"
+    except Cancelled:  # (retreat_to_safety's cancel, at the look, glance or plan after it was set: she stays there)
+        out.result = "cancelled"
     except client.PlayerError as e:  # (its words can name another window: the log's, not what's said on the phone)
         log(f"{why.label}: retreat: {e}")
         out.result = "stopped: the player refused a plan"
@@ -479,7 +641,7 @@ def rope_risk(h, rope: Rope, y: float, seen) -> float:
     """The danger to her hanging on `rope` with her feet at map y, as choose has a rope's: the worst within HANG_SLACK
     of y, with every spawn point's monster at its point or with the monsters `seen` (a look's)."""
     d = every_kind(h.danger)
-    return max(d.on_rope(rope, y + dy, look) for dy in (-ropes.HANG_SLACK, 0.0, ropes.HANG_SLACK)
+    return max(d.on_rope(rope, y + dy, look) for dy in (-rope_model.HANG_SLACK, 0.0, rope_model.HANG_SLACK)
                for look in (None, seen))
 
 
@@ -494,28 +656,41 @@ def safe_rope(h, rope: Rope, y: float, seen) -> Place | None:
     return Place(None, rope.x, "here: a safe rope", 0.0, risk) if risk <= ROPE_SAFE else None
 
 
-def choose(h, nav: Navigator, s: Scene, left: float, hang: bool = True) -> Place:
-    """Where her retreat goes from look `s`, with `left` s to get there (see the module's doc). Of the places she gets to
-    in time (`trip_s` within `left`): the quickest of the safe platforms and, `hang`, the ropes she's safe on (from any
-    platform she gets to: attack.ropes, each at its safest height); else the nearest place safe enough; else the safest
-    she gets to, or where she is."""
-    model, d = nav.model, every_kind(h.danger)
-    here, x = s.where.platform, s.where.x
+def nearest_safe_place(model, danger, routes, sure_look, ropes: bool, budget: float, *, park: bool = False) -> Place:
+    """Where her retreat goes from look `sure_look` (a Scene she's sure of: where she is, the monsters it saw), with
+    `budget` s to get there (math.inf: a park), on map `model` (MapModel) by her danger model `danger` (the hunter's:
+    attack.danger.Danger, every kind counted, every_kind) and the route planner `routes` (motion.route.Planner: times,
+    arrive, quickest); see the module's doc. Pure: no key, no look, the same place for the same inputs. Of the places
+    she gets to in time (`trip_s` within `budget`): the quickest of the safe platforms and, `ropes`, the ropes she's
+    safe on (from any platform she gets to: attack.ropes, each at its safest height); else the nearest place safe
+    enough; else the safest she gets to, or where she is. `park` (`park_place`; behavior.guard; the user, 2026-11-05:
+    "the platform picking should be dynamically chosen based on the current map"): only a safe place (Place.safe). A
+    map where nothing can touch her (a town), or with no safe place on it: she stays, and it says so. A place no monster
+    of any kind reaches ("safe enough" at danger 0: Tree Dungeon's 28) will do where neither a safe platform nor a rope
+    is to be had."""
+    d = every_kind(danger)
+    here, x = sure_look.where.platform, sure_look.where.x
+    if park and not d.any and not model.spawn_platforms:
+        return Place(here.id, x, "here: nothing on this map can touch her", 0.0)
     counts = d.any  # (no kind's touch known, or no kind: nothing rates a place, only a safe platform is one)
-    seen = s.monsters
+    seen = sure_look.monsters
 
     def risk(pid: int, gx: float) -> float:
         """The danger there with every spawn point's monster at its point, or with the look's, the worse."""
         return max(d.at(pid, gx, None), d.at(pid, gx, seen)) if counts else 0.0
 
     def in_time(t: float | None) -> bool:
-        return t is not None and trip_s(t) <= left
+        return t is not None and trip_s(t) <= budget
+
+    def found(p: Place) -> Place:
+        """`p`, but for a park a place that isn't safe: she stays, and it says so."""
+        return p if not park or p.safe else Place(here.id, x, "here: no safe place on this map", 0.0, p.danger)
 
     if wholly_safe(model, here.id):
-        return Place(here.id, x, "here: a safe platform", 0.0)
+        return found(Place(here.id, x, "here: a safe platform", 0.0))
     now = risk(here.id, x)
-    times = nav.planner.times(here.id, x)
-    way = _way_cost(nav, here.id, x, seen) if DODGE else (lambda pid: 0.0)
+    times = routes.times(here.id, x)
+    way = _way_cost(routes, here.id, x, seen) if DODGE else (lambda pid: 0.0)
     safe, hangs, enough, safest = [], [], [], [Place(here.id, x, "here: the safest within reach", 0.0, now)]
     if counts and now <= SAFE_DANGER:
         enough.append(Place(here.id, x, "here: safe enough", 0.0, now))
@@ -530,43 +705,40 @@ def choose(h, nav: Navigator, s: Scene, left: float, hang: bool = True) -> Place
             continue
         lo, hi = p.left + PLACE_IN, p.right - PLACE_IN
         for gx in [lo + i * PLACE_STEP for i in range(int(max(0.0, hi - lo) // PLACE_STEP) + 1)] or [(lo + hi) / 2]:
-            tt = nav.planner.arrive(here.id, x, p.id, gx)
+            tt = routes.arrive(here.id, x, p.id, gx)
             if not in_time(tt):
                 continue
             r = max(risk(p.id, min(max(gx + dx, p.left), p.right)) for dx in (-PLACE_SLACK, 0.0, PLACE_SLACK)) \
                 if PLACE_SLACK else risk(p.id, gx)
             (enough if r <= SAFE_DANGER else safest).append(
                 Place(p.id, gx, "safe enough" if r <= SAFE_DANGER else "the safest within reach", tt, r, way=way(p.id)))
-        for r in ropes.refuges(model, d, p.id, None, ROPE_MARGIN) if hang else ():  # at its safest height, every spawn filled
-            tt = nav.planner.arrive(here.id, x, p.id, r.x)
+        # (each rope at its safest height, every spawn filled)
+        for r in rope_model.refuges(model, d, p.id, None, ROPE_MARGIN) if ropes else ():
+            tt = routes.arrive(here.id, x, p.id, r.x)
             if tt is None or not in_time(tt + r.on_s):
                 continue
-            worse = max([r.danger] + [d.on_rope(r.rope, r.y + dy, seen) for dy in (-ropes.HANG_SLACK, 0.0,
-                                                                                   ropes.HANG_SLACK)])  # (the look too)
+            worse = max([r.danger] + [d.on_rope(r.rope, r.y + dy, seen)  # (the look too)
+                                      for dy in (-rope_model.HANG_SLACK, 0.0, rope_model.HANG_SLACK)])
             if worse <= ROPE_SAFE:
                 hangs.append(Place(p.id, r.x, "a safe rope", tt + r.on_s, worse, r, way=way(p.id)))
     # the quickest (by its way too: a move by a monster of the look dearer, DODGE); a safe platform before a rope
     if safe or hangs:
-        return min(safe + hangs, key=lambda c: (round(c.seconds + c.way, 3), c.rope is not None))
+        return found(min(safe + hangs, key=lambda c: (round(c.seconds + c.way, 3), c.rope is not None)))
     if enough:
-        return min(enough, key=lambda c: (round(c.seconds + c.way, 3), c.danger))
-    return min(safest, key=lambda c: (round(c.danger, 4), c.seconds))
+        return found(min(enough, key=lambda c: (round(c.seconds + c.way, 3), c.danger)))
+    return found(min(safest, key=lambda c: (round(c.danger, 4), c.seconds)))
+
+
+def choose(h, nav: Navigator, s: Scene, left: float, hang: bool = True) -> Place:
+    """Where her retreat goes from look `s`, with `left` s to get there: `nearest_safe_place`, by hunter `h`'s danger
+    model and navigator `nav`'s map and route planner."""
+    return nearest_safe_place(nav.model, h.danger, nav.planner, s, hang, left)
 
 
 def park_place(h, nav: Navigator, s: Scene, hang: bool = True) -> Place:
-    """Where she parks from look `s`, and why, on whatever map the hunter has (behavior.guard; the user, 2026-11-05: "the
-    platform picking should be dynamically chosen based on the current map"): `choose` with no time limit. A map where
-    nothing can touch her (a town), or with no safe place on it: she stays, and it says so. A place no monster of any kind
-    reaches (`choose`'s "safe enough" at danger 0: Tree Dungeon's 28) will do where neither a safe platform nor a rope
-    is to be had."""
-    here, x = s.where.platform, s.where.x
-    if not every_kind(h.danger).any and not nav.model.spawn_platforms:
-        return Place(here.id, x, "here: nothing on this map can touch her", 0.0)
-    p = choose(h, nav, s, math.inf, hang)
-    if p.why in ("a safe platform", "a safe rope", "here: a safe platform") or (
-            p.why.endswith("safe enough") and p.danger == 0.0):
-        return p
-    return Place(here.id, x, "here: no safe place on this map", 0.0, p.danger)
+    """Where she parks from look `s`, and why, on whatever map the hunter has (behavior.guard): `nearest_safe_place`
+    with no time limit, a safe place or none (`park`)."""
+    return nearest_safe_place(nav.model, h.danger, nav.planner, s, hang, math.inf, park=True)
 
 
 def wholly_safe(model, pid: int) -> bool:
@@ -585,11 +757,12 @@ def wholly_safe(model, pid: int) -> bool:
     return True
 
 
-def _way_cost(nav: Navigator, src: int, x: float, seen) -> Callable[[int], float]:
+def _way_cost(routes, src: int, x: float, seen) -> Callable[[int], float]:
     """How much dearer the quickest way from (platform src, x) onto each platform is (s) with a move by a monster of a
     look (`seen`: on the platform it sets off from within WAY_NEAR of its takeoff, or on the one it lands on within
-    WAY_NEAR of where it lands) costing WAY_BLOCKED_S more, as the route planner weighs it (Planner.quickest with that
-    penalty), against without (DODGE: `choose`); 0 where it's none dearer or there's no way. Worked out per platform once."""
+    WAY_NEAR of where it lands) costing WAY_BLOCKED_S more, as the route planner `routes` weighs it (Planner.quickest
+    with that penalty), against without (DODGE: `nearest_safe_place`); 0 where it's none dearer or there's no way.
+    Worked out per platform once."""
     near: dict[int, list[float]] = {}
     for m in seen or ():
         if m.platform is not None:
@@ -607,7 +780,7 @@ def _way_cost(nav: Navigator, src: int, x: float, seen) -> Callable[[int], float
         if not near or pid == src:
             return 0.0
         if pid not in memo:
-            plain, weighed = nav.planner.quickest(src, x, pid), nav.planner.quickest(src, x, pid, blocked)
+            plain, weighed = routes.quickest(src, x, pid), routes.quickest(src, x, pid, blocked)
             memo[pid] = max(0.0, weighed.cost - plain.cost) if plain is not None and weighed is not None else 0.0
         return memo[pid]
     return cost
@@ -620,10 +793,16 @@ def trip_s(route_s: float) -> float:
 
 def _end(out: Retreat, seen: float, log, nav: Navigator | None, s: Scene | None = None,
          why: Why = LIE_DETECTOR) -> Retreat:
-    """The retreat over: her last look (`s`, or one taken now), from the sighting (or the stop) to it (`took`), said."""
+    """The retreat over: her last look (`s`, or one taken now), from the sighting (or the stop) to it (`took`), said.
+    A look taken now that's the first to find `retreat_to_safety`'s cancel set (set after the last look of the retreat
+    before it: Cancelled, once) ends it "cancelled", and is taken again: where she is is still known."""
     try:
         if nav is not None and s is None:
-            s = nav.mover.locate(tries=LOCATE_TRIES)
+            try:
+                s = nav.mover.locate(tries=LOCATE_TRIES)
+            except Cancelled:  # (the cancel's check is spent by it: the look goes through now)
+                out.result = "cancelled"
+                s = nav.mover.locate(tries=LOCATE_TRIES)
     except Exception:  # (no dot: where she is isn't known)
         s = None
     out.took = (s.t if s is not None else time.monotonic()) - seen

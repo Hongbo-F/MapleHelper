@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "0b5dc66cb83bcfc290514296b2784c7daaab45ac"
+  "commit": "abb233f879d2b0652a9cbbe258eb4b7d566ded2a"
  },
  "config_toml": {
   "capture.fence": true,
@@ -1233,7 +1233,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/retreat.py:122",
+   "at": "gamelab/behavior/retreat.py:129",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1247,7 +1247,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/retreat.py:131",
+   "at": "gamelab/behavior/retreat.py:138",
    "category": "tests",
    "default": true,
    "freeze": "yes",
@@ -1263,7 +1263,7 @@
    }
   },
   {
-   "at": "gamelab/behavior/retreat.py:92",
+   "at": "gamelab/behavior/retreat.py:99",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1277,7 +1277,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/retreat.py:140",
+   "at": "gamelab/behavior/retreat.py:147",
    "category": "never",
    "default": true,
    "freeze": "yes",

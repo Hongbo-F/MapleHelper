@@ -829,7 +829,8 @@ def test_no_map_id_nor_platform_of_a_map_in_the_place_picking():
 
     from gamelab.behavior import walk
     assert not hasattr(walk, "PARK")
-    for source in (inspect.getsource(park_place), inspect.getsource(retreat.choose), inspect.getsource(retreat.park)):
+    for source in (inspect.getsource(park_place), inspect.getsource(retreat.choose), inspect.getsource(retreat.park),
+                   inspect.getsource(retreat.nearest_safe_place)):
         assert "10002073" not in source and "TREE" not in source
 
 

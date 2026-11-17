@@ -512,8 +512,8 @@ def test_her_retreat_weighs_each_places_way_a_move_by_a_monster_of_the_look_dear
     c, d = by_y(model, 500, 400), by_y(model, 300, 700)
     nav = _navigator(model)
     seen = [walker(700.0, kind="snail", pose="stand", platform=c.id)]
-    assert rv._way_cost(nav, c.id, 200.0, seen)(d.id) == pytest.approx(rv.WAY_BLOCKED_S)
-    assert rv._way_cost(nav, c.id, 200.0, [])(d.id) == 0.0
+    assert rv._way_cost(nav.planner, c.id, 200.0, seen)(d.id) == pytest.approx(rv.WAY_BLOCKED_S)
+    assert rv._way_cost(nav.planner, c.id, 200.0, [])(d.id) == 0.0
 
 
 # --- the simulator: the walk on Tree Dungeon ----------------------------------------------------------------------------
