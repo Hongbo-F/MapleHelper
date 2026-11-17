@@ -20,7 +20,7 @@ picture is one of a few kept from frame to frame (`Pictures`), never one somebod
 
 With `cover_check` on (the perception service's, while its rolling recording runs: control.recording) a frame also
 says whether another program's window was over any of the game (`Frame.over`: window.over, every window above it in
-the z-order, asked just before the shot and again just after it, as `gamelab recorder` asks around its grabs): the
+the z-order, asked just before the shot and again just after it, as rolling.Recorder.tick asks around its own): the
 grid's points (window.shows, in framecheck.window_problem) miss a window between them (a notification, a small box) and
 one clicks pass through. What perception reads is as before (such a frame is visible all the same); the recording
 keeps none of it.

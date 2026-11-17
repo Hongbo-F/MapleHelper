@@ -15,7 +15,7 @@ have a rolling window copy of things in memory, match fps or fps/2." So:
   D:/MapleHelper-scratch/pconst/hunt-recorder).
 - Never fewer than the old recorder's 10 a second (FLOOR_FPS): while the frame loop gives fewer (a crowd, without the
   native pieces of work/perceive-native: 11.7% of the hunts' 10 s spans live on 2026-10-25 and 26 ran it at 7-10 a
-  second), the recording takes its moments itself, as `gamelab recorder` does (rolling.Recorder.tick: the window looked
+  second), the recording takes its moments itself, as `gamelab recorder` did (rolling.Recorder.tick: the window looked
   at, grabbed with mss, looked at again, else a gap and why), FPS a second, until the loop gives FLOOR_BACK_FPS again;
   the loop's frames meanwhile only counted (a frame of its own between two of the loop's would make the second late).
 - An encoder thread keeps each as its difference from the frame before it (rolling.pack_diff), a whole frame every
@@ -38,23 +38,19 @@ have a rolling window copy of things in memory, match fps or fps/2." So:
   written in the service, it shared the frame loop's Python lock, whatever the writers' priority: see WRITER_PRIORITY)
   on WRITERS threads there, WRITERS_HUNTING while a command that hunts is attached; in the service itself only if that
   process fails.
-- One recorder at a time on the PC (rolling.MUTEX): while `gamelab recorder` holds it the service doesn't record, tries
-  again every MUTEX_RETRY_S and says it's waiting (WAITING in lab/recorder: the babysitter stops the old recorder when
-  it sees it, once it has no Lie Detector's parts or save to write).
+- The only recorder on the PC since S0 (`gamelab recorder`, the old one, deleted with its mutex and hand-off): one
+  perception service at a time (localization.service.MUTEX), so one recording.
 
 What it can't do that the old recorder did: outlive the service. A service that ends (its watchdog's EXIT_STUCK, a
 crash, a restart) loses the 5 minutes it held; the next starts empty.
 """
 
-import json
 import os
 import threading
 import time
 from collections import deque
 from collections.abc import Callable
-from pathlib import Path
 
-from .. import paths
 from ..localization import rate
 from . import rolling
 from .rolling import Item
@@ -86,7 +82,6 @@ FLOOR_WINDOW_S = 1.0
 FLOOR_BACK_FPS = 12.0
 FLOOR_BACK_S = 2.0
 FLOOR_SAY_S = 600.0   # s between the log's lines on the floor taken (the count is in the status file)
-MUTEX_RETRY_S = 10.0  # s between tries for the recorder's mutex while `gamelab recorder` holds it
 WRITERS = 4           # threads a save is encoded on (rolling.ENCODERS) ...
 WRITERS_HUNTING = 2   # ... while a command that hunts is attached
 # The saver's thread priority (and the writers', a save written in the service: `apart` off, or its process failed):
@@ -97,29 +92,25 @@ WRITERS_HUNTING = 2   # ... while a command that hunts is attached
 WRITER_PRIORITY = -2
 GAP_KINDS = ("offset",)  # a frame the frame loop read but whose picture may not be the window's: not kept
 COVERED = "covered"      # a frame with another program's window over the game (Frame.over): a gap, as the recorder's
-WAITING = "waiting.json"  # in lab/recorder: the service waiting for the recorder's mutex (pid, since, updated)
 SOURCE = "the perception service's frames"
 
 
 class Recording:
-    """The rolling recording in the perception service (see the top): `saw` from the frame loop, `start` its threads
-    (the mutex taken first), `close` at the service's end. `title`: the game window's (for its own moments); `game`,
-    `grab`: what those look and grab with (rolling.GameWindow, rolling.ScreenGrab; tests pass fakes); `hunting`: whether
-    a command that hunts is attached (the service's `fast`); `mutex`: the recorders' (rolling.MUTEX by default);
-    `apart`: its saves written in a process of their own (rolling.write_part_apart; False: in this one, as first built);
-    the rest goes to the rolling.Recorder it makes (`box`, `lie_root`, `recent`, `clips`, `clock`: tests' own)."""
+    """The rolling recording in the perception service (see the top): `saw` from the frame loop, `start` its threads,
+    `close` at the service's end. `title`: the game window's (for its own moments); `game`, `grab`: what those look
+    and grab with (rolling.GameWindow, rolling.ScreenGrab; tests pass fakes); `hunting`: whether a command that hunts
+    is attached (the service's `fast`); `apart`: its saves written in a process of their own (rolling.write_part_apart;
+    False: in this one, as first built); the rest goes to the rolling.Recorder it makes (`box`, `lie_root`, `recent`,
+    `clips`, `clock`: tests' own)."""
 
     def __init__(self, title: str = "", *, game=None, grab=None, fps: float = FPS,
-                 hunting: Callable[[], bool] = lambda: False, mutex: str | None = None,
+                 hunting: Callable[[], bool] = lambda: False,
                  log: Callable[[str], None] = print, apart: bool = True, **recorder_kw):
         self.title, self.fps, self.hunting, self.log = title, fps, hunting, log
         self.apart = apart  # its saves written in a process of their own (rolling.write_part_apart)
-        self.mutex = mutex or rolling.MUTEX
         self._game, self._grab, self._kw = game, grab, recorder_kw
         self.clock: Callable[[], float] = recorder_kw.get("clock", time.time)
-        self.box = Path(recorder_kw.get("box") or paths.RECORDER)
         self.recorder: rolling.Recorder | None = None
-        self.handle = None                 # the mutex, once held
         self.dropped = self.late = self.own = self.taken = 0  # frames dropped (queue full), late, own moments, taken
         self.covered = 0                   # the frame loop's frames with another window over the game (gaps)
         self.floor = False                 # its own moments for the floor (the frame loop under FLOOR_FPS)
@@ -138,7 +129,6 @@ class Recording:
         self._key_t = -1e18                # the last whole frame's time (time.time's)
         self._cpu = 0.0                    # s of CPU of the encoder's and the ticks' threads
         self._closing = False
-        self._said_waiting = False
         self._threads: list[threading.Thread] = []
 
     # --- the frame loop's side ------------------------------------------------------------------------------------
@@ -284,16 +274,13 @@ class Recording:
         return True
 
     def _ticks(self) -> None:
-        while not self._closing and not self.take():
-            with self._cond:
-                self._cond.wait_for(lambda: self._closing, MUTEX_RETRY_S)
-        if self._closing:
+        if self._closing or not self.take():
             return
         period, next_at, errors = 1.0 / self.fps, time.monotonic(), 0
         while not self._closing:
             try:
                 self.tick()
-            except Exception as e:  # (as rolling.Recorder.run: a moment that fails stops nothing)
+            except Exception as e:  # (a moment that fails stops nothing: the ring would go with the recording)
                 errors += 1
                 if errors == 1 or errors % 1000 == 0:
                     self.recorder._say(f"recorder: a moment failed ({type(e).__name__}: {e}; {errors} so far)")
@@ -305,17 +292,7 @@ class Recording:
                 self._cond.wait_for(lambda: self._closing, max(0.0, wait))
 
     def take(self) -> bool:
-        """The recorders' mutex taken, and the recorder made (True); else (`gamelab recorder` holds it) WAITING said in
-        lab/recorder, for the babysitter."""
-        handle = rolling.only_one(self.mutex)
-        if handle is None:
-            self._waiting()
-            return False
-        self.handle = handle
-        try:
-            (self.box / WAITING).unlink(missing_ok=True)
-        except OSError:
-            pass
+        """The recorder made (True; its ticks' thread makes it as it starts)."""
         kw = dict(self._kw)
         kw.setdefault("ring", rolling.Ring(max_items=int(2 * rolling.SECONDS * self.fps)))
         from ..perception import frames  # (its walk up the z-order with Python's lock kept: frames._overs)
@@ -328,22 +305,6 @@ class Recording:
                            f"second, the last {self.recorder.ring.seconds / 60:g} minutes kept in memory; `python -m "
                            f"gamelab save-recent` saves them; status: {self.recorder.status_path}")
         return True
-
-    def _waiting(self) -> None:
-        now = self.clock()
-        info = {"pid": os.getpid(), "since": getattr(self, "_waiting_since", now), "updated": now}
-        self._waiting_since = info["since"]
-        try:
-            self.box.mkdir(parents=True, exist_ok=True)
-            tmp = self.box / (WAITING + ".tmp")
-            tmp.write_text(json.dumps(info), encoding="utf-8")
-            os.replace(tmp, self.box / WAITING)
-        except OSError:
-            pass
-        if not self._said_waiting:
-            self._said_waiting = True
-            self.log(f"{time.strftime('%H:%M:%S')} recorder: `gamelab recorder` is running (its mutex held): the "
-                     f"service records once it's stopped (the babysitter stops it), trying every {MUTEX_RETRY_S:g} s")
 
     def writers(self) -> int:
         return WRITERS_HUNTING if self.hunting() else WRITERS
@@ -358,7 +319,7 @@ class Recording:
     # --- starting, stopping -------------------------------------------------------------------------------------------
 
     def start(self, hunting: Callable[[], bool] | None = None) -> None:
-        """Its threads: the ticks (which take the mutex first) and the encoder."""
+        """Its threads: the ticks (which make the recorder first: `take`) and the encoder."""
         if hunting is not None:
             self.hunting = hunting
         for target, name in ((self._ticks, "perceive-recording"), (self._encoder, "perceive-recording-encoder")):
@@ -370,7 +331,7 @@ class Recording:
         """For the service's console line: what it keeps."""
         rec = self.recorder
         if rec is None:
-            return "; not recording (`gamelab recorder` runs)" if self.handle is None and self._said_waiting else ""
+            return ""
         return (f"; recording: {rec.ring.span():.0f} s kept ({rec.ring.bytes / 1024 ** 3:.2f} GB)"
                 + (f", {self.dropped} frames dropped" if self.dropped else "")
                 + (f", its own grabs now (the frame loop under {FLOOR_FPS:g} a second)" if self.floor else "")
@@ -378,7 +339,7 @@ class Recording:
 
     def close(self, timeout: float = 120.0) -> None:
         """Its threads stopped, then the recorder closed (the saves queued written, the clips cut short, its status
-        saying it stopped), the mutex let go."""
+        saying it stopped)."""
         with self._cond:
             self._closing = True
             self._q.clear()
@@ -387,6 +348,3 @@ class Recording:
             thread.join(5.0)
         if self.recorder is not None:
             self.recorder.close(timeout)
-        if self.handle is not None:
-            rolling.let_go(self.handle)
-            self.handle = None

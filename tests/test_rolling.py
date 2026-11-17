@@ -802,10 +802,14 @@ def test_disk_is_bounded_the_oldest_saves_go_and_a_lie_detector_cycle_counts_its
     rec.close()
 
 
-def test_run_ticks_10_times_a_second_and_leaves_a_status_saying_it_stopped(tmp_path):
+def test_a_closed_recorder_leaves_a_status_saying_it_stopped(tmp_path):
     rec = recorder(tmp_path, clock=time.time)
-    rec.run(0.55)
-    assert 5 <= len(rec.ring.items) <= 7
+    for _ in range(6):  # (as the service's ticks: Recording.tick, a moment and a poll)
+        rec.tick()
+        rec.poll()
+        time.sleep(0.1)
+    rec.close()
+    assert len(rec.ring.items) == 6
     st = rolling.read_status(tmp_path / "recorder")
     assert st["stopped"] is True and st["showing"] is True and st["frames"] == len(rec.ring.items)
     assert rolling.running(tmp_path / "recorder") is None
@@ -819,7 +823,7 @@ def test_the_status_is_written_though_a_reader_has_it_open_for_a_moment(tmp_path
     rec.write_status()
     path = tmp_path / "recorder" / "status.json"
     monkeypatch.setattr(rolling, "STATUS_TRIES", 2)
-    with open(path, encoding="utf-8"):  # `recorder --status` reading it: Windows won't replace it meanwhile
+    with open(path, encoding="utf-8"):  # `save-recent --status` reading it: Windows won't replace it meanwhile
         rec.write_status(stopped=True)
     assert rolling.read_status(tmp_path / "recorder")["stopped"] is False
     assert "couldn't write its status" in rec.said[-1]
@@ -860,9 +864,3 @@ def test_a_saved_part_makes_a_sheet_and_a_video_and_so_does_a_lie_detector_recor
     assert [(t, f.name, label) for t, f, label in rec.frames] == [(0.0, "00000.jpg", "0.00s"), (0.5, "00001.jpg", "0.50s")]
     assert rec.gaps == [(0.25, 0.25, "covered")]
     assert recordings.folder_video(rec, cycle / "video.mp4") == 6
-
-
-def test_only_one_recorder_runs_at_a_time():
-    name = f"Local\\gamelab-rolling-recorder-test-{os.getpid()}"
-    first = rolling.only_one(name)
-    assert first is not None and rolling.only_one(name) is None

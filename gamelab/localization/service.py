@@ -170,7 +170,7 @@ def log_path() -> Path:
 
 def only_one(name: str = MUTEX):
     """A named mutex held for as long as this process runs, so only one service runs on the PC: its handle, or None if
-    another service holds it (control.rolling.only_one's way)."""
+    another service holds it (control.player.only_one's way)."""
     if sys.platform != "win32":
         return True
     from ctypes import wintypes

@@ -1036,8 +1036,8 @@ SYNCHRONIZE = 0x00100000
 
 def only_one(name: str = MUTEX):
     """A named mutex held for as long as this process runs, so only one player runs on the PC: its handle, or None if
-    another player holds it (control.rolling.only_one's way; an elevated player's is refused to one not elevated, which
-    says as much)."""
+    another player holds it (localization.service.only_one's way; an elevated player's is refused to one not
+    elevated, which says as much)."""
     if sys.platform != "win32":
         return True
     from ctypes import wintypes

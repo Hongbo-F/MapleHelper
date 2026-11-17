@@ -116,9 +116,6 @@ def offline(monkeypatch, tmp_path):
     from gamelab.control import window_size
     monkeypatch.setattr(window_size, "WINDOW_TRIES", tmp_path / "window_tries.json")
     monkeypatch.setattr(window_size, "LOCK", f"Local\\gamelab-window-fix-test-{os.getpid()}-{tmp_path.name}")
-    # Nor the recorders' mutex (the one `gamelab recorder` or the perception service's recording holds on the PC).
-    from gamelab.control import rolling
-    monkeypatch.setattr(rolling, "MUTEX", f"Local\\gamelab-rolling-recorder-test-{os.getpid()}-{tmp_path.name}")
     # Nor `gamelab character use`'s choice of who plays (the tests play the thief unless they say otherwise), and
     # who plays as a test resolves her is its own: the process's is the thief's, her physics loaded as hers first.
     from gamelab import character

@@ -4,13 +4,14 @@ game wanting an answer within 10 s, and nothing recorded it (the player's Lie De
 the mouse mini-game and the Truth Booth, and records only once it has seen one). It was the image quiz: since
 2026-10-25 the player knows it and its warning, and the mini-game's notice, so their alarms are saved as any.
 
-`python -m gamelab recorder` runs it (README: The rolling recording), at below-normal priority, kept running by the
+`python -m gamelab recorder` ran it (README: The rolling recording), at below-normal priority, kept running by the
 babysitter, hunts or not. Since 2026-10-26 the perception service keeps it instead, from its own frames (the user:
 "The recording should probably just take frames from within the same perception process to have a rolling window copy
 of things in memory, match fps or fps/2"): control.recording feeds a Recorder here from outside (`add`), every
 other frame of its 30 a second, each kept as its difference from the one before (`pack_diff`; a whole frame every
-second: a chain, decoded whole, `decode`), and takes a moment itself as this recorder does (`tick`) while the service
-has no frame of the game to give. One recorder at a time, whichever (MUTEX). What it keeps is saved:
+second: a chain, decoded whole, `decode`), and takes a moment itself (`tick`) while the service has no frame of the
+game to give. The service's is the only recording on the PC (one service at a time: localization.service.MUTEX; the
+old command, its mutex and its hand-off to the service went in S0). What it keeps is saved:
   - on a Lie Detector alarm (control.alarm's ALARM.json, written by the player's watchdog, whatever form it was seen
     as: its `form`): the 5 minutes before it, and on until the player's own recording of it has begun, go into that
     recording's folder as `before/`
@@ -48,10 +49,11 @@ asked before the grab and again after it) leaves the frame as it was grabbed, an
 ("covered"). Until 2026-11-01 any window over any of it, or the game not in front, made the moment a gap. It reads the screen only: no keys, no clicks, and it never brings the game
 forward.
 
-Captured with mss, not DXGI desktop duplication: duplications of a monitor are limited (on 2026-10-24, with `watch` and
-`pet` running, two more opened and a third failed: DuplicateOutput 0x887A0022, DXGI_ERROR_NOT_CURRENTLY_AVAILABLE). One
-held all the time would leave a hunt's looks and its feed one fewer, and one that failed to open falls back to mss for
-capture.RETRY_S (17 ms looks). mss takes none; its grab costs 2-3 ms more CPU (README: The rolling recording).
+Its own moments (`tick`) are captured with mss, not DXGI desktop duplication: duplications of a monitor are limited (on
+2026-10-24, with `watch` and `pet` running, two more opened and a third failed: DuplicateOutput 0x887A0022,
+DXGI_ERROR_NOT_CURRENTLY_AVAILABLE). One held all the time would leave a hunt's looks and its feed one fewer, and one
+that failed to open falls back to mss for capture.RETRY_S (17 ms looks). mss takes none; its grab costs 2-3 ms more
+CPU (README: The rolling recording).
 
 Imports: numpy, OpenCV, the shared modules, and control.alarm and
 control.lie_recorder (the JPEG settings, the Lie Detector's folders, and pruning a folder of recordings: `recent/`, and
@@ -129,7 +131,7 @@ MAX_BYTES = 4 * 1024 ** 3
 MAX_ITEMS = int(2 * SECONDS * FPS)  # moments kept at most whatever the clock does (it can be set back)
 RECENT_KEEP_BYTES = 20 * 1024 ** 3  # save-recent's saves: the oldest go, when one is made, past this (5 GB until the user asked for 20, 2026-10-29)
 ALARM_POLL_S = 0.5    # how often it looks for a new Lie Detector alarm
-STATUS_S = 5.0        # how often it writes its status file (what `recorder --status` and `save-recent` read)
+STATUS_S = 5.0        # how often it writes its status file (what `save-recent` and `save-recent --status` read)
 STATUS_STALE_S = 30.0  # a status file older than this: no recorder is running
 STATUS_TRIES, STATUS_RETRY_S = 5, 0.02  # a status file held open by a reader: tried again this often, this far apart
 LOG_EVERY_S = 600.0   # a line in its log this often: what it keeps, its rate and its cost
@@ -185,9 +187,7 @@ ASK_WAIT_S = 180.0    # ... and answers within this (writing 5 minutes of frames
 BEFORE = "before"     # the part in a Lie Detector recording's folder
 INDEX, SUMMARY = "index.jsonl", "summary.json"
 STAMP = lie_recorder.STAMP
-MUTEX = "Local\\gamelab-rolling-recorder"  # one recorder at a time on this PC (`only_one`)
 BELOW_NORMAL = 0x4000  # Windows' BELOW_NORMAL_PRIORITY_CLASS
-ERROR_ALREADY_EXISTS = 183
 NAME_CHARS = re.compile(r"[^A-Za-z0-9_-]+")
 
 
@@ -491,7 +491,7 @@ def encode(frame: np.ndarray, png: bool = False) -> bytes:
 
 class Recorder:
     """The rolling recording: `tick` takes a moment (a frame, or a gap and why), `poll` looks at the inbox, the alarm
-    and the status between ticks, `run` does both FPS times a second. Saves are written on a thread of their own, one
+    and the status between ticks (control.recording's ticks call them). Saves are written on a thread of their own, one
     after the other (`flush` waits for them). `game` says whether the screen shows the game (GameWindow), `grab`
     grabs a box of the screen (ScreenGrab); tests pass fakes, and their own folders: `box` (the inbox, the outbox and
     the status file: paths.RECORDER), `lie_root` (paths.LIE_RECORDINGS), `recent` (paths.RECENT), `clips`
@@ -638,35 +638,6 @@ class Recorder:
         if now >= self._next_log:
             self._next_log = now + LOG_EVERY_S
             self._say("recorder: " + self.summary())
-
-    def run(self, seconds: float | None = None) -> None:
-        """Tick and poll FPS times a second, for `seconds` or until Ctrl+C; then `close`. Behind (a save, the PC
-        busy), it goes on from now: no moments are made up."""
-        period = 1.0 / self.fps
-        start = next_at = time.monotonic()
-        self._say(f"recorder: the game's window {self.fps:g} times a second, the last {self.ring.seconds / 60:g} "
-                  f"minutes kept in memory (at most {self.ring.max_bytes / 1024 ** 3:g} GB); `python -m gamelab "
-                  f"save-recent` saves them; status: {self.status_path}")
-        errors = 0
-        try:
-            while seconds is None or time.monotonic() - start < seconds:
-                try:
-                    self.tick()
-                    self.poll()
-                except Exception as e:  # (nothing that goes wrong in a moment stops the recording: its ring would go)
-                    errors += 1
-                    if errors == 1 or errors % 1000 == 0:
-                        self._say(f"recorder: a moment failed ({type(e).__name__}: {e}; {errors} so far)")
-                next_at += period
-                wait = next_at - time.monotonic()
-                if wait > 0:
-                    time.sleep(wait)
-                elif wait < -period:
-                    next_at = time.monotonic()
-        except KeyboardInterrupt:
-            pass
-        finally:
-            self.close()
 
     def check_alarm(self) -> None:
         """A Lie Detector alarm not seen before (by its time): what the ring holds now, and what comes in its first
@@ -1007,14 +978,14 @@ class Recorder:
                 "trimmed": self.ring.trimmed,
                 "gaps_s": {k: round(v / self.fps, 1) for k, v in self.ring.gaps().items()},
                 **self._rate, "saves": self.saves, "last_save": self.last_save,
-                # (what it still has to write: a babysitter stops it only with none, babysit3.ps1)
+                # (what it still has to write)
                 "pending_clips": len(self.pending_clips), "saves_waiting": self.jobs.unfinished_tasks,
                 "max_bytes": self.ring.max_bytes, "seconds": self.ring.seconds, "fps_asked": self.fps,
                 "source": self.source, **(self.extra() if self.extra is not None else {})}
 
     def write_status(self, stopped: bool = False) -> None:
         """The status file, put in place whole. Windows refuses to replace a file another program has open, as
-        `recorder --status` has it for a moment (seen on 2026-10-24: the status saying it stopped was lost so): tried
+        `save-recent --status` has it for a moment (seen on 2026-10-24: the status saying it stopped was lost so): tried
         again STATUS_TRIES times STATUS_RETRY_S apart."""
         tmp = self.status_path.with_suffix(".tmp")
         try:
@@ -1124,7 +1095,7 @@ NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW
 def write_part_apart(folder: Path, items: list[Item], info: dict, fps: float = FPS, png: bool = False,
                      encoders: int = ENCODERS, log: Callable[[str], None] = print) -> dict:
     """write_part in a process of its own (`python -m gamelab.control.partwriter`, below normal priority, or Idle if
-    this process is: as `gamelab recorder` ran), the moments handed down its stdin (pickled, the frames' compressed
+    this process is), the moments handed down its stdin (pickled, the frames' compressed
     bytes as they are) and the summary back on its stdout: the perception service's saves, so that none shares its
     Python lock with the frame loop. Written in the service itself, a save of 120 s during a hunt replayed made the
     frame loop's steps wait 18-21 ms (median) against 1-2 outside it, 8.4-9.7 frames a second against 13.0-14.3, the
@@ -1242,8 +1213,8 @@ def ask(seconds: float = SECONDS, name: str | None = None, box: Path | None = No
     box = Path(box or paths.RECORDER)
     if running(box) is None:
         raise NotRunning(f"no recorder is running (its status file, {box / 'status.json'}, is missing, says it stopped "
-                         f"or is older than {STATUS_STALE_S:g} s): start it with `python -m gamelab recorder` from a "
-                         "checkout whose gamelab/lab is the player's (the babysitter keeps it running)")
+                         f"or is older than {STATUS_STALE_S:g} s): the perception service records (`python -m gamelab "
+                         "perceive`, not --no-record, from a checkout whose gamelab/lab is the player's)")
     inbox, outbox = box / "inbox", box / "outbox"
     inbox.mkdir(parents=True, exist_ok=True)
     rid = f"{time.strftime('%H%M%S')}_{uuid.uuid4().hex[:6]}"
@@ -1268,7 +1239,7 @@ def ask(seconds: float = SECONDS, name: str | None = None, box: Path | None = No
             except FileNotFoundError:  # taken just now
                 continue
             raise NotRunning(f"the recorder didn't take the request within {taken_s:g} s (stopped, or stuck?): see "
-                             f"`python -m gamelab recorder --status`")
+                             f"`python -m gamelab save-recent --status`")
         if waited > wait_s:
             raise RuntimeError(f"the recorder took the request but hasn't answered within {wait_s:g} s: its log says "
                                "why (the save may still be written)")
@@ -1276,7 +1247,7 @@ def ask(seconds: float = SECONDS, name: str | None = None, box: Path | None = No
 
 
 def status_lines(box: Path | None = None, now: float | None = None) -> list[str]:
-    """What `recorder --status` prints."""
+    """What `save-recent --status` prints."""
     st = read_status(box)
     if st is None:
         return [f"no recorder status in {Path(box or paths.RECORDER)}: it hasn't run here"]
@@ -1303,44 +1274,3 @@ def status_lines(box: Path | None = None, now: float | None = None) -> list[str]
                  + (f"; to write: {st.get('saves_waiting', 0)} saves, {st.get('pending_clips', 0)} alarms' clips"
                     if st.get("saves_waiting") or st.get("pending_clips") else ""))
     return lines
-
-
-# --- running it -----------------------------------------------------------------------------------------------------
-
-def only_one(name: str = MUTEX):
-    """A named mutex held for as long as this process runs, so only one recorder runs on the PC: its handle, or None if
-    another recorder holds it."""
-    if sys.platform != "win32":
-        return True
-    from ctypes import wintypes
-    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    k32.CreateMutexW.restype = wintypes.HANDLE
-    k32.CreateMutexW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR)
-    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
-    handle = k32.CreateMutexW(None, False, name)
-    if not handle:
-        raise ctypes.WinError(ctypes.get_last_error())
-    if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
-        k32.CloseHandle(handle)
-        return None
-    return handle
-
-
-def let_go(handle) -> None:
-    """A mutex `only_one` gave, let go before the process ends (the perception service's recording, closed)."""
-    if sys.platform == "win32" and handle not in (None, True):
-        from ctypes import wintypes
-        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        k32.CloseHandle.argtypes = (wintypes.HANDLE,)
-        k32.CloseHandle(handle)
-
-
-def quiet() -> None:
-    """This process at below-normal priority (the game, the hunt and its feed come first) and OpenCV on one thread, as
-    the feed's child runs (localization.feed.quiet)."""
-    if sys.platform == "win32":
-        k = ctypes.windll.kernel32
-        k.GetCurrentProcess.restype = ctypes.c_void_p
-        k.SetPriorityClass.argtypes = (ctypes.c_void_p, ctypes.c_uint)
-        k.SetPriorityClass(k.GetCurrentProcess(), BELOW_NORMAL)
-    cv2.setNumThreads(1)

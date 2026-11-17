@@ -57,7 +57,7 @@ HERS_NOT_YET = {"lock": "its lock measurements are the thief's throws (her Magic
 # play the one chosen (the babysitter starts the first two with no --character: `character use` and their restart
 # switch them), and a command that hunts refuses a service perceiving another character than hers (_perceives_her). On
 # saved frames (`perceive --frames`, its own pipe, offline) it's anyone's.
-IN_GAME = GAME_COMMANDS | {"pet", "perceive", "watch", "recorder", "save-recent", "spot"}
+IN_GAME = GAME_COMMANDS | {"pet", "perceive", "watch", "save-recent", "spot"}
 FOLLOW_CHOICE = {"perceive", "pet"}
 LIE_DETECTOR_EXIT = 3   # exit code after the Lie Detector stopped a command (the safety stop's: behavior.safety.EXIT,
                         # out of darts': behavior.darts.EXIT)
@@ -2600,8 +2600,8 @@ def cmd_perceive(args) -> int:
     it saw handed to every command (its clients) and published for the mini-map (lab/telemetry/<time>-perceive.jsonl).
     It never sends a key and never brings the game forward, and waits for the game window when there's none. One at a
     time on the PC; it ends itself if its frame loop hangs (service.STUCK_S), for the babysitter or a command to start
-    another. It keeps the rolling recording (control.recording: its frames 15 times a second, the last 5 minutes,
-    what `gamelab recorder` kept) unless --no-record, once no `gamelab recorder` runs; and while the Lie Detector's
+    another. It keeps the rolling recording (control.recording: its frames 15 times a second, the last 5 minutes)
+    unless --no-record, the only recording on the PC; and while the Lie Detector's
     alarm is up, the mini-game's target followed on its frames, the cursor moved to it with a generated trail and the
     answers written down (control.lie_tracking). With --frames, saved frames
     instead of the game, round and round, nothing published or recorded (offline), at a pipe, mutex and info file of its
@@ -2672,29 +2672,15 @@ def cmd_perceive(args) -> int:
 
 # --- the rolling recording -------------------------------------------------------------------------------
 
-def cmd_recorder(args) -> int:
-    """The rolling recording (control.rolling): the game's window 10 times a second, the last 5 minutes kept in memory,
-    saved on a Lie Detector alarm and by `save-recent`; until Ctrl+C. Reads the screen only: no keys, and the game is
-    never brought forward. With --status, how the running one is doing."""
+def cmd_save_recent(args) -> int:
+    """The running recorder's last --seconds saved to gamelab/lab/recent/<time>[-name]/ (frames, index, summary): it's
+    asked through its inbox, and the folder is printed last. With --status, how the perception service's recording is
+    doing (its status file: rolling.status_lines), nothing saved."""
+    from .analysis import disk
     from .control import rolling
     if args.status:
         print("\n".join(rolling.status_lines()))
         return 0
-    lock = rolling.only_one()  # held until the process ends
-    if lock is None:
-        print("a recorder is running already (one at a time): `recorder --status` says how it's doing")
-        return 0
-    rolling.quiet()
-    rec = rolling.Recorder(rolling.GameWindow(_game_title()), rolling.ScreenGrab(), log=lambda m: print(m, flush=True))
-    rec.run(args.minutes * 60 if args.minutes else None)
-    return 0
-
-
-def cmd_save_recent(args) -> int:
-    """The running recorder's last --seconds saved to gamelab/lab/recent/<time>[-name]/ (frames, index, summary): it's
-    asked through its inbox, and the folder is printed last."""
-    from .analysis import disk
-    from .control import rolling
     try:
         out = rolling.ask(args.seconds, args.name, png=args.png)
     except rolling.NotRunning as e:
@@ -3205,8 +3191,8 @@ def build_parser() -> argparse.ArgumentParser:
                                     "looked at instead of the game, round and round (offline)")
     s.add_argument("--hold", type=int, default=30, help="--frames: each looked at this many times in a row")
     s.add_argument("--minutes", type=float, default=0, help="stop after this long (default: Ctrl+C)")
-    s.add_argument("--no-record", action="store_true", help="without the rolling recording (`gamelab recorder` keeps "
-                                                            "it then)")
+    s.add_argument("--no-record", action="store_true", help="without the rolling recording (then nothing records: "
+                                                            "no alarm clip, no save-recent)")
     s.set_defaults(func=cmd_perceive)
 
     s = sub.add_parser("watch", help="look at the game every frame with no command running (her place, the monsters "
@@ -3341,16 +3327,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--map", type=int, default=DEFAULT_MAP)
     s.set_defaults(func=cmd_bodies)
 
-    s = sub.add_parser("recorder", help="the rolling recording: the game's window 10 times a second, the last 5 "
-                                        "minutes kept in memory, saved on a Lie Detector alarm and by save-recent; "
-                                        "reads the screen only (no keys, never brings the game forward)")
-    s.add_argument("--status", action="store_true", help="how the running recorder is doing (starts none)")
-    s.add_argument("--minutes", type=float, default=0, help="stop after this long (default: Ctrl+C)")
-    s.set_defaults(func=cmd_recorder)
-    s = sub.add_parser("save-recent", help="save the running recorder's last minutes to gamelab/lab/recent/<time>/ "
-                                           "(frames, index, summary) and print the folder")
+    s = sub.add_parser("save-recent", help="save the perception service's recording's last minutes to "
+                                           "gamelab/lab/recent/<time>/ (frames, index, summary) and print the folder")
     s.add_argument("--seconds", type=float, default=300.0, help="how far back (default 300, all it keeps)")
     s.add_argument("--name", help="a word added to the folder's name")
+    s.add_argument("--status", action="store_true", help="how the perception service's recording is doing (its "
+                                                         "status file); saves nothing")
     s.add_argument("--png", action="store_true", help="the frames lossless (PNG, about 800 KB a frame) instead of "
                    "JPEG: a dataset's (the 5 GB the saves keep counts them too: move a save out of lab/recent)")
     s.set_defaults(func=cmd_save_recent)

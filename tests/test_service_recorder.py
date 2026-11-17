@@ -4,9 +4,8 @@ going whole from the ring and a save starting at a whole frame; a moment of its 
 gap and why) while the frame loop has no frame of the game, and while it gives fewer than the old recorder's 10 a
 second (the floor); only frames of the game, none with another window over it (a gap: covered), none not asked about;
 never waiting on the frame loop; the alarm's `before/` and clip and `save-recent` as the recorder wrote them, with each
-frame's number; one recorder at a time (the mutex), the service saying it waits; and the service feeding it, its
-screen's frames asked about the windows over the game. Fake windows, grabs and clocks, temp folders: nothing touches
-the game or the screen."""
+frame's number; and the service feeding it, its screen's frames asked about the windows over the game. Fake windows,
+grabs and clocks, temp folders: nothing touches the game or the screen."""
 
 import json
 import os
@@ -45,8 +44,7 @@ def frame_n(n: int) -> np.ndarray:
 def made(tmp_path, n=0, **kw) -> Recording:
     said = []
     kw.setdefault("clock", Clock())
-    rec = Recording("MapleStory", game=kw.pop("game", Game()), grab=kw.pop("grab", Grab()),
-                    mutex=f"Local\\gamelab-rolling-test-{os.getpid()}-{tmp_path.name}-{n}", log=said.append,
+    rec = Recording("MapleStory", game=kw.pop("game", Game()), grab=kw.pop("grab", Grab()), log=said.append,
                     box=tmp_path / "recorder", lie_root=tmp_path / "lie_detector", recent=tmp_path / "recent",
                     clips=tmp_path / "alarm_clips", **kw)
     rec.said = said
@@ -385,26 +383,6 @@ def test_save_recent_writes_the_services_frames_as_the_recorder_wrote_its_own(tm
     lines = rolling.status_lines(tmp_path / "recorder")
     assert any(recording.SOURCE in line and "15 a second" in line for line in lines)
     rec.close()
-
-
-def test_one_recorder_at_a_time_the_service_waits_for_the_recorders_mutex_and_says_so(tmp_path):
-    rec = made(tmp_path, 1)
-    held = rolling.only_one(rec.mutex)  # `gamelab recorder` running
-    assert held is not None
-    assert not rec.take() and rec.recorder is None
-    waiting = json.loads((tmp_path / "recorder" / recording.WAITING).read_text(encoding="utf-8"))
-    assert waiting["pid"] == os.getpid() and any("`gamelab recorder` is running" in m for m in rec.said)
-    rec.saw(_st(1), shown(1, time.monotonic()), 1)  # not recording: nothing taken, nothing waits
-    assert not rec._q and "not recording" in rec.line()
-    rolling.let_go(held)  # (the babysitter stopped it)
-    assert rec.take() and rec.recorder is not None
-    assert not (tmp_path / "recorder" / recording.WAITING).exists()
-    assert rolling.only_one(rec.mutex) is None  # held by the service now: `gamelab recorder` says one runs
-    rec.close()
-    again = rolling.only_one(rec.mutex)
-    assert again is not None
-    rolling.let_go(again)
-    assert json.loads((tmp_path / "recorder" / "status.json").read_text(encoding="utf-8"))["stopped"]
 
 
 def test_the_service_hands_its_frames_to_the_recording_with_their_numbers(tmp_path):

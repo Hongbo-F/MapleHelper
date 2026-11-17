@@ -17,7 +17,7 @@ OTHER_RATES = {("localization/rate.py", "HZ"),             # the one
                ("localization/feed.py", "GAME_HZ"),        # the game's own 60
                ("control/recording.py", "FLOOR_FPS"),      # the old recorder's floor, which the recording keeps
                ("control/recording.py", "FLOOR_BACK_FPS"),
-               ("control/rolling.py", "FPS"),              # `gamelab recorder`'s own grabs, 10 a second
+               ("control/rolling.py", "FPS"),              # the recorder's default (the service passes its own)
                ("localization/locate.py", "PROTO_DT")}     # the prototype's frames' gap, its counts' unit
 
 

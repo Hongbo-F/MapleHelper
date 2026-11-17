@@ -25,7 +25,7 @@ def main() -> int:
         import cv2
 
         from .rolling import Item, low_priority, write_part
-        cv2.setNumThreads(1)  # (as `gamelab recorder` ran, rolling.quiet: its writers are the threads)
+        cv2.setNumThreads(1)  # (its writers are the threads)
         low_priority(LOWEST)
         stdin = sys.stdin.buffer
         head = pickle.load(stdin)
