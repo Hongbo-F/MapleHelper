@@ -42,7 +42,7 @@ from .mobs import OPAQUE
 DIE_GOOD = 0.7      # die1/1-3 matched this well around a track's feet: it's dying
 DIE0_GOOD = 0.6     # die1/0 (the standing picture, eyes shut) this well, on a track not re-found in the frame
 REFOUND_UNDER = 0.9  # a track found this well in the frame is alive: not looked at (tuned on the re-finds' scores,
-                     # mobs.REFIND_GOOD; since 2026-10-30 its whole-screen detection's)
+                     # their bar of 0.9: they went in S0; since 2026-10-30 its whole-screen detection's)
 RECENT_S = 0.6      # a track lost this recently is looked at
 PAD = 16         # look-frame px at 1366x768 (a game px each) around where its feet would be: 8 lost 8 of 106
 # s at least between two looks at a track: once a frame at the perception service's 15 a second (66.7 ms apart; less than

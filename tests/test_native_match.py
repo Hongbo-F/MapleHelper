@@ -1,12 +1,10 @@
 """The masked colour match in C (gamelab/native.c's mm_*, through perception.match) against OpenCV's: on the windows the
-monster search, its re-finds and the drops' search match on frames of the game with the first map's pictures drawn as
+monster search and the drops' search match on frames of the game with the first map's pictures drawn as
 the game draws them (analysis.pasted), at the game's own 1366x768 and stretched to 1920x1080 (half size): the best place
 the same, the score within 3e-5 of OpenCV's wherever either scores 0.5 or more (more apart only in windows about flat,
 where OpenCV's float32 sums lose digits); flat and constant pictures, ties, a template too big for the int32 sums at
-once, AVX2 against plain C (and OpenCV's without AVX2); the re-finds' answers the same with the C off, and the matches
-of a re-find handed over in one call only as far as they're looked at."""
-
-import dataclasses
+once, AVX2 against plain C (and OpenCV's without AVX2); and the matches of a list of pictures handed over in one call
+only as far as they're looked at."""
 
 import cv2
 import numpy as np
@@ -97,24 +95,19 @@ class Recorder:
         return {"worst": worst, "near": near, "places": places, "matches": n}
 
 
-def tallies(result: dict) -> dict:
-    return {name: {step: dataclasses.replace(r, times=[]) for step, r in steps.items()}
-            for name, steps in result.items()}
-
-
-def test_the_c_scores_what_a_search_and_its_refinds_match_as_opencv_does(first_map, monkeypatch):
+def test_the_c_scores_what_a_search_matches_as_opencv_does(first_map, monkeypatch):
     needs_game_data()
     rec = Recorder(monkeypatch)
     native_det = sprites.detector_for(first_map, NATIVE)
     stretched_det = sprites.detector_for(first_map, STRETCHED)
     backgrounds = [frame(n) for n in FRAMES]
-    result = pasted.refinds(backgrounds, {"native": (native_det, NATIVE), "stretched": (stretched_det, STRETCHED)},
-                            sprites.folder_for(1.0), (140, 75), seed=4, kinds={"pig"})
+    result = pasted.monsters(backgrounds, {"native": (native_det, NATIVE), "stretched": (stretched_det, STRETCHED)},
+                             sprites.folder_for(1.0), (140, 75), seed=4, kinds={"pig"})
     got = rec.compare()
     # (9.5e-7 on a crowd's frames: native.c. Here up to 1.1e-5, in windows a few levels from flat, where OpenCV's
     # float32 sums lose digits: D:/MapleHelper-scratch/pconst/pnative/diff_where.py)
-    assert got["matches"] > 3000 and got["places"] == 0 and got["near"][3] < 3e-5 and got["worst"][3] < 3e-5, got
-    assert result["native"]["unchanged"].found == result["native"]["unchanged"].n > 10
+    assert got["matches"] > 4000 and got["places"] == 0 and got["near"][3] < 3e-5 and got["worst"][3] < 3e-5, got
+    assert [(t["pig"].drawn, t["pig"].found) for t in result["tally"].values()] == [(28, 28), (28, 28)]
 
 
 def test_the_c_scores_the_drops_strips_on_brightness_as_opencv_does(first_map, monkeypatch):
@@ -126,21 +119,6 @@ def test_the_c_scores_the_drops_strips_on_brightness_as_opencv_does(first_map, m
     # (up to 1.0e-4 at scores of 0.24-0.32, where a strip is about flat: its spread 3 grey levels)
     assert got["matches"] > 500 and got["places"] == 0 and got["near"][1] < 3e-5 and got["worst"][1] < 3e-4, got
     assert all(t.found == t.drawn for t in result["tally"]["native"].values())
-
-
-def test_with_the_c_off_the_refinds_come_out_the_same(first_map, monkeypatch):
-    needs_game_data()
-    backgrounds = [frame(n) for n in FRAMES]
-
-    def run():
-        det = sprites.detector_for(first_map, NATIVE)
-        return tallies(pasted.refinds(backgrounds, {"native": (det, NATIVE)}, sprites.folder_for(1.0), (140, 75),
-                                      seed=5, kinds={"orange-mushroom"}))
-
-    with_c = run()
-    monkeypatch.setattr(native, "USE", False)
-    assert native.lib() is None and match.prepared(np.zeros((2, 2, 3), np.uint8), np.ones((2, 2, 3), np.uint8)) is None
-    assert run() == with_c
 
 
 # --- the score's edges ----------------------------------------------------------------------------------------------
@@ -321,7 +299,7 @@ def cut_out(seed: int, size, tsize, cn: int, at, empty=()):
 
 
 @pytest.mark.parametrize("size, tsize, cn, at, empty", [
-    ((98, 102), (52, 56), 3, (20, 30), ()),       # a re-find's window and picture (REFIND_PAD 16 around 66 x 70)
+    ((98, 102), (52, 56), 3, (20, 30), ()),       # a re-find's window and picture (16 px around 66 x 70)
     ((98, 102), (52, 56), 1, (20, 30), ()),       # on brightness
     ((52, 56), (52, 56), 3, (0, 0), ()),          # the window the template's size: one place
     ((60, 128), (40, 128), 3, (11, 0), (0, 1, 39)),  # a picture as wide as a plane, its first two and last rows empty
@@ -393,22 +371,3 @@ def test_by_transform_a_call_stops_at_the_first_picture_reaching_stop_and_ties_g
         assert len(everything) == 3 and everything[0] == everything[2] == (1.0, 60, 10) and everything[1][0] < 0.9
     flat = np.zeros_like(image)  # every place -1: the first
     assert ways("transform", lambda: native.best_matches(flat, ready[:1])) == [(-1.0, 0, 0)]
-
-
-def test_the_refinds_matches_by_transform_are_place_by_places_and_plain_cs_to_the_bit(first_map, monkeypatch,
-                                                                                     ways):
-    needs_game_data()
-    rec = Recorder(monkeypatch)
-    det = sprites.detector_for(first_map, NATIVE)
-    ways("transform", lambda: pasted.refinds([frame(n) for n in FRAMES], {"native": (det, NATIVE)},
-                                             sprites.folder_for(1.0), (140, 75), seed=6, kinds={"pig"}))
-    transformed = 0
-    for i, (kind, image, ready, out) in enumerate(list(rec.calls)):
-        if kind != "best":
-            continue
-        transformed += any(native.lib().mm_transformed(r.address) for r in ready)
-        again = ways("place by place", lambda: native.best_matches(image, ready))
-        assert bits(out) == bits(again[:len(out)]), i
-        if i % 10 == 0:  # (plain C is slow)
-            assert bits(out) == bits(ways("plain C", lambda: native.best_matches(image, ready))[:len(out)]), i
-    assert transformed > 100

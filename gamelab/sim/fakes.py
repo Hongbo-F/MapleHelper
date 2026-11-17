@@ -60,7 +60,7 @@ from ..perception.messages import ChatLine
 from ..perception.deaths import MEASURED
 from ..perception.match import suppress_overlaps
 from ..perception.minimap import OTHER_SHIFT, PICTURE_BASE, Marker
-from ..perception.mobs import REFIND_PAD, Mob
+from ..perception.mobs import Mob
 from ..perception.terrain import ScreenRope
 from ..perception.touches import DAMAGE, MISS, Touch
 from ..screen import SCALE
@@ -273,7 +273,6 @@ class FakeDetector:
     def __init__(self, kinds=KINDS, clock: Clock | None = None):
         self.templates = {k: [] for k in kinds}
         self.clock = clock
-        self.fallbacks = 0
 
     def detect(self, frame: np.ndarray, rows: tuple[int, int] | None = None) -> list[Mob]:
         if self.clock is not None:
@@ -285,22 +284,6 @@ class FakeDetector:
         found = [m for m in getattr(frame, "screen", Screen()).mobs
                  if m.kind in self.templates and top <= m.y - m.h // 2 and m.y + m.h // 2 <= bottom]
         return suppress_overlaps(found)
-
-    def refind(self, frame: np.ndarray, box: tuple[int, int, int, int], kind: str, template: str = "",
-               facing: int = 0, bounds: tuple[int, int, int, int] | None = None, fallback: bool = True) -> Mob | None:
-        """A monster drawn of that kind wholly inside the window around `box` (REFIND_PAD), nearest its middle
-        (what the template that matched it last would find there: `fallback` makes no difference)."""
-        bx0, by0, bx1, by1 = bounds or (0, 0, frame.shape[1], frame.shape[0])
-        x0, y0 = max(bx0, box[0] - REFIND_PAD), max(by0, box[1] - REFIND_PAD)
-        x1, y1 = min(bx1, box[2] + REFIND_PAD), min(by1, box[3] + REFIND_PAD)
-        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-        found = [m for m in getattr(frame, "screen", Screen()).mobs
-                 if m.kind == kind and x0 <= m.x - m.w // 2 and m.x + m.w // 2 <= x1
-                 and y0 <= m.y - m.h // 2 and m.y + m.h // 2 <= y1]
-        if not found:
-            self.fallbacks += fallback  # the real one would have tried its kind's whole set
-            return None
-        return min(found, key=lambda m: (m.x - cx) ** 2 + (m.y - cy) ** 2)
 
     def detect_wide(self, frame: np.ndarray, rows: tuple[int, int], band: int = 120, step: int = 90) -> list[Mob]:
         """Every monster drawn wholly inside `rows`. The real one goes band by band (`band` rows every `step`), its bands

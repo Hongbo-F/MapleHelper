@@ -29,18 +29,9 @@ learned from the map's background colours (perception.gates, `background`), and 
 kinds only, so the first map's searches are as they were: whole-screen bands overlap by the tallest such picture; a
 place's gate tries its first GATE_TRIES templates, not only its first; at 1920x1080 half size step 2 checks up to
 PER_PLACE of a place's templates, as at the game's own size; kinds whose pictures are the same shape (Horny and Green
-Mushroom, Stump and Dark Stump) are searched as one (`units`), each kind's picture checked side by side at a place; a
-monster found as a kind that shares its body with one searched apart (`twins`: a Stump, a Dark Stump and an Axe Stump)
-is given the kind whose picture it is (`_pick_kind`); and at the game's own size a monster re-found as a kind that
-shares its body with others isn't re-found where another's picture is the monster's (`refind`).
-
-A monster followed is re-found first only as far around where it should be as it can have got since it was last seen
-(`near_pad`), and a window whose pixels are the very same as at its last re-find gives the last answer (`refind`'s
-`memo`): fewer matches a frame, master's answers on every frame compared (the memo exactly; near first wherever no
-place outside its window outscores one at NEAR_GOOD inside it: README, Fewer re-find matches). A frame's re-finds go to the C
-together (`refind_all`: every window's matches in one call on threads of its own, the rest here as each comes back),
-and a twin kind's check side by side keeps what its pictures alone give (`_pick_here`): the same answers, in less time
-(README, One call for the re-finds).
+Mushroom, Stump and Dark Stump) are searched as one (`units`), each kind's picture checked side by side at a place; and
+a monster found as a kind that shares its body with one searched apart (`twins`: a Stump, a Dark Stump and an Axe
+Stump) is given the kind whose picture it is (`_pick_kind`).
 
 A search's step 1 is in C where it's built (gamelab/search.c, SEARCH_C: `_InC`): the band shrunk, the colour tests, each
 kind's coarse picture and integrals, each silhouette scored only where the cover test keeps a window and OpenCV's score
@@ -52,12 +43,11 @@ are matched as master matches them (`_InC._master`): the answers are master's by
 compared (README, A cheaper whole screen).
 """
 
-import ctypes
 import json
 import math
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
@@ -69,7 +59,7 @@ from .. import native, paths
 from ..screen import STRETCHED
 from . import match
 from .gates import FOG_ALPHAS, Gates, kind_histograms, learn
-from .match import best_match, best_matches, suppress_overlaps
+from .match import best_match, suppress_overlaps
 
 
 ASSETS = paths.ASSETS / "mobs"
@@ -143,56 +133,6 @@ NOISE_ABS = 2.5e-7
 SEARCH_THREADS = 3
 CHECK_ROWS = 4    # search.c: a window's exact products this many rows at a time between the early tests
 STEP1_PEAKS = 1 << 15  # search.c: a band's peaks at most (a crowd's whole screen has 329 in all its bands)
-# A monster seen in the last frame is looked for again this far (px) around where it should be (`refind`):
-# at 30 frames a second a pig walking 125 units/s moves 3 px a frame, and where her minimap dot puts her
-# (which places the monsters on the map) can step by a minimap pixel, 11.4 units or 8 px, as she walks.
-# The research's prototype re-found 84 of 84 monsters in saved frames with 16 px, 78 with 8.
-REFIND_PAD = 16
-# On a look frame finer than step 1's (the game's own 1366x768 at full size), a monster's frames differ crisply, and
-# the one that matched it last seldom finds it once its animation steps on. Drawn as the game draws them
-# (analysis.pasted.refinds: the first map's standing and walking sprites, both ways, found on West Rocky Mountain II's
-# 31 frames, then drawn where they stood as a frame they may show next), it alone found its pose's next frame 23 times
-# in 50, a step from standing to walking or back 13 in 52 and a flinch 9 in 52 (at 1920x1080 half size 39, 31 and
-# 27): a live track's re-find went on to the kind's whole set the rest of the time (5.1-8.8 ms a re-find, at 90% 20),
-# a hidden one's stayed lost. So there, where it scores under REFIND_GOOD, the frames it most likely went to
-# (`_next_frames`, REFIND_NEXT of them) are matched in the same window in turn until one scores REFIND_GOOD, the
-# best kept: every one found, none going on to the whole set, 46-52 of each with the feet within a unit, in 3.2 ms
-# (its pose's next frame), 7.8 (standing to walking or back) and 6.3 (a flinch); unchanged, one match as before
-# (1.7). Each frame followed by the next on two frames (MobDetector.refind as here, 200 times): within a unit 182 at
-# 0.9, 200 at 0.95, 168 at 0.8; at 0.95 a monster with her or another over part of it would take REFIND_NEXT matches
-# every frame.
-REFIND_GOOD = 0.9
-REFIND_NEXT = 4
-# A monster followed is looked for first only as far around where it should be as it can have got since it was last
-# seen (`near_pad`: turned at once at its kind's fastest walk, twice that walk over the time, and NEAR_MARGIN px more),
-# and in the REFIND_PAD window only where that finds no picture at REFIND_GOOD, or another kind's monster: there, the
-# same pictures in the same order, it's the whole window's answer as before (README, Fewer re-find matches). Not
-# THRESHOLD: a picture cut by the near window's edge, the monster further off, can score 0.6-0.9. Where master's
-# re-finds found them on 01:01's before/ (2026-10-26, D:/MapleHelper-scratch/pfast/pfr: ident.py --stats, ana.py), a
-# monster's feet were 4 px from where they should be (median), 16-17 at 90% and 22 at 99%, its frames 0.1 s apart as
-# saved or each held 3 times (15 and 22 at 1/30 s: the motion of 0.1 s comes on every third): the tracker walks it on
-# as it was, these mushrooms hop and turn, and her minimap dot's steps move them all on screen. At 0.1 s since its last
-# sighting the near window is no smaller than REFIND_PAD's (4 + 24 px against 23 at 1366x768: nothing changes there);
-# at 1/30 s it's 12 px against 23, 625 places against 2,209. Of 0-10 px tried on the held frames, a margin of 4 found
-# 65% of the live re-finds there (57-78%), its windows' places about 0.66 of today's (0.59-0.84). Where a track's last
-# re-find found it only outside its near window (or not at all), the next goes to the whole window at once (`_far`): on
-# the service's frame loop replayed on the saved frames stamped 1/30 s apart, their motion 0.1 s's (3 times live's a
-# frame), near first without it took 2.28 cores for 28.9 frames a second against master's 2.08 for 29.8; with it 1.89
-# for 30.2 against 1.95 for 30.2 (pfast/tools/replay.py, the crowd's [700:1300] of 01:01; README).
-NEAR_MARGIN = 4
-# A near window's answer is taken only at NEAR_GOOD or more (as rounded), else the REFIND_PAD window as before. Over
-# REFIND_GOOD alone, a monster further off than the near window could be answered otherwise than by the whole window:
-# there its last picture scored over REFIND_GOOD outside the near window, where in it the near window went on to a
-# frame it may have gone to. Drawn on a frame of 01:01 (2026-10-27, the review of perception-fast: D:/MapleHelper-
-# scratch/pfast/review-correct/near_edge2.py, Tree Dungeon's pictures and the frames they most likely went to set on
-# their feet from 2 px inside to 5 px past the near window, 8 ways), 37 scenes of 11,040 were answered otherwise, all
-# Horny Mushrooms 10 px or more off up or down: in 25 the near window took another frame at 0.902-0.919 where the
-# whole window found 0.977-1.0; in 12 the near window's was the better, 0.977-1.0 where the whole window's first
-# picture over REFIND_GOOD scored 0.906-0.919. At 0.95, 12 of the 11,040 (the 12 better ones): the 25 are the whole
-# window's answers. On the saved frames 0.18-0.34 near answers a frame scored under 0.95 (01:01's crowd stamped 1/30 s
-# apart, and each held 3 times; 00:25 stamped 1/30 s: 0.23) and go on to the whole window too; the states master's
-# on every one of both Lie Detectors' before/ either way (pfast/fix-reviews; README, Perception, faster re-finds).
-NEAR_GOOD = 0.95
 # What a folder of templates may say about them, by file name: where the monster's feet are in each picture
 # ("origin", in the picture's own px, of its size "w" x "h"), which way it faces ("faces_right"; the game's
 # sprites face left), its frame in the game data ("frame": "move/2") and that frame's body box ("lt", "rb").
@@ -222,12 +162,6 @@ TWIN_COVER = 0.8
 # is all of it but the axe as well).
 OWN_PARTS = 0.1
 OWN_MATCH = 0.6
-# A re-found monster's kind is checked with its twins' pictures set on its feet where they lie on its own picture's
-# (no search around: `MobDetector.aligned`): the shift, this many px at most, at which their masks have the most in
-# common. The game's own frames of two kinds can be a px apart: an Axe Stump's move/1 and move/3 lie 1 px across from
-# a Stump's (set on their origins), and checked there, 27 of the 40 Axe Stumps in plain view on West Rocky Mountain
-# II's 1366x768 frames failed their axe's test (a Stump's track there went on on them).
-ALIGN = 2
 # Pictures of a frame (same name, facing and size) of two such kinds are the same shape where they have this share of
 # the larger's pixels in common: Horny and Green Mushroom (0.95), Stump and Dark Stump (1.00); not a Stump and an Axe
 # Stump (0.85). Step 1 matches one silhouette for them (`_shapes`).
@@ -481,10 +415,6 @@ class MobDetector:
             members = [(k, t) for k in kinds for t in self.templates[k]]
             self.units.append((kinds, members, _shapes(members)))
         unit = {k: kinds for kinds, _, _ in self.units for k in kinds}
-        # (a picture's name and facing, a twin's picture's name) -> where the twin's lies on it (ALIGN, `refind`)
-        self.aligned = {(a.name, a.facing, b.name): _aligned(a, b) for k, others in self.twins.items()
-                        for a in self.templates[k] for o in others for b in self.templates[o]
-                        if a.frame and a.frame == b.frame and a.facing == b.facing and a.origin and b.origin}
         self.apart = {k: others for k, v in self.twins.items() if (others := tuple(t for t in v if t not in unit[k]))}
         # Master's matches on `threads`; with step 1 in C a whole screen's bands on SEARCH_THREADS of their own (each
         # pool makes its threads as its jobs come: the one not in use has none). Which one a search takes is asked each
@@ -496,26 +426,17 @@ class MobDetector:
         self._c_tables: dict = {}  # id(template) -> (it, its silhouette made ready for the C, or None: `_tables`)
         self._c_local = threading.local()  # each thread's re-find contexts for the gate's and checks' matches
         self._c_making = threading.Lock()
-        self.fallbacks = 0  # re-finds that went on to the kind's whole set (refind) ...
-        self.recalled = 0   # ... and windows whose answer was the last one's (refind's `memo`) ...
-        self.redone = 0     # ... step 1's shapes worked out as master does, its noise able to decide (_InC._master) ...
+        self.redone = 0     # step 1's shapes worked out as master does, its noise able to decide (_InC._master) ...
         self.noise_over = 0  # ... of their peaks, those where OpenCV's score lay further than NOISE_K's bound: none yet
-        self._counting = threading.Lock()  # ... counted by re-finds on several threads at once (worldstate's pool)
+        self._counting = threading.Lock()  # ... counted by a whole screen's bands on several threads at once
         native.lib()  # built (the first time, a few seconds) and loaded now, not in the first look
         for t in (t for ts in self.templates.values() for t in ts):  # made ready for the C's masked match now too
             match.prepared(t.rgb, t.mask3)
             if t.step1 is not None:
                 match.prepared(*t.step1)
-        # The re-finds in one call in C (`refind_all`): every picture by its index here, the pictures of each re-find
-        # (`_lists_of`: kind, template, facing) as runs of indices in one array, the C's context by thread count.
+        # Every picture by its index here, as the C's matches name it (`_contexts`, `_matches`).
         self._rf_table = [t for ts in self.templates.values() for t in ts]
         self._rf_at = {id(t): i for i, t in enumerate(self._rf_table)}
-        self._rf_index: dict[tuple, tuple[int, int, int, int, int]] = {}
-        self._rf_flat: list[int] = []
-        self._rf_lists = np.zeros(1, np.int32)
-        self._rf: dict[int, native.Refinds | None] = {}
-        self._rf_making = threading.Lock()  # (the C's contexts and lists made by one re-find step at a time)
-        self._picking: dict = {}  # what `_its_kind` works out of the pictures alone, kept (`_pick_here`)
 
     def detect(self, frame: np.ndarray, rows: tuple[int, int] | None = None) -> list[Mob]:
         """Monsters in `frame` (RGB, a look frame at `frame_scale`). `rows` limits the search to a band."""
@@ -538,298 +459,6 @@ class MobDetector:
 
         bands = list(pool.map(one, starts)) if pool is not None else [one(y0) for y0 in starts]
         return self._picked(frame, rows, suppress_overlaps([hit for band in bands for hit in band]))
-
-    def refind(self, frame: np.ndarray, box: tuple[int, int, int, int], kind: str, template: str = "",
-               facing: int = 0, bounds: tuple[int, int, int, int] | None = None, fallback: bool = True,
-               near: int | None = None, memo: dict | None = None) -> Mob | None:
-        """A monster seen before, looked for again around where it should be: `box` (x0, y0, x1, y1, frame
-        px) is where its picture should be, searched REFIND_PAD px around (within `bounds`, by default the
-        frame). First the picture that matched it last (`template`, `facing`: Mob.template and Mob.facing; a
-        cut-out that doesn't know its facing, both ways), one masked match over the window; on a frame finer than
-        step 1's, where that scores under REFIND_GOOD, the frames its animation most likely went to, in turn
-        (`_next_frames`); if none reaches THRESHOLD (and `fallback`), every template of its kind there, as `detect`
-        does. On a frame finer than step 1's, a learned kind that shares its body with others (`twins`: Horny and
-        Green Mushroom; a Stump, a Dark Stump and an Axe Stump) is re-found only where its picture is the monster's,
-        told apart from theirs side by side at its feet as a search tells them (`_its_kind`): the other kind's picture
-        of a frame scores 0.79-0.92 on a mushroom and up to 1.00 on a stump, so a track would otherwise go on on
-        another kind's monster walking past or standing where it died. The one found nearest the box's centre, or
-        None. On the caller's thread: a window is small, and the pool's hand-offs cost more (the feed's step runs a
-        frame's re-finds at once, each on a thread of its own pool: localization.worldstate, REFIND_THREADS).
-        `near` (px): looked for first only that far around the box (`near_pad`: as far as it can have got since it was
-        last seen), the same way; the REFIND_PAD window as above only where that finds no picture at NEAR_GOOD, or
-        another kind's monster. `memo`: a dict the caller keeps for this monster from one re-find to the next (one a
-        track): a window at the same place, looked at with the same pictures, whose pixels are the very same as last
-        time gives what it gave then (`_recall`) without matching again; and where the last re-find found it only
-        outside its near window, or not at all, this one goes to the whole window at once (`_far`)."""
-        h, w = frame.shape[:2]
-        bounds = bounds or (0, 0, w, h)
-        bx1, by1 = bounds[2], bounds[3]
-        pad = round(REFIND_PAD * self.px)
-        full = _window(box, pad, bounds)
-        if full is None or kind not in self.templates:
-            return None
-        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-        seen = (kind, template, facing)  # what the windows are looked at with (`_recall`)
-        nearer = near is not None and near < pad
-        if nearer and not _far(memo):  # first only as far around as it can have got (`near_pad`)
-            small = _window(box, near, bounds)
-            if small is not None:
-                best = self._looked(frame, small, seen, memo, "near")
-                # (over REFIND_GOOD as rounded: a score that rounds to 0.9 may be under it, and the matches went on to
-                # the next pictures. Taken at 0.9, a held frame of 01:01 kept one at 0.900 at the near window's edge,
-                # where its next picture, a px taller, scored 0.99 in the whole window. And NEAR_GOOD or more.)
-                if best is not None and best.score > REFIND_GOOD and best.score >= NEAR_GOOD \
-                        and self._its_kind(frame[:by1, :bx1], best):
-                    return best
-        best = self._looked(frame, full, seen, memo, "full")
-        if best is not None and not self._its_kind(frame[:by1, :bx1], best):
-            best = None  # another kind's monster: not this one
-        if nearer:
-            _note_far(memo, best is None or not _inside(best, box, near))
-        if best is not None or not fallback:
-            return best
-        with self._counting:
-            self.fallbacks += 1
-        return self._fallback(frame, full, kind, box, bounds, memo)
-
-    def _fallback(self, frame: np.ndarray, full: tuple[int, int, int, int], kind: str, box: tuple[int, int, int, int],
-                  bounds: tuple[int, int, int, int], memo: dict | None) -> Mob | None:
-        """A re-find's last resort (`refind`): every template of its kind over the whole window `full`, as `detect`
-        does; of those found that are its kind, the one nearest the box's centre, or None."""
-        x0, y0, x1, y1 = full
-        bx1, by1 = bounds[2], bounds[3]
-        cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-        known, found = _recall(memo, "whole", full, kind, frame)
-        if known:
-            self._recalled()
-        else:
-            found = [_moved(m, x0, y0) for m in self._detect(frame[y0:y1, x0:x1], None, _serial, (kind,))]
-            _keep(memo, "whole", full, kind, frame, found)
-        found = [m for m in found if m.kind == kind and self._its_kind(frame[:by1, :bx1], m)]
-        return min(found, key=lambda m: (m.x - cx) ** 2 + (m.y - cy) ** 2) if found else None
-
-    def refind_all(self, frame: np.ndarray, asks: list[tuple], bounds: tuple[int, int, int, int] | None = None,
-                   threads: int = 1, pool=None) -> list[Mob | None] | None:
-        """`refind` of each monster asked, (box, kind, template, facing, fallback, near, memo, id) as there (`id`: the
-        caller's for it, from frame to frame: its windows' memos, one a monster), with the same answers: every window's
-        matches (`_matched`'s, near and full) in one call in C on `threads` threads (native.Refinds, rf_start: Python's
-        lock let go; the contract in native.c), the rest here as in `refind`, each monster's as the C hands it over,
-        while it goes on with the others (`_its_kind`; `_note_far`; the fallback, on `pool`, an Executor, if one is
-        given; the near window's answer passing NEAR_GOOD but not its kind, its whole window in a second call after).
-        None where the C can't (not built, a picture it doesn't take, a frame it doesn't read as it is): the caller
-        re-finds each with `refind`."""
-        rf = self._in_c(threads)
-        if rf is None:
-            return None
-        h, w = frame.shape[:2]
-        bounds = bounds or (0, 0, w, h)
-        bx1, by1 = bounds[2], bounds[3]
-        pad = round(REFIND_PAD * self.px)
-        n = len(asks)
-        jobs = (native.RfJob * n)()
-        plans: list = [None] * n  # (its full window, whether looked for nearer first) of those with one
-        for i, (box, kind, template, facing, fallback, near, memo, tid) in enumerate(asks):
-            job = jobs[i]
-            job.id = tid
-            full = _window(box, pad, bounds)
-            if full is None or kind not in self.templates:
-                continue  # (nothing: its memo kept)
-            job.key, job.first_at, job.first_n, job.next_at, job.next_n = self._lists_of(kind, template, facing)
-            job.wfull[:] = full
-            nearer = near is not None and near < pad
-            if nearer and not _far(memo):
-                small = _window(box, near, bounds)
-                if small is not None:
-                    job.wnear[:] = small
-            plans[i] = (full, nearer)
-        outs = rf.start(frame, jobs, self._rf_lists, THRESHOLD, REFIND_GOOD, near_good=NEAR_GOOD)
-        if outs is None:
-            return None
-        found: list[Mob | None] = [None] * n
-        again, alone, last = [], [], []  # (to look at in their whole windows yet; the C couldn't; to the fallback)
-        futures = {}
-        recalled = 0
-
-        def whole(i: int, o) -> None:  # (its whole window's answer, as `refind` takes it)
-            box, kind, _, _, fallback, near, memo, _ = asks[i]
-            best = self._rf_mob(kind, o, 1) if o.tpl[1] >= 0 else None
-            if best is not None and not self._its_kind(frame[:by1, :bx1], best):
-                best = None  # another kind's monster: not this one
-            if plans[i][1]:
-                _note_far(memo, best is None or not _inside(best, box, near))
-            if best is not None or not fallback:
-                found[i] = best
-            elif pool is not None:
-                futures[i] = pool.submit(self._fallback, frame, plans[i][0], kind, box, bounds, memo)
-            else:
-                last.append(i)
-
-        try:
-            while (i := rf.next()) >= 0:
-                o = outs[i]
-                if plans[i] is None:
-                    continue
-                recalled += bool(o.looked & 2) + bool(o.looked & 8)
-                if o.looked & 16:
-                    alone.append(i)
-                elif o.found == 1:
-                    best = self._rf_mob(asks[i][1], o, 0)
-                    if self._its_kind(frame[:by1, :bx1], best):
-                        found[i] = best
-                    else:
-                        again.append(i)  # (another kind's monster near: its whole window, as `refind` goes on to)
-                else:
-                    whole(i, o)
-        finally:
-            rf.end()
-        if again:
-            more = (native.RfJob * len(again))()
-            for k, i in enumerate(again):
-                ctypes.memmove(ctypes.byref(more[k]), ctypes.byref(jobs[i]), ctypes.sizeof(native.RfJob))
-                more[k].wnear[:] = (0, 0, 0, 0)
-            outs2 = rf.run(frame, more, self._rf_lists, THRESHOLD, REFIND_GOOD, keep=True, near_good=NEAR_GOOD)
-            for k, i in enumerate(again):
-                if outs2 is None or outs2[k].looked & 16:
-                    alone.append(i)
-                else:
-                    recalled += bool(outs2[k].looked & 8)
-                    whole(i, outs2[k])
-        with self._counting:
-            self.recalled += recalled
-            self.fallbacks += len(last) + len(futures)
-        for i in alone:  # (the C couldn't: these as before; never so far)
-            box, kind, template, facing, fallback, near, memo, _ = asks[i]
-            found[i] = self.refind(frame, box, kind, template, facing, bounds, fallback, near, memo)
-        for i in last:
-            box, kind, _, _, _, _, memo, _ = asks[i]
-            found[i] = self._fallback(frame, plans[i][0], kind, box, bounds, memo)
-        for i, f in futures.items():
-            found[i] = f.result()
-        return found
-
-    def _in_c(self, threads: int) -> "native.Refinds | None":
-        """The C's re-finds on `threads` threads (`refind_all`), made the first time (each picture's index: its place
-        in `_rf_table`); None where it can't be: the DLL or AVX2 not there, a picture the C doesn't take."""
-        rf = self._rf.get(threads)
-        if rf is None and threads not in self._rf:
-            with self._rf_making:
-                if threads not in self._rf:
-                    ready = [match.prepared(t.rgb, t.mask3) for t in self._rf_table]
-                    rf = native.Refinds(ready, threads) if ready and all(r is not None for r in ready) else None
-                    if rf is not None and rf.ctx is None:
-                        rf = None
-                    self._rf[threads] = rf
-                rf = self._rf[threads]
-        return rf
-
-    def _lists_of(self, kind: str, template: str, facing: int) -> tuple[int, int, int, int, int]:
-        """A re-find's pictures for the C (`refind_all`; `_matched`'s, as indices into `_rf_table`, in `_rf_lists`):
-        (their number, the first pictures' start and count, the next frames' start and count). Made once each (one
-        step at a time: `_rf_making`)."""
-        key = (kind, template, facing)
-        got = self._rf_index.get(key)
-        if got is not None:
-            return got
-        with self._rf_making:
-            return self._listed(key)
-
-    def _listed(self, key: tuple) -> tuple[int, int, int, int, int]:
-        """`_lists_of`'s, made under `_rf_making` (the array before the index: a step that finds its key finds its
-        pictures in `_rf_lists`)."""
-        kind, template, facing = key
-        got = self._rf_index.get(key)
-        if got is None:
-            first, last = [], None
-            for t in self.templates[kind]:
-                if not template or t.name != template or (facing and t.facing and t.facing != facing):
-                    continue
-                last = last or t
-                first.append(self._rf_at[id(t)])
-            after = [] if self.search == 1 or last is None else [
-                self._rf_at[id(t)] for t in _next_frames(self.templates[kind], last)]
-            at = len(self._rf_flat)
-            self._rf_flat += first + after
-            got = (len(self._rf_index), at, len(first), at + len(first), len(after))
-            self._rf_lists = np.array(self._rf_flat or [0], np.int32)
-            self._rf_index[key] = got
-        return got
-
-    def _rf_mob(self, kind: str, o, side: int) -> Mob:
-        """The monster a window's best picture in the C's answer `o` (native.RfOut; `side` 0 near, 1 full) is, as
-        `_matched` makes it."""
-        t = self._rf_table[o.tpl[side]]
-        th, tw = t.rgb.shape[:2]
-        return _seen(kind, t, o.x[side] + tw // 2, o.y[side] + th // 2, tw, th, round(float(o.score[side]), 3))
-
-    def _looked(self, frame: np.ndarray, win: tuple[int, int, int, int], seen: tuple, memo: dict | None,
-                slot: str) -> Mob | None:
-        """`_matched` in window `win`, or what it gave the last time (`memo[slot]`: the same window, the same
-        pictures, the very same pixels)."""
-        known, best = _recall(memo, slot, win, seen, frame)
-        if known:
-            self._recalled()
-            return best
-        best = self._matched(frame, win, *seen)
-        _keep(memo, slot, win, seen, frame, best)
-        return best
-
-    def _recalled(self) -> None:
-        with self._counting:
-            self.recalled += 1
-
-    def _matched(self, frame: np.ndarray, win: tuple[int, int, int, int], kind: str, template: str,
-                 facing: int) -> Mob | None:
-        """A re-find's matches in window `win` (x0, y0, x1, y1) of `frame` (`refind`): the picture that matched it
-        last (`template`, `facing`; both ways a cut-out that doesn't know its facing), and on a frame finer than step
-        1's, where that scores under REFIND_GOOD, the frames its animation most likely went to, in turn until one
-        scores REFIND_GOOD (`_next_frames`). The best that scores THRESHOLD, or None."""
-        x0, y0, x1, y1 = win
-        window = frame[y0:y1, x0:x1]
-
-        def fits(t: MobTemplate) -> bool:
-            return window.shape[0] >= t.rgb.shape[0] and window.shape[1] >= t.rgb.shape[1]
-
-        best, last = None, None
-        first = []  # (its last template, or both ways a cut-out that doesn't know its facing)
-        for t in self.templates[kind]:
-            if not template or t.name != template or (facing and t.facing and t.facing != facing):
-                continue
-            last = last or t
-            if fits(t):
-                first.append(t)
-        # Each list's matches in one call where the masked match is in C (match.best_matches: the window loaded once),
-        # their answers taken in turn as before.
-        for t, (score, (x, y)) in zip(first, best_matches(window, [(t.rgb, t.mask3) for t in first])):
-            if score >= THRESHOLD and (best is None or score > best.score):
-                th, tw = t.rgb.shape[:2]
-                best = _seen(kind, t, x0 + x + tw // 2, y0 + y + th // 2, tw, th, round(float(score), 3))
-        # A hidden track's (without `fallback`) too. Tried with its last template only (2026-10-26: 6.4 ms a frame less
-        # on the saved frames of 01:01), a crowd's tracks went otherwise: on 600 frames of 00:25, 142 frames' states
-        # differed and 2 kills more were hers, given to tracks left hidden 10-20 s at one x (D:/MapleHelper-scratch/
-        # cpu/review-safety/perc; README, CPU).
-        if self.search != 1 and last is not None and (best is None or best.score < REFIND_GOOD):
-            # (finer than step 1's: its frames differ)
-            after = [t for t in _next_frames(self.templates[kind], last) if fits(t)]
-            pictures = [(t.rgb, t.mask3) for t in after]
-            for t, (score, (x, y)) in zip(after, best_matches(window, pictures, stop=REFIND_GOOD)):
-                if score >= THRESHOLD and (best is None or score > best.score):
-                    th, tw = t.rgb.shape[:2]
-                    best = _seen(kind, t, x0 + x + tw // 2, y0 + y + th // 2, tw, th, round(float(score), 3))
-                    if score >= REFIND_GOOD:
-                        break
-        return best
-
-    def _its_kind(self, frame: np.ndarray, m: Mob) -> bool:
-        """Whether monster `m`, re-found as its kind (a learned one that shares its body with others: `twins`), is
-        that kind: its picture, just matched where it is, checked side by side with theirs set on its feet there, each
-        where it lies on its picture (`_pick_kind` with no slack, `aligned`; matched 4 px around, as a search does, a
-        twin's picture took 1.2-1.5 ms, against 0.1). Only on a look frame finer than step 1's (the game's own
-        pixels): at 1920x1080 half size, where the game's pictures are resampled, an Axe Stump's axe failed its test
-        on 3 of the 81 drawn on West Rocky Mountain II's frames and re-found as their next frame (`bench-paste`),
-        which were then lost, and the game isn't run at that size any more. Any other kind is its kind."""
-        if m.kind not in self.twins or self.search == 1:
-            return True
-        return _pick_kind(frame, m, self.twins[m.kind], self.templates, 0, self.aligned, self._picking).kind == m.kind
 
     def _silhouette(self, kinds: tuple[str, ...], picture: np.ndarray, mask3: np.ndarray) -> np.ndarray:
         """A learned kind's template's silhouette at 1/COARSE of step 1's scale (MobTemplate.silhouette), by the gates
@@ -1458,12 +1087,11 @@ def _together(kind: str, twins: dict[str, tuple[str, ...]]) -> set[str]:
     return out
 
 
-def _cover(a: MobTemplate, b: MobTemplate, shift: tuple[int, int] = (0, 0)) -> float:
-    """How much two pictures set on their feet have in common (step 2's masks), the larger's share; with `shift`, b
-    moved that many px across and down from there."""
+def _cover(a: MobTemplate, b: MobTemplate) -> float:
+    """How much two pictures set on their feet have in common (step 2's masks), the larger's share."""
     ma, mb = a.mask3[..., 0] > 0, b.mask3[..., 0] > 0
-    dx = int(round(a.origin[0] - b.origin[0])) + shift[0]  # b's top-left in a's px
-    dy = int(round(a.origin[1] - b.origin[1])) + shift[1]
+    dx = int(round(a.origin[0] - b.origin[0]))  # b's top-left in a's px
+    dy = int(round(a.origin[1] - b.origin[1]))
     h, w = ma.shape
     ys, xs = np.nonzero(mb)
     ys, xs = ys + dy, xs + dx
@@ -1472,25 +1100,14 @@ def _cover(a: MobTemplate, b: MobTemplate, shift: tuple[int, int] = (0, 0)) -> f
     return both / max(1, int(ma.sum()), int(mb.sum()))
 
 
-def _aligned(a: MobTemplate, b: MobTemplate) -> tuple[int, int]:
-    """Where picture b lies on picture a (of one frame, facing one way): the shift from where their feet set it, ALIGN
-    px at most, at which their masks have the most in common (`_cover`), the smallest of equals."""
-    shifts = [(dx, dy) for dy in range(-ALIGN, ALIGN + 1) for dx in range(-ALIGN, ALIGN + 1)]
-    return max(shifts, key=lambda d: (_cover(a, b, d), -abs(d[0]) - abs(d[1])))
-
-
 def _pick_kind(frame: np.ndarray, m: Mob, twins: tuple[str, ...], templates: dict[str, list[MobTemplate]],
-               slack: int, aligned: dict | None = None, cache: dict | None = None) -> Mob:
+               slack: int) -> Mob:
     """Monster `m` as the kind, of its own and `twins`, whose picture of its frame (facing its way, set on its feet,
-    matched `slack` px around; with no slack, there alone, shifted to where it lies on `m`'s picture by `aligned`:
-    MobDetector.aligned) it is. A picture with parts of its own (OWN_PARTS: an Axe Stump's axe) is the monster's
+    matched `slack` px around) it is. A picture with parts of its own (OWN_PARTS: an Axe Stump's axe) is the monster's
     only where those parts match too (OWN_MATCH), and then it is, over the pictures it holds (a Stump's); otherwise
-    the one that scores best (Horny or Green Mushroom, Stump or Dark Stump: their colours). With no slack and a
-    `cache` (a dict kept with the templates), the same answer by `_pick_here`."""
+    the one that scores best (Horny or Green Mushroom, Stump or Dark Stump: their colours)."""
     if not m.frame or m.ox is None:
         return m
-    if not slack and cache is not None:
-        return _pick_here(frame, m, twins, templates, aligned, cache)
     own = next((t for t in templates.get(m.kind, ()) if t.name == m.template and t.facing == m.facing), None)
     if own is None:
         return m
@@ -1502,11 +1119,7 @@ def _pick_kind(frame: np.ndarray, m: Mob, twins: tuple[str, ...], templates: dic
                 continue
             th, tw = t.rgb.shape[:2]
             cx, cy = int(round(m.ox - t.origin[0])) + tw // 2, int(round(m.feet - t.origin[1])) + th // 2
-            if slack:
-                found = _match_at(frame, t.rgb, t.mask3, cx, cy, slack)
-            else:
-                dx, dy = (aligned or {}).get((own.name, own.facing, t.name), (0, 0))
-                found = _match_here(frame, t.rgb, t.mask3[..., 0] > 0, cx + dx, cy + dy)
+            found = _match_at(frame, t.rgb, t.mask3, cx, cy, slack)
             if found is not None:
                 score, x, y, w, h = found
                 cands.append((_seen(kind, t, x, y, w, h, round(score, 3)), t, x - w // 2, y - h // 2))
@@ -1529,107 +1142,6 @@ def _pick_kind(frame: np.ndarray, m: Mob, twins: tuple[str, ...], templates: dic
     return max(bigger or kept or [m], key=lambda c: c.score)
 
 
-PICKING_MOST = 20000  # entries `_pick_here` keeps (a few hundred on a map's pictures; past this, it starts again)
-
-
-def _pick_here(frame: np.ndarray, m: Mob, twins: tuple[str, ...], templates: dict[str, list[MobTemplate]],
-               aligned: dict | None, cache: dict) -> Mob:
-    """`_pick_kind` with no slack (`_its_kind`'s, every re-find of a twin kind's), the same answer to the bit: what
-    depends on the pictures alone worked out once and kept in `cache` (the pictures to set beside `m`'s, by its kind,
-    picture and facing; each picture's mask and its side of `_score`, its colours there less their mean and their sum
-    of squares; for each layout of the pictures found, relative to each other, each one's own parts and its side of
-    `_score` over them), the frame's side of each score worked out as there."""
-    if len(cache) > PICKING_MOST:
-        cache.clear()
-    key = ("plan", m.kind, m.template, m.facing, m.frame, twins)
-    plan = cache.get(key)
-    if plan is None:
-        own = next((t for t in templates.get(m.kind, ()) if t.name == m.template and t.facing == m.facing), None)
-        beside = []  # (kind, picture, its shift: `aligned`)
-        if own is not None:
-            for kind in twins:
-                for t in templates.get(kind, ()):
-                    if t.frame != m.frame or t.facing != m.facing or t.origin is None:
-                        continue
-                    beside.append((kind, t, *(aligned or {}).get((own.name, own.facing, t.name), (0, 0))))
-        plan = cache[key] = (own, beside)
-    own, beside = plan
-    if own is None:
-        return m
-    th, tw = own.rgb.shape[:2]
-    cands = [(m, own, int(m.x) - tw // 2, int(m.y) - th // 2)]  # (as that kind, its picture, its top-left)
-    for kind, t, dx, dy in beside:
-        th, tw = t.rgb.shape[:2]
-        cx, cy = int(round(m.ox - t.origin[0])) + tw // 2 + dx, int(round(m.feet - t.origin[1])) + th // 2 + dy
-        x0, y0 = cx - tw // 2, cy - th // 2
-        if x0 < 0 or y0 < 0 or y0 + th > frame.shape[0] or x0 + tw > frame.shape[1]:
-            continue  # (`_match_here`: not wholly in the frame)
-        mask, side = _picture_side(t, cache)
-        score = _score_with(frame[y0:y0 + th, x0:x0 + tw], mask, side)
-        cands.append((_seen(kind, t, cx, cy, tw, th, round(score, 3)), t, x0, y0))
-    if len(cands) == 1:
-        return m
-    layout = ("layout",) + tuple((id(t), x0 - cands[0][2], y0 - cands[0][3]) for _, t, x0, y0 in cands)
-    parts_of = cache.get(layout)
-    if parts_of is None:
-        parts_of = []
-        for i, (_, t, x0, y0) in enumerate(cands):
-            mask = _picture_side(t, cache)[0]
-            others = np.zeros(mask.shape, np.uint8)
-            for j, (_, o, ox0, oy0) in enumerate(cands):
-                if j != i:
-                    _stamp(others, _picture_side(o, cache)[0], ox0 - x0, oy0 - y0)
-            parts = mask & (cv2.dilate(others, np.ones((3, 3), np.uint8)) == 0)
-            parts_of.append(None if parts.sum() < OWN_PARTS * mask.sum() else (parts, _side(t.rgb, parts)))
-        cache[layout] = parts_of
-    kept, bigger = [], []
-    for (seen, t, x0, y0), own_parts in zip(cands, parts_of):
-        if own_parts is None:
-            kept.append(seen)
-            continue
-        parts, side = own_parts
-        patch = frame[y0:y0 + parts.shape[0], x0:x0 + parts.shape[1]]
-        if patch.shape[:2] == parts.shape and _score_with(patch, parts, side) >= OWN_MATCH:
-            bigger.append(seen)
-    return max(bigger or kept or [m], key=lambda c: c.score)
-
-
-def _picture_side(t: MobTemplate, cache: dict) -> tuple[np.ndarray, tuple[np.ndarray, float]]:
-    """Picture t's mask (one channel, bool) and its side of `_score` over it (`_side`), kept in `cache`."""
-    key = ("picture", id(t))
-    got = cache.get(key)
-    if got is None or got[0] is not t:
-        mask = t.mask3[..., 0] > 0
-        got = cache[key] = (t, mask, _side(t.rgb, mask))
-    return got[1], got[2]
-
-
-def _side(tpl: np.ndarray, mask: np.ndarray) -> tuple[np.ndarray, float]:
-    """A picture's side of `_score` over `mask`: its colours there less their mean (float64), their sum of squares."""
-    t = tpl[mask].astype(np.float64)
-    t -= t.mean(0)
-    return t, float((t * t).sum())
-
-
-def _score_with(patch: np.ndarray, mask: np.ndarray, side: tuple[np.ndarray, float]) -> float:
-    """`_score` of a picture on `patch` over `mask`, its side worked out already (`_side`): the same, to the bit."""
-    t, tt = side
-    i = patch[mask].astype(np.float64)
-    i -= i.mean(0)
-    den = float(np.sqrt(tt * float((i * i).sum())))
-    return float((t * i).sum()) / den if den > 0 else -1.0
-
-
-def _match_here(frame: np.ndarray, tpl: np.ndarray, mask: np.ndarray, cx: int, cy: int):
-    """`_match_at` with no slack: a picture's match centred at (cx, cy) alone (`_score`; `mask`: where it's drawn,
-    one channel), or None where it isn't wholly in the frame."""
-    th, tw = tpl.shape[:2]
-    x0, y0 = cx - tw // 2, cy - th // 2
-    if x0 < 0 or y0 < 0 or y0 + th > frame.shape[0] or x0 + tw > frame.shape[1]:
-        return None
-    return _score(frame[y0:y0 + th, x0:x0 + tw], tpl, mask), cx, cy, tw, th
-
-
 def _score(patch: np.ndarray, tpl: np.ndarray, mask: np.ndarray) -> float:
     """The masked, normalised match of a picture on a patch of its size, at that one place: masked_match's score
     (OpenCV's TM_CCOEFF_NORMED with a mask: each channel's mean over the mask taken off, the sums over every
@@ -1649,91 +1161,6 @@ def _stamp(canvas: np.ndarray, mask: np.ndarray, dx: int, dy: int) -> None:
     y0, x0, y1, x1 = max(0, dy), max(0, dx), min(h, dy + mh), min(w, dx + mw)
     if y1 > y0 and x1 > x0:
         canvas[y0:y1, x0:x1] |= mask[y0 - dy:y1 - dy, x0 - dx:x1 - dx]
-
-
-def _moved(m: Mob, dx: int, dy: int) -> Mob:
-    """A monster found in a window of the frame, in the frame's px (the window's top-left at dx, dy)."""
-    return replace(m, x=m.x + dx, y=m.y + dy, ox=None if m.ox is None else round(m.ox + dx, 2),
-                   feet=None if m.feet is None else round(m.feet + dy, 2))
-
-
-def near_pad(speed: float, dt: float) -> int:
-    """How far (look-frame px) around where its picture should be a monster followed is looked for first (`refind`'s
-    `near`): as far as it can have gone the wrong way since it was last seen `dt` s ago, walking at most `speed`
-    (look-frame px/s; the tracker's prediction walks it on as it was: turned at once, it's twice that far off), and
-    NEAR_MARGIN px more."""
-    return NEAR_MARGIN + int(math.ceil(2 * speed * max(0.0, dt)))
-
-
-def _window(box: tuple[int, int, int, int], pad: int, bounds: tuple[int, int, int, int]):
-    """`box` (x0, y0, x1, y1) `pad` px larger each way, within `bounds`: (x0, y0, x1, y1), or None if that's empty."""
-    x0, y0 = max(bounds[0], int(box[0]) - pad), max(bounds[1], int(box[1]) - pad)
-    x1, y1 = min(bounds[2], int(box[2]) + pad), min(bounds[3], int(box[3]) + pad)
-    return None if x1 <= x0 or y1 <= y0 else (x0, y0, x1, y1)
-
-
-def _inside(m: Mob, box: tuple[int, int, int, int], pad: int) -> bool:
-    """Whether monster `m`'s picture lies inside `box` `pad` px larger each way (where a window that size finds it)."""
-    x0, y0 = m.x - m.w // 2, m.y - m.h // 2
-    return (x0 >= int(box[0]) - pad and y0 >= int(box[1]) - pad and x0 + m.w <= int(box[2]) + pad
-            and y0 + m.h <= int(box[3]) + pad)
-
-
-def _far(memo: dict | None) -> bool:
-    """Whether the last re-find (`memo`) went on to the whole window and found the monster outside the near one, or not
-    at all: then the next goes to the whole window at once (`_note_far`)."""
-    return memo is not None and memo.get("far", False)
-
-
-def _note_far(memo: dict | None, far: bool) -> None:
-    if memo is not None:
-        memo["far"] = far
-
-
-def _recall(memo: dict | None, slot: str, win: tuple[int, int, int, int], key, frame: np.ndarray) -> tuple[bool, object]:
-    """What `memo[slot]` kept (`_keep`) if it was of the same window `win` of a frame, looked at with the same `key`,
-    and `frame` there has the very same pixels: (True, it); else (False, None)."""
-    if memo is None:
-        return False, None
-    kept = memo.get(slot)
-    if kept is None or kept[0] != win or kept[1] != key:
-        return False, None
-    x0, y0, x1, y1 = win
-    if not np.array_equal(kept[2], frame[y0:y1, x0:x1]):
-        return False, None
-    return True, kept[3]
-
-
-def _keep(memo: dict | None, slot: str, win: tuple[int, int, int, int], key, frame: np.ndarray, answer) -> None:
-    """What window `win` of `frame`, looked at with `key`, gave (`answer`), kept in `memo[slot]` with its pixels."""
-    if memo is not None:
-        x0, y0, x1, y1 = win
-        memo[slot] = (win, key, frame[y0:y1, x0:x1].copy(), answer)
-
-
-def _next_frames(templates: list[MobTemplate], last: MobTemplate, most: int | None = None) -> list[MobTemplate]:
-    """The frames a monster that `last` matched most likely shows now, facing the same way, at most `most` (by default
-    REFIND_NEXT): the next frame of its pose and the one after (an animation loops), the other poses' first frames
-    (standing to walking and back, a flinch: hit1), then the rest of its pose. None for a template that doesn't know
-    its frame (a cut-out)."""
-    most = REFIND_NEXT if most is None else most
-    pose, _, i = last.frame.partition("/")
-    if not pose or not i.isdigit():
-        return []
-    poses: dict[str, dict[int, MobTemplate]] = {}
-    for t in templates:
-        p, _, j = t.frame.partition("/")
-        if p and j.isdigit() and t.facing == last.facing:
-            poses.setdefault(p, {})[int(j)] = t
-    own, i = poses.get(pose, {}), int(i)
-    n = max(own, default=i) + 1
-    order = [own.get((i + 1) % n), own.get((i + 2) % n)] + [poses[p].get(0) for p in sorted(poses) if p != pose]
-    order += [own.get((i + k) % n) for k in range(3, n)]
-    out: list[MobTemplate] = []
-    for t in order:
-        if t is not None and t.name != last.name and all(t.name != o.name for o in out):
-            out.append(t)
-    return out[:most]
 
 
 def _one_opencv_thread() -> None:

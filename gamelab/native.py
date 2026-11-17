@@ -1,11 +1,11 @@
 """gamelab's pieces in C (native.c), where Python itself was the cost: the monster search's step-1 bookkeeping,
 which numpy did holding Python's lock (perception.mobs), and her flight, stepped 5 ms at a time by the movement
 engine (motion.body.fly, as motion.physics.flight flies her); and where OpenCV was: the masked colour match
-(perception.match: the monsters' re-finds and step-2 checks, the drops), OpenCV's score worked out exactly, a
-re-find's window's dot products all at once by number-theoretic transform (native.c's ntt_*: exact, the same scores);
-and a frame's re-finds, all their masked matches in one call on threads of the C's own (`Refinds`: rf_*, its contract
-in native.c), where each re-find was a Python thread's, a call a picture list. Called through ctypes, which lets go of
-the lock for the call. Each but the masked match does what the Python it
+(perception.match: the monster search's fine gate and step-2 checks, the drops, the deaths' die1 windows), OpenCV's
+score worked out exactly, a window's dot products all at once by number-theoretic transform where that's cheaper
+(native.c's ntt_*: exact, the same scores); and many masked matches in one call on threads of the C's own (`Refinds`:
+the search's fine gate and step 2, mobs._matches; rf_*, its contract in native.c; made for the frame's re-finds, deleted
+in S0). Called through ctypes, which lets go of the lock for the call. Each but the masked match does what the Python it
 stands in for does, to the bit, and each caller does it in Python (or OpenCV) when the DLL isn't there (tests compare
 the two; OpenCV's masked scores were within 1e-6 of the C's in colour and 3e-5 on brightness on a crowd's frames, a
 little more where a window is about flat: native.c). The masked match is the C's only where the CPU has AVX2: without
@@ -460,7 +460,7 @@ def takes(image: np.ndarray, cn: int) -> bool:
 
 
 class RfJob(ctypes.Structure):
-    """A monster to re-find in rf_run (native.c's RfJob: its contract there)."""
+    """One job of rf_run: pictures over a window (native.c's RfJob: its contract there)."""
     _fields_ = [("id", ctypes.c_longlong), ("key", ctypes.c_longlong), ("wnear", ctypes.c_int * 4),
                 ("wfull", ctypes.c_int * 4), ("first_at", ctypes.c_int), ("first_n", ctypes.c_int),
                 ("next_at", ctypes.c_int), ("next_n", ctypes.c_int)]
@@ -474,9 +474,10 @@ class RfOut(ctypes.Structure):
 
 
 class Refinds:
-    """A frame's re-finds in one call in C (native.c's rf_open, rf_start / rf_next / rf_end, rf_close: the contract
-    there): a detector's prepared pictures (`Masked`, kept with it), its threads (the caller's among them, a pool made
-    once), the memos of the windows it looked at. One call at a time (a lock, held from `start` to `end`)."""
+    """Many masked matches in one call in C (native.c's rf_open, rf_start / rf_next / rf_end, rf_close: the contract
+    there), the monster search's (mobs._contexts, _matches; made for the frame's re-finds, deleted in S0): a detector's
+    prepared pictures (`Masked`, kept with it), its threads (the caller's among them, a pool made once), the memos of
+    the windows it looked at. One call at a time (a lock, held from `start` to `end`)."""
 
     def __init__(self, pictures: list[Masked], threads: int):
         self._lib = lib()

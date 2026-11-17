@@ -2,8 +2,8 @@
  * there). Called through ctypes, which lets go of Python's lock for the call. Each but the masked match does exactly
  * what the Python it stands in for does, in the same order and with the same IEEE double and float arithmetic (built
  * with /fp:precise: no fused multiply-adds, no reordering), so the answers are the same to the bit. The masked match
- * works out OpenCV's score exactly, in integers, where OpenCV rounds its float sums (see there); a frame's re-finds in
- * one call (rf_*) give what the re-finds' Python gave with it, to the bit (their contract there).
+ * works out OpenCV's score exactly, in integers, where OpenCV rounds its float sums (see there); many masked matches in
+ * one call (rf_*: the monster search's, mobs._matches) give what each gives alone, to the bit (their contract there).
  */
 
 #include <math.h>
@@ -414,7 +414,7 @@ EXPORT int mm_simd(int use)
 /* A template's dot products go by transform where its places x its 16-wide chunks (dots_avx2's work) come to this
  * many. On the crowd's 10,698 re-find calls, their windows as recorded and cropped by 8, 16 and 20 px each side (42,530
  * calls; pfast/kernel/bench2.c, both ways on each, best of 2): at a work of 200,000-300,000 the transform was faster
- * in 24% of the calls, at 300,000-400,000 in 97%, past 600,000 in all; with the windows as they are (REFIND_PAD 16:
+ * in 24% of the calls, at 300,000-400,000 in 97%, past 600,000 in all; with the re-finds' windows (16 px around:
  * 98 x 102, a 52 x 56 picture: 2,209 places, 413 chunks) 0.25 ms a call against 0.46 (median). */
 #define NTT_LEAST 300000LL
 
@@ -1107,11 +1107,12 @@ EXPORT int mm_best(const unsigned char *img, int ih, int iw, long long irow, int
 }
 
 
-/* --- a frame's re-finds in one call (perception/mobs.py, MobDetector.refind_all) --------------------------------------
- * The frame loop's re-finds (localization/worldstate.py: every monster followed, every frame), their masked matches all
- * in one call, on threads of its own, Python's lock let go once for them all: they were a Python thread's each, the
- * matches a call a picture list, with numpy's slices and copies and the pool's hand-offs between (README, One call for
- * the re-finds).
+/* --- many masked matches in one call (perception/mobs.py, _matches) --------------------------------------------------
+ * Made for the frame loop's re-finds (every monster followed, every frame: their masked matches all in one call, on
+ * threads of its own, Python's lock let go once for them all, where each was a Python thread's, a call a picture list,
+ * with numpy's slices and copies and the pool's hand-offs between; README, One call for the re-finds), deleted in S0.
+ * The monster search's fine gate and step 2 match through it (mobs._matches: a picture a job over its full window,
+ * `thr` -2, `good` 2): no caller uses the near window, the next pictures, `ngood` or `keep` below now (S5 decides).
  *
  * THE CONTRACT: this CPU backend's, and any other's behind the same calls. A backend gives these answers to the bit;
  * how it gets them is its own.
@@ -1128,17 +1129,17 @@ EXPORT int mm_best(const unsigned char *img, int ih, int iw, long long irow, int
  *       `wfull` (empty: nothing to do but keep its memo);
  *       its pictures, indices into tpls: `first_n` from lists[first_at] (the picture that matched it last; both ways
  *       for a cut-out that doesn't know its facing) and `next_n` from lists[next_at] (the frames its animation most
- *       likely went to: mobs._next_frames; none where the look frame is step 1's own).
- *     In a window W looked at, its best is what mobs.MobDetector._matched finds there:
+ *       likely went to, as the re-finds chose them; none where the look frame is step 1's own).
+ *     In a window W looked at, its best is:
  *       a picture is matched only if it fits W (its height and width at most W's); its best is the first highest
  *       score of the masked match over W, row by row (mm_best's: the score a float32, worked out exactly, mm_match);
  *       the first pictures in turn: one becomes the best if its score is at least `thr` (THRESHOLD) and above the
  *       best's so far as rounded, R(s) (s rounded to 3 decimals as Python's round(s, 3): the double nearest that
  *       decimal, ties to even; the score a Mob keeps);
- *       then, if it has next pictures and there's no best yet or the best's R is under `good` (REFIND_GOOD), those in
+ *       then, if it has next pictures and there's no best yet or the best's R is under `good`, those in
  *       turn the same way, stopping after the first that scores `good` or more (whether it became the best or not).
  *     The near window first, if the job has one: where its best's R is over `good` (strictly) and at least `ngood`
- *     (NEAR_GOOD: the bar of a near answer, mobs.py) the job is done there (found 1); else the full window (found 2, or
+ *     (the bar of a near answer) the job is done there (found 1); else the full window (found 2, or
  *     0 where it has no best either).
  *     The memo: a window at the same place, looked at with the same pictures (`key`: the caller's number for them), its
  *     pixels the very same as at the last call with that job `id` (byte for byte), may be answered as then without
@@ -1154,8 +1155,7 @@ EXPORT int mm_best(const unsigned char *img, int ih, int iw, long long irow, int
  *     job done and nothing of the backend's still reading the call's memory when it returns. One call at a time per
  *     context: rf_start again only after rf_end.
  *   rf_close(ctx): its threads ended, its memory freed.
- * The caller's own: whether the picture found is the monster's kind (mobs._its_kind: twins told apart side by side),
- * the kind's whole set where these find nothing (the fallback), the HP bars, the tracks.
+ * The caller's own: what it makes of the answers (the search's: each job's best as mobs._match_at finds it alone).
  *
  * Here: each job on one thread, the jobs taken in turn from a counter (largest first) by the pool's threads and by the
  * caller's in rf_next when none is in yet; each window loaded once (`load`) for its pictures; the matches through

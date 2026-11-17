@@ -1,7 +1,6 @@
 """Colour gates learned for the monster kinds without a hand-made one (perception.gates; mobs.MobDetector's
-`background`), kinds that share a body searched as one and told apart by their pictures (mobs._pick_kind) and re-found
-as their own kind only (MobDetector.refind), and a map's background colours learned from saved frames
-(sprites.learn_background, `learn-colours`). Made-up kinds are drawn onto
+`background`), kinds that share a body searched as one and told apart by their pictures (mobs._pick_kind), and a map's
+background colours learned from saved frames (sprites.learn_background, `learn-colours`). Made-up kinds are drawn onto
 tests/fixtures/native (West Rocky Mountain II at 1366x768); Tree Dungeon's labelled frames are test data
 (tests/testdata.py: gamelab/lab/testdata; a test without them fails, saying so)."""
 
@@ -176,71 +175,6 @@ def test_a_kind_with_parts_of_its_own_is_the_monsters_only_where_they_show(tmp_p
     assert picked.kind == "stub"
 
 
-def refound(det, scene, kind, left, top, fallback=True):
-    """A track of `kind` (its picture facing left, last seen with its top-left at left, top) re-found in `scene`, as
-    WorldStep re-finds (above the chat box): (its feet) or None."""
-    t = next(t for t in det.templates[kind] if t.facing == -1)
-    th, tw = t.rgb.shape[:2]
-    m = det.refind(scene, (left, top, left + tw, top + th), kind, t.name, t.facing, (0, 0, 1366, 700), fallback)
-    return None if m is None else (m.kind, m.foot_x, m.feet_y)
-
-
-def test_a_track_is_re_found_on_a_monster_of_its_own_kind_alone(tmp_path):
-    caps = {"violet-cap": (170, 60, 190), "pink-cap": (200, 60, 150)}
-    det = detector(tmp_path, {f"{k}_move0": body(cap=c) for k, c in caps.items()})
-    scene = drawn(body(cap=caps["pink-cap"]), 640, 300)
-    for fallback in (True, False):
-        assert refound(det, scene, "pink-cap", 640, 300, fallback) == ("pink-cap", 662, 340)
-        assert refound(det, scene, "violet-cap", 640, 300, fallback) is None
-    twins, det.twins = det.twins, {}
-    assert refound(det, scene, "violet-cap", 640, 300) == ("violet-cap", 662, 340)  # its picture fits the other
-    det.twins = twins
-    pictures = {"stub_move0": body(cap=(120, 80, 40)), "stub-axe_move0": body(cap=(120, 80, 40), axe=True)}
-    det = detector(tmp_path, pictures)
-    with_axe, without = drawn(pictures["stub-axe_move0"], 400, 200), drawn(pictures["stub_move0"], 400, 216)
-    assert refound(det, with_axe, "stub-axe", 400, 200) == ("stub-axe", 422, 256)
-    assert refound(det, with_axe, "stub", 400, 216) is None  # the stub that is all of it but the axe: not a stub
-    assert refound(det, without, "stub", 400, 216) == ("stub", 422, 256)
-    assert refound(det, without, "stub-axe", 400, 200) is None
-
-
-def test_told_apart_with_the_pictures_side_kept_the_same_as_worked_out_each_time(tmp_path):
-    # (_pick_here: `_its_kind`'s _pick_kind with no slack, what the pictures alone give kept from call to call)
-    caps = {"violet-cap": (170, 60, 190), "pink-cap": (200, 60, 150)}
-    sets = [{"stub_move0": body(cap=(120, 80, 40)), "stub-axe_move0": body(cap=(120, 80, 40), axe=True)},
-            {f"{k}_move0": body(cap=c) for k, c in caps.items()}]
-    told = 0
-    for i, pictures in enumerate(sets):
-        (tmp_path / str(i)).mkdir()
-        det = detector(tmp_path / str(i), pictures)
-        cache = {}
-        for pic in pictures.values():
-            for left, top, flip in ((400, 200, False), (403, 197, True), (2, 0, False), (1320, 600, False)):
-                scene = drawn(pic, left, top, flip)[:700]
-                for kind in det.twins:
-                    for t in det.templates[kind]:
-                        th, tw = t.rgb.shape[:2]
-                        for dx, dy in ((0, 0), (1, 0), (0, -1), (-3, 2)):
-                            m = mobs._seen(kind, t, left + dx + tw // 2, top + dy + th // 2, tw, th, 0.912)
-                            alone = mobs._pick_kind(scene, m, det.twins[kind], det.templates, 0, det.aligned)
-                            for _ in range(2):  # (worked out, then kept)
-                                kept = mobs._pick_kind(scene, m, det.twins[kind], det.templates, 0, det.aligned,
-                                                       cache)
-                                assert kept == alone, (kind, t.name, left, top, dx, dy)
-                            told += alone.kind != kind
-        assert any(k[0] == "layout" for k in cache)
-    assert told  # (some told as the other kind)
-
-
-def test_a_twins_picture_is_checked_where_it_lies_on_the_monsters():
-    pic = np.zeros((20, 20, 3), np.uint8)
-    pic[5:15, 4:12] = 1
-    shifted = np.roll(pic, 1, axis=1)  # the same body a px across, on the same feet
-    one, other = (SimpleNamespace(mask3=p, origin=(10.0, 20.0)) for p in (pic, shifted))  # (what _cover reads)
-    assert mobs._aligned(one, other) == (-1, 0) and mobs._aligned(other, one) == (1, 0)
-    assert mobs._aligned(one, one) == (0, 0)
-
-
 def test_one_places_score_is_the_masked_matchs():
     rng = np.random.default_rng(3)
     tpl, patch = (rng.integers(0, 256, (40, 44, 3), np.uint8) for _ in range(2))
@@ -384,37 +318,3 @@ def test_horny_and_green_mushrooms_are_told_apart_wherever_the_sprite_fit_saw_on
     # Horny from one: the pick takes the twin or keeps the kind it started from). Pinned so a change shows: where it's
     # made better, put the new numbers here.
     assert (len(cut), sum(cut)) == (2 * 11, 12)
-
-
-TWINS = {"horny-mushroom": ("green-mushroom",), "green-mushroom": ("horny-mushroom",)}
-
-
-def _refound(det, labels, paths) -> dict:
-    """Each mushroom whose frame the labels give, wholly in the frame, re-found where it stands as WorldStep
-    re-finds (above the chat box, the fallback on) by a track of its own kind and by one of each kind that shares its
-    body (TWINS), each with the picture that matched it last (its frame, facing its way): {"own"/"other": [asked,
-    re-found within 3 px]}."""
-    tally = {"own": [0, 0], "other": [0, 0]}
-    for name, e in labels.items():
-        scene = np.asarray(Image.open(paths[name]).convert("RGB"))
-        for m in e["monsters"]:
-            if m["kind"] not in TWINS or not whole(m) or not m["frame"].startswith(("stand", "move", "hit1")):
-                continue
-            for role, kinds in (("own", (m["kind"],)), ("other", TWINS[m["kind"]])):
-                for kind in kinds:
-                    t = next(t for t in det.templates[kind] if t.frame == m["frame"] and t.facing == m["facing"])
-                    x0, y0 = round(m["x"] - t.origin[0]), round(m["y"] - t.origin[1])
-                    box = (x0, y0, x0 + t.rgb.shape[1], y0 + t.rgb.shape[0])
-                    r = det.refind(scene, box, kind, t.name, t.facing, (0, 0, 1366, 700))
-                    tally[role][0] += 1
-                    tally[role][1] += r is not None and abs(r.foot_x - m["x"]) <= 3 and abs(r.feet_y - m["y"]) <= 3
-    return tally
-
-
-def test_a_mushrooms_track_re_finds_it_only_if_of_its_kind():
-    # Each mushroom whose frame the labels give (_refound). Without the kind check the other kind's tracks re-found 81
-    # of these 88 (on 2026-10-24's frames 52 of 55). Its own kind's missed 7, each mostly covered (fits 0.35-0.54): by
-    # a player and his skill or pet, a pet and its tag, the portal's light.
-    model, labels, paths = tree_dungeon()
-    det = sprites.detector_for(model, NATIVE)
-    assert _refound(det, labels, paths) == {"own": [88, 81], "other": [88, 0]}  # (on 2026-10-24's 55: 53 and 0)

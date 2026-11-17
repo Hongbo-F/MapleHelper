@@ -6,9 +6,10 @@ master's peaks or their order to OpenCV's noise, those shapes worked out as mast
 spots come in master's order; the places mobs._places'; and a search's answers (every field, to the type) the same with
 it as without it (mobs.SEARCH_C), with the fine gate's and step 2's matches in rf_run calls, on the made-up kinds, the
 first map's cut-outs at 1920x1080 half size, Tree Dungeon's sprites, and the saved inputs where OpenCV's noise decided
-(tests/fixtures/search)."""
+(tests/fixtures/search); and rf_run's rounding of a score Python's."""
 
 import dataclasses
+import math
 from pathlib import Path
 
 import cv2
@@ -396,10 +397,6 @@ def test_a_search_finds_what_it_found_without_the_c_at_the_games_own_size(tmp_pa
             a, b = both(monkeypatch, search)
             assert a == b
             found += len(a)
-        box = (300, 200, 300 + pig().shape[1], 200 + pig().shape[0])  # a re-find's fallback: its kind's whole set
-        a, b = both(monkeypatch, lambda: [m for m in [det._fallback(scene, (280, 180, box[2] + 20, box[3] + 20), "pig",
-                                                                    box, (0, 0, 1366, 700), None)] if m])
-        assert a == b and a
     assert found >= 10
 
 
@@ -449,3 +446,16 @@ def test_tree_dungeons_sprites_find_what_they_found_without_the_c(monkeypatch):
             assert a == b, path.name
             found += len(a)
     assert found >= 20
+
+
+def test_the_cs_rounding_is_pythons():
+    # R(s) (native.c's rf_round3: a Mob's score, which rf_run compares with `good` and the best so far, a search's jobs
+    # too) on float32 scores: ties (j/16, odd j) to even, the neighbours of every 3-decimal boundary, and random ones
+    rng = np.random.default_rng(3)
+    tries = [j / 16 for j in range(-16, 17)] + list(rng.uniform(-1, 1, 20000))
+    for k in range(-1000, 1001):
+        b = np.float32((k + 0.5) / 1000)
+        tries += [float(np.nextafter(b, np.float32(-2))), float(b), float(np.nextafter(b, np.float32(2)))]
+    for s in np.array(tries, np.float32):
+        assert native.lib().rf_rounded(float(s)) == round(float(s), 3), float(s)
+    assert math.copysign(1, native.lib().rf_rounded(-0.0001)) == math.copysign(1, round(-0.0001, 3))

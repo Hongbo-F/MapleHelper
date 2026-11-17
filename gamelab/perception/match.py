@@ -3,13 +3,13 @@ match, and keeping the best of overlapping detections.
 
 The masked match is in C where it's built and the CPU has AVX2 (native.py, native.c's mm_*: OpenCV's score worked
 out exactly, in integers, within 1e-6 of OpenCV's own in colour and 3e-5 on brightness), else OpenCV's. In C each
-template is made ready once (`prepared`: its sums, its mask's runs), and a few templates over one window (a monster
-re-found) go in one call (`best_matches`). On the masked matches of 60 frames of a crowd (2026-10-26 01:01, the frame
-loop's and its searches': D:/MapleHelper-scratch/pconst/pnative/cmp_calls.py, one thread, best of 5) a re-find's window
-took 0.45 ms against OpenCV's 1.57, a step-2 check 0.05 against 0.58, a drop's strip 0.28 against 0.68, the best place
-and the 0.55, 0.6 and 0.9 thresholds' decisions the same on all 2,894 calls; about 4 times as fast over all of them
-(4.2-4.7x on the crowd's 1,293, 3.5-3.7x on the 1,601 with the drops': the review's re-measures, and
-pconst/pnative-finish/simd_bench.py's on an idle machine).
+template is made ready once (`prepared`: its sums, its mask's runs), and a few templates over one window (a track's
+die1 pictures: deaths.DeathWatch) go in one call (`best_matches`). On the masked matches of 60 frames of a crowd
+(2026-10-26 01:01, the frame loop's and its searches': D:/MapleHelper-scratch/pconst/pnative/cmp_calls.py, one thread,
+best of 5) a re-find's window took 0.45 ms against OpenCV's 1.57, a step-2 check 0.05 against 0.58, a drop's strip
+0.28 against 0.68, the best place and the 0.55, 0.6 and 0.9 thresholds' decisions the same on all 2,894 calls; about
+4 times as fast over all of them (4.2-4.7x on the crowd's 1,293, 3.5-3.7x on the 1,601 with the drops': the review's
+re-measures, and pconst/pnative-finish/simd_bench.py's on an idle machine).
 """
 
 import math
@@ -82,7 +82,7 @@ def best_matches(image: np.ndarray, pictures: list[tuple[np.ndarray, np.ndarray]
                  stop: float = math.inf) -> Iterator[tuple[float, tuple[int, int]]]:
     """`best_match` of each (template, mask3) in turn over one image, as the caller goes through them. In C they're
     matched in one call, the image loaded once, up to the first whose best is `stop` or more; the rest only if the
-    caller goes on past it (a monster re-found stops at its first picture that scores REFIND_GOOD: mobs.refind)."""
+    caller goes on past it (the re-finds, deleted in S0, stopped at their first picture that scored 0.9)."""
     ready = [prepared(t, m) for t, m in pictures]
     i = 0
     while i < len(pictures):

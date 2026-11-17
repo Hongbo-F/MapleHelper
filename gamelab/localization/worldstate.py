@@ -33,7 +33,7 @@ least 0.752, the step 18.9 ms median (p90 28.9, p99 40.2, the halves one after t
 the same (57 tracks against 61, died hers 15 against 14, died other 8 against 9, lost in a crowd 7 against 10, flickers
 13 and 13, deaths seen 13 and 13, kills bound 6 and 6); of the tracks the re-finds found in a frame 3.5% had no
 whole-screen detection over them in it (83 of 2,369; within 50 units of her 6.4%), which the tracks hidden between
-sightings bridge (tracking.MISSING_S).
+sightings bridge (tracking.MISSING_S). The re-finds and the GPU's send-ahead were deleted in S0.
 
 The state holds plain data (no map objects, no frame unless kept in-process), so it can go to another
 process; `to_scene` turns it back into the Scene a look of the stack's would have been.
