@@ -1,5 +1,5 @@
 """Her keys followed to where the game has them (control.keymap; the user, 2026-10-28: "Follow them", "Remember it"):
-`follow` on window maps, the binding remembered and taken at a command's start (her_setup, maplehelper's app), her
+`follow` on window maps, the binding remembered and taken at a command's start (her_setup), her
 moves' and pet food's keys published for the player; her trips' chains taking her keys' names at each chain
 (navigator.KeyNames); her moves doubted (keycheck.MoveWatch, what the navigator tells it: _keys_seen); her Lucky Seven's
 casts doubted, and out of darts' stop checked first (behavior.hunter.health_check). End to end in the simulator:
@@ -73,7 +73,7 @@ def test_a_moved_function_is_followed_to_its_key(moved, field, key):
     ({"up": None}, "MOVE UP is on no key"),
     ({"shift": None}, "LUCKY SEVEN is on no key"),
     ({"u": None}, "PET FOOD is on no key"),
-    ({"alt": None, "f2": "JUMP"}, "JUMP is on F2 (not a key to press for it)"),     # maplehelper's hotkey
+    ({"alt": None, "f2": "JUMP"}, "JUMP is on F2 (not a key to press for it)"),     # a reserved key ([hotkeys])
     ({"alt": None, "1": "JUMP"}, "JUMP is on 1 (not a key to press for it)"),       # the alarm's: never a digit
     ({"u": None, "enter": "PET FOOD"}, "PET FOOD is on ENTER (not a key to press"),  # (enter isn't drawn: no key)
 ])
@@ -171,18 +171,13 @@ def test_attack_on_no_key_remembered_is_said_at_the_next_start_and_the_regular_a
 
 def test_a_binding_doubted_and_not_checked_starts_the_next_command_with_config_toml_s(lab):
     """keymap.suspect (Hunter.keys_doubted: a run's doubt of a key the remembered binding has otherwise couldn't be
-    checked): the next start takes config.toml's [keys], said with why and when; maplehelper's app too; a read of the
-    window writes the binding again, unmarked."""
-    from maplehelper import config
-    from maplehelper.combos import COMBOS
+    checked): the next start takes config.toml's [keys], said with why and when; a read of the window writes the
+    binding again, unmarked."""
     keymap.remember(dataclasses.replace(_keys(), right=K("e")), "thief", config_keys=_keys())
     assert keymap.at_start(_keys(), "thief").keys.right.name == "e"
     assert keymap.suspect("a moves doubt not checked (not in the hunt loop: no check): RIGHT RIGHT -> E", "thief")
     start = keymap.at_start(_keys(), "thief")
     assert start.keys == _keys() and "left out: doubted at" in start.source and "a moves doubt not checked" in start.source
-    cfg = config.load(paths.CONFIG, (c.name for c in COMBOS))
-    out, note = config.followed(cfg, lab / "keybindings-thief.json")
-    assert out is cfg and "doubted at" in note
     keymap.remember(dataclasses.replace(_keys(), right=K("e")), "thief", config_keys=_keys())
     assert keymap.at_start(_keys(), "thief").keys.right.name == "e"
     assert not keymap.suspect("x", "magician")  # (none remembered: nothing marked)
@@ -231,20 +226,6 @@ def test_her_setup_takes_the_remembered_binding(lab):
     keymap.remember(dataclasses.replace(cfg.keys, jump=K("c")), "thief", config_keys=cfg.keys)
     assert her_setup()[1].jump.name == "c" and her_setup(remembered=False)[1] == cfg.keys
     assert her_setup(regular_attack=True)[1].lucky_seven is None
-
-
-def test_maplehelper_s_app_follows_the_binding_read_too(tmp_path):
-    from maplehelper import config
-    from maplehelper.combos import COMBOS
-    cfg = config.load(paths.CONFIG, (c.name for c in COMBOS))
-    path = tmp_path / "keybindings-thief.json"
-    assert config.followed(cfg, path) == (cfg, None)
-    path.write_text(json.dumps({"keys": {**keymap.names(cfg.keys), "jump": "c"}, "read_at": "2026-10-28 16:00:00"}))
-    out, note = config.followed(cfg, path)
-    assert out.keys.jump.name == "c" and "jump ALT -> C" in note and "16:00:00" in note
-    path.write_text(json.dumps({"keys": {**keymap.names(cfg.keys), "jump": "f1"}}))  # (a combo's button)
-    out, note = config.followed(cfg, path)
-    assert out is cfg and "left out" in note
 
 
 # --- her trips' chains, her actions -----------------------------------------------------------------------------------

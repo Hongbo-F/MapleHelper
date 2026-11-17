@@ -1,7 +1,7 @@
 [project]
 name = "maplehelper"
 version = "0.1.0"
-description = "One-button escape combos with an on-screen coach for a MapleStory dart thief"
+description = "gamelab, a MapleStory bot, with the maplehelper library and the gamedata reader"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]

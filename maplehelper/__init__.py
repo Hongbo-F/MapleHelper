@@ -1,4 +1,5 @@
-"""MapleHelper: one-button escape combos with an on-screen coach for a dart thief."""
+"""maplehelper: the library modules gamelab imports (her config.toml, key names, Win32 input, the combo and move scripts
+and measured game facts, OCR); its combo app was retired in S0 (2026-11-16)."""
 
 import os
 

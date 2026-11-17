@@ -3,9 +3,9 @@ from pathlib import Path
 import pytest
 
 from maplehelper import config
-from maplehelper.app import DEFAULT_CONFIG
 from maplehelper.combos import COMBOS
 
+DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / "config.toml"
 NAMES = [c.name for c in COMBOS]
 
 

@@ -75,7 +75,7 @@ keyboard config (\\) to check the key configuration and see if attack button is 
 5. **What then** (`KeyCheck._act`, said in capitals; a telemetry event 'attack_key'). The window read, every key of
    hers is followed to where it shows her function (control.keymap.follow: JUMP, the MOVE arrows, ATTACK, PICK UP, SIT,
    her Lucky Seven's, pet food's and chair's pictures, perception.keybindings.PICTURES); one of her moves, her Lucky
-   Seven or her pet food on no key she can press (keymap.NEEDED; never Esc, the backslash or maplehelper's hotkeys, and
+   Seven or her pet food on no key she can press (keymap.NEEDED; never Esc, the backslash or the reserved keys, and
    her moves and pet food never on what the Lie Detector's allowance can't take, alarm.ALARM_UNSAFE) stops the hunt
    (KeyCheckStop), nothing followed. Else what moved, or went to no key (her pick-up, chair, sit), is followed
    (Hunter.follow: her Actions' keys, which her chains' key names, the mover, her pet's care and her retreat read as
@@ -208,9 +208,9 @@ QUIET_LOOK_S = 0.3     # her still over two looks this far apart before the back
 QUIET_S = 3.0          # ... within this long (from a retreat's end), else the check is put off
 DEFER_GAP_S = 5.0      # a check put off is tried again at a quiet look this long after at the soonest ...
 DEFERS_MAX = 3         # ... this many times, then no more regular attacks this run
-# Keys the regular attack isn't switched to: Esc (maplehelper's abort, and the game's MENU), the backslash (SET KEY: what
-# opens the window), maplehelper's hotkeys (config.toml [hotkeys] and [control]: hidden from the game while it runs): the
-# keys none of hers is followed onto (control.keymap.NEVER, with config.toml's)
+# Keys the regular attack isn't switched to: Esc (the game's MENU), the backslash (SET KEY: what opens the window), the
+# reserved keys (config.toml [hotkeys] and [control]; the S3 STOP hotkey takes this slot): the keys none of hers is
+# followed onto (control.keymap.NEVER, with config.toml's)
 NOT_ATTACK = keymap.NEVER
 KEPT_PRESSES = 12      # a doubt's presses kept for its report (the run's last)
 # Her moves doubted (MoveWatch, fed by control.navigator at every chain's end: her jumps that never lifted her and her

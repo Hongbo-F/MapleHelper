@@ -31,7 +31,7 @@ a hunt loop follows, `tour --loop`), once a run:
    first, DEFERS_MAX times at the most, then left so this run; elsewhere (`hunt kill`, a plain `tour`, `probe run`:
    `loop` False) left so at once, said. Every look asks the safety stop (her HP watch's due), as her stat window's do.
 3. her chat key (`chat_key`: CHAT+'s in her remembered key bindings, else ', CHAT+'s in her key bindings of
-   2026-10-28; never one of her own keys, Esc, the backslash or maplehelper's hotkeys) tapped once, through the player
+   2026-10-28; never one of her own keys, Esc, the backslash or the reserved keys) tapped once, through the player
    as every key of hers (control.player: every key config.toml can name, ' among them; with the Lie Detector alarm up
    it refuses the plan, client.LieDetectorAlarm, and the alarm is asked before the tap too). Then looks, SETTLE_S after
    the key and on, until one tells, VERIFY_S at most: collapsed, "the chat box expanded: collapsed (')"; its field
@@ -94,8 +94,8 @@ class Outcome:
 
 def chat_key(keys, character: str | None = None) -> tuple[str | None, str]:
     """Her chat key and where it's from, or (None, why not): CHAT+'s in her remembered key bindings, else KEY
-    (statcheck.bound_key: refused where it's one of her own keys, Esc, the backslash or maplehelper's hotkeys, or her
-    remembered bindings have CHAT+ on no key)."""
+    (statcheck.bound_key: refused where it's one of her own keys, Esc, the backslash or the reserved keys, config.toml
+    [hotkeys] and [control], or her remembered bindings have CHAT+ on no key)."""
     return bound_key(FUNCTION, KEY, "', CHAT+'s in her key bindings of 2026-10-28 (none remembered since)", keys,
                      character)
 

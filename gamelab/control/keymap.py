@@ -52,9 +52,9 @@ MOVES = ("left", "right", "jump", "up", "down")
 # (the attack choice's skill: her casts would go out on a key that does something else, or nothing), her pet food (her
 # pet drinks her potions: unfed it stops), her Magic Claw (the magician's attack)
 NEEDED = (*MOVES, "lucky_seven", "pet_food", "magic_claw")
-# Keys none of hers is followed onto: Esc (maplehelper's abort, and the game's MENU), the backslash (SET KEY: what opens
-# the window) and maplehelper's hotkeys (config.toml [hotkeys] and [control]: hidden from the game while it runs); `never`
-# adds config.toml's own
+# Keys none of hers is followed onto: Esc (the game's MENU), the backslash (SET KEY: what opens the window) and the
+# reserved keys (config.toml [hotkeys] and [control]: none of hers goes on them; the S3 STOP hotkey takes this slot);
+# `never` adds config.toml's own
 NEVER = ("esc", "\\", "f1", "f2", "f3", "f4", "f12")
 SOURCE_CONFIG = "config.toml [keys]"
 

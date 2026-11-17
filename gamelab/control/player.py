@@ -1167,7 +1167,7 @@ def _serve_held() -> None:
         stale.unlink()
     cfg = config.load(CONFIG, (c.name for c in COMBOS))
     alarm = Alarm()
-    # (never onto maplehelper's own keys either: config.toml's [hotkeys] and [control], hidden from the game while it runs)
+    # (never onto config.toml's [hotkeys] and [control] keys either: reserved; the S3 STOP hotkey takes their place)
     unsafe = (*ALARM_UNSAFE, *(k.name for k in getattr(cfg, "hotkeys", {}).values()),
               *(k.name for k in (getattr(cfg, "abort", None), getattr(cfg, "slow_mode", None)) if k is not None))
     player = Player(allowed_keys(cfg.keys), cfg.game_window_title, alarm, keys=cfg.keys, keys_file=ALARM_KEYS,

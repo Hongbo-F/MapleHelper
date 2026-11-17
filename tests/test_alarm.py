@@ -966,7 +966,7 @@ def test_with_her_keys_followed_the_alarm_still_lets_through_only_her_moves_and_
     ({"jump": "1"}, "a key not pressed with the alarm up"),                    # a digit (the Violetta quiz's buttons)
     ({"pet_food": "enter"}, "a key not pressed with the alarm up"),            # Enter (a form's)
     ({"jump": "esc"}, "a key not pressed with the alarm up"),
-    ({"jump": "f2"}, "a key not pressed with the alarm up"),                   # maplehelper's hotkey (the player's)
+    ({"jump": "f2"}, "a key not pressed with the alarm up"),                   # a reserved key (config.toml [hotkeys])
     ({"jump": "left"}, "two of her moves on one key"),
     ({"pet_food": "alt"}, "her pet food on one of her moves' keys"),
     ({"jump": None}, "her arrows or jump on no key"),

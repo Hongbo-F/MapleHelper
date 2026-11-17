@@ -69,8 +69,8 @@ ALARM_FIELDS = ("left", "right", "jump", "up", "down", "pet_food")
 # Keys none of them is followed onto (control.keymap) nor taken from the file: Esc (it closes or opens the game's windows)
 # and the backslash (the KEY BINDINGS window); Enter, Tab and Backspace (a form's: the image quiz has its Confirm, the
 # keypad quiz its numbers to type); the digits (the Violetta quiz's buttons are 1 to 4, the keypad's numbers): with the
-# alarm up a retreat's move or a pet food tap must never answer the Lie Detector. (maplehelper's hotkeys too: the
-# player and control.keymap add config.toml's [hotkeys] and [control].)
+# alarm up a retreat's move or a pet food tap must never answer the Lie Detector. (The reserved keys too, config.toml
+# [hotkeys] and [control]: the player and control.keymap add them; the S3 STOP hotkey takes this slot.)
 ALARM_UNSAFE = ("esc", "\\", "enter", "tab", "backspace", *"0123456789")
 ALARM_MOVES = ("left", "right", "jump", "up", "down")
 

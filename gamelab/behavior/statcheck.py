@@ -11,7 +11,7 @@ not fitting it), and only
   `gamelab stats --read --record`, found the window and where it opens; till then nothing is sent, said once),
 - with her stats key known and safe (`stats_key`: ABILITY's key in her remembered key bindings, lab/keybindings-<her
   id>.json, where there is one; else S, ABILITY's in her key bindings of 2026-10-28; never one of her own keys, Esc, the
-  backslash or maplehelper's hotkeys: refused, said),
+  backslash or the reserved keys, config.toml [hotkeys] and [control]: refused, said),
 - READS_MAX times a run at the most.
 
 **How** (`StatCheck.run`, each step said in the log, a telemetry event 'stat_window' at the end):
@@ -170,8 +170,8 @@ def _canon(key: str) -> str:
 def stats_key(keys, character: str | None = None) -> tuple[str | None, str]:
     """Her stats key and where it's from, or (None, why not): ABILITY's key in her remembered key bindings (`_remembered`),
     else KEY (S: ABILITY in her key bindings of 2026-10-28, lab/shots/keyconfig.png); refused where it's one of her own
-    keys (config.toml [keys] as she plays them: `keys`, a GameKeys), Esc, the backslash or maplehelper's hotkeys
-    (keycheck.NOT_ATTACK), or her remembered bindings have ABILITY on no key."""
+    keys (config.toml [keys] as she plays them: `keys`, a GameKeys), Esc, the backslash or the reserved keys
+    (config.toml [hotkeys] and [control]; keycheck.NOT_ATTACK), or her remembered bindings have ABILITY on no key."""
     return bound_key(sw.FUNCTION, sw.KEY, "S, ABILITY's in her key bindings of 2026-10-28 (none remembered since)", keys,
                      character)
 

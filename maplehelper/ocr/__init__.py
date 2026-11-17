@@ -1,7 +1,6 @@
 """Reading the game's text from the screen: the bottom bar (HP, MP, EXP, level) and pickup messages.
 
-Read-only: screen grabs plus OCR on this computer. Needs the OCR packages in environment.yml (the combo
-helper doesn't). Try it with `python -m maplehelper.ocr hud` while the game is open.
+Read-only: OCR on this computer of crops gamelab takes from its frames. Needs the OCR packages in environment.yml.
 """
 
 from .engine import EngineSettings, OcrEngine, Row, shared

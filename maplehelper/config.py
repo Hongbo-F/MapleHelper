@@ -1,6 +1,6 @@
-"""Loads config.toml: her in-game keys, the buttons that trigger combos, timings, and her stats. The flat tables
-([keys], [hotkeys], [timing], [character]) are the thief's; another character of hers (the magician, from 2026-10-27)
-has tables of her own under [characters] (`characters`; gamelab.character makes her profile of them)."""
+"""Loads config.toml: her in-game keys, the reserved keys ([hotkeys], [control]), timings, and her stats. The flat
+tables ([keys], [hotkeys], [timing], [character]) are the thief's; another character of hers (the magician, from
+2026-10-27) has tables of her own under [characters] (`characters`; gamelab.character makes her profile of them)."""
 
 import re
 import tomllib
@@ -133,49 +133,13 @@ class CharacterConfig:
 class Config:
     game_window_title: str
     keys: GameKeys
-    hotkeys: dict[str, Key]  # combo name -> button she presses for it
+    hotkeys: dict[str, Key]  # combo name -> its reserved key (no app presses it since S0)
     abort: Key
     slow_mode: Key
     timing: Timing
     character: Character = field(default_factory=Character)
     characters: dict[str, CharacterConfig] = field(default_factory=dict)  # [characters.<id>] (the thief's too, if given)
     default_character: str = THIEF  # [characters] default: who plays when nothing names her (gamelab.character)
-
-
-def followed(cfg: Config, path: str | Path) -> tuple[Config, str | None]:
-    """`cfg` with her keys as gamelab last read them off the game's KEY BINDINGS window (its file for the thief,
-    gamelab/lab/keybindings-thief.json: gamelab.control.keymap, the user's "Remember it" of 2026-10-28), where there is
-    one with keys as they can be (a key name for each of her actions, her arrows, jump and attack bound, none on a
-    combo's button, abort or slow mode) and not marked doubted (a gamelab run whose doubt of them it couldn't check:
-    gamelab.control.keymap.suspect); and a line saying which keys are in use (None: config.toml's, no file)."""
-    import json
-    try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return cfg, None
-    except (OSError, ValueError) as e:
-        return cfg, f"her keys: config.toml's ({Path(path).name} not read: {type(e).__name__})"
-    table = data.get("keys") if isinstance(data, dict) else None
-    known = {f.name for f in fields(GameKeys)}
-    if isinstance(data, dict) and isinstance(data.get("suspect"), dict):
-        return cfg, (f"her keys: config.toml's ({Path(path).name} left out: doubted at "
-                     f"{data['suspect'].get('at', '?')} and not checked)")
-    try:
-        if not isinstance(table, dict) or set(table) - known:
-            raise ConfigError("not her keys")
-        if any(not table.get(name) for name in ("left", "right", "jump", "attack")):
-            raise ConfigError("her arrows, jump or attack on no key")
-        game_keys = replace(cfg.keys, **{name: None if value is None else _key(f"{path}: {name}", value)
-                                          for name, value in table.items()})
-        _check_collisions(game_keys, cfg.hotkeys, cfg.abort, cfg.slow_mode)
-    except ConfigError as e:
-        return cfg, f"her keys: config.toml's ({Path(path).name} left out: {e})"
-    moved = [f"{name} {getattr(cfg.keys, name).label if getattr(cfg.keys, name) else '-'} -> "
-             f"{getattr(game_keys, name).label if getattr(game_keys, name) else '-'}"
-             for name in known if getattr(cfg.keys, name) != getattr(game_keys, name)]
-    return replace(cfg, keys=game_keys), (f"her keys: as the game's Key Bindings showed them at {data.get('read_at', '?')}"
-                                          f" ({Path(path).name})" + (f"; not config.toml's: {', '.join(sorted(moved))}"
-                                                                     if moved else ""))
 
 
 def load(path: str | Path, combo_names: Iterable[str]) -> Config:
@@ -417,7 +381,8 @@ def _character(table: dict) -> Character:
 
 def _check_collisions(game_keys: GameKeys, hotkeys: dict[str, Key], abort: Key, slow_mode: Key,
                       where: str = "keys") -> None:
-    # Combo buttons and the slow-mode button are hidden from the game, so they must not be keys she plays with.
+    # [hotkeys] and [control].slow_mode must not be keys she plays with (abort may be one of hers): the S3 STOP hotkey
+    # takes this slot.
     swallowed = {f"hotkeys.{name}": key for name, key in hotkeys.items()}
     swallowed["control.slow_mode"] = slow_mode
     game = {f"{where}.{f.name}": getattr(game_keys, f.name) for f in fields(GameKeys)}
