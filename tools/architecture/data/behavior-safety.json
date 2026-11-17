@@ -3,8 +3,8 @@
  "layer": "behavior",
  "title": "Behavior: safety, retreat, the guard and her care",
  "tagline": "What keeps her alive and the run honest: stops, retreats, the guard, self-checks.",
- "summary": "Everything around the hunt that keeps the character alive and the bot's picture of the game true. Watches on her HP, stars and MP end a hunt (a HuntStop) and send her to a safe platform or rope. Between hunts, a guard parks her when she's touched and pages the phone, and her pet is kept fed so it keeps drinking her potions. Self-checks open the game's own windows to confirm her keys, chat box and DEF, and two evidence modules price throws at unseen monsters and probe what a star hits.",
- "details_md": "This slice keeps her alive and the run honest while `gamelab` hunts on its own. The hunter (`behavior/hunter.py`) calls into it at every look.\n\n### Stops: when a hunt must end\n\nSeveral watches are fed as she hunts, each from where its evidence is:\n\n- the HP watch (`safety.HpWatch`) and the magician's MP watch (`darts.MpWatch`): every look (`Hunter._vitals`) and every glance a chain's watch takes, about every 30 ms (`Hunter._glanced`);\n- the out-of-darts watch (`darts.DartWatch`): her Lucky Seven presses and each look's MP bar, from the attack choice (`behavior.attacks.Attacks`);\n- her key watches: `keycheck.RegularWatch` (her presses and casts, from `Attacks`) and `MoveWatch` (her jumps and runs, told by `control.navigator` at each chain's end).\n\n`Hunter.health_check` asks them at every look of a fight, a trip or a hunt-loop pass and raises the first that's due; `Hunter._stop_now` raises the HP stop (and a `gamelab stop` request) at the very look or glance it's due. A stop is a `safety.HuntStop` subclass, and each has its own exit code:\n\n| Stop | Exit | Means |\n|---|---|---|\n| Lie Detector (`client.LieDetectorAlarm`, not a HuntStop) | 3 | the player saw the Lie Detector |\n| `SafetyStop` / `TooStrong` / `HpNotRead` | 4 | her HP stayed under her reserve; the map is too strong; her max HP unread |\n| `OutOfDarts` | 5 | Lucky Seven presses take no MP and kill nothing |\n| `KeyCheckStop` | 6 | the key bindings window may be open, or keys can't be followed |\n| `StatWindowStop` | 7 | the stat window may be open |\n| `OutOfMp` | 8 | the magician's MP potions are out |\n| `StopAsked` | 9 | `gamelab stop` |\n\n`KeyDoubt`, `ChatDue` and `StatsDue` don't end a hunt: the hunt loop catches them, runs the check, and goes on.\n\n### Getting away\n\nEvery hunting command (`hunt kill`, `hunt clear`, `nav`, `tour`, `tour --loop`, `probe run`) runs inside `retreat.on_alarm`, which catches the Lie Detector alarm and every `HuntStop` and re-raises it (the command's exit code):\n\n- **On the Lie Detector alarm** it only retreats (the key player itself raised and paged the alarm).\n- **On a stop** it logs the stop in capitals and emits a telemetry event; retreats (unless the stop is `later`: the game isn't in front); records how the retreat went (`told`); pages the person at the PC, after her moves (sounds and a notification that doesn't steal focus; not for `StopAsked`); and saves the rolling recording when the stop asks (`keep_s`).\n\nA retreat uses her moves alone: no attack, pick-up, pet food or mouse.\n\nThe place is chosen live from the map's model and the danger model:\n\n1. the quickest wholly safe platform or rope that nothing can reach;\n2. else a place 'safe enough' (danger at most 1% of her HP);\n3. else the safest place in reach.\n\nThe Lie Detector allows 10 s, a stop 60 s, a park 180 s.\n\n### Between hunts\n\nThe pet babysitter keeps `pet --every` running exactly while no hunt runs. It feeds her pet (`pet.PetCare`) and runs the guard's pass once a second (`guard.Pass`), which reads only the perception service's newest state, pushes the phone about potions and death (`vitals.Vitals`) and starts a detached `nav --park --tell` when she's touched, under the stop rule, or a stop or a dead hunt left a note. Processes coordinate through small lab files:\n\n| File | Holds |\n|---|---|\n| lab/hunt.json | the command hunting now |\n| lab/stop_hunt.json | `gamelab stop`'s request |\n| lab/park_note.json | a park wanted and not done |\n| lab/parked.json | how the last park went |\n| lab/guard.json | the guard's episode state |\n| lab/guard_mode.txt | the guard's switch (off, alert, on) |\n| lab/vitals.json | what the phone has been told |\n\n### Checking the game agrees\n\nThree checks make the game's own screen agree with what the bot assumes:\n\n- **Key check.** After a doubt it reads the KEY BINDINGS window and follows keys that moved.\n- **Chat check.** At a hunt's start it collapses the chat box, which would hide monsters.\n- **Stat check.** At a hunt's start it reads her W.DEF so the safety reserve isn't stuck at DEF 0.\n\nAll three follow the same rules:\n\n- They wait for a quiet moment (`keycheck.unquiet`: on a platform, untouched, no monster within 250).\n- They move the mouse out of the way when it could hide what they read.\n- They never send Esc with nothing seen open (in the game Esc then opens the MENU).\n- A game window (key bindings, stats) that 'may be open' afterwards ends the hunt.\n- Every look of their own asks the safety stop.\n\n### Weighing evidence\n\n`presence` prices a throw at a monster the look just missed: a fitted chance it lands, times its worth, against its MP and lock time. `probe` is a set of in-game experiments, with a likelihood scorer, to settle open questions about what a star hits.\n\n### Design themes\n\n- **From the user, with dates.** Most rules start from a quoted request or a live incident: a grind killed on 2026-11-05 left her to die unnoticed for 5 h 40 min, which produced `stop`, the guard and the vitals pushes.\n- **Tuned on replays, reported loudly.** Thresholds come from replays of the live record and are checked in the simulator; every stop is said in capitals, sent as telemetry, and paged when a person must act.",
+ "summary": "Everything around the hunt that keeps the character alive and the bot's picture of the game true. Watches on her HP, stars and MP end a hunt (a HuntStop) and send her to a safe platform or rope. Between hunts, a guard parks her when she's touched and pages the phone, and her pet is kept fed so it keeps drinking her potions. Self-checks open the game's own windows to confirm her keys, chat box and DEF, and an evidence module prices throws at unseen monsters.",
+ "details_md": "This slice keeps her alive and the run honest while `gamelab` hunts on its own. The hunter (`behavior/hunter.py`) calls into it at every look.\n\n### Stops: when a hunt must end\n\nSeveral watches are fed as she hunts, each from where its evidence is:\n\n- the HP watch (`safety.HpWatch`) and the magician's MP watch (`darts.MpWatch`): every look (`Hunter._vitals`) and every glance a chain's watch takes, about every 30 ms (`Hunter._glanced`);\n- the out-of-darts watch (`darts.DartWatch`): her Lucky Seven presses and each look's MP bar, from the attack choice (`behavior.attacks.Attacks`);\n- her key watches: `keycheck.RegularWatch` (her presses and casts, from `Attacks`) and `MoveWatch` (her jumps and runs, told by `control.navigator` at each chain's end).\n\n`Hunter.health_check` asks them at every look of a fight, a trip or a hunt-loop pass and raises the first that's due; `Hunter._stop_now` raises the HP stop (and a `gamelab stop` request) at the very look or glance it's due. A stop is a `safety.HuntStop` subclass, and each has its own exit code:\n\n| Stop | Exit | Means |\n|---|---|---|\n| Lie Detector (`client.LieDetectorAlarm`, not a HuntStop) | 3 | the player saw the Lie Detector |\n| `SafetyStop` / `TooStrong` / `HpNotRead` | 4 | her HP stayed under her reserve; the map is too strong; her max HP unread |\n| `OutOfDarts` | 5 | Lucky Seven presses take no MP and kill nothing |\n| `KeyCheckStop` | 6 | the key bindings window may be open, or keys can't be followed |\n| `StatWindowStop` | 7 | the stat window may be open |\n| `OutOfMp` | 8 | the magician's MP potions are out |\n| `StopAsked` | 9 | `gamelab stop` |\n\n`KeyDoubt`, `ChatDue` and `StatsDue` don't end a hunt: the hunt loop catches them, runs the check, and goes on.\n\n### Getting away\n\nEvery hunting command (`hunt kill`, `hunt clear`, `nav`, `tour`, `tour --loop`) runs inside `retreat.on_alarm`, which catches the Lie Detector alarm and every `HuntStop` and re-raises it (the command's exit code):\n\n- **On the Lie Detector alarm** it only retreats (the key player itself raised and paged the alarm).\n- **On a stop** it logs the stop in capitals and emits a telemetry event; retreats (unless the stop is `later`: the game isn't in front); records how the retreat went (`told`); pages the person at the PC, after her moves (sounds and a notification that doesn't steal focus; not for `StopAsked`); and saves the rolling recording when the stop asks (`keep_s`).\n\nA retreat uses her moves alone: no attack, pick-up, pet food or mouse.\n\nThe place is chosen live from the map's model and the danger model:\n\n1. the quickest wholly safe platform or rope that nothing can reach;\n2. else a place 'safe enough' (danger at most 1% of her HP);\n3. else the safest place in reach.\n\nThe Lie Detector allows 10 s, a stop 60 s, a park 180 s.\n\n### Between hunts\n\nThe pet babysitter keeps `pet --every` running exactly while no hunt runs. It feeds her pet (`pet.PetCare`) and runs the guard's pass once a second (`guard.Pass`), which reads only the perception service's newest state, pushes the phone about potions and death (`vitals.Vitals`) and starts a detached `nav --park --tell` when she's touched, under the stop rule, or a stop or a dead hunt left a note. Processes coordinate through small lab files:\n\n| File | Holds |\n|---|---|\n| lab/hunt.json | the command hunting now |\n| lab/stop_hunt.json | `gamelab stop`'s request |\n| lab/park_note.json | a park wanted and not done |\n| lab/parked.json | how the last park went |\n| lab/guard.json | the guard's episode state |\n| lab/guard_mode.txt | the guard's switch (off, alert, on) |\n| lab/vitals.json | what the phone has been told |\n\n### Checking the game agrees\n\nThree checks make the game's own screen agree with what the bot assumes:\n\n- **Key check.** After a doubt it reads the KEY BINDINGS window and follows keys that moved.\n- **Chat check.** At a hunt's start it collapses the chat box, which would hide monsters.\n- **Stat check.** At a hunt's start it reads her W.DEF so the safety reserve isn't stuck at DEF 0.\n\nAll three follow the same rules:\n\n- They wait for a quiet moment (`keycheck.unquiet`: on a platform, untouched, no monster within 250).\n- They move the mouse out of the way when it could hide what they read.\n- They never send Esc with nothing seen open (in the game Esc then opens the MENU).\n- A game window (key bindings, stats) that 'may be open' afterwards ends the hunt.\n- Every look of their own asks the safety stop.\n\n### Weighing evidence\n\n`presence` prices a throw at a monster the look just missed: a fitted chance it lands, times its worth, against its MP and lock time. `probe`, the in-game experiments with a likelihood scorer to settle open questions about what a star hits, was deleted unused in S0; the questions stay open.\n\n### Design themes\n\n- **From the user, with dates.** Most rules start from a quoted request or a live incident: a grind killed on 2026-11-05 left her to die unnoticed for 5 h 40 min, which produced `stop`, the guard and the vitals pushes.\n- **Tuned on replays, reported loudly.** Thresholds come from replays of the live record and are checked in the simulator; every stop is said in capitals, sent as telemetry, and paged when a person must act.",
  "groups": [
   {
    "id": "stops",
@@ -46,10 +46,9 @@
   {
    "id": "evidence",
    "title": "Weighing evidence",
-   "summary": "The chance a throw at an unseen monster lands, and in-game probes of what a star hits, with their scorer.",
+   "summary": "The chance a throw at an unseen monster lands (the in-game probes of what a star hits went in S0).",
    "modules": [
-    "gamelab/behavior/presence.py",
-    "gamelab/behavior/probe.py"
+    "gamelab/behavior/presence.py"
    ]
   }
  ],
@@ -569,7 +568,7 @@
    "gotchas": [
     "Her star count is in her inventory's Use tab, never read: out of darts is inferred.",
     "With stars, 10-15% of presses take no MP live (swipes up close), sometimes 5-9 in a row.",
-    "Regular attack presses aren't watched (they take no MP either), so `--attack regular` and `probe run` have no out-of-darts stop.",
+    "Regular attack presses aren't watched (they take no MP either), so `--attack regular` has no out-of-darts stop.",
     "A read under LOW_STEPS restarts the stretch, so with her MP that low and her pet's MP potions gone too, the stop waits for regen (up to 90 s).",
     "The game's own 'no stars' message isn't known: `says_no_darts` matches usual wordings, and nothing matched on 1,413 kept frames.",
     "A refusal left up and the same refusal redrawn look identical (same pixels)."
@@ -2462,258 +2461,6 @@
     "tests/test_presence.py",
     "tests/test_choice.py"
    ]
-  },
-  {
-   "path": "gamelab/behavior/probe.py",
-   "title": "Probes: what a star hits",
-   "tagline": "In-game experiments that settle attack.reach's open questions, and their scorer.",
-   "summary": "Each `Probe` stands her at a place on Thicket Around the Beach II where one open question of `attack.reach` shows: the search window's top and floor, the search below her, how a jump's attack picks, which walls and lines stop a star, and how far the claw swipes. `run` keeps her there and throws the regular attack only when a single eligible monster is in front, then gathers each throw's evidence and logs it to lab/probe_geometry.jsonl. `score` reads the log offline and weighs each question's answers by likelihood. Per the README none has been run to a score in game: the first tries on 2026-10-21 (step-down, claw-edge) threw nothing, and shaped the platform clearing, the stepping away and the crowd allowance.",
-   "details_md": "**The probes** (`PROBES`):\n\n| Probe | Question |\n|---|---|\n| `top-60`, `top-120` | the search window's top (`SEARCH_TOP0`: the client's 44, or 21 fitted to the logs) |\n| `floor` | the window's floor by kind |\n| `below-42` | the search between her level and 60 below her, against the old ramp |\n| `air` | how an attack from a jump picks: the area, or the search from as high as she is |\n| `other-wall` | whether another block's side wall stops a star |\n| `step-up` | how high the line a wall stops runs (`SHOT_H`) |\n| `step-down`, `hanging-wall` | the v83 line or a level line (`LINE`) |\n| `claw-edge`, `claw-down` | how far the claw swipes, on and off her level |\n\nEach probe gives her platform, x and throwing side, the target platforms, kinds and sideways range, the style (`throw`, `jump_throw`, `jump_back`), the number of throws, whether to look `wide`, the `crowd` allowed, the wall rule, and `at_pick` (aim by where the monster will be when the attack picks, `x_after`).\n\n**A run** (`run` -> `_run`, the regular attack always, `reach.WALLS_BLOCK` switched for the run and restored):\n\n1. **Look.** Check the alarm, look (`wide` if asked), and feed any throw in flight its evidence.\n2. **Placement.** Lost for `UNPLACED_S` ends the run. Knocked, she waits. Off her place, `_to_place` walks or navigates back, always arriving facing the way she throws.\n3. **Her platform** (`_keep_clear`). If monsters spawn on it and the targets are elsewhere (`clears_first`), she clears it with `fight.clear` (`CLEAR_KILLS` 8, `CLEAR_S` 30 s). A target-kind monster too close is stepped away from (`GIVE_WAY`, within `STEP_LEASH` 60 and `END_ROOM` 90). Anything else in her way is fought off. `FIGHT_MAX_S` (120 s) of fighting without a throw stops the run.\n4. **Choose** a target only if it's the only monster in front (`in_front`: within `FRONT` 420 ahead, `FRONT_UP` above to `FRONT_DOWN` 140 below), or with up to `crowd` others. It must be in range and, with the wall rule on, not walled or shielded.\n5. **Throw and wait** (`_throw` -> `_Flying`). Every monster in front at the throw and at the first look after (the pick) is followed until `EVIDENCE_S` (0.9 s) after the star was due, or up to `HIDDEN_MAX_S` (2.5 s) while the target is hidden. So one throw's evidence is never another's.\n\n**The scorer** (`score`):\n\n- **What each monster showed** (`shown`, `seen`): a hit (bar new or lower by `HURT` 0.02, or killed: her EXP up and it the only one gone), none (seen `SETTLED_S` 0.3 s after with its bar unchanged), or can't tell. A hit taking less than `CLAW_SPLIT_HP` (20 HP) of its bar was the claw's (`claw_drop`).\n- **What each model predicts** (`chances`). A `Model` (`reach_model` with one piece changed per answer) gives each monster's chance of the claw's swipe and of a star that gets there. That covers claw stances, the search's first band, the area or the v83 search from a jump, then the line to the pick (`gets_to`). Positions are spread over `PICK_STEPS` (5) moments within `PICK_SLACK_S` (0.04 s) of the look (`placings`).\n- **The fit** (`likelihood`). Two hit rates are fitted: a (taken, at least `A_MIN` 0.3) and f (not taken, at most `F_MAX` 0.2), neither within `RATE_FLOOR` 0.05 of 0 or 1. A hit's size is misread `SIZE_SLIP` (5%) of the time.\n- **Decisions.** Each `Question` is decided when one answer is `DECIDES` (3.0, about 20 to 1) better than the next, on at least `DECIDE_THROWS` (5) throws where they differ (`answers`). `SEARCH_TOP0`, `SEARCH_FLOOR0` and `SHOT_H` are also fitted on grids, with a `FITS` (1.92) interval.",
-   "lines": 1390,
-   "key_items": [
-    {
-     "name": "Probe",
-     "kind": "dataclass",
-     "line": 191,
-     "signature": "class Probe",
-     "summary": "One probe: name, the question it asks, her platform/x/side, targets' platforms, kinds and range, style, throws, wide, crowd, walls, at_pick, expect, source."
-    },
-    {
-     "name": "PROBES",
-     "kind": "constant",
-     "line": 218,
-     "signature": "PROBES = {p.name: p for p in (...)}",
-     "summary": "The 11 probes on Thicket Around the Beach II."
-    },
-    {
-     "name": "run",
-     "kind": "function",
-     "line": 421,
-     "signature": "def run(h, nav, probe, seconds=900, crowd=None) -> ProbeReport",
-     "summary": "Runs a probe until its throws are done or time runs out. The wall switch is the probe's for the run and is restored however it ends."
-    },
-    {
-     "name": "choose",
-     "kind": "function",
-     "line": 640,
-     "signature": "def choose(s, probe, crowd=0, model=None, lead=0.0) -> Monster | None",
-     "summary": "What to throw at: the nearest eligible monster in range, only when it's alone in front (or within the crowd), never with one of her platform in her way."
-    },
-    {
-     "name": "in_front",
-     "kind": "function",
-     "line": 614,
-     "signature": "def in_front(s: Scene, side: str) -> list[Monster]",
-     "summary": "Every monster that could take the star: within FRONT ahead, FRONT_UP above to FRONT_DOWN below."
-    },
-    {
-     "name": "_keep_clear",
-     "kind": "function",
-     "line": 552,
-     "signature": "def _keep_clear(h, probe, s, guard, report) -> bool",
-     "summary": "Her platform's monsters before a throw: clear it first, step away from a target too close, or fight off another."
-    },
-    {
-     "name": "_Flying",
-     "kind": "class",
-     "line": 717,
-     "signature": "class _Flying",
-     "summary": "A throw whose evidence is coming in: every monster in front at the throw and at the pick, followed look by look."
-    },
-    {
-     "name": "x_after",
-     "kind": "function",
-     "line": 624,
-     "signature": "def x_after(m: Monster, lead: float, model=None) -> float",
-     "summary": "Where a walking monster will be `lead` s after the look, turning at its platform's walk edges."
-    },
-    {
-     "name": "Model",
-     "kind": "dataclass",
-     "line": 944,
-     "signature": "class Model",
-     "summary": "What the scorer takes an attack to do: top0, floor0, claw, line, shot_h, walls, ramp, air."
-    },
-    {
-     "name": "chances",
-     "kind": "function",
-     "line": 997,
-     "signature": "def chances(row, model, body, m) -> list[tuple[dict, float, float]]",
-     "summary": "Per monster of a throw's evidence: the model's chance of a claw swipe and of a star that gets to it."
-    },
-    {
-     "name": "likelihood",
-     "kind": "function",
-     "line": 1080,
-     "signature": "def likelihood(rows, chance) -> tuple[float, dict]",
-     "summary": "The log-likelihood of what the monsters showed under a model, with the two hit rates fitted."
-    },
-    {
-     "name": "QUESTIONS",
-     "kind": "constant",
-     "line": 1195,
-     "signature": "QUESTIONS = {q.key: q for q in (...)}",
-     "summary": "The open questions (SEARCH_TOP0, CLAW_FAR, claw_takes, RAMP_BELOW, LINE, WALLS, OTHER_WALLS, in_area) and their answers."
-    },
-    {
-     "name": "answers",
-     "kind": "function",
-     "line": 1247,
-     "signature": "def answers(rows, model, question) -> Answers",
-     "summary": "A question's answers scored over its probes' throws, and on how many throws the best two differ."
-    },
-    {
-     "name": "score",
-     "kind": "function",
-     "line": 1352,
-     "signature": "def score(rows, model) -> str",
-     "summary": "The whole report: tables by probe and distance, each question, the window and line fits, and the claw table."
-    },
-    {
-     "name": "shown",
-     "kind": "function",
-     "line": 858,
-     "signature": "def shown(e, exp, only_gone) -> bool | None",
-     "summary": "What a monster showed after the star was due: hit, none, or can't tell."
-    }
-   ],
-   "inputs": [
-    "the hunter (looks, actions, fight's clear, health_check) and a Navigator",
-    "the map (MapModel), reach's model and its switches",
-    "for scoring: the probe log and the map's game data (bodies, walk speeds)"
-   ],
-   "outputs": [
-    "regular-attack throws and the moves to hold her place",
-    "one JSON line per throw in lab/probe_geometry.jsonl",
-    "a `ProbeReport`, log lines and telemetry 'probe' events; `score`'s text report"
-   ],
-   "uses": [
-    "maplehelper/engine.py",
-    "maplehelper/game.py",
-    "gamelab/directions.py",
-    "gamelab/paths.py",
-    "gamelab/telemetry.py",
-    "gamelab/attack/reach.py",
-    "gamelab/attack/stance.py",
-    "gamelab/control/actions.py",
-    "gamelab/control/client.py",
-    "gamelab/localization/mapdata.py",
-    "gamelab/localization/monsters.py",
-    "gamelab/localization/scene.py",
-    "gamelab/motion/body.py",
-    "gamelab/motion/physics.py",
-    "gamelab/behavior/fight.py",
-    "gamelab/behavior/hunter.py",
-    "gamelab/control/navigator.py"
-   ],
-   "files_io": [
-    {
-     "path": "lab/probe_geometry.jsonl",
-     "mode": "read-write",
-     "what": "every probe throw: probe, style, her place, target, monsters in front, the pick, EXP, evidence (per character)"
-    }
-   ],
-   "concurrency": "Runs in `probe run`'s main thread inside `retreat.on_alarm`; `score` is offline and sends nothing.",
-   "tunables": [
-    {
-     "name": "FRONT / FRONT_DOWN",
-     "value": "420 / 140",
-     "meaning": "how far ahead / below a monster can take the star"
-    },
-    {
-     "name": "STAND_SLACK / APPROACH",
-     "value": "20 / 12",
-     "meaning": "she walks back past this; approaches from this far behind"
-    },
-    {
-     "name": "EVIDENCE_S / HIDDEN_MAX_S",
-     "value": "0.9 / 2.5",
-     "meaning": "evidence gathered after the star was due; longer while the target is hidden"
-    },
-    {
-     "name": "SETTLED_S / HURT",
-     "value": "0.3 / 0.02",
-     "meaning": "no hit if seen this long after with its bar unchanged; a hit is this much lower"
-    },
-    {
-     "name": "GIVE_WAY / STEP_LEASH / END_ROOM",
-     "value": "True / 60 / 90",
-     "meaning": "step away from a target too close, within the leash, never near the ends"
-    },
-    {
-     "name": "CLEAR_KILLS / CLEAR_S / FIGHT_MAX_S",
-     "value": "8 / 30.0 / 120.0",
-     "meaning": "clearing her platform, and the most fighting without a throw"
-    },
-    {
-     "name": "A_MIN / F_MAX / RATE_FLOOR",
-     "value": "0.3 / 0.2 / 0.05",
-     "meaning": "bounds on the fitted hit rates"
-    },
-    {
-     "name": "CLAW_SPLIT_HP",
-     "value": "20",
-     "meaning": "a hit under this much HP was the claw's"
-    },
-    {
-     "name": "SIZE_SLIP",
-     "value": "0.05",
-     "meaning": "how often a hit's size is misread"
-    },
-    {
-     "name": "DECIDES / DECIDE_THROWS",
-     "value": "3.0 / 5",
-     "meaning": "log-likelihood lead and throws needed to decide a question"
-    },
-    {
-     "name": "FITS",
-     "value": "1.92",
-     "meaning": "values within this of the best fit (95%)"
-    },
-    {
-     "name": "PICK_SLACK_S / PICK_STEPS",
-     "value": "0.04 / 5",
-     "meaning": "the pick's moment spread around the look"
-    },
-    {
-     "name": "LOGS_TOP0",
-     "value": "21",
-     "meaning": "the window's top the logs fit (reach has the client's 44)"
-    }
-   ],
-   "decisions": [
-    {
-     "date": "2026-10-21",
-     "what": "A probe standing where monsters spawn clears its platform first (clears_first)",
-     "why": "In game, step-down fought platform 2's monsters one at a time for all its 150 s and threw none."
-    },
-    {
-     "date": "2026-10-21",
-     "what": "No throw while a monster of her platform is in her way; she steps away instead (GIVE_WAY)",
-     "why": "Review: throws with one in her way told nothing. In the simulator, stepping away decided 11 right, 1 wrong and 4 undecided, against 5, 1 and 10 standing."
-    },
-    {
-     "date": "2026-10-21",
-     "what": "SHOT_H fitted by the line in force (reach.LINE)",
-     "why": "Until then it was fitted by the level line whatever reach had, so throws down past her platform's end bounded nothing."
-    },
-    {
-     "date": "2026-10-26",
-     "what": "A throw dropped at its last look (no key sent) isn't scored",
-     "why": "Review: one had been scored for a star never thrown."
-    }
-   ],
-   "gotchas": [
-    "No probe has a scored run in game yet (README, Probes to run): step-down and claw-edge were tried on 2026-10-21 and threw nothing, which led to `clears_first`, `GIVE_WAY` and claw-edge's `crowd` 2.",
-    "She throws the regular attack always (no MP), so there's no out-of-darts watch during a probe.",
-    "The wall rule (`reach.WALLS_BLOCK`) is the probe's for the run and restored afterwards, however the run ends.",
-    "The look that logs the pick isn't taken exactly when the attack picks; the scorer spreads the pick over PICK_STEPS moments."
-   ],
-   "tests": [
-    "tests/test_probe.py",
-    "tests/test_navigation.py",
-    "tests/test_sim_mobs.py"
-   ]
   }
  ],
  "data_types": [
@@ -3165,39 +2912,6 @@
    ]
   },
   {
-   "name": "Probe",
-   "module": "gamelab/behavior/probe.py",
-   "line": 191,
-   "summary": "One in-game probe: a place, its targets and a throwing style. From PROBES, adjusted by the command line.",
-   "fields": [
-    {
-     "name": "name / asks / source / expect",
-     "type": "str",
-     "meaning": "what it settles and what each answer predicts"
-    },
-    {
-     "name": "platform / x / side",
-     "type": "int / float / str",
-     "meaning": "where she stands and which way she throws"
-    },
-    {
-     "name": "at / kinds / dx / by_kind",
-     "type": "tuples",
-     "meaning": "target platforms, kinds and sideways range"
-    },
-    {
-     "name": "style / throws",
-     "type": "str / int",
-     "meaning": "throw, jump_throw or jump_back; how many"
-    },
-    {
-     "name": "wide / crowd / walls / at_pick",
-     "type": "bool / int / bool / bool",
-     "meaning": "whole-screen looks; others allowed in front; the wall rule; aim at the pick position"
-    }
-   ]
-  },
-  {
    "name": "Outcome",
    "module": "gamelab/behavior/keycheck.py",
    "line": 749,
@@ -3439,7 +3153,7 @@
   }
  ],
  "not_done": [
-  "Almost all of the guard, the stop that parks, vitals, the retreat's new choice order and the probes are offline-only (simulator and replays); none has been checked live (README).",
+  "Almost all of the guard, the stop that parks, vitals, and the retreat's new choice order are offline-only (simulator and replays); none has been checked live (README).",
   "Her retreat after a stop doesn't know her HP: a retreat at 10% HP goes as one at 90%. The thief's SAFETY_HITS goes back to 2 only once her retreat's dodging is shown to hold.",
   "Whether her pet's food works while she hangs on a rope isn't known; `retreat.ROPES` False would keep every retreat and park to platforms if it doesn't.",
   "The game's own 'no throwing stars' message isn't known; out of darts is inferred from MP alone.",

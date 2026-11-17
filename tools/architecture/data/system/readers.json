@@ -1,6 +1,6 @@
 {
  "id": "readers",
- "summary_md": "**The perception service (`perceive`) is THE reader of the game.** It alone captures the game's client area every frame, 15 a second, through DXGI desktop duplication (mss/GDI is its automatic fallback), checks the window before and after each shot, and hands what it saw to everyone else: a state per frame down each client's named pipe, the look frames and full-size frames in shared memory.\n\n**Hunts never capture the screen themselves, service or not.** A command's eyes have `NoScreen` (any shot raises); every look and glance is a service state; the few whole frames a hunt needs (the pick-up log and message bar for OCR, the key-bindings and stat windows, the pet's Character Info) are `full` asks answered by the service. The `--no-feed` mode is gone (2026-10-25); `InlineFeed` (eyes that capture on demand) only runs on saved frames, tests and benches. With the service down a hunt's looks fail, it stands still and starts a service (`ensure`); it still doesn't capture.\n\n**The one other process that grabs pixels during a hunt is the elevated key player** (besides an old `gamelab recorder`, if someone still runs one): its Lie Detector watchdog takes its own mss grab 4 times a second for its whole life, independent of the service (the safety net), and it records the client during a plan only when the plan asks (hunts never ask; `snap`, `calibrate`, `window`, `act`, `do`, `lock`, `combo`, `keys/stats --read --record` do). Inside the service, the rolling recording, the Lie Detector mini-game tracker and the Violetta follower reuse the frame loop's own frames; the recording grabs with mss itself only when the loop gives none for 0.25 s or fewer than 10 a second. The `lie-tracker` child only sees board crops sent down its stdin. The `partwriter` child only gets the recording's packed frames for a save. Hand-run tools (`spot`, `bench-capture`, `bench-look --live`, `python -m maplehelper.ocr`, the repo root's `ocr_bench.py`) take their own shots.\n\n**Window state** (FindWindowW by title, client rect, minimized, foreground title, what's over it) is read by almost everyone: every frame by the service, before every key by the player, at start and on faults by hunts, at every follow by the pet and once a second by its guard, at every real key press by maplehelper's helper, once by the mini-map to place itself, and once or so by short commands (`stop`, `spot`, `window --recover`, the ones that bring the game forward). **The game's files** are read once by hand (`python -m gamedata copy`) into `gamedata/data/copy`; every process that builds eyes or a map model reads that copy (cached as JSON), never the install. No code path reads the game's memory: every OpenProcess asks only limited query rights, for a window's process image name (window._image, the windows over the game), whether a gamelab process is alive or when it started (control.client), or a soak worker's CPU and memory (sim.soak).",
+ "summary_md": "**The perception service (`perceive`) is THE reader of the game.** It alone captures the game's client area every frame, 15 a second, through DXGI desktop duplication (mss/GDI is its automatic fallback), checks the window before and after each shot, and hands what it saw to everyone else: a state per frame down each client's named pipe, the look frames and full-size frames in shared memory.\n\n**Hunts never capture the screen themselves, service or not.** A command's eyes have `NoScreen` (any shot raises); every look and glance is a service state; the few whole frames a hunt needs (the pick-up log and message bar for OCR, the key-bindings and stat windows, the pet's Character Info) are `full` asks answered by the service. The `--no-feed` mode is gone (2026-10-25); `InlineFeed` (eyes that capture on demand) only runs on saved frames, tests and benches. With the service down a hunt's looks fail, it stands still and starts a service (`ensure`); it still doesn't capture.\n\n**The one other process that grabs pixels during a hunt is the elevated key player** (the old `gamelab recorder`, which grabbed too, went in S0): its Lie Detector watchdog takes its own mss grab 4 times a second for its whole life, independent of the service (the safety net), and it records the client during a plan only when the plan asks (hunts never ask; `snap`, `calibrate`, `window`, `act`, `do`, `lock`, `combo`, `keys/stats --read --record` do). Inside the service, the rolling recording, the Lie Detector mini-game tracker and the Violetta follower reuse the frame loop's own frames; the recording grabs with mss itself only when the loop gives none for 0.25 s or fewer than 10 a second. The `lie-tracker` child only sees board crops sent down its stdin. The `partwriter` child only gets the recording's packed frames for a save. Hand-run tools (`spot`, `bench-capture`, `bench-look --live`, the repo root's `ocr_bench.py`) take their own shots.\n\n**Window state** (FindWindowW by title, client rect, minimized, foreground title, what's over it) is read by almost everyone: every frame by the service, before every key by the player, at start and on faults by hunts, at every follow by the pet and once a second by its guard, once by the mini-map to place itself, and once or so by short commands (`stop`, `spot`, `window --recover`, the ones that bring the game forward). **The game's files** are read once by hand (`python -m gamedata copy`) into `gamedata/data/copy`; every process that builds eyes or a map model reads that copy (cached as JSON), never the install. No code path reads the game's memory: every OpenProcess asks only limited query rights, for a window's process image name (window._image, the windows over the game), whether a gamelab process is alive or when it started (control.client), or a soak worker's CPU and memory (sim.soak).",
  "readers": [
   {
    "process": "perceive",
@@ -97,7 +97,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2695,
+     "line": 2657,
      "symbol": "screen_world"
     },
     {
@@ -242,12 +242,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2702,
+     "line": 2664,
      "symbol": "glimpse"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1121,
+     "line": 1120,
      "symbol": "_lie_detector_look"
     }
    ]
@@ -258,7 +258,7 @@
    "how": "No capture of its own while the frame loop delivers: Service._emit hands every frame by reference to control.recording.Recording.saw, which takes up to 15 a second (a token bucket): frames the frame loop found visible (ScreenFrames' window checks, with the z-order walk on), less those whose capture the world step found offset from the window (GAP_KINDS); other failed checks (minimap, HUD, picture, tag) are kept. A frame with another program's window over all of it is kept as a 'covered' gap, one partly covered is kept with the covered boxes noted. An encoder thread keeps zstd-packed differences in a 5-minute in-memory ring.",
    "rate": "15 frames a second",
    "purpose": "The rolling recording: what led up to a moment, saved on a Lie Detector alarm (the cycle's before/ part and its lossless alarm clip), on a Truth Booth of unknown cause, and on `save-recent`.",
-   "when": "always while the service runs, unless --no-record, and only while it holds the recorders' mutex (an old `gamelab recorder` running has it wait)",
+   "when": "always while the service runs, unless --no-record (the only recorder since S0: the recorders' mutex and the old `gamelab recorder` went)",
    "evidence": [
     {
      "path": "gamelab/localization/service.py",
@@ -267,37 +267,32 @@
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 146,
+     "line": 136,
      "symbol": "Recording.saw"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 62,
+     "line": 58,
      "symbol": "FPS"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 307,
+     "line": 294,
      "symbol": "Recording.take"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2709,
+     "line": 2671,
      "symbol": "Recording"
     },
     {
-     "path": "gamelab/control/rolling.py",
-     "line": 188,
-     "symbol": "MUTEX"
-    },
-    {
      "path": "gamelab/control/recording.py",
-     "line": 152,
+     "line": 142,
      "symbol": "GAP_KINDS"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 174,
+     "line": 164,
      "symbol": "covered"
     }
    ]
@@ -312,27 +307,27 @@
    "evidence": [
     {
      "path": "gamelab/control/recording.py",
-     "line": 242,
+     "line": 232,
      "symbol": "Recording.tick"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 78,
+     "line": 74,
      "symbol": "OWN_AFTER_S"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 84,
+     "line": 80,
      "symbol": "FLOOR_FPS"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 259,
+     "line": 249,
      "symbol": "Recording.floored"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 323,
+     "line": 300,
      "symbol": "ScreenGrab"
     },
     {
@@ -402,7 +397,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2713,
+     "line": 2675,
      "symbol": "LieTracking"
     },
     {
@@ -512,47 +507,47 @@
    "evidence": [
     {
      "path": "gamelab/control/player.py",
-     "line": 330,
+     "line": 336,
      "symbol": "Watchdog"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 388,
+     "line": 394,
      "symbol": "interval"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 443,
+     "line": 449,
      "symbol": "Watchdog.run"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 446,
+     "line": 452,
      "symbol": "MSS"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 464,
+     "line": 470,
      "symbol": "Watchdog.tick"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 651,
+     "line": 657,
      "symbol": "Watchdog._grab"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 668,
+     "line": 674,
      "symbol": "shows"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 674,
+     "line": 680,
      "symbol": "to_template"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1179,
+     "line": 1204,
      "symbol": "watchdog.start"
     },
     {
@@ -572,27 +567,27 @@
    "evidence": [
     {
      "path": "gamelab/control/player.py",
-     "line": 780,
+     "line": 792,
      "symbol": "client_rect"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 950,
+     "line": 973,
      "symbol": "MSS"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 955,
+     "line": 978,
      "symbol": "grab"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 71,
+     "line": 78,
      "symbol": "send"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 87,
+     "line": 95,
      "symbol": "capture"
     },
     {
@@ -622,22 +617,22 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 800,
+     "line": 796,
      "symbol": "cmd_snap"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 756,
+     "line": 752,
      "symbol": "submit"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1310,
+     "line": 1309,
      "symbol": "submit"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 72,
+     "line": 78,
      "symbol": "MAX_FRAMES"
     },
     {
@@ -657,27 +652,27 @@
    "evidence": [
     {
      "path": "gamelab/control/player.py",
-     "line": 737,
+     "line": 743,
      "symbol": "Player.run"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 765,
+     "line": 777,
      "symbol": "find_game"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 777,
+     "line": 789,
      "symbol": "foreground_title"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 888,
+     "line": 908,
      "symbol": "foreground_title"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 917,
+     "line": 937,
      "symbol": "pointer_on"
     },
     {
@@ -693,7 +688,7 @@
    "how": "None of its own. Its Eyes have NoScreen (every shot raises; tests/test_architecture.py fails if anything but the service builds ScreenFrames). Each look and glance (Senses.look, Senses.glance) is the newest fitting state from its ServiceClient, pickled down the service's named pipe by a writer thread per client; each look's frame is copied out of the service's shared-memory ring (Feed.look -> ServiceClient.frame_of: what her heading, the monsters' bars and her misses are read off), a glance copies none. InlineFeed, where eyes capture on demand, is only for saved frames, tests and benches; the old --no-feed self-capture was removed on 2026-10-25.",
    "rate": "every look the hunt loop takes (waiting up to 0.6 s for a frame shown after its keys), and glances at the service's 15 a second while a plan runs",
    "purpose": "Everything it decides on: her place, HP and MP, the monsters and their tracks, the drops, touches, events.",
-   "when": "always during a hunting command (`hunt kill|clear`, `tour` with its grind, `nav`, `probe run`; `patrol` is offline). With the service down its looks fail (LookLost after 3 s), it stands still, and its client starts a service at most every 10 s; it still never captures.",
+   "when": "always during a hunting command (`hunt kill|clear`, `tour` with its grind, `nav`; `patrol` is offline). With the service down its looks fail (LookLost after 3 s), it stands still, and its client starts a service at most every 10 s; it still never captures.",
    "evidence": [
     {
      "path": "gamelab/perception/eyes.py",
@@ -707,17 +702,17 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 951,
+     "line": 947,
      "symbol": "_eyes"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1001,
+     "line": 997,
      "symbol": "_perception"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1040,
+     "line": 1036,
      "symbol": "_hunter"
     },
     {
@@ -752,17 +747,17 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1147,
+     "line": 1155,
      "symbol": "ServiceClient"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1399,
+     "line": 1407,
      "symbol": "ServiceClient.frame_of"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1198,
+     "line": 1206,
      "symbol": "ServiceClient._run"
     },
     {
@@ -777,7 +772,7 @@
     },
     {
      "path": "tests/test_architecture.py",
-     "line": 90,
+     "line": 92,
      "symbol": "test_only_the_perception_service_captures_the_game"
     }
    ]
@@ -792,12 +787,12 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 967,
+     "line": 963,
      "symbol": "full_frames"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1410,
+     "line": 1418,
      "symbol": "ServiceClient.full_frame"
     },
     {
@@ -872,17 +867,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 86,
+     "line": 83,
      "symbol": "_game_geometry"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1582,
+     "line": 1583,
      "symbol": "_to_game"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1144,
+     "line": 1143,
      "symbol": "_fit_start"
     },
     {
@@ -902,7 +897,7 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1369,
+     "line": 1377,
      "symbol": "ServiceClient.problem"
     }
    ]
@@ -947,12 +942,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1366,
+     "line": 1365,
      "symbol": "cmd_pet"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1385,
+     "line": 1384,
      "symbol": "full_frame"
     }
    ]
@@ -967,27 +962,27 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1416,
+     "line": 1417,
      "symbol": "minimized"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1508,
+     "line": 1509,
      "symbol": "_pet_unfit"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1536,
+     "line": 1537,
      "symbol": "_pet_resized"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1566,
+     "line": 1567,
      "symbol": "_wait_for_game"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1446,
+     "line": 1447,
      "symbol": "_guard_pass"
     },
     {
@@ -1002,7 +997,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 100,
+     "line": 97,
      "symbol": "minimized"
     }
    ]
@@ -1017,58 +1012,23 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1861,
+     "line": 1823,
      "symbol": "_nav_park"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1872,
+     "line": 1834,
      "symbol": "foreground_title"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1852,
+     "line": 1814,
      "symbol": "_not_minimized"
     },
     {
      "path": "gamelab/behavior/guard.py",
      "line": 427,
      "symbol": "_park_now"
-    }
-   ]
-  },
-  {
-   "process": "recorder",
-   "what": "pixels",
-   "how": "rolling.Recorder.run's ticks: GameWindow.check (find_game, IsIconic, client_rect, on_screen, window.overs' z-order walk) before and after an mss/GDI grab of the client area (ScreenGrab: capture.Grabber('mss')).",
-   "rate": "10 moments a second (rolling.FPS)",
-   "purpose": "The rolling 5-minute recording as it ran before 2026-10-26.",
-   "when": "only if someone runs `gamelab recorder`; it holds the recorders' mutex, so the service's recording waits meanwhile",
-   "evidence": [
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2730,
-     "symbol": "cmd_recorder"
-    },
-    {
-     "path": "gamelab/control/rolling.py",
-     "line": 642,
-     "symbol": "Recorder.run"
-    },
-    {
-     "path": "gamelab/control/rolling.py",
-     "line": 553,
-     "symbol": "Recorder.tick"
-    },
-    {
-     "path": "gamelab/control/rolling.py",
-     "line": 400,
-     "symbol": "GameWindow.check"
-    },
-    {
-     "path": "gamelab/control/rolling.py",
-     "line": 96,
-     "symbol": "FPS"
     }
    ]
   },
@@ -1082,32 +1042,32 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 680,
+     "line": 676,
      "symbol": "cmd_spot"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 689,
+     "line": 685,
      "symbol": "grab"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2417,
+     "line": 2379,
      "symbol": "cmd_bench_capture"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2432,
+     "line": 2394,
      "symbol": "Grabber"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2251,
+     "line": 2218,
      "symbol": "cmd_bench_look"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2273,
+     "line": 2240,
      "symbol": "Grabber"
     },
     {
@@ -1132,108 +1092,38 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 2546,
+     "line": 2508,
      "symbol": "cmd_watch"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2610,
+     "line": 2572,
      "symbol": "full_frame"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1676,
+     "line": 1689,
      "symbol": "_hunt_look"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 763,
+     "line": 759,
      "symbol": "_window_recover"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1173,
+     "line": 1172,
      "symbol": "cmd_keys"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1282,
+     "line": 1281,
      "symbol": "_keys_recorded"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1816,
+     "line": 1778,
      "symbol": "_perception"
-    }
-   ]
-  },
-  {
-   "process": "tools",
-   "what": "pixels",
-   "how": "`python -m maplehelper.ocr hud|loot`: GameCapture finds the game window by title (EnumWindows, skipping browsers and terminals), its client box, checks it isn't covered, and grabs the preset region (HUD bar or pick-up log) with mss. The whole picture is grabbed too every 30 s (BARS_EVERY_S) to measure the game's black bars.",
-   "rate": "every --interval s (1 by default)",
-   "purpose": "Trying maplehelper's OCR readers live. gamelab doesn't use GameCapture: it uses only maplehelper.ocr's engine, on frames the service gives it.",
-   "when": "on demand, standalone",
-   "evidence": [
-    {
-     "path": "maplehelper/ocr/__main__.py",
-     "line": 58,
-     "symbol": "GameCapture"
-    },
-    {
-     "path": "maplehelper/ocr/__main__.py",
-     "line": 73,
-     "symbol": "grab"
-    },
-    {
-     "path": "maplehelper/ocr/capture.py",
-     "line": 140,
-     "symbol": "GameCapture"
-    },
-    {
-     "path": "maplehelper/ocr/capture.py",
-     "line": 184,
-     "symbol": "GameCapture.grab"
-    },
-    {
-     "path": "maplehelper/ocr/capture.py",
-     "line": 221,
-     "symbol": "grab"
-    },
-    {
-     "path": "maplehelper/ocr/capture.py",
-     "line": 147,
-     "symbol": "BARS_EVERY_S"
-    }
-   ]
-  },
-  {
-   "process": "helper",
-   "what": "window state",
-   "how": "GetForegroundWindow + GetWindowTextW (maplehelper.win32.foreground_title) on every real key-down its low-level keyboard hook catches. It reads no pixels.",
-   "rate": "per key press",
-   "purpose": "Act on its hotkeys only while the focused window's title holds the game's; otherwise the key passes through untouched.",
-   "when": "always while `python -m maplehelper` runs",
-   "evidence": [
-    {
-     "path": "maplehelper/app.py",
-     "line": 85,
-     "symbol": "KeyboardHook"
-    },
-    {
-     "path": "maplehelper/controller.py",
-     "line": 25,
-     "symbol": "Controller.on_key"
-    },
-    {
-     "path": "maplehelper/controller.py",
-     "line": 35,
-     "symbol": "_foreground_title"
-    },
-    {
-     "path": "maplehelper/win32.py",
-     "line": 163,
-     "symbol": "foreground_title"
     }
    ]
   },
@@ -1247,17 +1137,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 2066,
+     "line": 2033,
      "symbol": "_beside_game"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2073,
+     "line": 2040,
      "symbol": "client_rect"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2080,
+     "line": 2047,
      "symbol": "monitors"
     }
    ]
@@ -1372,22 +1262,22 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1064,
+     "line": 1061,
      "symbol": "mapdata.load"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 971,
+     "line": 967,
      "symbol": "_minimap_picture"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 964,
+     "line": 960,
      "symbol": "detector_for"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2638,
+     "line": 2600,
      "symbol": "_heading_eyes"
     }
    ]
@@ -1407,32 +1297,32 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 687,
+     "line": 683,
      "symbol": "find_game"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2424,
+     "line": 2386,
      "symbol": "client_rect"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 776,
+     "line": 772,
      "symbol": "full_screen"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2263,
+     "line": 2230,
      "symbol": "foreground_title"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2638,
+     "line": 2600,
      "symbol": "_heading_eyes"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 801,
+     "line": 797,
      "symbol": "bring_to_front"
     },
     {
@@ -1487,12 +1377,12 @@
    "evidence": [
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1124,
+     "line": 1095,
      "symbol": "write_part_apart"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1146,
+     "line": 1117,
      "symbol": "Popen"
     },
     {

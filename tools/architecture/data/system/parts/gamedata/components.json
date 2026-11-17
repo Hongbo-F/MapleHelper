@@ -1,0 +1,227 @@
+{
+ "id": "components",
+ "summary_md": "One process: **gamedata's command line** (`python -m gamedata <subcommand>`), the game-data tool, apart from gamelab. It is a short-lived OS process, not elevated, that **you (or Claude in a working session) start by hand** in a terminal at the repo root: `copy` once and again after each game patch, then `tables`, and the look-around subcommands (`list`, `dump`, `export`, `pictures`) whenever someone wants to look inside the data. Nothing starts it automatically (not the babysitter, not gamelab), it never touches the running game, and it talks to gamelab's processes only through the files it writes (`gamedata/data/copy` and `gamedata/data/out`). Much of its code also runs **inside gamelab's processes as library code**, never by starting this command: its package readers load the maps and the monsters' pictures, and the safety code reads the `mobs` table's touch damage.",
+ "processes": [
+  {
+   "process": "gamedata",
+   "is_os_process": true,
+   "plain_md": "The game-data tool. It reads the game's own data files (item and monster names, monster stats, maps, skills, movement physics, animation timings) so the rest of the project need not guess them. It is a **short-lived command-line OS process** with one thread, not elevated, that **you run by hand** in a terminal at the repo root: `python -m gamedata copy --install D:\\maplestorycw` once (about 510 MB without Sound) and again after each game patch (unchanged files are skipped), then `python -m gamedata tables`. The look-around subcommands (`list`, `dump`, `export`, `pictures`) are run by hand too, whenever someone (you, or Claude in a working session) wants to look inside the data. It never touches the running game. `copy` copies the install's `appdata\\Data` folder (all but Sound) into `gamedata/data/copy`; every other subcommand reads only that copy and prints, or writes JSON or PNG into `gamedata/data/out` (or `--out`). It ends when its subcommand is done. Nothing starts it automatically (not the babysitter, not gamelab). gamelab's processes import the gamedata package as a library to read the copy and the tables (map layouts, monster pictures, monster touch damage); a map load that finds no copy tells you to run `python -m gamedata copy`.\n\nOne catch: `copy` overwrites a changed file in place, and gamelab reads the packages memory-mapped, so Windows can refuse a package a running gamelab process still has open. At the 2026-11-06 game patch the copy and the tables were refreshed by one-off scripts outside the repo instead (`D:/MapleHelper-scratch/client-update-1106/refresh_copy.py` and `tables_and_art.py`), which write each changed file next to the old one and swap it in, so a running process never reads half a file.",
+   "expected_start": "you (or Claude in a working session), by hand, in a terminal at the repo root: `copy` then `tables` once and again after a game patch; the look-ups whenever someone needs them; never the babysitter or a gamelab process",
+   "started_by": [
+    "user",
+    "claude"
+   ],
+   "evidence": [
+    {
+     "path": "gamedata/__main__.py",
+     "line": 148,
+     "symbol": "main"
+    },
+    {
+     "path": "gamedata/paths.py",
+     "line": 7,
+     "symbol": "COPY"
+    },
+    {
+     "path": "gamedata/paths.py",
+     "line": 8,
+     "symbol": "OUT"
+    },
+    {
+     "path": "gamelab/localization/mapdata.py",
+     "line": 556,
+     "symbol": "FileNotFoundError"
+    },
+    {
+     "path": "gamedata/README.md",
+     "line": 16,
+     "symbol": ""
+    },
+    {
+     "path": "gamedata/__main__.py",
+     "line": 39,
+     "symbol": "copy2"
+    },
+    {
+     "path": "gamedata/wz.py",
+     "line": 209,
+     "symbol": "mmap"
+    },
+    {
+     "path": "gamelab/localization/mapdata.py",
+     "line": 553,
+     "symbol": "Package"
+    }
+   ],
+   "components": [
+    {
+     "id": "command",
+     "name": "The subcommand (main thread)",
+     "runs_as": "main thread",
+     "started_by": "`python -m gamedata <subcommand>` (main picks the cmd_* function)",
+     "lives": "until that subcommand returns",
+     "does": "Runs one of: `copy` (game folder -> gamedata/data/copy), `list` (packages and their image counts), `dump` (print an image's tree), `export` (images as JSON), `pictures` (an image's pictures as PNG), `tables` (the summary tables).",
+     "rate": "once per run",
+     "talks_to": [
+      {
+       "to": "user",
+       "via": "the terminal",
+       "what": "what was copied, listed or written"
+      }
+     ],
+     "evidence": [
+      {
+       "path": "gamedata/__main__.py",
+       "line": 178,
+       "symbol": "run"
+      },
+      {
+       "path": "gamedata/__main__.py",
+       "line": 78,
+       "symbol": "cmd_list"
+      },
+      {
+       "path": "gamedata/__main__.py",
+       "line": 100,
+       "symbol": "cmd_dump"
+      },
+      {
+       "path": "gamedata/__main__.py",
+       "line": 112,
+       "symbol": "cmd_export"
+      },
+      {
+       "path": "gamedata/__main__.py",
+       "line": 124,
+       "symbol": "cmd_pictures"
+      }
+     ]
+    },
+    {
+     "id": "copier",
+     "name": "The copier (copy_data)",
+     "runs_as": "library code on the caller's thread",
+     "started_by": "`copy`",
+     "lives": "one pass over the game's Data folder",
+     "does": "Walks the game's `appdata/Data`, skips Sound unless `--sound`, and copies each file whose size or time differs from the copy's. The game folder is only read.",
+     "rate": "once per `copy`",
+     "talks_to": [
+      {
+       "to": "game",
+       "via": "files: the install's appdata/Data (read only)",
+       "what": "the game's data packages"
+      },
+      {
+       "to": "gamelab processes",
+       "via": "files: gamedata/data/copy",
+       "what": "the copy their map and sprite loaders read"
+      }
+     ],
+     "evidence": [
+      {
+       "path": "gamedata/__main__.py",
+       "line": 68,
+       "symbol": "cmd_copy"
+      },
+      {
+       "path": "gamedata/__main__.py",
+       "line": 25,
+       "symbol": "copy_data"
+      },
+      {
+       "path": "gamedata/__main__.py",
+       "line": 39,
+       "symbol": "copy2"
+      },
+      {
+       "path": "gamelab/localization/mapdata.py",
+       "line": 552,
+       "symbol": "COPY"
+      }
+     ]
+    },
+    {
+     "id": "pack-readers",
+     "name": "The package readers (Package, MsPack)",
+     "runs_as": "library code on the caller's thread",
+     "started_by": "every subcommand but `copy` (open_pack)",
+     "lives": "while a subcommand reads",
+     "does": "Read the copy's packages: `.wz` files (memory-mapped read-only; text XOR-masked, no key needed) and the newer `.ms` packs (ChaCha20, keys from the file name and a stored salt). The same classes run inside gamelab's processes when they load a map.",
+     "rate": "on demand",
+     "talks_to": [
+      {
+       "to": "subcommand",
+       "via": "return values",
+       "what": "image trees and pictures"
+      }
+     ],
+     "evidence": [
+      {
+       "path": "gamedata/__main__.py",
+       "line": 45,
+       "symbol": "open_pack"
+      },
+      {
+       "path": "gamedata/wz.py",
+       "line": 203,
+       "symbol": "Package"
+      },
+      {
+       "path": "gamedata/wz.py",
+       "line": 209,
+       "symbol": "mmap"
+      },
+      {
+       "path": "gamedata/ms.py",
+       "line": 134,
+       "symbol": "MsPack"
+      },
+      {
+       "path": "gamedata/ms.py",
+       "line": 27,
+       "symbol": "chacha20"
+      }
+     ]
+    },
+    {
+     "id": "tables",
+     "name": "The tables builder (tables.build)",
+     "runs_as": "library code on the caller's thread",
+     "started_by": "`tables`",
+     "lives": "one build",
+     "does": "Builds items, mobs, maps, skills, physics and actions from the copy and writes each as JSON into `gamedata/data/out/tables` (or `--out`).",
+     "rate": "once per `tables`",
+     "talks_to": [
+      {
+       "to": "gamelab processes",
+       "via": "file gamedata/data/out/tables/mobs.json",
+       "what": "monster stats (the safety code's touch damage of a monster kind)"
+      }
+     ],
+     "evidence": [
+      {
+       "path": "gamedata/__main__.py",
+       "line": 135,
+       "symbol": "cmd_tables"
+      },
+      {
+       "path": "gamedata/tables.py",
+       "line": 162,
+       "symbol": "build"
+      },
+      {
+       "path": "gamedata/paths.py",
+       "line": 9,
+       "symbol": "TABLES"
+      },
+      {
+       "path": "gamelab/behavior/safety.py",
+       "line": 269,
+       "symbol": "MOB_TABLE"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

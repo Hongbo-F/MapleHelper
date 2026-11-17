@@ -4,7 +4,7 @@
  "title": "Analysis: measuring combos, movement and how the hunt goes",
  "tagline": "Offline instruments that measure recordings and telemetry; they never decide anything",
  "summary": "The analysis layer is gamelab's measuring kit. It records short clips of the game with the keys sent and follows her name tag through them to judge combos and compare her movement with the physics models, and it reads the hunt's telemetry to say how route moves are used, how soon platforms refill, what jump attacks achieve and how her real walk compares with the planned one. A few tools time and check perception on saved frames; almost everything runs offline and sends no keys.",
- "details_md": "The analysis layer is gamelab's set of measuring instruments. It never decides anything the hunt does: every module\nreads evidence and prints a table, and almost all of it runs offline with no game and no keys. It may import\n`perception`, `motion`, `control` and the shared modules only (`tests/test_architecture.py`), which is why some of\nits inputs (the map model, the camera's model, the shooting band) are handed in by the command that calls it rather\nthan loaded here.\n\n**Two kinds of evidence.**\n\n- **Recordings.** A short capture of the game window with the keys sent: `recordings.record` hands a key timeline to\n  the elevated key player through `control.client.submit`, and keeps the frames, their times and the keys planned\n  and actually sent as `lab/recordings/<name>.npz` plus `<name>.events.json`. The rolling recorder and the Lie\n  Detector recorder (in `control`) keep a different kind: folders of JPEG frames with an `index.jsonl`, which\n  `recordings.Folder` reads into contact sheets and real-time mp4s.\n- **Telemetry.** Every hunt, tour, probe, `watch` and simulated run writes JSON-lines records to `lab/telemetry/`\n  (`scene`, `route`, `chain`, `moved`, `trip`, `jump`, `event`, ...). The perception service writes its own\n  `*-perceive.jsonl` beside them, several scene records a second.\n\n**From a recording to numbers.** `calibration` finds her name tag once and keeps a grayscale template and a crop\naround her. Each frame of a recording is then matched against that template (`track`, OpenCV `TM_CCOEFF_NORMED`,\noptionally to a fifth of a pixel with a parabola through the scores). Because the camera follows her, `scroll`\nmeasures how far the scenery moved (phase correlation of the strip under her, or the median shift of textured\ngrass and dirt patches) so her movement is read in the world, not on screen. On top of that, `analyze` splits a run\nof combos into jumps (back, forward, straight up) and claw throws (toward the front or the wrong way) and checks key\nsend lag and the game's frame pacing, and `physics_check` compares her tracked path against the motion models as an\nRMS error in map units.\n\n**From telemetry to numbers.**\n\n| Module | Question it answers |\n|---|---|\n| `coverage` | Which route moves are planned, taken, missed; where she spends her time; why the never-taken moves lose |\n| `respawn` | How soon a platform she empties has a monster again, how long drops lie, how full platforms are (Kaplan-Meier) |\n| `jumps` | What came of each jump attack (kill, hit, nothing seen) and whether the 2026-11-01 key jitter predicts a hit |\n| `walkfit` | Her real walk and climb against the walk her moves were planned at; late takeoffs; step ratios; wrong arrivals |\n| `bodies` | Where the monster detector puts feet; how much monster x jitters frame to frame; the feed's track velocities |\n\n**Checking perception offline.** `bench` times every stage of a look on saved screenshots (through `SavedEyes`,\nthe real `Eyes` with its captures replaced) or live without touching the window. `pasted` draws the game's own\nmonster and drop sprites onto 1366x768 frames, alpha-blended as the game draws them, at known places, and measures\nhow many the detectors find and how far off. `disk` sizes what `gamelab/lab` holds.\n\n**Screen geometry.** The pixel constants here were measured on the 1920x1080 window: a few in its client (screen)\npx (the calibration crop, `TAG_SLACK`), most in its half-size look frames (the jump lift, the claw-swing box, the\nscroll patches, `bodies.LINK_PX`). Since 2026-10-23 the game also runs at its own 1366x768, shown full size, so the\nmodules convert them with `screen.Geometry` (`px`/`ipx` for screen px, `fpx`/`ifpx` for look-frame px), and a\nrecording keeps its own client size and scale (one saved before 2026-10-23 is the 1920x1080 window at half size).\n\n**Who uses it.** `gamelab/__main__.py` wires the commands: `calibrate`, `snap`, `act`, `do`, `combo`, `lock`,\n`sheet`, `track`, `check` (recordings and calibration), `bench-look`, `bench-capture`, `bench-paste`, `bodies`\n(perception checks), `coverage`, `jitter`, `respawn` (telemetry) and `lab-usage` (`save-recent` borrows\n`disk.size`). `walkfit` and `physics_check` have no `gamelab` command: they run only as\n`python -m gamelab.analysis.walkfit` / `.physics_check`; `jumps` also prints its own outcome table as\n`python -m gamelab.analysis.jumps`, besides the `jitter` command. The simulator harness keeps a\n`coverage.tally` of every run, `sim.soak` and `sim.replay_run` use `bench.SavedEyes` and `calibration.load`, and\n`sim.fakes` replaces `recordings.record` with a refusal so a simulated run can never record the real game.\n\n**Design habits.** Reports state their denominators (\"12 of 77 seen back\"), censor what wasn't watched instead of\nguessing, and say where an outcome comes from: in the simulator a pattern is the simulator's own model, so live runs\nare where results mean something.",
+ "details_md": "The analysis layer is gamelab's set of measuring instruments. It never decides anything the hunt does: every module\nreads evidence and prints a table, and almost all of it runs offline with no game and no keys. It may import\n`perception`, `motion`, `control` and the shared modules only (`tests/test_architecture.py`), which is why some of\nits inputs (the map model, the camera's model, the shooting band) are handed in by the command that calls it rather\nthan loaded here.\n\n**Two kinds of evidence.**\n\n- **Recordings.** A short capture of the game window with the keys sent: `recordings.record` hands a key timeline to\n  the elevated key player through `control.client.submit`, and keeps the frames, their times and the keys planned\n  and actually sent as `lab/recordings/<name>.npz` plus `<name>.events.json`. The rolling recorder and the Lie\n  Detector recorder (in `control`) keep a different kind: folders of JPEG frames with an `index.jsonl`, which\n  `recordings.Folder` reads into contact sheets and real-time mp4s.\n- **Telemetry.** Every hunt, tour, `watch` and simulated run writes JSON-lines records to `lab/telemetry/`\n  (`scene`, `route`, `chain`, `moved`, `trip`, `jump`, `event`, ...). The perception service writes its own\n  `*-perceive.jsonl` beside them, several scene records a second.\n\n**From a recording to numbers.** `calibration` finds her name tag once and keeps a grayscale template and a crop\naround her. Each frame of a recording is then matched against that template (`track`, OpenCV `TM_CCOEFF_NORMED`,\noptionally to a fifth of a pixel with a parabola through the scores). Because the camera follows her, `scroll`\nmeasures how far the scenery moved (phase correlation of the strip under her, or the median shift of textured\ngrass and dirt patches) so her movement is read in the world, not on screen. On top of that, `analyze` splits a run\nof combos into jumps (back, forward, straight up) and claw throws (toward the front or the wrong way) and checks key\nsend lag and the game's frame pacing, and `physics_check` compares her tracked path against the motion models as an\nRMS error in map units.\n\n**From telemetry to numbers.**\n\n| Module | Question it answers |\n|---|---|\n| `coverage` | Which route moves are planned, taken, missed; where she spends her time; why the never-taken moves lose |\n| `respawn` | How soon a platform she empties has a monster again, how long drops lie, how full platforms are (Kaplan-Meier) |\n| `jumps` | What came of each jump attack (kill, hit, nothing seen) and whether the 2026-11-01 key jitter predicts a hit |\n| `walkfit` | Her real walk and climb against the walk her moves were planned at; late takeoffs; step ratios; wrong arrivals |\n| `budget` | What every live process costs by activity (hunting, idle, closed): passes, cores, memory, collections, frame age, plans' first keys, against a base (from S0) |\n| `bodies` | Where the monster detector puts feet; how much monster x jitters frame to frame; the feed's track velocities |\n\n**Checking perception offline.** `bench` times every stage of a look on saved screenshots (through `SavedEyes`,\nthe real `Eyes` with its captures replaced) or live without touching the window. `pasted` draws the game's own\nmonster and drop sprites onto 1366x768 frames, alpha-blended as the game draws them, at known places, and measures\nhow many the detectors find and how far off. `disk` sizes what `gamelab/lab` holds.\n\n**Screen geometry.** The pixel constants here were measured on the 1920x1080 window: a few in its client (screen)\npx (the calibration crop, `TAG_SLACK`), most in its half-size look frames (the jump lift, the claw-swing box, the\nscroll patches, `bodies.LINK_PX`). Since 2026-10-23 the game also runs at its own 1366x768, shown full size, so the\nmodules convert them with `screen.Geometry` (`px`/`ipx` for screen px, `fpx`/`ifpx` for look-frame px), and a\nrecording keeps its own client size and scale (one saved before 2026-10-23 is the 1920x1080 window at half size).\n\n**Who uses it.** `gamelab/__main__.py` wires the commands: `calibrate`, `snap`, `act`, `do`, `combo`, `lock`,\n`sheet`, `track`, `check` (recordings and calibration), `bench-look`, `bench-capture`, `bench-paste`, `bodies`\n(perception checks), `coverage`, `jitter`, `respawn` (telemetry) and `lab-usage` (`save-recent` borrows\n`disk.size`). `walkfit` and `physics_check` have no `gamelab` command: they run only as\n`python -m gamelab.analysis.walkfit` / `.physics_check`; `jumps` also prints its own outcome table as\n`python -m gamelab.analysis.jumps`, besides the `jitter` command. The simulator harness keeps a\n`coverage.tally` of every run, `sim.soak` and `sim.replay_run` use `bench.SavedEyes` and `calibration.load`, and\n`sim.fakes` replaces `recordings.record` with a refusal so a simulated run can never record the real game.\n\n**Design habits.** Reports state their denominators (\"12 of 77 seen back\"), censor what wasn't watched instead of\nguessing, and say where an outcome comes from: in the simulator a pattern is the simulator's own model, so live runs\nare where results mean something.",
  "groups": [
   {
    "id": "recording-tracking",
@@ -35,7 +35,8 @@
    "modules": [
     "gamelab/analysis/coverage.py",
     "gamelab/analysis/respawn.py",
-    "gamelab/analysis/jumps.py"
+    "gamelab/analysis/jumps.py",
+    "gamelab/analysis/budget.py"
    ]
   },
   {
@@ -1464,90 +1465,90 @@
    "title": "Respawns and drop life",
    "tagline": "How soon emptied platforms refill, how long drops lie, how full platforms are",
    "summary": "From telemetry, measures three things as survival estimates over censored observations (Kaplan-Meier): the time from a kill that empties a platform until a monster is seen there again, how long a drop lies before it vanishes without her picking it up, and how full the spawn platforms are while in view. Its 2026-10-21 results are why behavior.hunt's and sim.world's RESPAWN stayed at 8 s, their comments quoting what it measured.",
-   "details_md": "**Run it** as `python -m gamelab respawn [FILES ...] [--map ID] [--text FILE]` (offline, no keys): by default the live telemetry but the simulator's files, each file only if its session is on the map asked. The command hands in what this layer may not import: `localization.pose.Camera(model.bounds).corner`, the band (`attack.reach.LOOK_UP`, `LOOK_DOWN`), whether a probe run looks wide (`behavior.probe.PROBES`), and the map's cached game data for `spawn_fields`.\n\n**Which looks count** (`looks`, `covers`). A look can say a platform is empty only if it searched for monsters\nwith her standing, and all of the platform was in the searched area: her band (`band` = attack.reach's LOOK_UP above\nher feet to LOOK_DOWN below, a monster's body `BODY` 60 units tall fitting in it) or, for a whole-screen look, the\nscreen above the bottom bar and clear of the minimap, less `EDGE` (40 units) at each side. From 2026-10-21's evening\neach scene record says whether it searched, whether wide, where it looked for drops, the view, and whether she\nstood. For older records these are inferred: a look searched if it saw a monster, if a 'monsters' or 'stance'\nrecord followed it, in a probe's run off a trip, or in `watch`; she stood if her tag was on her platform's surface\n(`STAND_DY` 6) and not within `AIR_S` (1.3 s) of a jump stance. The view comes from the camera model passed in\n(`localization.pose.Camera.corner`).\n\n**(a) Respawn episodes** (`respawns`, `_episode`). A kill (hers from 'kill' events; others' from the feed's 'died'\nevents) starts an episode only if a monster of its kind was seen within `KILL_DX` (60) of it in the `KILL_SEEN_S`\n(3 s) before. From `FADE_S` (1.5 s) after (a dying monster is seen for up to 1.26 s), covering looks must see the\nplatform empty `EMPTY_N` (2) times, `EMPTY_S` (0.5 s) apart. A monster then seen there (or another kill there) ends\nit at the midpoint between that look and the last empty one, if they're at most `MAX_GAP` (2 s) apart; a longer gap\ncensors it at the last empty look ('away'), as does the run's end or `HORIZON` (180 s). A monster first seen with an\nHP bar was hidden under damage numbers and drops the episode. Episodes are also split into **lone** (no other kill\nthere in `LONE_S` 15 s) and **near** (her within `NEAR` 150 units of a spawn point).\n\n**(b) Drop life** (`drops`, `_gone`). Drops are told apart by kind and place (`DROP_DX` 8 units). A drop is born at\na kill of hers within `LOOT_REACH` (60) and `BIRTH_S` (20 s) before it was first seen ('hers'), else when first seen.\nIt's gone when two looks `EMPTY_LOOKS` (1.5 s) apart that looked where it lies, with her standing, inventory not full\n(or it's mesos) and no other drop within `OVERLAP_DX` (15), don't see it. If she passed within `PICK_DX` (25) since\nit was last seen, it's taken as picked up (censored). A later kill by it ends following it ('a kill by it').\n\n**(c) How full** (`occupancy`). For each spawn platform, over covering looks (each weighted by time to the next,\n`OCCUPANCY_GAP_S` 1 s at most): seconds covered, monster-seconds, seconds empty.\n\n**The estimator** (`km`, `quantile`, `summary`). Kaplan-Meier with Greenwood's variance; 95% intervals on the\nlog-log scale (`Z` 1.959964); the median's interval by Brookmeyer and Crowley (as R's survfit gives it). Times and\nshares left at `AT` (5 to 180 s, including MeowDB's 12.56 s) are given only where `MIN_FOLLOWED` (5) were still\nfollowed.\n\n**What it found** (README, 2026-10-21, 72 live files): of 77 episodes 12 were seen back, all within 10.8 s; 80% were\nnot back by 12.56 s, where the simulator refilled within seconds. Spawn points were 26% occupied while in view.\nDrop life was over a minute (95% still lying at 60 s). The constants stayed: RESPAWN 8 s, DROP_LIFE 90 s (hunt) / 180 s (world). `hunt.DROP_LIFE` has since gone: from 2026-10-30 the hunt judges whether a pile still lies by `behavior.ledger.SURVIVAL`, fitted from the perception service's records, not by this report.",
-   "lines": 673,
+   "details_md": "**Run it** as `python -m gamelab respawn [FILES ...] [--map ID] [--text FILE]` (offline, no keys): by default the live telemetry but the simulator's files, each file only if its session is on the map asked. The command hands in what this layer may not import: `localization.pose.Camera(model.bounds).corner`, the band (`attack.reach.LOOK_UP`, `LOOK_DOWN`), and the map's cached game data for `spawn_fields`; whether a run of an old in-game probe looked wide it reads off `WIDE_PROBES` (`{\"top-120\"}`: the probes went in S0, and a run of theirs in old telemetry reads as before).\n\n**Which looks count** (`looks`, `covers`). A look can say a platform is empty only if it searched for monsters\nwith her standing, and all of the platform was in the searched area: her band (`band` = attack.reach's LOOK_UP above\nher feet to LOOK_DOWN below, a monster's body `BODY` 60 units tall fitting in it) or, for a whole-screen look, the\nscreen above the bottom bar and clear of the minimap, less `EDGE` (40 units) at each side. From 2026-10-21's evening\neach scene record says whether it searched, whether wide, where it looked for drops, the view, and whether she\nstood. For older records these are inferred: a look searched if it saw a monster, if a 'monsters' or 'stance'\nrecord followed it, in a probe's run off a trip, or in `watch`; she stood if her tag was on her platform's surface\n(`STAND_DY` 6) and not within `AIR_S` (1.3 s) of a jump stance. The view comes from the camera model passed in\n(`localization.pose.Camera.corner`).\n\n**(a) Respawn episodes** (`respawns`, `_episode`). A kill (hers from 'kill' events; others' from the feed's 'died'\nevents) starts an episode only if a monster of its kind was seen within `KILL_DX` (60) of it in the `KILL_SEEN_S`\n(3 s) before. From `FADE_S` (1.5 s) after (a dying monster is seen for up to 1.26 s), covering looks must see the\nplatform empty `EMPTY_N` (2) times, `EMPTY_S` (0.5 s) apart. A monster then seen there (or another kill there) ends\nit at the midpoint between that look and the last empty one, if they're at most `MAX_GAP` (2 s) apart; a longer gap\ncensors it at the last empty look ('away'), as does the run's end or `HORIZON` (180 s). A monster first seen with an\nHP bar was hidden under damage numbers and drops the episode. Episodes are also split into **lone** (no other kill\nthere in `LONE_S` 15 s) and **near** (her within `NEAR` 150 units of a spawn point).\n\n**(b) Drop life** (`drops`, `_gone`). Drops are told apart by kind and place (`DROP_DX` 8 units). A drop is born at\na kill of hers within `LOOT_REACH` (60) and `BIRTH_S` (20 s) before it was first seen ('hers'), else when first seen.\nIt's gone when two looks `EMPTY_LOOKS` (1.5 s) apart that looked where it lies, with her standing, inventory not full\n(or it's mesos) and no other drop within `OVERLAP_DX` (15), don't see it. If she passed within `PICK_DX` (25) since\nit was last seen, it's taken as picked up (censored). A later kill by it ends following it ('a kill by it').\n\n**(c) How full** (`occupancy`). For each spawn platform, over covering looks (each weighted by time to the next,\n`OCCUPANCY_GAP_S` 1 s at most): seconds covered, monster-seconds, seconds empty.\n\n**The estimator** (`km`, `quantile`, `summary`). Kaplan-Meier with Greenwood's variance; 95% intervals on the\nlog-log scale (`Z` 1.959964); the median's interval by Brookmeyer and Crowley (as R's survfit gives it). Times and\nshares left at `AT` (5 to 180 s, including MeowDB's 12.56 s) are given only where `MIN_FOLLOWED` (5) were still\nfollowed.\n\n**What it found** (README, 2026-10-21, 72 live files): of 77 episodes 12 were seen back, all within 10.8 s; 80% were\nnot back by 12.56 s, where the simulator refilled within seconds. Spawn points were 26% occupied while in view.\nDrop life was over a minute (95% still lying at 60 s). The constants stayed: RESPAWN 8 s, DROP_LIFE 90 s (hunt) / 180 s (world). `hunt.DROP_LIFE` has since gone: from 2026-10-30 the hunt judges whether a pile still lies by `behavior.ledger.SURVIVAL`, fitted from the perception service's records, not by this report.",
+   "lines": 677,
    "key_items": [
     {
      "name": "Runs.add",
      "kind": "method",
-     "line": 575,
+     "line": 579,
      "signature": "def add(self, records, model, corner, band, probe_wide=False) -> None",
      "summary": "Reads one run's looks and kills and adds its episodes, drops and occupancy."
     },
     {
      "name": "looks",
      "kind": "function",
-     "line": 178,
+     "line": 182,
      "signature": "def looks(records, model, corner, band, probe_wide=False) -> list[Look]",
      "summary": "The run's looks that placed her, with what each searched, as recorded or inferred."
     },
     {
      "name": "covers",
      "kind": "function",
-     "line": 270,
+     "line": 274,
      "signature": "def covers(look, p, band) -> bool",
      "summary": "Whether a look searched all of platform p for monsters with her standing."
     },
     {
      "name": "_episode",
      "kind": "function",
-     "line": 323,
+     "line": 327,
      "signature": "def _episode(seq, times, k, p, band, lone, near, after) -> Episode | str",
      "summary": "A kill's episode on its platform, or why it makes none."
     },
     {
      "name": "respawns",
      "kind": "function",
-     "line": 295,
+     "line": 299,
      "signature": "def respawns(seq, dead, model, band) -> tuple[list[Episode], Counter]",
      "summary": "One run's episodes, each kill marked lone/near, and a count of why the other kills made none."
     },
     {
      "name": "drops",
      "kind": "function",
-     "line": 393,
+     "line": 397,
      "signature": "def drops(seq, dead) -> list[DropLife]",
      "summary": "Every drop followed one by one, and how it ended."
     },
     {
      "name": "occupancy",
      "kind": "function",
-     "line": 469,
+     "line": 473,
      "signature": "def occupancy(seq, model, band) -> dict[int, list[float]]",
      "summary": "Per spawn platform: seconds covered, monster-seconds seen, seconds empty."
     },
     {
      "name": "km",
      "kind": "function",
-     "line": 489,
+     "line": 493,
      "signature": "def km(obs: list[tuple[float, bool]]) -> list[tuple[float, float, float]]",
      "summary": "Kaplan-Meier survival with Greenwood's sum at each event time."
     },
     {
      "name": "quantile",
      "kind": "function",
-     "line": 525,
+     "line": 529,
      "signature": "def quantile(curve, q=0.5) -> tuple[float | None, float | None, float | None]",
      "summary": "Time by which a share q happened, with its Brookmeyer-Crowley 95% interval."
     },
     {
      "name": "summary",
      "kind": "function",
-     "line": 543,
+     "line": 547,
      "signature": "def summary(obs) -> dict",
      "summary": "n, events, median and interval, quartiles, share left at AT, longest followed."
     },
     {
      "name": "report",
      "kind": "function",
-     "line": 611,
+     "line": 615,
      "signature": "def report(runs, model, game=None) -> list[str]",
      "summary": "The report: respawn (all, lone, near, by platform), drop life, how full."
     },
     {
      "name": "kills",
      "kind": "function",
-     "line": 253,
+     "line": 257,
      "signature": "def kills(records) -> list[Kill]",
      "summary": "Her 'kill' events and the feed's 'died' events, parsed by regex."
     },
@@ -1561,7 +1562,7 @@
     {
      "name": "spawn_fields",
      "kind": "function",
-     "line": 668,
+     "line": 672,
      "signature": "def spawn_fields(tree: dict) -> dict",
      "summary": "The map image's own spawn fields: spawn count, mobTime, mobRate, createMobInterval."
     },
@@ -1571,6 +1572,13 @@
      "line": 96,
      "signature": "MAX_GAP = 2.0",
      "summary": "Looks covering a platform more than 2 s apart censor its episode."
+    },
+    {
+     "name": "WIDE_PROBES",
+     "kind": "constant",
+     "line": 178,
+     "signature": "WIDE_PROBES = frozenset({\"top-120\"})",
+     "summary": "The in-game probes whose looks were whole-screen (deleted in S0): a run of theirs in old telemetry is read as before."
     }
    ],
    "inputs": [
@@ -1694,103 +1702,103 @@
    "tagline": "What came of each jump attack, and whether its key jitter predicts a hit",
    "summary": "Reads a run's telemetry and gives each jump attack an outcome: a kill (an EXP gain naming its target came 0.1-0.85 s after the attack key), a hit (the target's HP bar dropped within 1.4 s), or nothing seen. Since 2026-11-01 jump attack keys carry a small random jitter; it tabulates outcomes by jitter bin and runs a stratified permutation test of whether jitter predicts a hit.",
    "details_md": "**Inputs.** 'jump' records (`behavior.fight.log_jump`, one per jump throw or jump back: `kind` why ('above',\n'reach', 'passing', 'close', ...), `jump` ('up', 'forward', 'back'), `key_ms`, target, platform, x, dx, up, and from\n2026-11-01 `base_ms`, `jitter_ms`, `window`, `turn`, `sure`, `n`), 'attack' records, 'jump_keys' records (whether\nthe keys went, `pressed_ms` as the player pressed them), 'exp' gains, 'scene' looks, and in simulated runs\n'sim_attack' records (the world's own outcome).\n\n**Outcomes** (`outcomes`):\n\n1. `keys_of` lists every attack's key time (an 'attack' record within 0.1 s after a 'jump' gets the jump's `key_ms`\n   added) with its target kind.\n2. `kills_of` credits each EXP gain naming a kind to the latest attack at that kind keyed `KILL_AFTER` (0.1-0.85 s)\n   before it. Live, a kill's gain showed 0.15-0.46 s after the throw's key (the server's), before the star even\n   left.\n3. Otherwise a **hit** if a look within `HIT_S` (1.4 s) after the key saw a monster of the target's kind on its\n   platform within `NEAR` (60 units) of where it was, with an HP bar lower than the last look before the key had\n   it (or newly shown). Else **nothing seen** (a miss, a star stopped, a hit hidden under damage numbers, or a\n   monster already dead).\n\n`service_records` prefers the perception service's own `*-perceive.jsonl` in the same folder when it covers the\nrun: its gains don't lag (the hunter's lagged by more than 0.5 s for 38% of kills live) and its scenes come 10 a\nsecond (the hunter's looks between her keys missed a hit). `table` prints counts by why and jump kind, with\noutcomes, the median attack key and the targets' median height.\n\n**The jitter report** (`jitter_report`, `python -m gamelab jitter`). `jitter_rows` joins each 'jump' record to the\nfirst 'jump_keys' record after it with the same `n` (`_keys_of_jumps`), takes the outcome from 'sim_attack' (the\nfirst jump throw/back keyed within `MATCH_S` 1.5 s) in simulated runs or from `outcomes` otherwise, and computes\n`pressed_jitter` (press minus base) and `otherwise` (pressed more than `PRESS_OFF_MS` 5 ms off the key sent, as when\na turn in the air was keyed differently; not counted).\n\n- `jitter_table` groups by base key, jump kind, turn, and 'shot'/'close'/'unsure' (`_group`), then `BIN_MS` (5 ms)\n  jitter bins: counts of kill, hit, miss, wasted, unmatched, hit %, the share whose room was narrowed, median dx\n  and height.\n- `jitter_test` asks whether jitter predicts a hit with `_perm_p`: the statistic is the hits' jitter minus their\n  group's mean, summed over strata; hits are shuffled within each stratum (`SHUFFLES` 2000, seeded) for a two-sided\n  p. Strata are the jitter's room (`_room`, from the record's `window`), because a narrowed room comes from the\n  target's geometry and would otherwise pass for a jitter effect. Only rooms with both outcomes and more than one\n  jitter value are tested.\n\n`WHOLE_TOP` (-20, 20), `WHOLE_FIRST` (0, 15) and `TOP_KEY_MS` (278, from `physics.APEX_S`) copy attack.reach's\nvalues instead of importing them, because analysis sits below attack; tests check they agree.",
-   "lines": 459,
+   "lines": 463,
    "key_items": [
     {
      "name": "outcomes",
      "kind": "function",
-     "line": 110,
+     "line": 111,
      "signature": "def outcomes(rows, gains=None, scenes=None) -> list[dict]",
      "summary": "Each 'jump' record with its attack key time and outcome: kill, hit or nothing seen."
     },
     {
      "name": "jitter_rows",
      "kind": "function",
-     "line": 221,
+     "line": 222,
      "signature": "def jitter_rows(rows, gains=None, scenes=None) -> list[dict]",
      "summary": "Jump records with jitter joined to their 'jump_keys' and outcome (simulator's or the looks')."
     },
     {
      "name": "jitter_test",
      "kind": "function",
-     "line": 364,
+     "line": 365,
      "signature": "def jitter_test(rows, shuffles=SHUFFLES, seed=0) -> str",
      "summary": "Per group and overall: does jitter predict a hit? Stratified permutation p-values."
     },
     {
      "name": "_perm_p",
      "kind": "function",
-     "line": 345,
+     "line": 346,
      "signature": "def _perm_p(groups, shuffles, rng) -> tuple[float, float]",
      "summary": "Stratified permutation test: hits shuffled within each stratum, two-sided p."
     },
     {
      "name": "jitter_table",
      "kind": "function",
-     "line": 321,
+     "line": 322,
      "signature": "def jitter_table(rows) -> str",
      "summary": "Outcomes by base key, jump kind, turn, shot/close/unsure and 5 ms jitter bin."
     },
     {
      "name": "jitter_report",
      "kind": "function",
-     "line": 404,
+     "line": 405,
      "signature": "def jitter_report(paths) -> list[str]",
      "summary": "The `jitter` command's report over telemetry files."
     },
     {
      "name": "kills_of",
      "kind": "function",
-     "line": 98,
+     "line": 99,
      "signature": "def kills_of(gains, keys) -> dict[float, float]",
      "summary": "Each EXP gain credited to the latest attack at its kind keyed 0.1-0.85 s before."
     },
     {
      "name": "keys_of",
      "kind": "function",
-     "line": 85,
+     "line": 86,
      "signature": "def keys_of(rows) -> list[tuple[float, str | None]]",
      "summary": "Every attack's key time and target kind in a run."
     },
     {
      "name": "service_records",
      "kind": "function",
-     "line": 158,
+     "line": 159,
      "signature": "def service_records(path, rows) -> tuple[list[dict], list[dict]] | None",
      "summary": "The perception service's EXP gains and scenes covering the run, from a *-perceive.jsonl beside it."
     },
     {
      "name": "_keys_of_jumps",
      "kind": "function",
-     "line": 207,
+     "line": 208,
      "signature": "def _keys_of_jumps(rows) -> dict[int, dict]",
      "summary": "Each 'jump' record's 'jump_keys' record: the first after it with its n."
     },
     {
      "name": "_room",
      "kind": "function",
-     "line": 290,
+     "line": 291,
      "signature": "def _room(row) -> tuple[int, int]",
      "summary": "The room the jitter was drawn from, relative to the base key."
     },
     {
      "name": "table",
      "kind": "function",
-     "line": 182,
+     "line": 183,
      "signature": "def table(jumps, minutes=None) -> str",
      "summary": "Jump throws by why and kind with outcomes, median key ms and target height."
     },
     {
      "name": "KILL_AFTER",
      "kind": "constant",
-     "line": 59,
+     "line": 60,
      "signature": "KILL_AFTER = (0.1, 0.85)",
      "summary": "s after an attack key that an EXP gain naming its target's kind is its kill."
     },
     {
      "name": "main",
      "kind": "function",
-     "line": 439,
+     "line": 440,
      "signature": "def main(argv=None) -> int",
      "summary": "`python -m gamelab.analysis.jumps [FILES]`: the outcome table, by default on the newest telemetry file."
     }
@@ -1886,6 +1894,144 @@
    ],
    "tests": [
     "tests/test_jump_reach.py"
+   ]
+  },
+  {
+   "path": "gamelab/analysis/budget.py",
+   "title": "The live budget sheet",
+   "tagline": "What every live process costs while she hunts, while the game is watched and while it's closed",
+   "summary": "Reads the live processes' telemetry offline and gives a sheet by activity (hunting first, then idle, then closed): the perception service's passes, cores, frame rate and state age; each process's cores and memory and everything's cores together; each process's garbage collections; and while hunting the frame age at each look, the replans' thinking and the plans' hand-off, first key and key overhead. Each row is set against a committed base (none yet: the plan's D1 writes it from the user's first supervised hour) with a limit that makes a regression show, and against the plan's S4-S6 targets.",
+   "details_md": "**Run it** as `python -m gamelab.analysis.budget [FILES ...] [--since STAMP | --last SPAN] [--base PATH] [--json OUT]\n[--write-base] [--activity hunting|idle|closed|all]` (offline, read only, no keys). The files: FILES (files or\nfolders), else `telemetry.FOLDER`'s, those that overlap the window: `--since` to now, `--last` up to now, else the\nfiles named whole, else the newest perception service's file's span. Each file is a process by its name (`<stamp>-\n<name>[-partN].jsonl`) or its session's command (its first word: `hunt-kill` is the hunt); the simulator's and the\nsoak's runs are left out. Only the topics it reads are parsed, each line's time and topic read off its head: about a\nsecond for 230 MB.\n\n**Activities** (`Timeline`): hunting within a `tour`, `hunt` or `nav` file's first to last record (`HUNTS`, as\n`behavior.guard.HUNTS`, which analysis may not import); idle where a `perf` window saw the game outside them; closed\nwhere a `perf` window had no frame or no pass, or no perception service ran. A window's record goes by its middle.\n\n**Rows** (`rows`, `Row`): `perceive.pass_ms.p50`/`.p99` from `perf.pass_hist` (exact), else the windows' medians and\np99s, said in the row's source; `perceive.cores`, `.fps`, `.age_ms.p50` from `perf`; `<process>.cores` and `.rss_mb`\nfrom `proc` (gcstats, once a minute); `total.cores`; `<process>.gc.pause_ms_per_h`, `.longest_ms`, `.full_per_h`,\n`.frozen` from `gc`; while hunting `hunt.frame_age_ms` (`scene.age`), `hunt.think_ms` (`replan.think_ms`),\n`hunt.handoff_ms`, `.first_key_ms`, `.key_overhead_ms` (`plan`, client.wait's), each p50 and p99. A row with no\nrecords says `missing:` and why.\n\n**The base** (`BASE`, `budget_base.json` beside it; `--base PATH`): the aggregates alone, by activity, with each\nrow's limit (its value + `SLACK` 10%, + `SLACK_MS` 2 ms where that's more for a row in ms, less 10% for one better\nhigher) and the plan's targets (`TARGETS`: S4 the key overhead under 1 ms at the p99, S5 a pass 14 ms at the median\nand 25 at the p99, S6 any collection under 50 ms and 0.75 cores in all while hunting). `--write-base` writes it from\nthe window's rows. The sheet: metric, base, now, change, limit, verdict (`ok`, `over`, `-`), unit, n and source;\n`--json` the same rows.",
+   "lines": 878,
+   "key_items": [
+    {
+     "name": "main",
+     "kind": "function",
+     "line": 759,
+     "signature": "def main(argv: list[str] | None = None, now: float | None = None) -> int",
+     "summary": "The command: the window, the files, the sheet against the base; --json, --write-base, --activity."
+    },
+    {
+     "name": "gather",
+     "kind": "function",
+     "line": 629,
+     "signature": "def gather(paths=(), since: float | None = None, last_s: float | None = None, now: float | None = None) -> Sheet",
+     "summary": "The files that overlap the window, read into runs, their timeline and rows."
+    },
+    {
+     "name": "Timeline",
+     "kind": "class",
+     "line": 274,
+     "signature": "class Timeline",
+     "summary": "The hunts' spans and the perf windows: which activity a time is in, and the hours of each."
+    },
+    {
+     "name": "rows",
+     "kind": "function",
+     "line": 381,
+     "signature": "def rows(runs: list[Run], timeline: Timeline, hours: dict[str, float]) -> list[Row]",
+     "summary": "Every activity's rows, hunting first."
+    },
+    {
+     "name": "read",
+     "kind": "function",
+     "line": 220,
+     "signature": "def read(path: Path, lo: float | None = None, hi: float | None = None) -> Run",
+     "summary": "One file's records of the topics the sheet reads, within the window."
+    },
+    {
+     "name": "base_of",
+     "kind": "function",
+     "line": 704,
+     "signature": "def base_of(sheet: Sheet, sha: str | None) -> dict",
+     "summary": "The base `--write-base` writes: the rows' values and limits by activity, and the targets."
+    },
+    {
+     "name": "limit_of",
+     "kind": "function",
+     "line": 681,
+     "signature": "def limit_of(row: Row) -> dict",
+     "summary": "A row's limit: its value + 10% (+2 ms where more), or less 10% for one better higher."
+    },
+    {
+     "name": "verdict",
+     "kind": "function",
+     "line": 693,
+     "signature": "def verdict(now: float | None, limit: dict | None) -> str",
+     "summary": "ok within the limit, over past it, - with no base or no number."
+    },
+    {
+     "name": "hist_quantile",
+     "kind": "function",
+     "line": 357,
+     "signature": "def hist_quantile(counts: dict[int, int], q: float) -> float | None",
+     "summary": "A percentile of the passes off pass_hist's 1 ms bins."
+    },
+    {
+     "name": "TARGETS",
+     "kind": "constant",
+     "line": 89,
+     "signature": "TARGETS = {\"S4\": ..., \"S5\": ..., \"S6\": ...}",
+     "summary": "The plan's targets for the stages that would bring them about."
+    }
+   ],
+   "inputs": [
+    "telemetry files (lab/telemetry or those named): session, perf (pass_hist), gc, proc, scene, replan, plan records",
+    "the base (budget_base.json beside it, or --base)"
+   ],
+   "outputs": [
+    "the sheet on the console",
+    "--json: the window and the rows",
+    "--write-base: the base"
+   ],
+   "uses": [
+    "gamelab/telemetry.py"
+   ],
+   "files_io": [
+    {
+     "path": "lab/telemetry/*.jsonl",
+     "mode": "read",
+     "what": "every live process's records in the window"
+    },
+    {
+     "path": "gamelab/analysis/budget_base.json",
+     "mode": "read-write",
+     "what": "the base: read for the verdicts, written by --write-base (none committed yet)"
+    }
+   ],
+   "concurrency": "",
+   "tunables": [
+    {
+     "name": "SLACK / SLACK_MS",
+     "value": "0.10 / 2.0",
+     "meaning": "a row's limit: its base + 10%, or + 2 ms where more for a row in ms"
+    },
+    {
+     "name": "HUNTS",
+     "value": "('tour', 'hunt', 'nav')",
+     "meaning": "the commands whose files are hunting"
+    },
+    {
+     "name": "ALWAYS",
+     "value": "('perceive', 'player')",
+     "meaning": "the processes every activity has rows of, missing or not"
+    }
+   ],
+   "decisions": [
+    {
+     "date": "2026-11-17",
+     "what": "Rows by activity (hunting, idle, closed), against a base whose limits make a regression show.",
+     "why": "The plan's S0: each later stage is measured against S0's numbers; idle and closed hours drown the hunts' (90% of the 10 s windows of 2026-11-01 to 11-07 weren't hunting)."
+    }
+   ],
+   "gotchas": [
+    "No base is committed until the user's supervised hour (D1): until then every verdict is `-`.",
+    "Telemetry before 2026-11-17 has no proc, plan or pass_hist: those rows say missing, and the pass's percentiles come from the windows'.",
+    "The default window is the newest perception service file's span: 1.5-2.5 h while she plays, so a base for a given hour wants --since."
+   ],
+   "tests": [
+    "tests/test_budget.py",
+    "tests/test_architecture.py"
    ]
   },
   {
@@ -2221,98 +2367,84 @@
    "path": "gamelab/analysis/pasted.py",
    "title": "Pasted sprites benchmark",
    "tagline": "Draw the game's own sprites onto frames at known places, then look for them",
-   "summary": "Builds synthetic test scenes: the game's own monster and drop pictures alpha-blended onto real 1366x768 frames at known places, exactly as the game draws them. The detectors then search the scenes at 1366x768 full size and stretched to 1920x1080 half size, and it reports what was found, how far off, at what score, how fast, plus how well a found monster is re-found in its next frame.",
-   "details_md": "**Why.** There were no frames of the game at its own 1366x768 with the first map's monsters on them, and the new\nmaps' saved frames show their monsters in only a few places and poses. Pasting the game's own pictures gives ground\ntruth: every frame of every sprite, both facings, at known feet positions.\n\n**Drawing** (`paste`, `scenes`). `paste` blends an RGBA picture onto a frame pixel for pixel: colour where opaque,\nblended by alpha where see-through, rounded. `scenes` puts `PER_SCENE` (6) pictures on each background, at random\nplaces at least `GAP` (12 game px) apart, below `TOP` (40 px: the title strip and party HP box), above the bottom bar\n(`HUD_TOP`), and clear of the minimap; it tries 200 random places per picture. Monsters drawn facing right are\nflipped (the game's sprites face left), and their feet are computed from the sprite's origin in the INDEX metadata.\n\n**Two sizes.** Each scene is searched as a 1366x768 look sees it (full size) and as the 1920x1080 window showed it\nuntil 2026-10-23: stretched bilinearly (`stretched`) and shrunk to half size (`look_frame`). Positions found in a\nlook frame are mapped back to game px by the pixel's **middle** (`_game`: `(v + 0.5) * upp - 0.5`): by the pixel's\nedge, the first map's feet found at 1920x1080 came out 0.27 units left and 0.19 up on average (160 of them), by its\nmiddle 0.06 left and 0.02 down.\n\n**Monsters** (`monsters`). Every picture of the kinds all detectors know (those with a colour gate), both facings,\ndrawn `each` (2) times in random order. For each detector: a whole-screen search (`detect_wide`) and a fight's band\naround each monster's feet (`detect`); a find counts if it's the nearest of its kind within `FEET_TOL` (10 map units)\nof the drawn feet. Tallied per kind (`Tally`): drawn, found, found in band, found as the frame and facing drawn,\nfound by a cut-out (which says no frame), feet errors, scores, missed names, and extra finds where none of the kind\nwas drawn. The backgrounds alone are searched too ('clean').\n\n**Drops** (`drops`). Every drop picture of the map's kinds (and the coins' frames), each searched in a strip just\nabove where it lies (`ABOVE`/`BELOW` of its bottom, `STRIP_PAD` 40 units either side), as Senses searches a\nplatform. A find counts within `ITEM_TOL` (6) of the picture's middle; coins also check the right coin.\n\n**Re-finds** (`refinds`). For each standing and walking sprite: draw it, find it in the band, then draw instead the\nframe it may show next (`STEPS`: unchanged, its pose's next frame, standing to walking or back, a flinch) with the\nfeet in the same place, and call `MobDetector.refind` around it as the feed does each frame, with and without the\nfallback to the kind's whole template set. `Refound` counts found again, feet within `FEET_NEAR` (1 unit), as the\nframe drawn, fallbacks taken, and times each re-find.\n\n`lines` and `refind_lines` format the `bench-paste` command's report.",
-   "lines": 414,
+   "summary": "Builds synthetic test scenes: the game's own monster and drop pictures alpha-blended onto real 1366x768 frames at known places, exactly as the game draws them. The detectors then search the scenes at 1366x768 full size and stretched to 1920x1080 half size, and it reports what was found, how far off, at what score and how fast.",
+   "details_md": "**Why.** There were no frames of the game at its own 1366x768 with the first map's monsters on them, and the new\nmaps' saved frames show their monsters in only a few places and poses. Pasting the game's own pictures gives ground\ntruth: every frame of every sprite, both facings, at known feet positions.\n\n**Drawing** (`paste`, `scenes`). `paste` blends an RGBA picture onto a frame pixel for pixel: colour where opaque,\nblended by alpha where see-through, rounded. `scenes` puts `PER_SCENE` (6) pictures on each background, at random\nplaces at least `GAP` (12 game px) apart, below `TOP` (40 px: the title strip and party HP box), above the bottom bar\n(`HUD_TOP`), and clear of the minimap; it tries 200 random places per picture. Monsters drawn facing right are\nflipped (the game's sprites face left), and their feet are computed from the sprite's origin in the INDEX metadata.\n\n**Two sizes.** Each scene is searched as a 1366x768 look sees it (full size) and as the 1920x1080 window showed it\nuntil 2026-10-23: stretched bilinearly (`stretched`) and shrunk to half size (`look_frame`). Positions found in a\nlook frame are mapped back to game px by the pixel's **middle** (`_game`: `(v + 0.5) * upp - 0.5`): by the pixel's\nedge, the first map's feet found at 1920x1080 came out 0.27 units left and 0.19 up on average (160 of them), by its\nmiddle 0.06 left and 0.02 down.\n\n**Monsters** (`monsters`). Every picture of the kinds all detectors know (those with a colour gate), both facings,\ndrawn `each` (2) times in random order. For each detector: a whole-screen search (`detect_wide`) and a fight's band\naround each monster's feet (`detect`); a find counts if it's the nearest of its kind within `FEET_TOL` (10 map units)\nof the drawn feet. Tallied per kind (`Tally`): drawn, found, found in band, found as the frame and facing drawn,\nfound by a cut-out (which says no frame), feet errors, scores, missed names, and extra finds where none of the kind\nwas drawn. The backgrounds alone are searched too ('clean').\n\n**Drops** (`drops`). Every drop picture of the map's kinds (and the coins' frames), each searched in a strip just\nabove where it lies (`ABOVE`/`BELOW` of its bottom, `STRIP_PAD` 40 units either side), as Senses searches a\nplatform. A find counts within `ITEM_TOL` (6) of the picture's middle; coins also check the right coin.\n\n**Re-finds** (`refinds`, `Refound`, `refind_lines`): until S0 each sprite drawn again as the frame it may show next\nwas looked for with `MobDetector.refind`, as the feed did until 2026-10-30; they went with the re-finds.\n\n`lines` formats the `bench-paste` command's report.",
+   "lines": 307,
    "key_items": [
     {
      "name": "monsters",
      "kind": "function",
-     "line": 168,
+     "line": 161,
      "signature": "def monsters(backgrounds, detectors, folder, band, each=2, seed=0, kinds=None) -> dict",
      "summary": "Every monster picture drawn both ways and looked for by each detector: a Tally per kind, clean finds, times."
     },
     {
      "name": "drops",
      "kind": "function",
-     "line": 227,
+     "line": 220,
      "signature": "def drops(backgrounds, detectors, folder, each=2, seed=1, kinds=None) -> dict",
      "summary": "Every drop picture drawn and looked for in a strip above where it lies."
     },
     {
-     "name": "refinds",
-     "kind": "function",
-     "line": 308,
-     "signature": "def refinds(backgrounds, detectors, folder, band, seed=3, kinds=None) -> dict",
-     "summary": "Each sprite found, redrawn as its possible next frame, and re-found as the feed would."
-    },
-    {
      "name": "paste",
      "kind": "function",
-     "line": 85,
+     "line": 78,
      "signature": "def paste(frame, rgba, left, top) -> None",
      "summary": "Alpha-blends a picture onto a frame as the game draws it."
     },
     {
      "name": "scenes",
      "kind": "function",
-     "line": 120,
+     "line": 113,
      "signature": "def scenes(backgrounds, todo, rng, per_scene=PER_SCENE) -> list[tuple[np.ndarray, int, list[Drawn]]]",
      "summary": "Pictures drawn onto backgrounds at random places clear of each other, the minimap and the bottom bar."
     },
     {
      "name": "_game",
      "kind": "function",
-     "line": 155,
+     "line": 148,
      "signature": "def _game(v, upp) -> float",
      "summary": "A look-frame px in game px by its middle: (v + 0.5) * upp - 0.5."
     },
     {
      "name": "Drawn",
      "kind": "dataclass",
-     "line": 58,
+     "line": 51,
      "signature": "class Drawn(kind, name, facing, left, top, w, h, feet=None, coin=None)",
      "summary": "One picture drawn onto a frame, in game px, with its feet for monsters."
     },
     {
      "name": "Tally",
      "kind": "dataclass",
-     "line": 72,
+     "line": 65,
      "signature": "class Tally(drawn, found, found_band, as_drawn, by_cutout, errors, scores, missed, extra)",
      "summary": "What a search made of the pictures drawn, for one size and kind."
     },
     {
-     "name": "Refound",
-     "kind": "dataclass",
-     "line": 287,
-     "signature": "class Refound(n, found, feet, as_drawn, fallbacks, hidden, times)",
-     "summary": "What re-finding made of monsters redrawn as their next frame, per detector and step."
-    },
-    {
      "name": "stretched",
      "kind": "function",
-     "line": 94,
+     "line": 87,
      "signature": "def stretched(full, size=STRETCH_TO) -> np.ndarray",
      "summary": "A 1366x768 frame as the 1920x1080 window showed it (bilinear)."
     },
     {
      "name": "look_frame",
      "kind": "function",
-     "line": 99,
+     "line": 92,
      "signature": "def look_frame(full, geo) -> np.ndarray",
      "summary": "A full-size frame shrunk as a look of that geometry sees it."
     },
     {
      "name": "lines",
      "kind": "function",
-     "line": 386,
+     "line": 279,
      "signature": "def lines(result, what='monsters') -> list[str]",
      "summary": "The report of monsters or drops, one block per detector."
     },
     {
      "name": "FEET_TOL",
      "kind": "constant",
-     "line": 47,
+     "line": 44,
      "signature": "FEET_TOL = 10",
      "summary": "Map units a found monster may be from where it was drawn and count."
     }
@@ -2324,7 +2456,7 @@
     "the fight band (LOOK_UP, LOOK_DOWN)"
    ],
    "outputs": [
-    "report lines for `bench-paste`: recall, position error, scores, extras, times, re-find rates"
+    "report lines for `bench-paste`: recall, position error, scores, extras, times"
    ],
    "uses": [
     "gamelab/perception/loot.py",
@@ -2373,11 +2505,6 @@
      "meaning": "map units a found monster / drop may be off and count"
     },
     {
-     "name": "FEET_NEAR",
-     "value": "1",
-     "meaning": "map units: a re-found monster's feet placed right"
-    },
-    {
      "name": "STRIP_PAD",
      "value": "40",
      "meaning": "map units either side of a drop its search strip reaches"
@@ -2397,12 +2524,11 @@
    ],
    "gotchas": [
     "Only kinds with a colour gate (mobs.PALETTES or a learned gate) are drawn; a map with none has no monster part.",
-    "Random placement is seeded (seed, seed+1 for drops, seed+2 for re-finds in the command), so reruns give the same scenes.",
+    "Random placement is seeded (seed, seed+1 for drops), so reruns give the same scenes.",
     "A picture that can't be placed in 200 tries is skipped silently."
    ],
    "tests": [
     "tests/test_pasted.py",
-    "tests/test_refind.py",
     "tests/test_geometry.py",
     "tests/test_loot.py",
     "tests/test_gates.py",
@@ -2869,7 +2995,7 @@
   {
    "name": "Drawn",
    "module": "gamelab/analysis/pasted.py",
-   "line": 58,
+   "line": 51,
    "summary": "One picture pasted onto a background in pasted.scenes; the ground truth a find is checked against.",
    "fields": [
     {
@@ -3134,6 +3260,7 @@
   "walkfit: twin platforms read as 'elsewhere' in arrivals; runs before 2026-11-02 have no physics record and need --planned.",
   "physics_check: the engine (30 ms steps) follows the seven 60 fps walks less well than the 5 ms engine before it did (1.64 units RMS in x against 1.17), the long ones ending 1.6-5.6 units short of where she stopped; most of it is the release's lag, and which lag to trust isn't settled: a recorded walk of a few lengths, let go at a known time, would tell (README, Motion planning: Fit; tests/test_recordings_physics.py).",
   "scroll.foreground knows only one map's grass and dirt colours.",
-  "bench: offline timings leave out the screen grab itself (mss ~16.7 ms, DXGI ~2 ms copy plus waiting for the next frame); `bench-capture` times those on the live screen."
+  "bench: offline timings leave out the screen grab itself (mss ~16.7 ms, DXGI ~2 ms copy plus waiting for the next frame); `bench-capture` times those on the live screen.",
+  "budget: no base yet (`budget_base.json`): the plan's D1 writes it from the user's first supervised hour once the S0 records (proc, plan, pass_hist) are live."
  ]
 }

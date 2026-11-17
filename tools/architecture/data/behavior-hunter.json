@@ -55,7 +55,7 @@
    "title": "The behavior package",
    "tagline": "Package marker: what the behavior layer is and what it may import",
    "summary": "Six lines with a docstring only: behavior is 'what to do next', the hunter (the agent), fights, looting and tours, her pet's care and her retreat from the Lie Detector. It may import every layer below (perception, localization, motion, attack, control) and the shared modules.",
-   "details_md": "No code. The layer rule in its docstring is enforced by `tests/test_architecture.py`, which checks that each gamelab package imports only the layers below it. Behavior sits at the top of the decision stack, over attack, control, motion, localization and perception.\n\nBesides this slice's modules (`hunter`, `fight`, `attacks`, `damage`, `ledger`, `targeting`), the package holds the hunt loop and its modes (`hunt`, `grind`, `patrol`, `tour`, `sweep`, `lootchain`, `looting`, `presence`), her upkeep and stops (`pet`, `safety`, `darts`, `retreat`, `guard`, `vitals`, `bootstrap`), the in-game checks (`keycheck`, `statcheck`, `chatcheck`) and the probes (`probe`), plus `walk`.",
+   "details_md": "No code. The layer rule in its docstring is enforced by `tests/test_architecture.py`, which checks that each gamelab package imports only the layers below it. Behavior sits at the top of the decision stack, over attack, control, motion, localization and perception.\n\nBesides this slice's modules (`hunter`, `fight`, `attacks`, `damage`, `ledger`, `targeting`), the package holds the hunt loop and its modes (`hunt`, `grind`, `patrol`, `tour`, `sweep`, `lootchain`, `looting`, `presence`), her upkeep and stops (`pet`, `safety`, `darts`, `retreat`, `guard`, `vitals`, `bootstrap`), the in-game checks (`keycheck`, `statcheck`, `chatcheck`), plus `walk` (`probe`, the in-game probes, went in S0).",
    "lines": 6,
    "key_items": [],
    "inputs": [],
@@ -2598,7 +2598,7 @@
  "not_done": [
   "The target-first planner (behavior.targeting) has not run live: nothing in it has seen the game yet (README: The target-first planner, Not done).",
   "Stay or go (GAMELAB_STAY_OR_GO) stays off until a live trial reports: the simulator can't tell it from a do-nothing.",
-  "The shot log and the probes still date a hit by the star's release (520 ms), not the server's damage time (290 ms): to redo.",
+  "The shot log still dates a hit by the star's release (520 ms), not the server's damage time (290 ms), as the probes did until S0: to redo.",
   "Lucky Seven presses that take no MP (31 of 461 casts live, 7%, nearly all ground throws; up close the key swipes with her claw and takes none): measured, no cause found offline, not fixed.",
   "The dying window is the kind's death animation from the placing look: a dying monster still drawn 1.3 s after its gain gets past it.",
   "Magic Guard's share of a touch isn't taken off her reserve: nothing reads whether it's up.",

@@ -551,9 +551,9 @@ class Follower:
 def player_file(name: str) -> bool:
     """Whether a telemetry file is the key player's (<time>-player.jsonl, or a part of it). From 2026-11-17 the elevated
     player writes its `gc` and `proc` there once a minute for as long as it runs (control.player._telemetry), and it
-    outlives every hunt (only STOP, 24 idle hours or a cleared Lie Detector end it): within a minute of a hunt's end,
-    its file is the one written to last. It's no run's, and its session record names no map, so what takes the newest
-    run or reads a map's runs leaves it out: the mini-map's and the web page's run (ui.sources.LiveSource),
+    outlives every hunt (STOP, 24 idle hours, a cleared Lie Detector or its watch stopping end it): within a minute of a
+    hunt's end, its file is the one written to last. It's no run's, and its session record names no map, so what takes
+    the newest run or reads a map's runs leaves it out: the mini-map's and the web page's run (ui.sources.LiveSource),
     analysis.jumps with no file, and `coverage --live`, `respawn` and `jitter` (gamelab.__main__)."""
     return re.fullmatch(r"\d{8}-\d{6}-player(-part\d+)?\.jsonl", name) is not None
 
@@ -561,21 +561,21 @@ def player_file(name: str) -> bool:
 def newest(folder: Path = FOLDER, now: float | None = None, match: Callable[[str], bool] | None = None,
            recent_s: float = RECENT_S) -> Path | None:
     """The telemetry file written to last (the run in progress, while there is one), if any; with `match`, of the files
-    whose names it takes (ui.sources: the perception service's apart from the commands').
+    whose names it takes (ui.sources: the perception service's apart from the commands'). Without one it can be the key
+    player's file, no run's (`player_file`): a caller that wants the run leaves it out with its `match`, as
+    ui.sources.LiveSource does.
 
-    The window and the web page look for a newer run every second. On Windows os.scandir has each file's
-    last write without a call per file: 0.10 ms with 40 files and 2.9 ms with 1000, where Path.glob and a
-    stat of each took 1.2 ms and 44 ms. But on NTFS what it has is the directory's copy, brought up to date
-    only when the file is opened or closed: a part a run is still writing, that nothing else opens, shows
-    as last written when it was made, 0 bytes long. A run that finished after it began then stayed the
-    newest until that part closed (hours, for `watch`), and the page froze on it. So the files the
-    directory says were written in the last RECENT_S are asked with os.stat (it opens them), the rest go
-    by the directory: a part still open was made in that time (a part is MAX_BYTES at most: hunting writes
-    that in 15 hours, `watch` in 4). 1.0 ms with 40 recent files, 24 ms with 1000. `recent_s` (RECENT_S by default)
-    says how recent: the web page asks of the commands' files the last day's (ui.sources.COMMANDS_RECENT_S). Comparing
-    the names `record_to` gives was no faster (3.3 ms with 1000) and is wrong once a year: they're in local time, so
-    in the hour that repeats when the clocks go back, a finished run's name sorts after the one in
-    progress."""
+    The window and the web page look for a newer run every second. On Windows os.scandir has each file's last write
+    without a call per file: 0.10 ms with 40 files and 2.9 ms with 1000, where Path.glob and a stat of each took 1.2 ms
+    and 44 ms. But on NTFS what it has is the directory's copy, brought up to date only when the file is opened or
+    closed: a part a run is still writing, that nothing else opens, shows as last written when it was made, 0 bytes
+    long. A run that finished after it began then stayed the newest until that part closed (hours, for `watch`), and
+    the page froze on it. So the files the directory says were written in the last RECENT_S are asked with os.stat (it
+    opens them), the rest go by the directory: a part still open was made in that time (a part is MAX_BYTES at most:
+    hunting writes that in 15 hours, `watch` in 4). 1.0 ms with 40 recent files, 24 ms with 1000. `recent_s` (RECENT_S
+    by default) says how recent: the web page asks of the commands' files the last day's (ui.sources.COMMANDS_RECENT_S).
+    Comparing the names `record_to` gives was no faster (3.3 ms with 1000) and is wrong once a year: they're in local
+    time, so in the hour that repeats when the clocks go back, a finished run's name sorts after the one in progress."""
     now = time.time() if now is None else now
     try:
         with os.scandir(folder) as entries:

@@ -15,22 +15,22 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1366,
+     "line": 1365,
      "symbol": "cmd_pet"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3279,
+     "line": 3199,
      "symbol": "pet"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 64,
+     "line": 61,
      "symbol": "FOLLOW_CHOICE"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 46,
+     "line": 45,
      "symbol": "GAME_COMMANDS"
     },
     {
@@ -40,7 +40,7 @@
     },
     {
      "path": "gamelab/README.md",
-     "line": 2603,
+     "line": 2533,
      "symbol": "kills the pet's process when a hunt starts"
     },
     {
@@ -50,7 +50,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3561,
+     "line": 3477,
      "symbol": "RuntimeError"
     },
     {
@@ -93,57 +93,57 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 1381,
+       "line": 1380,
        "symbol": "_wait_for_game"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1566,
+       "line": 1567,
        "symbol": "_wait_for_game"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1391,
+       "line": 1390,
        "symbol": "_said_minimized"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1392,
+       "line": 1391,
        "symbol": "_hunter"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1010,
+       "line": 1006,
        "symbol": "ready"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 101,
+       "line": 98,
        "symbol": "MINIMIZED_POLL_S"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1083,
+       "line": 1082,
        "symbol": "keymap.publish"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1395,
+       "line": 1394,
        "symbol": "away"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1399,
+       "line": 1398,
        "symbol": "_record"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 996,
+       "line": 992,
        "symbol": "PERCEPTION_WAIT_S"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 989,
+       "line": 985,
        "symbol": "RuntimeError"
       }
      ]
@@ -176,52 +176,52 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 1408,
+       "line": 1409,
        "symbol": "_pet_resized"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1413,
+       "line": 1414,
        "symbol": "WAIT_POLL_S"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1416,
+       "line": 1417,
        "symbol": "minimized"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1419,
+       "line": 1420,
        "symbol": "_pet_keys"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1421,
+       "line": 1422,
        "symbol": "tend"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1422,
+       "line": 1423,
        "symbol": "PlayerError"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1429,
+       "line": 1430,
        "symbol": "_guarded"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1473,
+       "line": 1474,
        "symbol": "_guarded"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1536,
+       "line": 1537,
        "symbol": "_pet_resized"
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 380,
+       "line": 440,
        "symbol": "PlayerError"
       }
      ]
@@ -367,12 +367,12 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1384,
+       "line": 1383,
        "symbol": "PetWait"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1508,
+       "line": 1509,
        "symbol": "_pet_unfit"
       },
       {
@@ -397,7 +397,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1121,
+       "line": 1120,
        "symbol": "_lie_detector_look"
       }
      ]
@@ -435,17 +435,17 @@
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 71,
+       "line": 78,
        "symbol": "send"
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 366,
+       "line": 424,
        "symbol": "wait"
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 379,
+       "line": 439,
        "symbol": "unlink"
       },
       {
@@ -455,12 +455,12 @@
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 773,
+       "line": 785,
        "symbol": "bring_to_front"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1491,
+       "line": 1492,
        "symbol": "_pet_keys"
       },
       {
@@ -548,17 +548,17 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1446,
+       "line": 1447,
        "symbol": "_guard_pass"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1456,
+       "line": 1457,
        "symbol": "latest"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1488,
+       "line": 1489,
        "symbol": "GUARD_S"
       },
       {
@@ -583,7 +583,7 @@
       },
       {
        "path": "gamelab/README.md",
-       "line": 192,
+       "line": 194,
        "symbol": "Not tried live"
       }
      ]
@@ -626,7 +626,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1470,
+       "line": 1471,
        "symbol": "Vitals"
       },
       {
@@ -674,22 +674,22 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 1147,
+       "line": 1155,
        "symbol": "ServiceClient"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1193,
+       "line": 1201,
        "symbol": "perceive-client"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1198,
+       "line": 1206,
        "symbol": "_run"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1183,
+       "line": 1191,
        "symbol": "_cond"
       },
       {
@@ -699,7 +699,7 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1349,
+       "line": 1357,
        "symbol": "latest"
       },
       {
@@ -709,7 +709,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1007,
+       "line": 1003,
        "symbol": "ServiceClient"
       },
       {
@@ -762,12 +762,12 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 951,
+       "line": 947,
        "symbol": "_eyes"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 967,
+       "line": 963,
        "symbol": "full_frames"
       },
       {
@@ -797,17 +797,17 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1410,
+       "line": 1418,
        "symbol": "full_frame"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1423,
+       "line": 1431,
        "symbol": "bring_forward"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1395,
+       "line": 1403,
        "symbol": "bring_to_front"
       }
      ]
@@ -858,17 +858,17 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 1608,
+       "line": 1609,
        "symbol": "record_to"
       },
       {
        "path": "gamelab/telemetry.py",
-       "line": 218,
+       "line": 234,
        "symbol": "telemetry-writer"
       },
       {
        "path": "gamelab/telemetry.py",
-       "line": 136,
+       "line": 152,
        "symbol": "FLUSH_S"
       }
      ]
@@ -891,12 +891,12 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 1613,
+       "line": 1614,
        "symbol": "report_every"
       },
       {
        "path": "gamelab/gcstats.py",
-       "line": 131,
+       "line": 213,
        "symbol": "gc-report"
       }
      ]
@@ -929,7 +929,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1469,
+       "line": 1470,
        "symbol": "notify.phone"
       }
      ]
@@ -957,12 +957,12 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 1463,
+       "line": 1464,
        "symbol": "start_park"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1465,
+       "line": 1466,
        "symbol": "_start_detached"
       },
       {
@@ -1030,7 +1030,7 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1204,
+       "line": 1212,
        "symbol": "_ensure"
       }
      ]
@@ -1073,7 +1073,7 @@
   {
    "process": "babysitter",
    "is_os_process": true,
-   "plain_md": "**The babysitter** is not in the repo. It is the PowerShell script `D:/MapleHelper-scratch/live/babysit3.ps1`, running as its own `powershell.exe`, not elevated (nothing in it asks for administrator rights). The same folder keeps `babysit.ps1` and `babysit2.ps1` for rollback; the project's notes say babysit3 has been the live one since 2026-10-26. The README still names `babysit.ps1` in places, and `D:/MapleHelper-scratch/pconst/finish/babysit3.ps1`, a folder that no longer exists.\n\n**What it does.** Every 5 s it lists the python processes and keeps things running: one `gamelab perceive --map 10002073` always, the rolling recording handed over to it, and the pet feeder (`gamelab pet --every 1 --map 10002073`) exactly while no `gamelab tour|hunt|nav|probe|combo|act|do` process runs. It also drops simulator and test pythons to Idle priority. It starts everything through WMI (hidden, in D:/MapleHelper, with `C:/Users/Admin/.conda/envs/maplehelper/python.exe`, a junction to `D:/conda-envs/maplehelper314`), so what it starts is not its child and outlives it. It stops things with a hard kill.\n\n**Who starts it: you or Claude, by hand, once.** Its header and the README say to start it detached through WMI (`Invoke-CimMethod Win32_Process Create ... powershell.exe -File D:/MapleHelper-scratch/live/babysit3.ps1`) so it outlives the Claude Code session. Nothing that starts it again was found: no scheduled-task file, startup script or Claude loop in D:/MapleHelper-scratch or C:/Users/Admin/.claude names it (Windows' own scheduled-task list wasn't read). The notes only say to check it is alive after restarts.\n\n**How long it lives.** Until its powershell is killed or the PC restarts; an error in one round is logged and the loop goes on. It doesn't look like it has run lately: its logs (`babysit.log`, `pet.log`, `perceive.log`) are not in `D:/MapleHelper-scratch/live/`, and `gamelab/lab/pet.json`, which a running pet feeder rewrites every minute, was last written on 2026-11-07.",
+   "plain_md": "**The babysitter** is not in the repo. It is the PowerShell script `D:/MapleHelper-scratch/live/babysit3.ps1`, running as its own `powershell.exe`, not elevated (nothing in it asks for administrator rights). The same folder keeps `babysit.ps1` and `babysit2.ps1` for rollback; the project's notes say babysit3 has been the live one since 2026-10-26. The README still names `babysit.ps1` in places, and `D:/MapleHelper-scratch/pconst/finish/babysit3.ps1`, a folder that no longer exists.\n\n**What it does.** Every 5 s it lists the python processes and keeps things running: one `gamelab perceive --map 10002073` always (until S0 it also handed the rolling recording over to it from the old `gamelab recorder`, a command gone since), and the pet feeder (`gamelab pet --every 1 --map 10002073`) exactly while no `gamelab tour|hunt|nav|probe|combo|act|do` process runs. It also drops simulator and test pythons to Idle priority. It starts everything through WMI (hidden, in D:/MapleHelper, with `C:/Users/Admin/.conda/envs/maplehelper/python.exe`, a junction to `D:/conda-envs/maplehelper314`), so what it starts is not its child and outlives it. It stops things with a hard kill.\n\n**Who starts it: you or Claude, by hand, once.** Its header and the README say to start it detached through WMI (`Invoke-CimMethod Win32_Process Create ... powershell.exe -File D:/MapleHelper-scratch/live/babysit3.ps1`) so it outlives the Claude Code session. Nothing that starts it again was found: no scheduled-task file, startup script or Claude loop in D:/MapleHelper-scratch or C:/Users/Admin/.claude names it (Windows' own scheduled-task list wasn't read). The notes only say to check it is alive after restarts.\n\n**How long it lives.** Until its powershell is killed or the PC restarts; an error in one round is logged and the loop goes on. It doesn't look like it has run lately: its logs (`babysit.log`, `pet.log`, `perceive.log`) are not in `D:/MapleHelper-scratch/live/`, and `gamelab/lab/pet.json`, which a running pet feeder rewrites every minute, was last written on 2026-11-07.",
    "expected_start": "you or Claude, by hand, once per PC session: detached through WMI (`Invoke-CimMethod -ClassName Win32_Process -MethodName Create`, `powershell.exe -NoProfile -ExecutionPolicy Bypass -File D:/MapleHelper-scratch/live/babysit3.ps1`, folder D:/MapleHelper); nothing found restarts it automatically",
    "started_by": [
     "user",
@@ -1082,12 +1082,12 @@
    "evidence": [
     {
      "path": "gamelab/README.md",
-     "line": 10065,
+     "line": 9983,
      "symbol": "babysit3.ps1"
     },
     {
      "path": "gamelab/README.md",
-     "line": 6110,
+     "line": 6080,
      "symbol": "babysit.ps1"
     },
     {
@@ -1123,7 +1123,7 @@
      "runs_as": "main thread",
      "started_by": "the script, as its powershell.exe starts",
      "lives": "as long as its powershell.exe (an error in one round is logged and the loop goes on)",
-     "does": "Each round: lists the python processes, applies the rules below (recorder, perception service, old `watch`, pet feeder, idle guard), logs what it did to `D:/MapleHelper-scratch/live/babysit.log`, and sleeps 5 s. A process it started that dies is started again within about 5 s.",
+     "does": "Each round: lists the python processes, applies the rules below (perception service, old `watch`, pet feeder, idle guard), logs what it did to `D:/MapleHelper-scratch/live/babysit.log`, and sleeps 5 s. A process it started that dies is started again within about 5 s.",
      "rate": "every 5 s",
      "talks_to": [
       {
@@ -1140,12 +1140,12 @@
      "evidence": [
       {
        "path": "gamelab/README.md",
-       "line": 10585,
+       "line": 10291,
        "symbol": "within its 5 s loop"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1568,
+       "line": 1569,
        "symbol": "the babysitter started it again every 5 s"
       }
      ]
@@ -1156,7 +1156,7 @@
      "runs_as": "library code on the caller's thread (the loop's)",
      "started_by": "the loop, each round (a small C# helper compiled into the powershell at start)",
      "lives": "as long as the babysitter",
-     "does": "One Windows call a round (NtQuerySystemInformation) lists every python.exe with its parent and start time; each new one's command line is read once and matched against fixed patterns: `gamelab perceive` (not `--frames`), `gamelab recorder`, `gamelab watch --hz`, hunting `gamelab (tour|hunt|nav|probe|combo|act|do) `, `gamelab pet`, simulators and tests. That command-line match is why every gamelab subcommand also takes `--character` after its name, and why the guard's park is a separate `nav` process. If the helper won't load it falls back to one WMI query a round.",
+     "does": "One Windows call a round (NtQuerySystemInformation) lists every python.exe with its parent and start time; each new one's command line is read once and matched against fixed patterns: `gamelab perceive` (not `--frames`), `gamelab recorder` (the old recorder, gone in S0: its rule is the owner's to delete from the script), `gamelab watch --hz`, hunting `gamelab (tour|hunt|nav|probe|combo|act|do) `, `gamelab pet`, simulators and tests. That command-line match is why every gamelab subcommand also takes `--character` after its name, and why the guard's park is a separate `nav` process. If the helper won't load it falls back to one WMI query a round.",
      "rate": "every 5 s",
      "talks_to": [
       {
@@ -1168,12 +1168,12 @@
      "evidence": [
       {
        "path": "gamelab/README.md",
-       "line": 1654,
+       "line": 1609,
        "symbol": "process match"
       },
       {
        "path": "gamelab/README.md",
-       "line": 157,
+       "line": 159,
        "symbol": "regex"
       }
      ]
@@ -1211,12 +1211,12 @@
       },
       {
        "path": "gamelab/README.md",
-       "line": 2603,
+       "line": 2533,
        "symbol": "kills the pet's process when a hunt starts"
       },
       {
        "path": "gamelab/README.md",
-       "line": 167,
+       "line": 169,
        "symbol": "pet --map 10002073"
       },
       {
@@ -1249,41 +1249,13 @@
      "evidence": [
       {
        "path": "gamelab/README.md",
-       "line": 1786,
+       "line": 1740,
        "symbol": "the babysitter keeps it running"
       },
       {
        "path": "gamelab/README.md",
-       "line": 6127,
+       "line": 6097,
        "symbol": "the service runs through hunts"
-      }
-     ]
-    },
-    {
-     "id": "recorder-rule",
-     "name": "The rolling recording rule",
-     "runs_as": "library code on the caller's thread (the loop's)",
-     "started_by": "the loop, each round",
-     "lives": "as long as the babysitter",
-     "does": "The perception service keeps the rolling 5-minute recording. If an old `gamelab recorder` still holds the recorders' mutex while the service waits for it (`gamelab/lab/recorder/waiting.json`), it stops the old recorder once it has nothing left to write (no Lie Detector alarm up or begun in the last 5 minutes, no save asked or waiting); if no recording runs at all for 30 s, it starts `gamelab recorder` as a fallback.",
-     "rate": "every 5 s",
-     "talks_to": [
-      {
-       "to": "recorder",
-       "via": "files gamelab/lab/recorder/status.json and waiting.json; WMI start; Stop-Process",
-       "what": "hand the recording to the service"
-      }
-     ],
-     "evidence": [
-      {
-       "path": "gamelab/README.md",
-       "line": 1705,
-       "symbol": "babysit3.ps1"
-      },
-      {
-       "path": "gamelab/README.md",
-       "line": 10058,
-       "symbol": "nothing left to write"
       }
      ]
     },
@@ -1305,7 +1277,7 @@
      "evidence": [
       {
        "path": "gamelab/README.md",
-       "line": 10463,
+       "line": 10276,
        "symbol": "idle guard"
       }
      ]
@@ -1328,11 +1300,6 @@
        "to": "perceive",
        "via": "WMI Win32_Process.Create",
        "what": "start"
-      },
-      {
-       "to": "recorder",
-       "via": "WMI Win32_Process.Create; Stop-Process -Force",
-       "what": "start, stop"
       }
      ],
      "evidence": [

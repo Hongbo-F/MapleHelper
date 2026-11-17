@@ -3,8 +3,8 @@
  "layer": "shared",
  "title": "Shared: telemetry, the game window, screen capture, native C and her profile",
  "tagline": "What every layer may import: files, geometry, telemetry, capture, C kernels, who plays",
- "summary": "The modules outside the layer packages that any layer may import (tests/test_architecture.py's SHARED set): where files live, how the game's 1366x768 view maps to pixels, the JSON-lines telemetry every process writes and the UI reads, the game window and screen capture, the hand-written C, AVX2 and Direct3D 11 kernels that make 30-frames-a-second perception possible, garbage-collection timing, and the character profile that says who plays. They depend on no layer, so they form the base of the stack.",
- "details_md": "**What counts as shared.** `tests/test_architecture.py` lists `capture, character, classes, directions, gcstats, native, paths, screen, telemetry, window` as SHARED and checks that every other top-level module belongs to a layer. Each layer may import these besides its allowed lower layers. Three more rules from that test shape this slice: the profiles (`character`, `classes`) import nothing of gamelab but `paths` and each other, so every layer may read them; the elevated key player must not load `native` (it would load a DLL built from the tree into an administrator process); and only `perception/frames.py` calls `capture.shared()`, because only the perception service captures the game.\n\n**Files and geometry.** `paths` names every file; most inter-process signalling is plain files in the git-ignored `gamelab/lab/` (plans in `inbox/`, results in `outbox/`, `STOP`, `ALARM.json`, the `GPU` switch). `screen.Geometry` converts between screen px, look-frame px and map units for the window size in hand, since the game moved from a stretched 1920x1080 window to its own 1366x768 on 2026-10-23. `directions` gives left and right signs. `__init__` pins OpenBLAS to one thread (3 GB per process otherwise).\n\n**Telemetry.** Any code calls `telemetry.emit(topic, **data)`; a process that called `record_to` gets one JSON line per record in `lab/telemetry/<time>-<command>.jsonl`, written every 0.2 s by a background thread so disk stalls never freeze a loop. 24 topics cover what the stack sees (`scene`, `tracks`, `exp`, `drops`), plans (`route`, `chain`, `sweep`, `hunt`), does (`attack`, `moved`, `trip`) and how it runs (`perf`, `gc`, `log`, `event`). The UI follows the newest file live; analysis tools read whole runs. `gcstats` adds GC counts and pauses to the service's console and a `gc` topic.\n\n**Seeing the game.** `window` finds the game, its client rectangle, whether anything covers it, and focuses it without keys; `capture` grabs boxes of that rectangle through DXGI desktop duplication (frames handed over as shown, with their present time) or mss as a fallback.\n\n**The C pieces.** `native.py` compiles each C source with MSVC 2022 on first use into `gamelab/build/<stem>-<hash>.dll` and loads it with ctypes (which releases Python's lock). Each piece replaces a measured hot spot. Where a Python or OpenCV fallback exists it gives that fallback's answers to the bit, except the masked match, which works out OpenCV's score exactly where OpenCV rounds in float32. Two have no fallback in the frame loop: without spawns.c the spawn watch is left out, without exact.c there is no exact finder.\n\n| Source | Replaces | Gain measured |\n|---|---|---|\n| native.c | OpenCV's masked matchTemplate; per-monster re-find tasks; numpy peaks; Python flight | the masked match about 4x OpenCV's (a re-find window 0.45 vs 1.57 ms); with the one-call re-finds 30 fps in a crowd vs 14 |\n| search.c | the monster search's step 1 in numpy/OpenCV | a crowded whole screen 116 -> 20 ms of CPU |\n| locate.c | her plate and body cues in numpy | the body search was 7-80 ms of Python |\n| camreg.c | camera registration costs in numpy | a frame 10-20 -> 0.2-0.4 ms |\n| spawns.c | the spawn watch's blend sums | numpy 13.6 ms a frame (p99 132) |\n| exact.c | nothing (new): an exact-pixel monster finder beside the search | 3.6 ms a frame on one thread (median, offline) |\n| gpumatch.c + .hlsl | the re-finds on the GPU, same answers | off by default: slower at idle clocks |\n\n**Who plays.** `character.active()` resolves the one character a process plays (`--character`/`GAMELAB_CHARACTER`, `lab/character.json`, config.toml, the thief) and builds her profile from `classes/thief.py` or `classes/magician.py`: attacks and their geometry, the `Shape` localization's trackers use, her files (`paths.of`), pet, policy and priors.",
+ "summary": "The modules outside the layer packages that any layer may import (tests/test_architecture.py's SHARED set): where files live, how the game's 1366x768 view maps to pixels, the JSON-lines telemetry every process writes and the UI reads, the game window and screen capture, the hand-written C and AVX2 kernels that make perception's pace possible, garbage-collection timing, and the character profile that says who plays. They depend on no layer, so they form the base of the stack.",
+ "details_md": "**What counts as shared.** `tests/test_architecture.py` lists `capture, character, classes, directions, gcstats, native, paths, screen, telemetry, window` as SHARED and checks that every other top-level module belongs to a layer. Each layer may import these besides its allowed lower layers. Three more rules from that test shape this slice: the profiles (`character`, `classes`) import nothing of gamelab but `paths` and each other, so every layer may read them; the elevated key player must not load `native` (it would load a DLL built from the tree into an administrator process); and only `perception/frames.py` calls `capture.shared()`, because only the perception service captures the game.\n\n**Files and geometry.** `paths` names every file; most inter-process signalling is plain files in the git-ignored `gamelab/lab/` (plans in `inbox/`, results in `outbox/`, `STOP`, `ALARM.json`). `screen.Geometry` converts between screen px, look-frame px and map units for the window size in hand, since the game moved from a stretched 1920x1080 window to its own 1366x768 on 2026-10-23. `directions` gives left and right signs. `__init__` pins OpenBLAS to one thread (3 GB per process otherwise).\n\n**Telemetry.** Any code calls `telemetry.emit(topic, **data)`; a process that called `record_to` gets one JSON line per record in `lab/telemetry/<time>-<command>.jsonl`, written every 0.2 s by a background thread so disk stalls never freeze a loop. 24 topics cover what the stack sees (`scene`, `tracks`, `exp`, `drops`), plans (`route`, `chain`, `sweep`, `hunt`), does (`attack`, `moved`, `trip`) and how it runs (`perf`, `gc`, `log`, `event`). The UI follows the newest file live; analysis tools read whole runs. `gcstats` adds GC counts and pauses to the service's console and a `gc` topic.\n\n**Seeing the game.** `window` finds the game, its client rectangle, whether anything covers it, and focuses it without keys; `capture` grabs boxes of that rectangle through DXGI desktop duplication (frames handed over as shown, with their present time) or mss as a fallback.\n\n**The C pieces.** `native.py` compiles each C source with MSVC 2022 on first use into `gamelab/build/<stem>-<hash>.dll` and loads it with ctypes (which releases Python's lock). Each piece replaces a measured hot spot. Where a Python or OpenCV fallback exists it gives that fallback's answers to the bit, except the masked match, which works out OpenCV's score exactly where OpenCV rounds in float32. Two have no fallback in the frame loop: without spawns.c the spawn watch is left out, without exact.c there is no exact finder.\n\n| Source | Replaces | Gain measured |\n|---|---|---|\n| native.c | OpenCV's masked matchTemplate; per-monster re-find tasks (deleted in S0; the search's matches go in one call now); numpy peaks; Python flight | the masked match about 4x OpenCV's (a re-find window 0.45 vs 1.57 ms); with the one-call re-finds 30 fps in a crowd vs 14 |\n| search.c | the monster search's step 1 in numpy/OpenCV | a crowded whole screen 116 -> 20 ms of CPU |\n| locate.c | her plate and body cues in numpy | the body search was 7-80 ms of Python |\n| camreg.c | camera registration costs in numpy | a frame 10-20 -> 0.2-0.4 ms |\n| spawns.c | the spawn watch's blend sums | numpy 13.6 ms a frame (p99 132) |\n| exact.c | nothing (new): an exact-pixel monster finder beside the search | 3.6 ms a frame on one thread (median, offline) |\n\n**Who plays.** `character.active()` resolves the one character a process plays (`--character`/`GAMELAB_CHARACTER`, `lab/character.json`, config.toml, the thief) and builds her profile from `classes/thief.py` or `classes/magician.py`: attacks and their geometry, the `Shape` localization's trackers use, her files (`paths.of`), pet, policy and priors.",
  "groups": [
   {
    "id": "foundation",
@@ -37,8 +37,8 @@
   },
   {
    "id": "native",
-   "title": "gamelab's pieces in C and on the GPU",
-   "summary": "The loader that builds and wraps the DLLs, and each C/HLSL source: masked match and re-finds, the search's step 1, her cues, camera registration, spawn fade-ins, the exact finder, the GPU backend.",
+   "title": "gamelab's pieces in C",
+   "summary": "The loader that builds and wraps the DLLs, and each C source: masked match and the search's matches in one call, the search's step 1, her cues, camera registration, spawn fade-ins, the exact finder (the GPU backend went in S0).",
    "modules": [
     "gamelab/native.py",
     "gamelab/native.c",
@@ -46,9 +46,7 @@
     "gamelab/locate.c",
     "gamelab/camreg.c",
     "gamelab/spawns.c",
-    "gamelab/exact.c",
-    "gamelab/gpumatch.c",
-    "gamelab/gpumatch.hlsl"
+    "gamelab/exact.c"
    ]
   },
   {
@@ -113,8 +111,8 @@
    "title": "Paths",
    "tagline": "Where every file lives: config, assets, and the git-ignored lab folder",
    "summary": "A table of module constants naming every file and folder gamelab uses: the repo, config.toml, the assets in git, and the working files under gamelab/lab (git-ignored). It also answers 'her own files' per character (`of`, `Files`) and per window size (`calibrated`).",
-   "details_md": "`paths.py` holds no logic beyond naming. Everything a process writes for another process or for later lives under `gamelab/lab/` (`LAB`), and most inter-process signalling is plain files there:\n\n| Constant | File | What it is |\n|---|---|---|\n| `INBOX`, `OUTBOX` | `lab/inbox/`, `lab/outbox/` | key plans waiting for the elevated key player, and its results |\n| `STOP` | `lab/STOP` | create it to stop the player |\n| `GPU` | `lab/GPU` | create it to put the re-finds' matches on the GPU (`native.GPU`; `GAMELAB_GPU` wins) |\n| `ALARM` | `lab/ALARM.json` | the Lie Detector was seen; nothing runs until it's cleared |\n| `PLAYER_INFO` | `lab/player.json` | what the running player can do (`splice`, `pid`, `started`) |\n| `TELEMETRY` | `lab/telemetry/` | one JSON-lines file per run (`telemetry`) |\n| `HUNT`, `STOP_HUNT` | `lab/hunt.json`, `lab/stop_hunt.json` | the hunt running now; `gamelab stop` |\n| `RECORDINGS`, `RECENT`, `ALARM_CLIPS`, `LIE_RECORDINGS` | folders | recordings: on request, the rolling recorder's saves, each alarm's clip, each Lie Detector cycle |\n\n**Her own files.** Since the magician arrived (2026-10-27) some files belong to a character: `MINE` maps 14 lower-case names (`calibration`, `tag_template`, `tag_full`, `heading`, `heading_seed`, `heading_shots`, `shot_log`, `probe_log`, `hit_log`, `touches`, `stats`, `pet`, `grounds`, `damage`) to the module constants. `of(character)` returns a `Files` for the character (default: `character.active()`), and `Files.__getattr__` resolves a name: for the thief (folder `\"\"`) the constant itself, exactly as before profiles existed; for another character the same file name under `lab/characters/<folder>/`, and for `heading_seed` `assets/heading_<folder>.npz`. It reads the module's globals at call time, so a test that monkeypatches a constant moves the character's file too. `Files.lab` is her own folder: `lab/` for the thief, `lab/characters/<folder>/` for another (made by whatever saves there first, normally `calibrate`, which L0 runs first: analysis.calibration).\n\n**Per window size.** `calibrated(path, suffix)` names the calibration's files for another client size than 1920x1080: `calibration_1366x768.json` etc. (`screen.Geometry.suffix`), because her name tag and her pictures are drawn at the game's size.",
-   "lines": 118,
+   "details_md": "`paths.py` holds no logic beyond naming. Everything a process writes for another process or for later lives under `gamelab/lab/` (`LAB`), and most inter-process signalling is plain files there:\n\n| Constant | File | What it is |\n|---|---|---|\n| `INBOX`, `OUTBOX` | `lab/inbox/`, `lab/outbox/` | key plans waiting for the elevated key player, and its results |\n| `STOP` | `lab/STOP` | create it to stop the player |\n| `ALARM` | `lab/ALARM.json` | the Lie Detector was seen; nothing runs until it's cleared |\n| `PLAYER_INFO` | `lab/player.json` | what the running player can do (`splice`, `pid`, `started`) |\n| `TELEMETRY` | `lab/telemetry/` | one JSON-lines file per run (`telemetry`) |\n| `HUNT`, `STOP_HUNT` | `lab/hunt.json`, `lab/stop_hunt.json` | the hunt running now; `gamelab stop` |\n| `RECORDINGS`, `RECENT`, `ALARM_CLIPS`, `LIE_RECORDINGS` | folders | recordings: on request, the rolling recorder's saves, each alarm's clip, each Lie Detector cycle |\n\n**Her own files.** Since the magician arrived (2026-10-27) some files belong to a character: `MINE` maps 13 lower-case names (`calibration`, `tag_template`, `tag_full`, `heading`, `heading_seed`, `heading_shots`, `shot_log`, `hit_log`, `touches`, `stats`, `pet`, `grounds`, `damage`) to the module constants. `of(character)` returns a `Files` for the character (default: `character.active()`), and `Files.__getattr__` resolves a name: for the thief (folder `\"\"`) the constant itself, exactly as before profiles existed; for another character the same file name under `lab/characters/<folder>/`, and for `heading_seed` `assets/heading_<folder>.npz`. It reads the module's globals at call time, so a test that monkeypatches a constant moves the character's file too. `Files.lab` is her own folder: `lab/` for the thief, `lab/characters/<folder>/` for another (made by whatever saves there first, normally `calibrate`, which L0 runs first: analysis.calibration).\n\n**Per window size.** `calibrated(path, suffix)` names the calibration's files for another client size than 1920x1080: `calibration_1366x768.json` etc. (`screen.Geometry.suffix`), because her name tag and her pictures are drawn at the game's size.",
+   "lines": 115,
    "key_items": [
     {
      "name": "LAB",
@@ -145,23 +143,16 @@
      "summary": "A file whose existence stops the player."
     },
     {
-     "name": "GPU",
-     "kind": "constant",
-     "line": 18,
-     "signature": "GPU = LAB / \"GPU\"",
-     "summary": "The GPU switch file for the re-finds (read by native.gpu_mode): absent means off; containing the text 'ahead' means 'ahead'; any other content (or empty) means 'start'. GAMELAB_GPU wins over it."
-    },
-    {
      "name": "ALARM",
      "kind": "constant",
-     "line": 19,
+     "line": 18,
      "signature": "ALARM = LAB / \"ALARM.json\"",
      "summary": "Written when the Lie Detector is seen; nothing runs until it's cleared."
     },
     {
      "name": "TELEMETRY",
      "kind": "constant",
-     "line": 63,
+     "line": 60,
      "signature": "TELEMETRY = LAB / \"telemetry\"",
      "summary": "The folder of telemetry files, one per run (telemetry.FOLDER)."
     },
@@ -175,42 +166,42 @@
     {
      "name": "MINE",
      "kind": "constant",
-     "line": 73,
+     "line": 70,
      "signature": "MINE = {\"calibration\": \"CALIBRATION\", ...}",
      "summary": "The 14 per-character files: lower-case names mapped to the module constants they stand for."
     },
     {
      "name": "Files",
      "kind": "class",
-     "line": 79,
+     "line": 76,
      "signature": "class Files:  # __init__(self, folder: str = \"\")",
      "summary": "A character's own files: attribute access by MINE's names gives the thief's constant, or the same name under lab/characters/<folder>/."
     },
     {
      "name": "Files.__getattr__",
      "kind": "method",
-     "line": 86,
+     "line": 83,
      "signature": "def __getattr__(self, name: str) -> Path",
      "summary": "Resolves a MINE name at call time from the module's globals (so tests can repoint a constant)."
     },
     {
      "name": "of",
      "kind": "function",
-     "line": 106,
+     "line": 103,
      "signature": "def of(character=None) -> Files",
      "summary": "Her own files: Files(character.perception.files); with no argument the process's active character (imported lazily to avoid a cycle)."
     },
     {
      "name": "calibrated",
      "kind": "function",
-     "line": 114,
+     "line": 111,
      "signature": "def calibrated(path: Path, suffix: str) -> Path",
      "summary": "A calibration file's name for another client size: stem + suffix ('_1366x768') + extension."
     },
     {
      "name": "CHARACTERS",
      "kind": "constant",
-     "line": 72,
+     "line": 69,
      "signature": "CHARACTERS = \"characters\"",
      "summary": "The sub-folder of lab holding the non-thief characters' files."
     }
@@ -478,114 +469,121 @@
    "path": "gamelab/telemetry.py",
    "title": "Telemetry",
    "tagline": "Every process's record of what it saw and did, as JSON lines the UI follows",
-   "summary": "Producers anywhere call `emit(topic, **data)`; once a process installs a recorder (`record_to`), each record becomes one JSON line `{\"t\", \"topic\", ...}` appended by a background writer thread to `lab/telemetry/<time>-<name>.jsonl`. The mini-map window and web page follow the newest file live (`newest`, `Follower`); analysis tools read whole files (`read`). Files roll into parts and the folder is pruned to 2 GB.",
-   "details_md": "**Producing.** `emit` is a no-op until a recorder is installed, so tests and library use pay nothing (`recording()` lets callers skip building unseen records; `captured()` collects them in a list for tests). `t` is wall-clock time to the ms (the simulator's clock in a sim run), so a replay keeps the original pace. Telemetry never stops a run: a record that can't be serialised or written stops recording with one warning.\n\n**Writing off the loops.** A `Recorder` makes the line where it's emitted (compact `json.dumps`, numpy values made plain) and queues it; its `telemetry-writer` thread writes and flushes the batch every `FLUSH_S` = 0.2 s. Since 2026-10-26 a disk stall can't freeze the frame loop or a hunt (on 2026-10-25/26 both stood still 0.5-2 s now and then, plausibly synchronous SSD writes). Past `QUEUE_LINES` = 50,000 waiting (about 2 hours of the service) records are dropped and counted. `console_in_background()` does the same for the perception service's stdout/stderr.\n\n**Parts and retention.** Past `MAX_BYTES` = 64 MiB a run continues in `...-<name>-part2.jsonl`, named at least a second after the previous part and headed by the run's `session` record with `continues` and `part`. When a run or part starts, `prune` deletes the oldest files until the rest fit `KEEP_BYTES` = 2 GiB (`watch` writes about 400 MB a day), never the part being written; none goes for age alone, since old telemetry is evidence later fits use.\n\n**Following.** `newest()` finds the file written last. On NTFS `os.scandir`'s time is the directory's copy, updated only when a file is opened or closed, so files it says changed within `RECENT_S` (7 days) are asked `os.stat`. Names aren't compared: they're local time and sort wrong when clocks go back. `Follower.poll()` reads from its last offset, holding back a half-written line.\n\n**The topics** (map units; producers build the records, `ui.state` folds them):\n\n| Topic | Main fields | Written by |\n|---|---|---|\n| `session` | map, command, mode; continues, part; physics | each run and part |\n| `motion` | old/new walk and climb, speed, why | behavior.hunter (from 2026-11-02) |\n| `scene` | her {x, y, platform, facing...}, hp, mp, monsters, loot, view, players | every look; `watch` 10/s |\n| `tracks` | tracks {id, kind, state, x, y, vx, bar, cause, gain...} | `watch`, perception service, 2/s |\n| `exp` | exp, level, gain, kinds, per_minute | each EXP gain |\n| `drops` | pending piles, inventory_full | every look |\n| `glance` | x, y, hp | navigator, during a chain |\n| `route` | dst, moves, from, keep_off, ways, chose | navigator, each plan |\n| `chain` | why, text, legs | navigator, each key plan |\n| `moved` | moves, planned, landed, hit, touch | navigator, after a move |\n| `monsters` | platform, x, vx, heading, reach | navigator |\n| `trip` | dst, result, on, x, walk | navigator, each trip's end |\n| `attack` | key, why, kind, hp, mp, track, side | behavior.attacks, each throw |\n| `no_cast` | why, kind, track, mp, cost | behavior.attacks |\n| `sweep` | dest, candidates, order, budget | behavior.hunt |\n| `grind` | what, loop_s, loop_exp, promised | behavior.grind |\n| `summary` | seconds, kills, exp, throws, casts, touches | behavior.hunt, at the end |\n| `stance` | act, text, aimed | behavior.fight |\n| `tour` | order, safe, grounds / stop, spot | behavior.tour |\n| `hunt` | mode, rule, objective, ground, piles | behavior.hunt |\n| `event` | kind (kill, touch, died, victim, let_go, potion, safety_stop...), text | behavior, navigator, service |\n| `log` | text | every log line |\n| `gc` | collections, pause_ms, longest_ms, frozen | gcstats, once a minute |\n| `perf` | fps, cores, pass_ms, look_ms, wide_ms, age_ms | perception service, every 10 s |\n",
-   "lines": 604,
+   "summary": "Producers anywhere call `emit(topic, **data)`; once a process installs a recorder (`record_to`), each record becomes one JSON line `{\"t\", \"topic\", ...}` appended by a background writer thread to `lab/telemetry/<time>-<name>.jsonl`. The key player writes its own file (`<time>-player.jsonl`, from 2026-11-17: `player_file`). The mini-map window and web page follow the newest run's file live (`newest`, `Follower`); analysis tools read whole files (`read`). Files roll into parts and the folder is pruned to 2 GB.",
+   "details_md": "**Producing.** `emit` is a no-op until a recorder is installed, so tests and library use pay nothing (`recording()` lets callers skip building unseen records; `captured()` collects them in a list for tests). `t` is wall-clock time to the ms (the simulator's clock in a sim run), so a replay keeps the original pace. Telemetry never stops a run: a record that can't be serialised or written stops recording with one warning.\n\n**Writing off the loops.** A `Recorder` makes the line where it's emitted (compact `json.dumps`, numpy values made plain) and queues it; its `telemetry-writer` thread writes and flushes the batch every `FLUSH_S` = 0.2 s. Since 2026-10-26 a disk stall can't freeze the frame loop or a hunt (on 2026-10-25/26 both stood still 0.5-2 s now and then, plausibly synchronous SSD writes). Past `QUEUE_LINES` = 50,000 waiting (about 2 hours of the service) records are dropped and counted. `console_in_background()` does the same for the perception service's stdout/stderr.\n\n**Parts and retention.** Past `MAX_BYTES` = 64 MiB a run continues in `...-<name>-part2.jsonl`, named at least a second after the previous part and headed by the run's `session` record with `continues` and `part`. When a run or part starts, `prune` deletes the oldest files until the rest fit `KEEP_BYTES` = 2 GiB (`watch` writes about 400 MB a day), never the part being written; none goes for age alone, since old telemetry is evidence later fits use.\n\n**Following.** `newest()` finds the file written last (with no `match`, that can be the key player's own file, from 2026-11-17: `player_file` says which, and a caller that wants a run leaves it out with its `match`, as ui.sources.LiveSource does). On NTFS `os.scandir`'s time is the directory's copy, updated only when a file is opened or closed, so files it says changed within `RECENT_S` (7 days) are asked `os.stat`. Names aren't compared: they're local time and sort wrong when clocks go back. `Follower.poll()` reads from its last offset, holding back a half-written line.\n\n**The topics** (map units; producers build the records, `ui.state` folds them):\n\n| Topic | Main fields | Written by |\n|---|---|---|\n| `session` | map, command, mode; continues, part; physics | each run and part |\n| `motion` | old/new walk and climb, speed, why | behavior.hunter (from 2026-11-02) |\n| `scene` | her {x, y, platform, facing...}, hp, mp, monsters, loot, view, players | every look; `watch` 10/s |\n| `tracks` | tracks {id, kind, state, x, y, vx, bar, cause, gain...} | `watch`, perception service, 2/s |\n| `exp` | exp, level, gain, kinds, per_minute | each EXP gain |\n| `drops` | pending piles, inventory_full | every look |\n| `glance` | x, y, hp | navigator, during a chain |\n| `route` | dst, moves, from, keep_off, ways, chose | navigator, each plan |\n| `chain` | why, text, legs | navigator, each key plan |\n| `moved` | moves, planned, landed, hit, touch | navigator, after a move |\n| `monsters` | platform, x, vx, heading, reach | navigator |\n| `trip` | dst, result, on, x, walk | navigator, each trip's end |\n| `attack` | key, why, kind, hp, mp, track, side | behavior.attacks, each throw |\n| `no_cast` | why, kind, track, mp, cost | behavior.attacks |\n| `sweep` | dest, candidates, order, budget | behavior.hunt |\n| `grind` | what, loop_s, loop_exp, promised | behavior.grind |\n| `summary` | seconds, kills, exp, throws, casts, touches | behavior.hunt, at the end |\n| `stance` | act, text, aimed | behavior.fight |\n| `tour` | order, safe, grounds / stop, spot | behavior.tour |\n| `hunt` | mode, rule, objective, ground, piles | behavior.hunt |\n| `event` | kind (kill, touch, died, victim, let_go, potion, safety_stop...), text | behavior, navigator, service |\n| `log` | text | every log line |\n| `gc` | collections, pause_ms, longest_ms, frozen | gcstats, once a minute (the service, every recording command, the key player) |\n| `proc` | cores, cpu_s, seconds, rss_mb, private_mb, threads, handles | gcstats, beside each `gc` record (from 2026-11-17) |\n| `perf` | fps, cores, pass_ms, pass_hist (from 2026-11-17: the passes by the ms), look_ms, wide_ms, age_ms | perception service, every 10 s |\n| `plan` | id, name, kind, n, at_ms, lead_ms, handoff_ms, setup_ms, first_key_ms, key_overhead_ms, spliced, problems | control.client.wait, each plan the key player played (from 2026-11-17) |\n",
+   "lines": 630,
    "key_items": [
     {
      "name": "emit",
      "kind": "function",
-     "line": 162,
+     "line": 178,
      "signature": "def emit(topic: str, **data) -> None",
      "summary": "Publish one record; no-op without a recorder; any failure stops recording with one warning, never the run."
     },
     {
      "name": "Recorder",
      "kind": "class",
-     "line": 192,
+     "line": 208,
      "signature": "class Recorder:  # __init__(self, path, max_bytes=None, background=True, keep=QUEUE_LINES)",
      "summary": "Appends records to a JSON-lines file via a background thread, rolling into parts past max_bytes."
     },
     {
      "name": "Recorder.__call__",
      "kind": "method",
-     "line": 221,
+     "line": 237,
      "signature": "def __call__(self, record: dict) -> None",
      "summary": "Serialises the record and queues it (or writes at once without a thread); drops and counts past `keep` waiting."
     },
     {
      "name": "Recorder._run",
      "kind": "method",
-     "line": 241,
+     "line": 257,
      "signature": "def _run(self) -> None",
      "summary": "The writer thread: every FLUSH_S (or when hurried) writes what's waiting, until closed and empty."
     },
     {
      "name": "Recorder._next_part",
      "kind": "method",
-     "line": 281,
+     "line": 297,
      "signature": "def _next_part(self, t: float | None) -> None",
      "summary": "Starts the next part file headed by the session record with continues/part, then prunes the folder."
     },
     {
      "name": "Recorder.close",
      "kind": "method",
-     "line": 298,
+     "line": 314,
      "signature": "def close(self, timeout: float = 5.0) -> None",
      "summary": "Drains (5 s at most) and closes; keeps an OSError instead of raising (a full disk once stopped the service through it)."
     },
     {
      "name": "record_to",
      "kind": "function",
-     "line": 317,
+     "line": 333,
      "signature": "def record_to(name='run', folder=FOLDER, max_bytes=MAX_BYTES, background=None) -> Path | None",
      "summary": "Prunes the folder, then installs a Recorder on a new <stamp>-<name>.jsonl; None (with a warning) if it can't write."
     },
     {
      "name": "prune",
      "kind": "function",
-     "line": 345,
+     "line": 361,
      "signature": "def prune(folder=FOLDER, keep_days=_DEFAULT, keep_bytes=None, now=None, dry_run=False, spare=None)",
      "summary": "Deletes the oldest *.jsonl until the rest fit KEEP_BYTES (aged files first if KEEP_DAYS is set); never `spare`."
     },
     {
      "name": "newest",
      "kind": "function",
-     "line": 535,
+     "line": 561,
      "signature": "def newest(folder=FOLDER, now=None, match=None, recent_s=RECENT_S) -> Path | None",
      "summary": "The file written to last, asking os.stat for recently written files to dodge NTFS's stale directory times."
     },
     {
      "name": "Follower",
      "kind": "class",
-     "line": 512,
+     "line": 528,
      "signature": "class Follower:  # poll() -> list[dict]",
      "summary": "Reads the records appended since the last poll, holding back a half-written line."
     },
     {
      "name": "Console",
      "kind": "class",
-     "line": 398,
+     "line": 414,
      "signature": "class Console:  # put(stream, text), drain(timeout)",
      "summary": "Writes console text on its own thread every FLUSH_S so print() never blocks on the disk."
     },
     {
      "name": "console_in_background",
      "kind": "function",
-     "line": 476,
+     "line": 492,
      "signature": "def console_in_background() -> Console",
      "summary": "Swaps sys.stdout/stderr for queued wrappers (once a process; drained at exit). The perception service uses it."
     },
     {
      "name": "captured",
      "kind": "function",
-     "line": 495,
+     "line": 511,
      "signature": "@contextmanager def captured() -> Iterator[list[dict]]",
      "summary": "Tests: collect records in a list instead of a file."
     },
     {
      "name": "FLUSH_S",
      "kind": "constant",
-     "line": 136,
+     "line": 152,
      "signature": "FLUSH_S = 0.2",
      "summary": "How often the writer thread writes; a reader sees a record at most this late."
     },
     {
      "name": "MAX_BYTES",
      "kind": "constant",
-     "line": 148,
+     "line": 164,
      "signature": "MAX_BYTES = 64 * 1024 * 1024",
      "summary": "Size past which a run continues in a new part file."
+    },
+    {
+     "name": "player_file",
+     "kind": "function",
+     "line": 551,
+     "signature": "def player_file(name: str) -> bool",
+     "summary": "Whether a file is the key player's own (<time>-player.jsonl or a part): no run's, so what takes the newest run or reads a map's runs leaves it out."
     }
    ],
    "inputs": [
@@ -593,7 +591,7 @@
     "the perception service's and commands' console text (console_in_background)"
    ],
    "outputs": [
-    "lab/telemetry/*.jsonl files read by ui.sources (live mini-map, web page), analysis.respawn, analysis.coverage and the replay tools",
+    "lab/telemetry/*.jsonl files read by ui.sources (live mini-map, web page), analysis.respawn, analysis.coverage, analysis.budget and the replay tools",
     "list[dict] records via read() and Follower.poll()"
    ],
    "uses": [
@@ -694,79 +692,100 @@
    "path": "gamelab/gcstats.py",
    "title": "GC timing",
    "tagline": "Python's garbage collections counted and timed, said live",
-   "summary": "Hooks `gc.callbacks` to count each generation's collections and time their pauses, per reader. The perception service ends its 10 s console line with them and every recording process writes a `gc` telemetry record once a minute, so a lag can be told from a collection live. `freeze` moves everything into the permanent generation when a run is made.",
-   "details_md": "**Why.** On 2026-10-26 the user asked whether the hunts' lags were Python's GC and proposed a full port. Measured first: the service's frame loop replayed made 207 collections in 1,622 s (0.0037% of the time, the longest 4.2 ms), a simulated hunt 0.016-0.018%, no full collection in 40 minutes. The lag was the frame loop running out of CPU (fixed by the C pieces, `native`). This module keeps that question answerable live and would show a growing collection (a run's objects piling up).\n\n**How.** `GcStats.callback` is appended to `gc.callbacks` once (`install`). On `start` it stamps `perf_counter`; on `stop` it adds the pause to the totals and to every reader's open window (`_Window`: counts per generation, total pause, longest, since). It takes **no lock**: a collection can start in any thread at any allocation, including inside `take`, and a callback waiting for a lock its own thread holds would hang the process (the 2026-10-26 review hung it so with the collector's threshold at 1 and 50). Instead it copies the windows with `list(dict.values())` and mutates each in place. `take(reader)` swaps in a fresh window (made before taking the lock, which only guards readers from each other) and returns `{collections, pause_ms, longest_ms, seconds, frozen}`. `line()` words it for a console: \"GC 4 (gen 0, 1, 2: 3, 1, 0), 0.6 ms, the longest 0.3\".\n\n**Freeze.** `freeze()` unfreezes, collects, then `gc.freeze()`s every object: the perception service does it as each run is made, so no later collection walks the map's templates, models and modules (47,600-48,200 objects in 14-31 ms on the replay; after it 0.05-0.7 collections a second, the longest 0.99 ms, none of the oldest generation).\n\n**Reporting.** `report_every(emit, seconds=60, reader='telemetry', when=...)` starts one daemon thread per process (`gc-report`) that emits a `gc` record every minute while `when()` is true (`telemetry.to_file`: never into a test's captured records). `__main__` calls it for every command that records telemetry and for `perceive`.",
-   "lines": 133,
+   "summary": "Hooks `gc.callbacks` to count each generation's collections and time their pauses, per reader. The perception service ends its 10 s console line with them and every recording process (and from 2026-11-17 the key player) writes a `gc` telemetry record once a minute, so a lag can be told from a collection live, with a `proc` record beside it: the process's CPU, memory, threads and handles. `freeze` moves everything into the permanent generation when a run is made, and in `tour`, `pet --every` and `nav` at warm-up.",
+   "details_md": "**Why.** On 2026-10-26 the user asked whether the hunts' lags were Python's GC and proposed a full port. Measured first: the service's frame loop replayed made 207 collections in 1,622 s (0.0037% of the time, the longest 4.2 ms), a simulated hunt 0.016-0.018%, no full collection in 40 minutes. The lag was the frame loop running out of CPU (fixed by the C pieces, `native`). This module keeps that question answerable live and would show a growing collection (a run's objects piling up).\n\n**How.** `GcStats.callback` is appended to `gc.callbacks` once (`install`). On `start` it stamps `perf_counter`; on `stop` it adds the pause to the totals and to every reader's open window (`_Window`: counts per generation, total pause, longest, since). It takes **no lock**: a collection can start in any thread at any allocation, including inside `take`, and a callback waiting for a lock its own thread holds would hang the process (the 2026-10-26 review hung it so with the collector's threshold at 1 and 50). Instead it copies the windows with `list(dict.values())` and mutates each in place. `take(reader)` swaps in a fresh window (made before taking the lock, which only guards readers from each other) and returns `{collections, pause_ms, longest_ms, seconds, frozen}`. `line()` words it for a console: \"GC 4 (gen 0, 1, 2: 3, 1, 0), 0.6 ms, the longest 0.3\".\n\n**Freeze.** `freeze()` unfreezes, collects, then `gc.freeze()`s every object: the perception service does it as each run is made, so no later collection walks the map's templates, models and modules (47,600-48,200 objects in 14-31 ms on the replay; after it 0.05-0.7 collections a second, the longest 0.99 ms, none of the oldest generation). From 2026-11-17 `tour`, `pet --every` and `nav` do it too, once, after their warm-up and before they hunt (`__main__._freeze`, the OCR's models waited for 3 s at most): their live `gc` records had all said `frozen: 0`, with pauses of up to 164 ms; `nav --park` doesn't.\n\n**Reporting.** `report_every(emit, seconds=60, reader='telemetry', when=...)` starts one daemon thread per process (`gc-report`) that emits a `gc` record every minute while `when()` is true (`telemetry.to_file`: never into a test's captured records), and beside it (`report`) a `proc` record of the same minute from `Usage`: `cores` (`cpu_s`, time.process_time, over `seconds`), `rss_mb` and `private_mb` (K32GetProcessMemoryInfo's working set and commit charge, `memory`), `threads` and `handles` (GetProcessHandleCount), through a ctypes kernel32 of its own (None off Windows). `__main__` calls it for every command that records telemetry and for `perceive`, and the key player's `_telemetry` from 2026-11-17.",
+   "lines": 215,
    "key_items": [
     {
      "name": "GcStats",
      "kind": "class",
-     "line": 32,
+     "line": 40,
      "signature": "class GcStats:  # total, pause, longest, _windows by reader",
      "summary": "Counts and times collections, keeping a window per reader."
     },
     {
      "name": "GcStats.callback",
      "kind": "method",
-     "line": 43,
+     "line": 51,
      "signature": "def callback(self, phase: str, info: dict) -> None",
      "summary": "gc.callbacks hook: times start->stop and adds to totals and readers' windows, lock-free."
     },
     {
      "name": "GcStats.take",
      "kind": "method",
-     "line": 64,
+     "line": 72,
      "signature": "def take(self, reader: str) -> dict",
      "summary": "What came since `reader` last asked: collections by generation, pause_ms, longest_ms, seconds, frozen."
     },
     {
      "name": "GcStats.line",
      "kind": "method",
-     "line": 79,
+     "line": 87,
      "signature": "def line(self, reader: str) -> str",
      "summary": "take() in words for a console line, or 'GC none'."
     },
     {
      "name": "STATS",
      "kind": "constant",
-     "line": 89,
+     "line": 97,
      "signature": "STATS = GcStats()",
      "summary": "The process's single instance."
     },
     {
      "name": "install",
      "kind": "function",
-     "line": 94,
+     "line": 102,
      "signature": "def install() -> GcStats",
      "summary": "Appends STATS.callback to gc.callbacks once a process."
     },
     {
      "name": "freeze",
      "kind": "function",
-     "line": 102,
+     "line": 110,
      "signature": "def freeze() -> tuple[int, float]",
      "summary": "gc.unfreeze, gc.collect, gc.freeze: (objects frozen, seconds)."
     },
     {
      "name": "report_every",
      "kind": "function",
-     "line": 113,
+     "line": 198,
      "signature": "def report_every(emit, seconds=REPORT_S, reader='telemetry', when=lambda: True) -> None",
      "summary": "Starts the gc-report daemon thread emitting a `gc` record every `seconds` (once a process)."
     },
     {
      "name": "REPORT_S",
      "kind": "constant",
-     "line": 21,
+     "line": 28,
      "signature": "REPORT_S = 60.0",
      "summary": "Seconds between `gc` telemetry records."
+    },
+    {
+     "name": "Usage",
+     "kind": "class",
+     "line": 166,
+     "signature": "class Usage:  # take() -> {cores, cpu_s, seconds, rss_mb, private_mb, threads, handles}",
+     "summary": "The process's CPU over a window (time.process_time), its working set, private bytes, threads and handles: the `proc` record."
+    },
+    {
+     "name": "memory",
+     "kind": "function",
+     "line": 149,
+     "signature": "def memory() -> tuple[float | None, float | None, int | None]",
+     "summary": "The process's working set and private bytes in MB and its handles (K32GetProcessMemoryInfo, GetProcessHandleCount); None off Windows."
+    },
+    {
+     "name": "report",
+     "kind": "function",
+     "line": 185,
+     "signature": "def report(emit, reader: str, usage: Usage, when=lambda: True) -> None",
+     "summary": "A minute's `gc` record and its `proc` record, while when() says so."
     }
    ],
    "inputs": [
     "gc.callbacks events from the interpreter"
    ],
    "outputs": [
-    "`gc` telemetry records once a minute",
+    "`gc` telemetry records once a minute, each with a `proc` record (CPU, memory, threads, handles) from 2026-11-17",
     "the GC part of the perception service's 10 s console line (localization.service)"
    ],
    "uses": [],
@@ -794,6 +813,11 @@
      "date": "2026-10-26",
      "what": "Freeze everything into the permanent generation as each run is made",
      "why": "Full collections then skip the map's templates, models and modules."
+    },
+    {
+     "date": "2026-11-17",
+     "what": "A `proc` record beside each `gc` record, standard library only; the commands freeze at warm-up.",
+     "why": "The plan's S0 budget needs every process's CPU and memory (only the service's `perf.cores` existed), and the commands' live `gc` records all said `frozen: 0`."
     }
    ],
    "gotchas": [
@@ -803,7 +827,9 @@
    "tests": [
     "tests/test_writers.py",
     "tests/test_capture.py",
-    "tests/test_guard.py"
+    "tests/test_guard.py",
+    "tests/test_freeze.py",
+    "tests/test_player_telemetry.py"
    ]
   },
   {
@@ -1189,125 +1215,110 @@
    "path": "gamelab/native.py",
    "title": "Native loader",
    "tagline": "Builds gamelab's C sources into DLLs on first use and wraps them for Python",
-   "summary": "The Python side of gamelab's C pieces: it compiles each .c source with MSVC 2022 into a DLL named for its source's hash, loads it with ctypes, declares every function's signature, and wraps the calls (masked template match, step-1 peaks, a frame's re-finds in one call, her flight, the GPU switch). Every caller still works when a DLL is missing: numpy/OpenCV give the same answers, slower, except that without spawns.c the frame step leaves the spawn watch out and without exact.c there is no exact finder.",
-   "details_md": "**The DLLs.**\n\n| Source | Loader | What it speeds up | Needs AVX2 |\n|---|---|---|---|\n| native.c (+ gpumatch.c, gpumatch.hlsl) | `lib()` | masked colour match, re-finds in one call, step-1 peaks, her flight | masked match only |\n| search.c | `search_lib()` | the monster search's step 1 | yes (`sr_ready`) |\n| locate.c | `locate_lib()` | her name plate and body cues | yes (`lc_ready`) |\n| spawns.c | `spawns_lib()` | the spawn watch's blend sums | yes (`sp_ready`) |\n| exact.c | `exact_lib()` | the exact-pixel monster finder | no (plain C) |\n| camreg.c | `localization/camreg.py` via `native.build` | camera registration costs | runtime choice |\n\n**Building.** `build(source)` returns `gamelab/build/<stem>-<sha1[:12]>.dll`, the hash over the source (plus gpumatch.c/.hlsl for native.c) and the flags, building it if absent: `cmd /d /s /c` runs `vcvars64.bat` from the VS 2022 Build Tools then `cl /nologo /O2 /fp:precise /MT /LD` in a temp dir, with gpumatch.hlsl written as a C string header (`gpumatch_hlsl.h`, compiled at run time by d3dcompiler_47). `/fp:precise` keeps IEEE arithmetic in source order (no fused multiply-adds) so answers match Python's to the bit; `/MT` links the C runtime in. An edited source gets a new DLL, a DLL another process has loaded is never overwritten, and older builds of the same stem are deleted when possible. `python -m gamelab.native` builds them all and says where.\n\n**Loading.** Each `*_lib()` builds and loads once a process under `_lock` (the search's threads ask at once), sets `restype`/`argtypes` from its SIGNATURES table, asks the CPU check where there is one, and on any failure records why (`why`, `search_why`, ...) and returns None for good. `USE = False` turns them all off. ctypes releases Python's lock during each call, which is half the point: numpy and the Python around OpenCV held it.\n\n**The wrappers.** `prepare_masked` makes a template + mask ready once (`Masked`: sums, mask runs, rows as int16, and an NTT transform when it fits a 128x128 plane); only with AVX2, since plain C was 3.4-3.7x slower than OpenCV. `masked_match` / `best_matches` return OpenCV's TM_CCOEFF_NORMED-with-mask scores worked out exactly. `peaks` is step 1's cover test + 8-neighbour peak pick. `Refinds` wraps native.c's `rf_*` contract: a detector's prepared pictures, a thread pool made once, per-track memos; `start`/`next`/`end` let the caller do each job's Python while others are matched. `Map`, `Walls`, `shoe_of` and `fly` lay out a map's platforms for her flight in C (motion.physics). `shrink_area` is cv2.resize's INTER_AREA through search.c's `sr_shrink` (the same bytes; None where the C declines), and `SrUnit`, `SrShape`, `SrGroup` are the ctypes mirrors of search.c's structs that perception.mobs fills.\n\n**The GPU switch.** `gpu_mode()` reads `GAMELAB_GPU` (`0`, `1`, `ahead`) or the file `lab/GPU` (empty: `start`; the text `ahead`: `ahead`), the file because a process started through WMI inherits no environment. `GPU` and `AHEAD` are read at import and passed to the DLL (`gm_on`, `gm_ahead`) when it loads. Off by default: on this machine's RTX 3080 it doesn't pay. `state()`, `search_state()` and `gpu_line()` are what the perception service prints so a DLL that failed to build shows as more than \"fewer frames a second\".",
-   "lines": 784,
+   "summary": "The Python side of gamelab's C pieces: it compiles each .c source with MSVC 2022 into a DLL named for its source's hash, loads it with ctypes, declares every function's signature, and wraps the calls (masked template match, step-1 peaks, the search's masked matches in one call, her flight). Every caller still works when a DLL is missing: numpy/OpenCV give the same answers, slower, except that without spawns.c the frame step leaves the spawn watch out and without exact.c there is no exact finder.",
+   "details_md": "**The DLLs.**\n\n| Source | Loader | What it speeds up | Needs AVX2 |\n|---|---|---|---|\n| native.c | `lib()` | masked colour match, the search's matches in one call, step-1 peaks, her flight | masked match only |\n| search.c | `search_lib()` | the monster search's step 1 | yes (`sr_ready`) |\n| locate.c | `locate_lib()` | her name plate and body cues | yes (`lc_ready`) |\n| spawns.c | `spawns_lib()` | the spawn watch's blend sums | yes (`sp_ready`) |\n| exact.c | `exact_lib()` | the exact-pixel monster finder | no (plain C) |\n| camreg.c | `localization/camreg.py` via `native.build` | camera registration costs | runtime choice |\n\n**Building.** `build(source)` returns `gamelab/build/<stem>-<sha1[:12]>.dll`, the hash over the source and the flags, building it if absent: `cmd /d /s /c` runs `vcvars64.bat` from the VS 2022 Build Tools then `cl /nologo /O2 /fp:precise /MT /LD` in a temp dir. `/fp:precise` keeps IEEE arithmetic in source order (no fused multiply-adds) so answers match Python's to the bit; `/MT` links the C runtime in. An edited source gets a new DLL, a DLL another process has loaded is never overwritten, and older builds of the same stem are deleted when possible. `python -m gamelab.native` builds them all and says where.\n\n**Loading.** Each `*_lib()` builds and loads once a process under `_lock` (the search's threads ask at once), sets `restype`/`argtypes` from its SIGNATURES table, asks the CPU check where there is one, and on any failure records why (`why`, `search_why`, ...) and returns None for good. `USE = False` turns them all off. ctypes releases Python's lock during each call, which is half the point: numpy and the Python around OpenCV held it.\n\n**The wrappers.** `prepare_masked` makes a template + mask ready once (`Masked`: sums, mask runs, rows as int16, and an NTT transform when it fits a 128x128 plane); only with AVX2, since plain C was 3.4-3.7x slower than OpenCV. `masked_match` / `best_matches` return OpenCV's TM_CCOEFF_NORMED-with-mask scores worked out exactly. `peaks` is step 1's cover test + 8-neighbour peak pick. `Refinds` wraps native.c's `rf_*` contract, the search's fine gate and step 2 (`mobs._matches`; made for the re-finds, deleted in S0): a detector's prepared pictures, a thread pool made once, a memo per job id; `start`/`next`/`end` let the caller do each job's Python while others are matched. `Map`, `Walls`, `shoe_of` and `fly` lay out a map's platforms for her flight in C (motion.physics). `shrink_area` is cv2.resize's INTER_AREA through search.c's `sr_shrink` (the same bytes; None where the C declines), and `SrUnit`, `SrShape`, `SrGroup` are the ctypes mirrors of search.c's structs that perception.mobs fills.\n\n**The status.** `state()` and `search_state()` are what the perception service prints so a DLL that failed to build shows as more than \"fewer frames a second\". (The GPU switch, `gpu_mode`, `GPU`, `AHEAD`, `gpu_line` and the gm_* calls, went in S0 with gpumatch.c and gpumatch.hlsl: off in every live session, it didn't pay on this machine; the DLL is named for native.c alone again.)",
+   "lines": 633,
    "key_items": [
     {
      "name": "lib",
      "kind": "function",
-     "line": 181,
+     "line": 120,
      "signature": "def lib() -> ctypes.CDLL | None",
-     "summary": "native.c's DLL, built and loaded on first use with its signatures set and the GPU switch passed; None (with `why`) if it can't be."
+     "summary": "native.c's DLL, built and loaded on first use with its signatures set; None (with `why`) if it can't be."
     },
     {
      "name": "build",
      "kind": "function",
-     "line": 136,
+     "line": 85,
      "signature": "def build(source: Path | None = None) -> Path",
      "summary": "Compiles a source with MSVC 2022 Build Tools into build/<stem>-<hash>.dll unless it exists; RuntimeError with the compiler output on failure."
     },
     {
      "name": "search_lib",
      "kind": "function",
-     "line": 215,
+     "line": 152,
      "signature": "def search_lib() -> ctypes.CDLL | None",
      "summary": "search.c's DLL, only where sr_ready says the CPU has AVX2."
     },
     {
      "name": "locate_lib",
      "kind": "function",
-     "line": 256,
+     "line": 193,
      "signature": "def locate_lib() -> ctypes.CDLL | None",
      "summary": "locate.c's DLL (her plate and body cues), AVX2 only."
     },
     {
      "name": "spawns_lib",
      "kind": "function",
-     "line": 295,
+     "line": 232,
      "signature": "def spawns_lib() -> ctypes.CDLL | None",
      "summary": "spawns.c's DLL; without it the frame step leaves the spawn watch out (too slow in numpy)."
     },
     {
      "name": "exact_lib",
      "kind": "function",
-     "line": 335,
+     "line": 272,
      "signature": "def exact_lib() -> ctypes.CDLL | None",
      "summary": "exact.c's DLL (plain C, no AVX2 check); without it the frame step has the search alone."
     },
     {
      "name": "prepare_masked",
      "kind": "function",
-     "line": 493,
+     "line": 378,
      "signature": "def prepare_masked(template: np.ndarray, mask: np.ndarray) -> Masked | None",
      "summary": "Makes a uint8 template and binary mask ready for the C match (mm_prepare); None without AVX2 or for inputs it doesn't take."
     },
     {
      "name": "best_matches",
      "kind": "function",
-     "line": 551,
+     "line": 436,
      "signature": "def best_matches(image, templates: list[Masked], stop=inf) -> list[tuple[float, int, int]] | None",
      "summary": "Each template's best score and place over an image in one call, stopping at the first scoring `stop` or more."
     },
     {
      "name": "peaks",
      "kind": "function",
-     "line": 397,
+     "line": 334,
      "signature": "def peaks(res, integral, th, tw, cover, thr) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None",
      "summary": "Step 1's bookkeeping: zero low-cover windows, then peaks >= thr and >= their 8 neighbours (silhouette_peaks)."
     },
     {
      "name": "Refinds",
      "kind": "class",
-     "line": 591,
-     "signature": "class Refinds:  # __init__(self, pictures: list[Masked], threads: int, gpu: bool = True)",
-     "summary": "A detector's context for a frame's re-finds in one C call: its pictures, a C thread pool, per-track memos, optionally the GPU backend."
+     "line": 476,
+     "signature": "class Refinds:  # __init__(self, pictures: list[Masked], threads: int)",
+     "summary": "Many masked matches in one C call (the search's fine gate and step 2, mobs._matches): a detector's pictures, a C thread pool, a memo per job id."
     },
     {
      "name": "Refinds.start",
      "kind": "method",
-     "line": 614,
-     "signature": "def start(self, frame, jobs, lists, thr, good, keep=False, near_good=None, ahead=None) -> ctypes.Array | None",
+     "line": 493,
+     "signature": "def start(self, frame, jobs, lists, thr, good, keep=False, near_good=None) -> ctypes.Array | None",
      "summary": "rf_start: begins the call and returns the RfOut array filled as next() hands jobs over; end() must follow."
-    },
-    {
-     "name": "Refinds.ahead",
-     "kind": "method",
-     "line": 638,
-     "signature": "def ahead(self, frame, jobs, lists, token) -> bool",
-     "summary": "rf_ahead: sends a frame's re-finds to the GPU at the frame's start, before the look places her."
     },
     {
      "name": "fly",
      "kind": "function",
-     "line": 739,
+     "line": 588,
      "signature": "def fly(m: Map, w: Walls, x, y, vx, vy, arrow, dt, limit, shoe, skip) -> tuple | None",
      "summary": "motion.body.fly's flight in C: (platform landed on or -1, x, t, vx, x unchanged?, vx unchanged?)."
     },
     {
-     "name": "gpu_mode",
-     "kind": "function",
-     "line": 52,
-     "signature": "def gpu_mode(environ=os.environ, path: Path | None = None) -> str",
-     "summary": "'off', 'start' or 'ahead' from GAMELAB_GPU or the lab/GPU file."
-    },
-    {
      "name": "state",
      "kind": "function",
-     "line": 423,
+     "line": 360,
      "signature": "def state() -> str",
      "summary": "Whether the C is in use and the masked match on AVX2, for the service's console and session record."
     }
    ],
    "inputs": [
-    "gamelab/*.c and gpumatch.hlsl sources",
+    "gamelab/*.c sources",
     "MSVC 2022 Build Tools (vcvars64.bat)",
-    "GAMELAB_GPU or lab/GPU",
     "numpy arrays from perception and motion"
    ],
    "outputs": [
     "loaded ctypes DLLs for perception.match, perception.mobs, perception.plate, perception.poses, perception.spawns, perception.exact, localization.camreg, localization.worldstate, motion.physics",
-    "status text for the perception service (state, search_state, gpu_line)"
+    "status text for the perception service (state, search_state)"
    ],
    "uses": [
     "gamelab/paths.py",
@@ -1315,38 +1326,21 @@
     "gamelab/search.c",
     "gamelab/locate.c",
     "gamelab/spawns.c",
-    "gamelab/exact.c",
-    "gamelab/gpumatch.c",
-    "gamelab/gpumatch.hlsl"
+    "gamelab/exact.c"
    ],
    "files_io": [
     {
      "path": "gamelab/build/<source>-<sha1 12>.dll",
      "mode": "read-write",
      "what": "built DLLs, one per source hash (git-ignored); older builds of the same stem deleted when not loaded"
-    },
-    {
-     "path": "gamelab/build/native-*/gpumatch_hlsl.h",
-     "mode": "write",
-     "what": "gpumatch.hlsl as a C string, in the temp build folder"
-    },
-    {
-     "path": "gamelab/lab/GPU",
-     "mode": "read",
-     "what": "the GPU switch file (empty or 'ahead')"
     }
    ],
-   "concurrency": "A module lock serialises first loads; builds run `cl` in a child cmd process (300 s timeout). Each Refinds context owns a pool of C threads (made once at rf_open) plus, with the GPU on, a device-starter thread; Refinds holds its lock from start() to end(), and `_ctx_lock` for gpu_state() read from the status thread. ctypes releases the GIL during every call.",
+   "concurrency": "A module lock serialises first loads; builds run `cl` in a child cmd process (300 s timeout). Each Refinds context owns a pool of C threads (made once at rf_open); Refinds holds its lock from start() to end(). ctypes releases the GIL during every call.",
    "tunables": [
     {
      "name": "USE",
      "value": "True",
      "meaning": "False: no C at all, Python/OpenCV everywhere"
-    },
-    {
-     "name": "GPU / AHEAD",
-     "value": "off by default",
-     "meaning": "from GAMELAB_GPU (0, 1, ahead) or the lab/GPU file"
     },
     {
      "name": "FLAGS",
@@ -1382,33 +1376,35 @@
     },
     {
      "date": "2026-10-27",
-     "what": "The GPU backend off by default, switched by lab/GPU or GAMELAB_GPU",
+     "what": "The GPU backend off by default, switched by lab/GPU or GAMELAB_GPU (deleted in S0)",
      "why": "At the RTX 3080's idle clocks a crowd's frame took 5 ms against 2.1 on the C's 4 threads; a file because WMI-started processes get no environment."
+    },
+    {
+     "date": "2026-11-17",
+     "what": "The GPU backend deleted (S0): gpumatch.c, gpumatch.hlsl, the switch, Refinds' gpu, ahead, gpu_ready and gpu_state.",
+     "why": "Off in every live session (56 of 56 perceive sessions) and not paying here; nothing re-finds since 2026-10-30."
     }
    ],
    "gotchas": [
     "Failure to load is cached for the process: fix the compiler and restart the process.",
     "The elevated key player must never import native (it loads a DLL built from the tree): tests/test_architecture.py checks it.",
     "Masked match scores are exact, OpenCV's are float32: within 9.5e-7 in colour and 2.5e-5 on brightness, so a third-decimal rounding can flip about once in 10,000 sightings.",
-    "Refinds.start must always be followed by end() when it returns non-None (it holds the lock).",
-    "GPU/AHEAD are read at import; changing lab/GPU affects only processes started afterwards."
+    "Refinds.start must always be followed by end() when it returns non-None (it holds the lock)."
    ],
    "tests": [
     "tests/test_native.py",
     "tests/test_native_match.py",
-    "tests/test_refind.py",
-    "tests/test_gpumatch.py",
     "tests/test_perception.py",
     "tests/test_body.py"
    ]
   },
   {
    "path": "gamelab/native.c",
-   "title": "native.c: masked match, re-finds, flight",
-   "tagline": "Exact masked template matching, a frame's re-finds in one threaded call, her flight",
-   "summary": "The main C DLL. It computes OpenCV's masked TM_CCOEFF_NORMED exactly in integers (AVX2 place by place, or all places at once by number-theoretic transform), runs all of a frame's monster re-finds in one call on its own thread pool with per-track memos (and the GPU backend from gpumatch.c behind the same contract), picks step 1's silhouette peaks, and steps her flight 5 ms at a time exactly as the Python physics does.",
-   "details_md": "**The masked match** (`mm_*`, for `perception/match.py`). With n the mask's pixels, the template's per-channel sums ST_c and STT_c (made once by `mm_prepare`), and at each place STI (template x image dot product), S1_c and S2 (the image's sums under the mask):\n\n```\nN = n STI - sum_c ST_c S1_c    A = sum_c (n STT_c - ST_c^2)    B = n S2 - sum_c S1_c^2   (exact int64)\nscore = N / sqrt(A B)  (double, then float32); -1 where A B is 0 (a flat window)\n```\n\nOpenCV sums in float32 through FFTs, so its scores differ in the last bits (within 9.5e-7 colour, 2.5e-5 brightness on a crowd's 1,293 matches; the 0.55/0.6/0.9 threshold decisions identical). The dot products go one of two exact ways: `dots_avx2` does 16 int16 products per madd, 8 places at once sharing each template load, only over the 16-wide chunks the mask covers (at the madd's own pace: 0.42 ns per madd on the Ryzen 9 5900X); or, when places x chunks reach `NTT_LEAST` = 300,000 (a re-find's ~98x102 window around a ~52x56 picture: 912,000), every place at once as a correlation by number-theoretic transform on 128x128 planes modulo 998,244,353 (Montgomery arithmetic, AVX2 lanes, no reordering pass). Templates whose dot products could reach the prime get no transform. The mask's sums come from per-channel prefix sums, a run of mask pixels at a time, 24 places in AVX2 registers. Scratch memory is thread-local and kept between calls. AVX2 is detected at run time (`has_avx2`, `mm_simd`); the build has no /arch flag so the other pieces stay bit-exact.\n\nSpeed: a re-find window 0.45 ms vs OpenCV's 1.57; a step-2 check 0.05 vs 0.58; a drop's strip 0.28 vs 0.68. With the transform, against the same C place by place, a re-find call took 0.31 ms vs 0.61 (median) and a frame's re-finds 6.2-6.5 ms vs 17.3-17.6 (mean).\n\n**A frame's re-finds in one call** (`rf_*`, for `MobDetector.refind_all`). The contract comment above `RfJob` is binding for any backend: each job (a followed monster) has an id (its memo), a near and a full window, and two picture lists (the last match; the animation's likely next frames). In a window the first pictures are tried, one becoming best if it scores at least `thr` and above the best so far as rounded to 3 decimals (Python's `round`, `rf_round3`); then the next pictures until one scores `good`. The near window answers if its best is over `good` and at least `ngood`; else the full window. A memo answers a window whose position, pictures and pixels are byte-identical to last time. Jobs are taken largest first by the pool's threads and by the caller in `rf_next`; `rf_start` / `rf_next` / `rf_end` let Python do each job's own part (kind check, fallback) as answers arrive.\n\n**Step 1 peaks** (`silhouette_peaks`): the cover test from an integral image and the 3x3 peak rule, which in numpy held the GIL (18 ms of a band search's 34). **Her flight** (`fly`): body.air_step's drag, gravity and steering, walls and landing tests in IEEE double in Python's order (min/max written out so even a zero's sign matches), up to `MAX_PLATFORMS` = 4096; the planner flies some 25,000 flights to build a map's moves, about 1 ms each in Python.",
-   "lines": 1803,
+   "title": "native.c: masked match, matches in one call, flight",
+   "tagline": "Exact masked template matching, many matches in one threaded call, her flight",
+   "summary": "The main C DLL. It computes OpenCV's masked TM_CCOEFF_NORMED exactly in integers (AVX2 place by place, or all places at once by number-theoretic transform), runs many masked matches in one call on its own thread pool with a memo per job id (made for the frame's monster re-finds, deleted in S0; the search's fine gate and step 2 now), picks step 1's silhouette peaks, and steps her flight 5 ms at a time exactly as the Python physics does.",
+   "details_md": "**The masked match** (`mm_*`, for `perception/match.py`). With n the mask's pixels, the template's per-channel sums ST_c and STT_c (made once by `mm_prepare`), and at each place STI (template x image dot product), S1_c and S2 (the image's sums under the mask):\n\n```\nN = n STI - sum_c ST_c S1_c    A = sum_c (n STT_c - ST_c^2)    B = n S2 - sum_c S1_c^2   (exact int64)\nscore = N / sqrt(A B)  (double, then float32); -1 where A B is 0 (a flat window)\n```\n\nOpenCV sums in float32 through FFTs, so its scores differ in the last bits (within 9.5e-7 colour, 2.5e-5 brightness on a crowd's 1,293 matches; the 0.55/0.6/0.9 threshold decisions identical). The dot products go one of two exact ways: `dots_avx2` does 16 int16 products per madd, 8 places at once sharing each template load, only over the 16-wide chunks the mask covers (at the madd's own pace: 0.42 ns per madd on the Ryzen 9 5900X); or, when places x chunks reach `NTT_LEAST` = 300,000 (a re-find's ~98x102 window around a ~52x56 picture: 912,000), every place at once as a correlation by number-theoretic transform on 128x128 planes modulo 998,244,353 (Montgomery arithmetic, AVX2 lanes, no reordering pass). Templates whose dot products could reach the prime get no transform. The mask's sums come from per-channel prefix sums, a run of mask pixels at a time, 24 places in AVX2 registers. Scratch memory is thread-local and kept between calls. AVX2 is detected at run time (`has_avx2`, `mm_simd`); the build has no /arch flag so the other pieces stay bit-exact.\n\nSpeed: a re-find window 0.45 ms vs OpenCV's 1.57; a step-2 check 0.05 vs 0.58; a drop's strip 0.28 vs 0.68. With the transform, against the same C place by place, a re-find call took 0.31 ms vs 0.61 (median) and a frame's re-finds 6.2-6.5 ms vs 17.3-17.6 (mean).\n\n**Many matches in one call** (`rf_*`, for `perception.mobs._matches`, the search's fine gate and step 2; made for `MobDetector.refind_all`, deleted in S0). The contract comment above `RfJob` is binding: each job has an id (its memo), a near and a full window, and two picture lists (the last match; the animation's likely next frames). In a window the first pictures are tried, one becoming best if it scores at least `thr` and above the best so far as rounded to 3 decimals (Python's `round`, `rf_round3`); then the next pictures until one scores `good`. The near window answers if its best is over `good` and at least `ngood`; else the full window. A memo answers a window whose position, pictures and pixels are byte-identical to last time. Jobs are taken largest first by the pool's threads and by the caller in `rf_next`; `rf_start` / `rf_next` / `rf_end` let Python do each job's own part as answers arrive. The search's jobs use one window and one list; the near window, the next pictures, `ngood` and `keep` were the re-finds' (S5 decides their trim).\n\n**Step 1 peaks** (`silhouette_peaks`): the cover test from an integral image and the 3x3 peak rule, which in numpy held the GIL (18 ms of a band search's 34). **Her flight** (`fly`): body.air_step's drag, gravity and steering, walls and landing tests in IEEE double in Python's order (min/max written out so even a zero's sign matches), up to `MAX_PLATFORMS` = 4096; the planner flies some 25,000 flights to build a map's moves, about 1 ms each in Python.",
+   "lines": 1740,
    "key_items": [
     {
      "name": "mm_prepare",
@@ -1469,35 +1465,35 @@
     {
      "name": "RfJob",
      "kind": "class",
-     "line": 1188,
+     "line": 1175,
      "signature": "typedef struct { long long id, key; int wnear[4], wfull[4]; int first_at, first_n, next_at, next_n; } RfJob;",
-     "summary": "One monster to re-find: its memo id, windows and picture lists."
+     "summary": "One job: its memo id, windows and picture lists (the search's: one window, one list)."
     },
     {
-     "name": "rf_open_as",
+     "name": "rf_open",
      "kind": "function",
-     "line": 1567,
-     "signature": "EXPORT void *rf_open_as(const void *const *tpls, int n, int threads, int gpu)",
-     "summary": "A re-find context: the pictures, a thread pool, the memos, and the GPU backend if allowed and switched on."
+     "line": 1525,
+     "signature": "EXPORT void *rf_open(const void *const *tpls, int n, int threads)",
+     "summary": "A context: the pictures, a thread pool and the memos (rf_open_as and its GPU backend merged into it in S0)."
     },
     {
      "name": "rf_start",
      "kind": "function",
-     "line": 1644,
+     "line": 1595,
      "signature": "EXPORT int rf_start(void *ctx, const unsigned char *frame, int fh, int fw, long long frow, int cn, const RfJob *jobs, int njobs, const int *lists, double thr, double good, double ngood, int keep, RfOut *outs)",
-     "summary": "Validates and starts a frame's call: jobs ordered largest first, the pool woken, the GPU sent the windows."
+     "summary": "Validates and starts a frame's call: jobs ordered largest first, the pool woken."
     },
     {
      "name": "rf_window",
      "kind": "function",
-     "line": 1344,
+     "line": 1326,
      "signature": "static int rf_window(const RfCtx *c, const RfBatch *b, const RfJob *j, const int *w, int side, RfMemo *m, RfOut *o)",
      "summary": "One window of a job: the memo, else the first pictures then the next ones, by the contract's rules."
     },
     {
      "name": "rf_next",
      "kind": "function",
-     "line": 1731,
+     "line": 1677,
      "signature": "EXPORT int rf_next(void *ctx)",
      "summary": "The index of the next finished job (doing one itself if none is in), -1 when all are handed over."
     },
@@ -1522,12 +1518,10 @@
    ],
    "outputs": [
     "float32 score planes and best places",
-    "RfOut answers per re-find job",
+    "RfOut answers per job (the search's matches)",
     "landing platform, x, t, vx of a flight"
    ],
-   "uses": [
-    "gamelab/gpumatch.c"
-   ],
+   "uses": [],
    "files_io": [],
    "concurrency": "rf_open makes a pool of worker threads (the caller's thread counts as one) synchronised with an SRWLOCK and condition variables; one call per context at a time. Scratch memory is per-thread (__declspec(thread)) and freed in DllMain when a thread ends.",
    "tunables": [
@@ -1559,7 +1553,7 @@
     {
      "name": "RF_MAX_JOBS",
      "value": "1024",
-     "meaning": "jobs per re-find call"
+     "meaning": "jobs per call"
     },
     {
      "name": "MAX_PLATFORMS",
@@ -1587,6 +1581,11 @@
      "date": "2026-10-26",
      "what": "A frame's re-finds in one C call with memos and a thread pool",
      "why": "Each re-find was a Python task taking turns at the GIL; the frame loop reached 30 fps in a crowd (master 14)."
+    },
+    {
+     "date": "2026-11-17",
+     "what": "The GPU backend and the re-finds' Python deleted (S0); the rf_* core, its memo and ntt_* stay.",
+     "why": "The search's fine gate and step 2 run through rf_*; deaths.py's die1 windows through best_matches; trimming the re-finds' stages waits for S5 and budget.py."
     }
    ],
    "gotchas": [
@@ -1597,7 +1596,7 @@
    ],
    "tests": [
     "tests/test_native_match.py",
-    "tests/test_refind.py",
+    "tests/test_search_c.py",
     "tests/test_perception.py",
     "tests/test_body.py"
    ]
@@ -2113,295 +2112,6 @@
    ],
    "tests": [
     "tests/test_exact.py"
-   ]
-  },
-  {
-   "path": "gamelab/gpumatch.c",
-   "title": "gpumatch.c: the re-finds on the GPU (host)",
-   "tagline": "A Direct3D 11 backend behind rf_* giving the CPU's answers to the bit",
-   "summary": "Included by native.c: a GPU backend for a frame's re-find matches. The GPU computes each place's exact integer sums and an approximate score; the CPU rescans only the places within 2 x 2^-14 of the best approximate score exactly, so every answer is the CPU's. Off by default (native.GPU) because on this PC it doesn't pay.",
-   "details_md": "**What a GPU can give exactly.** Direct3D 11's shader model 5 has no 64-bit integers and no double square root, so the GPU computes per place STI, S1_c and S2 as uint32 (exact for pictures up to 128x128) and an approximate score s~ in float32, within `GM_EPS` = 2^-14 of the float32 score. Of each window's places only those within 2 GM_EPS of the highest s~ come back, at most `GM_CAND` = 32, with their sums; `gm_answer` scores them as native.c's `score_at` and takes the first highest row by row. More candidates, a picture past 128 px or flat, or any failure: that match is the CPU's (`rf_best`).\n\n**Per call** (`gm_rf_send` at rf_start): every job's full window with every picture of its lists that fits (the near window as a sub-rectangle), windows the memo will answer left out, bytes copied into one upload buffer, three dispatches (prep, match, choose) and the candidates' copy in one submission. `rf_next` waits on the fence's event (no spinning) at most `GM_WAIT_US` = 6 ms; past that the call goes to the CPU's threads at once, and so do the next calls for `GM_REST_US` = 1 s and until the GPU has caught up. A removed device (driver reset) turns it off for the context's life.\n\n**Never stalls a frame.** The device is made on a thread of its own (0.7 s to on, the three shaders compiled at run time by d3dcompiler_47); rf_close never waits for it. Only a hardware adapter (never WARP). d3d11, dxgi and d3dcompiler_47 are loaded at run time, so a machine without them just has no GPU path; built without the SDK headers (or `GM_NO_D3D`) the backend is only off (why 6). Buffers are made once (about 35 MB of video memory).\n\n**Twice as fast** (later on 2026-10-27): window rows in 4 planes for coalesced loads, packed pixels, the device at the lowest GPU thread priority (`GM_PRIORITY` = -7, so the game's frames are drawn first), and `rf_ahead`: at a frame's start each followed monster's full window where the previous frame's camera puts it (2 px wider each side, 6 taller) is sent from a thread-pool callback, only each place's key coming back; rf_start never waits for it (`GM_AHEAD_WAIT_US` = 0) and each pair whose window lies inside one sent is answered from it once in.\n\n**Why off.** The RTX 3080 idles at P8 (210 MHz) between the frame loop's calls: a crowd's frame took 5-5.3 ms there against 2.1-2.2 on the C's 4 threads, and freeing 0.15-0.25 cores made nothing measurably smoother.",
-   "lines": 1681,
-   "key_items": [
-    {
-     "name": "GmCtx",
-     "kind": "class",
-     "line": 159,
-     "signature": "typedef struct GmCtx { volatile LONG state; int why; ...; ID3D11Device *dev; ...; GmWin win[GM_MAX_WINS]; ... } GmCtx;",
-     "summary": "A context's GPU backend: device, shaders, buffers, the call's windows and tasks, stats."
-    },
-    {
-     "name": "gm_rf_send",
-     "kind": "function",
-     "line": 1133,
-     "signature": "static int gm_rf_send(GmCtx *g, const RfBatch *b)",
-     "summary": "Packs a call's windows and tasks and submits prep, match and choose in one go."
-    },
-    {
-     "name": "gm_answer",
-     "kind": "function",
-     "line": 1063,
-     "signature": "static int gm_answer(GmCtx *g, int k, int sub, float *score, int *x, int *y)",
-     "summary": "Scores a region's candidates exactly on the CPU; 0 means the CPU must match it."
-    },
-    {
-     "name": "gm_rf_best",
-     "kind": "function",
-     "line": 1204,
-     "signature": "static int gm_rf_best(GmCtx *g, const RfBatch *b, int i, int side, int pic, float *score, int *x, int *y)",
-     "summary": "rf_window's match answered from the GPU's results where it can."
-    },
-    {
-     "name": "rf_ahead",
-     "kind": "function",
-     "line": 1311,
-     "signature": "EXPORT int rf_ahead(void *ctx, const unsigned char *frame, int fh, int fw, long long frow, int cn, const RfJob *jobs, ...)",
-     "summary": "Sends a frame's re-finds before its look, from the previous frame's camera."
-    },
-    {
-     "name": "rf_gpu",
-     "kind": "function",
-     "line": 1559,
-     "signature": "EXPORT int rf_gpu(void *ctx, long long *stats, int n)",
-     "summary": "The backend's state (0 none, 1 starting, 2 on, 3 off) and stats (GS_*)."
-    },
-    {
-     "name": "gm_on",
-     "kind": "function",
-     "line": 169,
-     "signature": "EXPORT int gm_on(int use)",
-     "summary": "Whether contexts opened from now on get the GPU backend."
-    },
-    {
-     "name": "gm_open",
-     "kind": "function",
-     "line": 674,
-     "signature": "static GmCtx *gm_open(const Masked **tpls, int n, int fault)",
-     "summary": "Packs the pictures and starts the device-making thread."
-    },
-    {
-     "name": "gm_make",
-     "kind": "function",
-     "line": 457,
-     "signature": "static int gm_make(GmCtx *g)",
-     "summary": "Creates the device on a hardware adapter, compiles shaders, makes buffers, sets priority."
-    },
-    {
-     "name": "gm_takes",
-     "kind": "function",
-     "line": 286,
-     "signature": "static int gm_takes(const Masked *p)",
-     "summary": "Whether the GPU matches a picture: at most 128x128, not flat, at most 3 channels."
-    },
-    {
-     "name": "GM_EPS",
-     "kind": "constant",
-     "line": 56,
-     "signature": "#define GM_EPS (1.0f / 16384)",
-     "summary": "How far s~ may be from the float32 score."
-    },
-    {
-     "name": "GM_CAND",
-     "kind": "constant",
-     "line": 55,
-     "signature": "#define GM_CAND 32",
-     "summary": "Candidates a region hands back (more: the CPU's)."
-    },
-    {
-     "name": "GM_WAIT_US",
-     "kind": "constant",
-     "line": 64,
-     "signature": "#define GM_WAIT_US 6000",
-     "summary": "Longest rf_next waits for the GPU before the CPU does the call."
-    },
-    {
-     "name": "GM_PRIORITY",
-     "kind": "constant",
-     "line": 71,
-     "signature": "#define GM_PRIORITY (-7)",
-     "summary": "The device's GPU thread priority: the lowest, so the game draws first."
-    }
-   ],
-   "inputs": [
-    "native.c's RfBatch (jobs, windows, pictures) and the frame's bytes",
-    "gpumatch.hlsl compiled at run time"
-   ],
-   "outputs": [
-    "per-window candidates with exact sums, turned into rf_window answers identical to the CPU's"
-   ],
-   "uses": [
-    "gamelab/gpumatch.hlsl",
-    "gamelab/native.c"
-   ],
-   "files_io": [],
-   "concurrency": "A device-starter thread per context (rf_open doesn't wait); a closer thread releases the device; rf_ahead submits from a Windows thread-pool callback. Results are awaited on an ID3D11Fence event.",
-   "tunables": [
-    {
-     "name": "GM_WAIT_US",
-     "value": "6000",
-     "meaning": "µs rf_next waits for the GPU"
-    },
-    {
-     "name": "GM_REST_US",
-     "value": "1000000",
-     "meaning": "µs the calls stay the CPU's after a late one"
-    },
-    {
-     "name": "GM_CAND",
-     "value": "32",
-     "meaning": "candidates per region"
-    },
-    {
-     "name": "GM_EPS",
-     "value": "2^-14",
-     "meaning": "approximate score error bound"
-    },
-    {
-     "name": "GM_PRIORITY",
-     "value": "-7",
-     "meaning": "GPU thread priority"
-    },
-    {
-     "name": "GM_AHEAD_WAIT_US",
-     "value": "0",
-     "meaning": "µs rf_start waits for a call sent ahead"
-    },
-    {
-     "name": "GM_MAX_TASKS",
-     "value": "1024",
-     "meaning": "(window, picture) pairs per call"
-    }
-   ],
-   "decisions": [
-    {
-     "date": "2026-10-27",
-     "what": "Build a Direct3D 11 backend behind the rf_* contract, answers exact, off by default",
-     "why": "The user asked for it; at the card's idle clocks it was slower than the C (5 vs 2.1 ms)."
-    },
-    {
-     "date": "2026-10-27",
-     "what": "Lowest GPU thread priority and sending each frame's matches ahead of its look",
-     "why": "Without priority the game's late draws rose; waiting for the round trip made the step longer."
-    }
-   ],
-   "gotchas": [
-    "Every answer must equal the CPU's: never pick the best by the approximate score alone.",
-    "A device removed turns the GPU off for the context's life; a late call sends the next second's calls to the CPU.",
-    "Built without the Windows SDK's Direct3D headers the GPU path is only 'off' (why 6), the rest of the DLL unchanged."
-   ],
-   "tests": [
-    "tests/test_gpumatch.py"
-   ]
-  },
-  {
-   "path": "gamelab/gpumatch.hlsl",
-   "title": "gpumatch.hlsl: the compute shaders",
-   "tagline": "Three cs_5_0 passes: prep, match, choose",
-   "summary": "The GPU side of the re-find matches: per place of a window and a picture, exact uint32 sums (STI, S1_c, S2) and an approximate float32 score; then each region's candidates near its highest score. Compiled at run time from a C string native.py embeds in the DLL.",
-   "details_md": "**Exactness.** STI is summed in float32 partial sums of at most `CHUNK` = 64 pixels of a mask run: each product is an integer at most 255^2, a partial sum at most 64 x 3 x 255^2 = 12,484,800 < 2^24, so every float32 step is an exact integer, each then added into a uint. S1_c and S2 come from each window row's prefix sums, a mask run at a time. N and B are built in 64-bit integers made of two uints; s~ = N / sqrt(A B) in float32 (-1 where B is 0), within 2^-14 of the float32 score (at most 1.8e-7 measured over 42.7 M places).\n\n**The passes** (one dispatch each, one submission a frame):\n- `prep` (128 threads a group): each window's rows as packed pixels (R | G << 8 | B << 16) and uint4 prefix sums, laid out in `RUN` = 4 planes (column c at plane c % 4) so a warp's loads are side by side; tasks' records cleared.\n- `match` (`GROUP` = 64 threads, RUN = 4 places side by side a thread): the sums, s~, and the highest s~ of the task and of its near sub-rectangle via `InterlockedMax` on an orderable key (`key_of`). Reads prep's output through read-only views (cached). A frame sent ahead writes only each place's key.\n- `choose`: each place within `band` (2 GM_EPS) of its region's highest goes to that region's candidates (at most `kcand`).\n\nAt the RTX 3080's idle clocks (P8, 210 MHz) a crowd's call took 5.15 ms of GPU time as first built and 2.37 after the plane layout and packing (match 2.08, prep 0.21); clocked up 0.34.",
-   "lines": 264,
-   "key_items": [
-    {
-     "name": "match",
-     "kind": "function",
-     "line": 136,
-     "signature": "[numthreads(GROUP, 1, 1)] void match(uint3 g : SV_GroupID, uint3 l : SV_GroupThreadID)",
-     "summary": "Per place: exact sums, s~, and the region maxima by atomic max on keys."
-    },
-    {
-     "name": "prep",
-     "kind": "function",
-     "line": 74,
-     "signature": "[numthreads(128, 1, 1)] void prep(uint3 g : SV_GroupID, uint3 l : SV_GroupThreadID)",
-     "summary": "Window rows to packed pixels and prefix sums in 4 planes; task records cleared."
-    },
-    {
-     "name": "choose",
-     "kind": "function",
-     "line": 228,
-     "signature": "[numthreads(GROUP, 1, 1)] void choose(uint3 g : SV_GroupID, uint3 l : SV_GroupThreadID)",
-     "summary": "Places within the band of their region's highest become candidates."
-    },
-    {
-     "name": "Frame",
-     "kind": "class",
-     "line": 33,
-     "signature": "cbuffer Frame : register(b0) { uint ntask, nwin, cn, kcand; float band; uint ahead; uint2 unused; }",
-     "summary": "Per-call constants: counts, channels, candidate cap, band, ahead flag."
-    },
-    {
-     "name": "key_of",
-     "kind": "function",
-     "line": 129,
-     "signature": "uint key_of(float s)",
-     "summary": "Maps a float to a uint that orders as the floats do, for InterlockedMax."
-    },
-    {
-     "name": "CHUNK",
-     "kind": "constant",
-     "line": 30,
-     "signature": "#define CHUNK 64",
-     "summary": "Pixels per float32 partial sum (keeps every step an exact integer)."
-    },
-    {
-     "name": "RUN",
-     "kind": "constant",
-     "line": 31,
-     "signature": "#define RUN 4",
-     "summary": "Places side by side per thread (8 and 1 were slower)."
-    },
-    {
-     "name": "GROUP",
-     "kind": "constant",
-     "line": 29,
-     "signature": "#define GROUP 64",
-     "summary": "Threads per group (gpumatch.c's GM_GROUP)."
-    }
-   ],
-   "inputs": [
-    "pictures, mask runs, window bytes, tasks and groups uploaded by gpumatch.c"
-   ],
-   "outputs": [
-    "per-task records (highest keys, candidate counts) and candidates with their sums, or per-place keys when sent ahead"
-   ],
-   "uses": [],
-   "files_io": [],
-   "concurrency": "GPU compute: thousands of threads per dispatch; region maxima via InterlockedMax per thread (a groupshared reduction lost updates and was replaced).",
-   "tunables": [
-    {
-     "name": "GROUP",
-     "value": "64",
-     "meaning": "threads a group"
-    },
-    {
-     "name": "CHUNK",
-     "value": "64",
-     "meaning": "pixels per exact float partial sum"
-    },
-    {
-     "name": "RUN",
-     "value": "4",
-     "meaning": "places per thread"
-    }
-   ],
-   "decisions": [
-    {
-     "date": "2026-10-27",
-     "what": "Each thread does its own atomic max instead of a groupshared reduction",
-     "why": "The reduction lost a group's maximum now and then with 4 or 8 places a thread."
-    },
-    {
-     "date": "2026-10-27",
-     "what": "Rows laid out in 4 planes, pixels packed, the picture read four at a load",
-     "why": "Halved the GPU time at idle clocks (5.15 -> 2.37 ms a call)."
-    }
-   ],
-   "gotchas": [
-    "Pictures over 128x128 would overflow uint32 sums: gpumatch.c never sends them.",
-    "native.py embeds this file as a C string at build time, so editing it changes the DLL's hash and forces a rebuild."
-   ],
-   "tests": [
-    "tests/test_gpumatch.py"
    ]
   },
   {
@@ -2967,7 +2677,7 @@
   {
    "name": "Files",
    "module": "gamelab/paths.py",
-   "line": 79,
+   "line": 76,
    "summary": "A character's own files: attribute names from MINE resolve to the thief's paths or to lab/characters/<folder>/.",
    "fields": [
     {
@@ -3043,7 +2753,7 @@
   {
    "name": "Masked",
    "module": "gamelab/native.py",
-   "line": 484,
+   "line": 369,
    "summary": "A template and mask made ready for the C masked match (mm_prepare's buffer); perception.match keeps one per template.",
    "fields": [
     {
@@ -3066,8 +2776,8 @@
   {
    "name": "RfJob",
    "module": "gamelab/native.py",
-   "line": 577,
-   "summary": "One monster to re-find in a frame's one-call re-finds (native.c's contract); built by perception.mobs.",
+   "line": 462,
+   "summary": "One job of rf_*'s one call: pictures over a window (native.c's contract; made for a monster re-found, the search's matches since S0), built by perception.mobs._matches.",
    "fields": [
     {
      "name": "id",
@@ -3099,8 +2809,8 @@
   {
    "name": "RfOut",
    "module": "gamelab/native.py",
-   "line": 584,
-   "summary": "What rf_* found for one job, read back by MobDetector.refind_all.",
+   "line": 469,
+   "summary": "What rf_* found for one job, read back by perception.mobs._matches.",
    "fields": [
     {
      "name": "tpl, score, x, y",
@@ -3400,56 +3110,6 @@
    ]
   },
   {
-   "id": "refinds-one-call",
-   "title": "A frame's re-finds in one C call",
-   "summary": "Every followed monster is re-found each frame in one native call on the C's own threads, optionally answered from the GPU, with Python's per-job work done as answers arrive.",
-   "trigger": "The frame step (localization.worldstate) asks the monster detector to re-find every track in a new frame.",
-   "steps": [
-    {
-     "module": "gamelab/perception/mobs.py",
-     "symbol": "MobDetector._in_c",
-     "text": "On first use makes native.Refinds(ready pictures, threads): native.lib() builds/loads native.c's DLL if needed; rf_open_as makes the context, the thread pool and, if gm_on, the GPU starter.",
-     "process": "perception service"
-    },
-    {
-     "module": "gamelab/native.py",
-     "symbol": "Refinds.start",
-     "text": "Takes the context's lock and calls rf_start with the frame, the RfJob array, the picture lists, THRESHOLD, REFIND_GOOD and NEAR_GOOD (and the token of a call sent ahead).",
-     "process": "perception service"
-    },
-    {
-     "module": "gamelab/native.c",
-     "symbol": "rf_start",
-     "text": "Validates the jobs, orders them largest first and wakes the pool; with the GPU on, gpumatch.c's gm_rf_send submits every window and picture in one submission.",
-     "process": "perception service + C pool threads"
-    },
-    {
-     "module": "gamelab/native.c",
-     "symbol": "rf_window",
-     "text": "For each job: the near window first (memo, else first pictures then next ones by the contract), the full window if the near answer isn't good enough.",
-     "process": "C pool threads"
-    },
-    {
-     "module": "gamelab/gpumatch.c",
-     "symbol": "gm_answer",
-     "text": "With the GPU: a window's candidates within 2 GM_EPS of its best approximate score are scored exactly on the CPU; anything else is matched by the CPU (rf_best).",
-     "process": "C pool threads"
-    },
-    {
-     "module": "gamelab/native.c",
-     "symbol": "rf_next",
-     "text": "Hands each finished job's index back; Python checks the kind and starts fallbacks meanwhile, and the caller's thread matches a job itself when none is in.",
-     "process": "perception service"
-    },
-    {
-     "module": "gamelab/native.c",
-     "symbol": "rf_end",
-     "text": "Called once the caller is done: every job finished, memos of ids not in the call dropped (unless keep), the lock released by Refinds.end.",
-     "process": "perception service"
-    }
-   ]
-  },
-  {
    "id": "who-plays",
    "title": "Who plays: from --character to her files",
    "summary": "A process resolves its character once, before physics loads, and every layer then reads the same profile.",
@@ -3495,8 +3155,7 @@
   }
  ],
  "not_done": [
-  "The re-finds' GPU backend is off by default (lab/GPU or GAMELAB_GPU switch it on): at the RTX 3080's idle clocks it answers later than the C, and the cores it frees made nothing measurably smoother (README, The re-finds' matches on the GPU; The re-finds' GPU, twice as fast).",
-  "Matching on the captured texture itself (zero-copy from DXGI to the GPU backend) is left undone: exact, but for live only (README, The re-finds' GPU, twice as fast).",
+  "native.c's rf_* keeps the deleted re-finds' near window, next-frames stage, `ngood` and `keep`, and the memo (1.2% of the search's jobs): S5's native pass decides their trim with budget.py before and after.",
   "capture's `[capture] fence` (waiting for the copy on an ID3D11Fence) is off by default and not tried live yet.",
   "window.SWITCH_FALLBACK (SwitchToThisWindow) is on but untried in game.",
   "The magician's lock, delays, damage, miss, wand, pet and priors are placeholders until live measurements (classes/magician.py PLACEHOLDERS).",

@@ -18,11 +18,10 @@ Rules: every claim about the code carries `evidence`: `[{ "path": "gamelab/contr
 may be "" for a plain statement). Never invent; the code wins over README prose. Plain English for an engineer new to
 the codebase; Markdown in `*_md` fields. Process ids: use these, and add a new one to entrypoints.json only if none fits:
 `player` (the elevated key player), `perceive` (the perception service), `hunt` (any hunting command: hunt, tour,
-grind, nav, probe, patrol...), `pet` (`pet --every`, the pet feeder and its guard), `park` (`nav --park`), `minimap`
+grind, nav, patrol...), `pet` (`pet --every`, the pet feeder and its guard), `park` (`nav --park`), `minimap`
 (the mini-map window and/or `web`), `lie-tracker` (the service's mini-game tracker child), `partwriter` (the
-recording's part writer child), `recorder` (the old `gamelab recorder`), `tools` (short commands: stop, clear-alarm,
-snap, spot, keys, ...), `helper` (`python -m maplehelper`, the original combo app), plus the outside ids `game`,
-`user`, `windows`, `babysitter`, `phone`, `cloudflare`, `claude`.
+recording's part writer child), `tools` (short commands: stop, clear-alarm, snap, spot, keys, save-recent, ...),
+plus the outside ids `game`, `user`, `windows`, `babysitter`, `phone`, `cloudflare`, `claude`.
 
 ```jsonc
 // entrypoints.json

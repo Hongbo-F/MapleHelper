@@ -113,8 +113,8 @@ def spots(model: MapModel, target: int, danger: Danger | None = None) -> list[Sp
     """Places to shoot platform `target` from, best first: safe ones (no spawns where she stands),
     then by their score (how much of the target platform is in reach, less DANGER_WEIGHT times the danger there,
     with `danger`). Worked out once per map and platform (`_KEPT`), and again if what reach's answers that coverage
-    goes by are switched (`_switches`: a test switches reach.WALLS_BLOCK or puts the other answers in its world, as
-    the in-game probes did for their run until S0)."""
+    goes by are switched (`_switches`: attack.magic.apply switches reach.WALLS_BLOCK and most of the others for the
+    magician, and a test may too, as the in-game probes did for their run until S0)."""
     return list(_kept(model, ("spots", target, *_her(danger), *_switches()),
                       lambda: tuple(_spots(model, target, danger))))
 
@@ -139,11 +139,11 @@ def _her(danger: Danger | None) -> tuple:
 
 # spots' answers by id(model), with the model (kept, so its id can't go to another one while it's here) and
 # the answers by what they are, target platform, her (_her) and reach's switches (_switches). They depend on the
-# map, on what stops a star (her own foothold group's walls, unless a test switches that off; and by which line,
-# reach.LINE), on what the attack picks (the search's window, the claw, the old ramp: coverage's shot_dx) and on her
-# (the danger), and take 3.6 ms a platform to work out (with the danger, every ground of Tree Dungeon 1.1 s at the
-# hunt loop's first look): the hunt loop asked for every hunting ground's after most looks (its rate rule, and the
-# 'hunt' record for the mini-map), 30-60 ms between a look and her next keys.
+# map, on what stops a star (her own foothold group's walls, unless the magician's constants, attack.magic.apply,
+# or a test switch that off; and by which line, reach.LINE), on what the attack picks (the search's window, the claw,
+# the old ramp: coverage's shot_dx) and on her (the danger), and take 3.6 ms a platform to work out (with the danger,
+# every ground of Tree Dungeon 1.1 s at the hunt loop's first look): the hunt loop asked for every hunting ground's
+# after most looks (its rate rule, and the 'hunt' record for the mini-map), 30-60 ms between a look and her next keys.
 _KEPT: dict[int, tuple[MapModel, dict[tuple, object]]] = {}
 MODELS_KEPT = 4  # maps whose spots are kept (a run has one; tests make many)
 

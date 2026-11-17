@@ -4,7 +4,7 @@
   "title": "Attack: which monster, from where, and how",
   "tagline": "Pure fight decisions: whom to hit, where to stand, which move, which attack.",
   "summary": "The attack layer turns positions on the map into fighting decisions, without pressing keys or reading the clock. It ports the game client's own targeting rules (reach), decides the next move up close or at range (stance), picks the monster to hit (target) and the attack to use (choice), and measures how dangerous a place is (danger) to choose where to stand (spots, ropes) and what a knock-back costs (knock). The behavior layer calls it every look; control turns its answers into keys.",
-  "details_md": "**Where it sits.** Each look, perception and localization produce a `Scene` (her place, the monsters placed on platforms). `behavior` (the fight loop, the hunt loop, grinding) asks this layer what to do and hands the answer to `control.actions`. The layer may import only perception, localization and motion (`tests/test_architecture.py`), and nothing in it reads the clock, starts a thread or touches a file: the functions are computations over map units, so the simulator and the tests run exactly the same decisions as the live game. The only state is in-memory caches (per map or platform) and `magic`'s process-wide swap of module constants; the only outside reads are two environment switches in `stance` (`GAMELAB_JUMP_ASIDE`, `GAMELAB_HOP_UP`).\n\n**The foundation is reach** (`reach.py`): the game client's targeting ported from RustMS's v83 client and checked against live logs. A ground attack first swipes with the claw if a monster is in its 65-unit box, else the star's banded search (bands 20 wide from 65 to 400 ahead, windows widening 1 unit up and down per 4 ahead) picks the first body it overlaps, and one line from 28 units over her feet to that pick must not cross her own floor going down or a wall of her foothold group. From a jump the same search runs from wherever her feet are at the attack's start. `reach.shots` lists every jump and attack key that surely hits each monster.\n\n**The move** (`stance.py`): `stance()` for a group and `decide()` for one target return a small *act* tuple (throw, jump-throw, jump back, step away, close in, wait). Since 2026-10-27 every decision is made for the moment her attack will actually start (`Pace`): her remaining attack lock, the look's age and each monster's walk from its track. Up close she escapes by least danger, throws only where the attack surely takes the monster, or steps to where the next one will; at range she picks the side to throw, a passing jump, or a jump shot when nothing on the ground reaches.\n\n**The monster and the attack** (`target.py`, `choice.py`): the target-first planner (2026-11-04) scores every monster as (chance it's there) x EXP / (time to an attack + time to kill), keeps its pick unless another scores 1.3x as much, switches for one coming at her, and plans the next. With it on, behavior hands the stance that one monster as `wanted` and the rest as `among`, so the stance decides the move against the chosen target only. The attack choice uses Lucky Seven unless MP is short, nothing is seen in the throw's way, or the regular attack would finish the monster about as fast, reckoning a monster's HP left as a probability distribution.\n\n**Danger and places** (`danger.py`, `spots.py`, `ropes.py`, `knock.py`): danger is the expected share of her HP touches take soon at a place, from each kind's touch damage (game formula) and how soon it can walk to her, summed over seen monsters and unexplained spawn points. It sets how near a hard-hitting monster may come (`keep_off`: a Horny Mushroom 169 units), scores shooting spots (coverage minus danger), picks rope heights, and guards against respawns. `knock` flies a touch's knock-back like the simulator and prices it in EXP; it is built but not yet wired into decisions.\n\n**Characters.** The thief's values are the module constants. For the magician, `magic.apply` overwrites reach's search constants and several stance switches at the start of a hunting command (her Magic Claw: 50 to 300 ahead, nothing stops it, never cast mid-jump), the quick way the user asked for on 2026-10-28.\n\n**How it's tuned.** Almost every rule is a module constant or boolean switch with its evidence in a comment: live telemetry hours on Tree Dungeon, frame-by-frame clip reviews, and paired simulator runs. Switches let a rule be turned off to reproduce the earlier behaviour for A/B runs and golden traces.",
+  "details_md": "**Where it sits.** Each look, perception and localization produce a `Scene` (her place, the monsters placed on platforms). `behavior` (the fight loop, the hunt loop, grinding) asks this layer what to do and hands the answer to `control.actions`. The layer may import only perception, localization and motion (`tests/test_architecture.py`), and nothing in it reads the clock, starts a thread or touches a file: the functions are computations over map units, so the simulator and the tests run exactly the same decisions as the live game. The only state is in-memory caches (per map or platform) and `magic`'s process-wide swap of module constants; the only outside reads are two environment switches in `stance` (`GAMELAB_JUMP_ASIDE`, `GAMELAB_HOP_UP`).\n\n**The foundation is reach** (`reach.py`): the game client's targeting ported from RustMS's v83 client and checked against live logs. A ground attack first swipes with the claw if a monster is in its 65-unit box, else the star's banded search (bands 20 wide from 65 to 400 ahead, windows widening 1 unit up and down per 4 ahead) picks the first body it overlaps, and one line from 28 units over her feet to that pick must not cross her own floor going down or a wall of her foothold group. From a jump the same search runs from wherever her feet are at the attack's start. `reach.shots` lists every jump and attack key that surely hits each monster.\n\n**The move** (`stance.py`): `stance()` for a group and `decide()` for one target return a small *act* tuple (throw, jump-throw, jump back, step away, close in, wait). Since 2026-10-27 every decision is made for the moment her attack will actually start (`Pace`): her remaining attack lock, the look's age and each monster's walk from its track. Up close she escapes by least danger, throws only where the attack surely takes the monster, or steps to where the next one will; at range she picks the side to throw, a passing jump, or a jump shot when nothing on the ground reaches.\n\n**The monster and the attack** (`target.py`, `choice.py`): the target-first planner (2026-11-04) scores every monster as (chance it's there) x EXP / (time to an attack + time to kill), keeps its pick unless another scores 1.3x as much, switches for one coming at her, and plans the next. With it on, behavior hands the stance that one monster as `wanted` and the rest as `among`, so the stance decides the move against the chosen target only. The attack choice uses Lucky Seven unless MP is short, nothing is seen in the throw's way, or the regular attack would finish the monster about as fast, reckoning a monster's HP left as a probability distribution.\n\n**Danger and places** (`danger.py`, `spots.py`, `ropes.py`): danger is the expected share of her HP touches take soon at a place, from each kind's touch damage (game formula) and how soon it can walk to her, summed over seen monsters and unexplained spawn points. It sets how near a hard-hitting monster may come (`keep_off`: a Horny Mushroom 169 units), scores shooting spots (coverage minus danger), picks rope heights, and guards against respawns. `knock.py`, which flew a touch's knock-back like the simulator and priced it in EXP, never wired into decisions, was deleted in S0 (its findings stay in the README's 'Her knock landings').\n\n**Characters.** The thief's values are the module constants. For the magician, `magic.apply` overwrites reach's search constants and several stance switches at the start of a hunting command (her Magic Claw: 50 to 300 ahead, nothing stops it, never cast mid-jump), the quick way the user asked for on 2026-10-28.\n\n**How it's tuned.** Almost every rule is a module constant or boolean switch with its evidence in a comment: live telemetry hours on Tree Dungeon, frame-by-frame clip reviews, and paired simulator runs. Switches let a rule be turned off to reproduce the earlier behaviour for A/B runs and golden traces.",
   "groups": [
     {
       "id": "reach",
@@ -36,12 +36,11 @@
     {
       "id": "places",
       "title": "Danger and safe places",
-      "summary": "How badly she can be touched at a place, where to stand to shoot, ropes as refuges, and where a knock leaves her.",
+      "summary": "How badly she can be touched at a place, where to stand to shoot, and ropes as refuges.",
       "modules": [
         "gamelab/attack/danger.py",
         "gamelab/attack/spots.py",
-        "gamelab/attack/ropes.py",
-        "gamelab/attack/knock.py"
+        "gamelab/attack/ropes.py"
       ]
     }
   ],
@@ -51,7 +50,7 @@
       "title": "Package charter",
       "tagline": "The attack package's one-paragraph purpose and its import rule.",
       "summary": "Holds only a docstring: attack is 'which monster to shoot, from where, and how (a throw, a jump-throw, a jump back)'. It names reach, stance and spots as the core and states the layer rule: attack may import perception, localization, motion and the shared modules.",
-      "details_md": "Seven lines, no code. The import rule it states is enforced by `tests/test_architecture.py`, whose table allows the `attack` layer `{perception, localization, motion}` (the shared modules such as `gamelab/directions.py` and `gamelab/character.py` are allowed to every layer). That rule is why the attack layer is **pure**: nothing in it presses a key, reads the clock or touches a file; the `behavior` layer calls it and `control` carries its answers out.\n\nThe docstring is older than some of the package: `target`, `danger`, `knock`, `choice`, `magic` and `ropes` were added later and are not named in it. The real entry points are the modules themselves: behavior imports `gamelab.attack.stance`, `reach`, `target` and the rest directly; nothing is re-exported here.",
+      "details_md": "Seven lines, no code. The import rule it states is enforced by `tests/test_architecture.py`, whose table allows the `attack` layer `{perception, localization, motion}` (the shared modules such as `gamelab/directions.py` and `gamelab/character.py` are allowed to every layer). That rule is why the attack layer is **pure**: nothing in it presses a key, reads the clock or touches a file; the `behavior` layer calls it and `control` carries its answers out.\n\nThe docstring is older than some of the package: `target`, `danger`, `choice`, `magic` and `ropes` were added later and are not named in it. The real entry points are the modules themselves: behavior imports `gamelab.attack.stance`, `reach`, `target` and the rest directly; nothing is re-exported here.",
       "lines": 7,
       "key_items": [],
       "inputs": [],
@@ -75,7 +74,7 @@
       "title": "Reach",
       "tagline": "The game client's targeting, ported: claw swipe, star search, line of sight, jump shots.",
       "summary": "Answers 'would an attack from here hit that monster?' the way the game client decides it: the claw swipes anything in its box up close, else the star's banded target search picks the first body it overlaps, and one line from her to that pick is checked against walls and floors. It also lists every jump and attack key that surely hits each monster from where she stands (`shots`, `Coverage`). Everything else in the layer measures reach through this module.",
-      "details_md": "**Measured facts it starts from** (Thicket Around the Beach II): a star flies 400 map units, hits monsters 60 units below or above her, leaves her about 530 ms after the key and flies about 690 units/s. What it hits is decided when the attack **starts** (about 65 ms after the key), from the monsters' bodies in the game data; the flying star is only a picture.\n\n**From the ground, two stages** (a port of the v83 client's decompiled shot code as RustMS has it, cross-checked against meowdb's pages):\n\n1. **The claw first.** Each attack takes one of two stab stances at random (`CLAW_STANCES`: stabO1, stabO2). Its box from the game data is cut to `CLAW_FAR` (65) ahead. The nearest monster whose body reaches into it is swiped (9-11 damage, no star), on her level or not: the client has no level gate. `claw_edge(half)` = 65 + half its width + `CLAW_MARGIN` (12) is how far off a monster must be for a throw to be a star: a pig 111, an Orange Mushroom 109, a slime or a Green/Horny Mushroom 105, a snail 96.\n2. **The star's search.** Bands `SEARCH_STEP` (20) wide from `SEARCH_START` (65) to `STAR_RANGE` (400): 17 bands. Band k's window runs from 12 - 5k to 44 + 5k units above her feet (centred on `SHOT_H` = 28, the client's own constant). The star goes to a body overlapping the **first** band any body overlaps. Within that band the client takes the monster that entered the map first, which can't be seen, so `take_chances` splits it evenly.\n\n`ground_sure(half)` packages this as the nearest and farthest a ground attack surely takes a level monster: (claw_edge, `SHOT_RANGE` 410). `shot_dx` gives the nearest sideways for one off her level (60 below, an Orange Mushroom from 113, a pig 151, a snail 246). `can_shoot` is band and distance only; `can_hit` adds terrain and shielding and is the call almost everyone makes.\n\n**What stops a star** (`LINE` = 'v83', the default since 2026-10-21): one line, from `SHOT_H` above her feet to where the star hits the picked monster's body (`hit_point`). A floor of any foothold group stops it going **down** through, so her own platform blocks a star at a monster below unless she stands near enough its end. Walls stop it only if they belong to her own foothold group and only going in at their outer face (`faces`). `sight_stop` is the port of RustMS's `blocked`, including the corner rule; since 2026-11-01 footholds are found through a 64-unit grid (`_Sight`, `SIGHT_CELL`). Because the client checks only its pick's line, a monster picked first whose line is stopped **shields** everything behind it (`shielded`). `clear_length` is a numpy-vectorised version that `spots` uses over tens of thousands of lines.\n\n**From a jump** (`AIR_MODEL` = 'search' since 2026-10-27): the same search from wherever her feet are when the attack starts, with no claw. `air_sure` requires the pick to hold `AIR_MARGIN` (6) deep at both ends of the decide lag. Keyed 40 ms after the jump key (her feet 21-26 up) a Green or Horny Mushroom on her level is surely picked from 44 ahead; keyed 120 ms (an air turn, feet 52-56 up), only from 144.\n\n**Every shot from here** (`shots` -> `Coverage`): for each wanted monster a ground Shot if `can_hit`, and for each jump kind (`up`, `forward`, `back`) and side, two attack keys a jump (the user's, 2026-11-01): the soonest (`KEY_FIRST_MS` 40, or a turn's 120) and the top's (`TOP_KEY_MS` 278). A key is sure only if keying it 15 ms sooner or later (checked every 5 ms) picks the same monster with a clear line; the jitter room (`JITTER_FIRST_MS` 15 later, `JITTER_TOP_MS` 20 either way) is narrowed to where that holds. Landings and their variants come from `motion.physics`. `key_pick` says what an attack starting now would take ('claw', 'star', 'stopped', 'nothing'): the hunter logs it at every key and stance's jump-aside asks it.\n\nSeveral module constants are switches kept for probes and A/B runs (`WALLS_BLOCK`, `LINE`, `UP_BY_SEARCH`, `RAMP_BELOW`, `AIR_SEARCH`, `CLIENT_HIT_POINT`), and `attack.magic` overwrites the search constants for the magician at a command's start.",
+      "details_md": "**Measured facts it starts from** (Thicket Around the Beach II): a star flies 400 map units, hits monsters 60 units below or above her, leaves her about 530 ms after the key and flies about 690 units/s. What it hits is decided when the attack **starts** (about 65 ms after the key), from the monsters' bodies in the game data; the flying star is only a picture.\n\n**From the ground, two stages** (a port of the v83 client's decompiled shot code as RustMS has it, cross-checked against meowdb's pages):\n\n1. **The claw first.** Each attack takes one of two stab stances at random (`CLAW_STANCES`: stabO1, stabO2). Its box from the game data is cut to `CLAW_FAR` (65) ahead. The nearest monster whose body reaches into it is swiped (9-11 damage, no star), on her level or not: the client has no level gate. `claw_edge(half)` = 65 + half its width + `CLAW_MARGIN` (12) is how far off a monster must be for a throw to be a star: a pig 111, an Orange Mushroom 109, a slime or a Green/Horny Mushroom 105, a snail 96.\n2. **The star's search.** Bands `SEARCH_STEP` (20) wide from `SEARCH_START` (65) to `STAR_RANGE` (400): 17 bands. Band k's window runs from 12 - 5k to 44 + 5k units above her feet (centred on `SHOT_H` = 28, the client's own constant). The star goes to a body overlapping the **first** band any body overlaps. Within that band the client takes the monster that entered the map first, which can't be seen, so `take_chances` splits it evenly.\n\n`ground_sure(half)` packages this as the nearest and farthest a ground attack surely takes a level monster: (claw_edge, `SHOT_RANGE` 410). `shot_dx` gives the nearest sideways for one off her level (60 below, an Orange Mushroom from 113, a pig 151, a snail 246). `can_shoot` is band and distance only; `can_hit` adds terrain and shielding and is the call almost everyone makes.\n\n**What stops a star** (`LINE` = 'v83', the default since 2026-10-21): one line, from `SHOT_H` above her feet to where the star hits the picked monster's body (`hit_point`). A floor of any foothold group stops it going **down** through, so her own platform blocks a star at a monster below unless she stands near enough its end. Walls stop it only if they belong to her own foothold group and only going in at their outer face (`faces`). `sight_stop` is the port of RustMS's `blocked`, including the corner rule; since 2026-11-01 footholds are found through a 64-unit grid (`_Sight`, `SIGHT_CELL`). Because the client checks only its pick's line, a monster picked first whose line is stopped **shields** everything behind it (`shielded`). `clear_length` is a numpy-vectorised version that `spots` uses over tens of thousands of lines.\n\n**From a jump** (`AIR_MODEL` = 'search' since 2026-10-27): the same search from wherever her feet are when the attack starts, with no claw. `air_sure` requires the pick to hold `AIR_MARGIN` (6) deep at both ends of the decide lag. Keyed 40 ms after the jump key (her feet 21-26 up) a Green or Horny Mushroom on her level is surely picked from 44 ahead; keyed 120 ms (an air turn, feet 52-56 up), only from 144.\n\n**Every shot from here** (`shots` -> `Coverage`): for each wanted monster a ground Shot if `can_hit`, and for each jump kind (`up`, `forward`, `back`) and side, two attack keys a jump (the user's, 2026-11-01): the soonest (`KEY_FIRST_MS` 40, or a turn's 120) and the top's (`TOP_KEY_MS` 278). A key is sure only if keying it 15 ms sooner or later (checked every 5 ms) picks the same monster with a clear line; the jitter room (`JITTER_FIRST_MS` 15 later, `JITTER_TOP_MS` 20 either way) is narrowed to where that holds. Landings and their variants come from `motion.physics`. `key_pick` says what an attack starting now would take ('claw', 'star', 'stopped', 'nothing'): the hunter logs it at every key and stance's jump-aside asks it.\n\nSeveral module constants are switches kept for A/B runs (and, until S0, the in-game probes) (`WALLS_BLOCK`, `LINE`, `UP_BY_SEARCH`, `RAMP_BELOW`, `AIR_SEARCH`, `CLIENT_HIT_POINT`), and `attack.magic` overwrites the search constants for the magician at a command's start.",
       "lines": 1357,
       "key_items": [
         {
@@ -286,7 +285,7 @@
         {
           "name": "WALLS_BLOCK",
           "value": "True",
-          "meaning": "decisions respect what stops a star; probes switch it off to measure"
+          "meaning": "decisions respect what stops a star; the magician's off (attack.magic), and tests switch it"
         },
         {
           "name": "UP_BY_SEARCH",
@@ -296,7 +295,7 @@
         {
           "name": "RAMP_BELOW",
           "value": "True",
-          "meaning": "between her level and 60 below, keep the older, more cautious ramp until a probe settles it"
+          "meaning": "between her level and 60 below, keep the older, more cautious ramp until it's measured in game (open: no probe since S0)"
         },
         {
           "name": "CLIENT_HIT_POINT",
@@ -372,7 +371,7 @@
         }
       ],
       "gotchas": [
-        "SEARCH_TOP0 (44) is the client's value but the shot logs lean to 21; the comment calls it 'the one number to change (to 21)' if the top-60 probe finds the lower top. Too high has her throw at monsters above her the star doesn't take.",
+        "SEARCH_TOP0 (44) is the client's value but the shot logs lean to 21; the comment calls it 'the one number to change (to 21)' if throws at a pig 60 above find the lower top (open: the top-60 probe went with `probe` in S0). Too high has her throw at monsters above her the star doesn't take.",
         "Within the first band the client takes whichever monster entered the map first, which can't be seen: take_chances splits the star evenly, so a 'sure' pick only exists when a monster is alone in its band.",
         "The claw has no level gate: a monster above or below her whose body reaches into the stab box is swiped instead of shot.",
         "magic.apply overwrites this module's constants at runtime and patches can_hit/can_shoot's default `reach` via __defaults__ (bound at import). Code that copied a constant by name at import keeps the thief's value unless magic swaps that copy too (it does for spots.SHOT_RANGE).",
@@ -394,7 +393,6 @@
         "tests/test_kill_credit.py",
         "tests/test_landing.py",
         "tests/test_magician_hunt.py",
-        "tests/test_probe.py",
         "tests/test_sim.py",
         "tests/test_stance_aside.py",
         "tests/test_target.py",
@@ -773,7 +771,7 @@
         "MAX_MOVES only counts where something on the map is a danger (danger.any); on the first map stance behaves as before.",
         "Only ('back', side, units, AWAY) counts toward MAX_MOVES; _step_from_under's and held_step's steps have no AWAY.",
         "By danger alone a step away always beat a jump back or a throw (it goes 120 to the jump's 95), so ESCAPE_THROW (a guess) biases toward throwing.",
-        "stance's knock model (end_drop looking 5 units past an end, margins of 25, 50, 100) disagrees with attack.knock's flown model; the README says replacing it is the planner's work.",
+        "stance's knock model (end_drop looking 5 units past an end, margins of 25, 50, 100) disagrees with the knock flown as the simulator's world flies it (knock.py's, deleted in S0; the README's 'Her knock landings' keeps the findings); replacing it is the planner's work.",
         "Per-platform caches (_MOVES, _DROPS) are keyed by id(model) and keep the model itself so its id can't be reused while cached; cleared past 4096 entries.",
         "SMALL_STEP_END is only used when SNAIL_FAR_END is on, which it isn't."
       ],
@@ -1419,7 +1417,7 @@
         }
       ],
       "gotchas": [
-        "The caches are keyed on reach's switches (_switches) because probes flip reach.WALLS_BLOCK for their run; anything else that changes reach's behaviour without being in that tuple would leave stale spots.",
+        "The caches are keyed on reach's switches (_switches) because attack.magic.apply flips reach.WALLS_BLOCK and the search's edges for the magician, and tests flip them (the in-game probes did for their run until S0); anything else that changes reach's behaviour without being in that tuple would leave stale spots.",
         "spots.SHOT_RANGE is a copy imported from reach at import time; attack.magic swaps it explicitly for the magician.",
         "DANGER_WEIGHT is a guess: neither measured nor swept in the simulator.",
         "spot_for returns None when she isn't on a platform (no telling how far a spot is)."
@@ -1433,186 +1431,6 @@
         "tests/test_navigation.py",
         "tests/test_ropes.py",
         "tests/test_sim_tree.py"
-      ]
-    },
-    {
-      "path": "gamelab/attack/knock.py",
-      "title": "Knock",
-      "tagline": "Where a touch's knock-back leaves her, flown like the simulator, and what it costs.",
-      "summary": "Simulates a touch's knock-back exactly as the simulator's world does (270 units/s away and up, no steering, the game's walls, a slide to a stop or off an end) and tables the answers per platform for microsecond lookups. `cost` prices a knock off her platform in EXP: the time lost getting back plus the touches expected on the way. Built as the planner's knock term; not wired into decisions yet.",
-      "details_md": "**Why.** The arrival study of 2026-11-03 found that no decision priced where a touch's knock throws her and that the stack's knock models were wrong. The user: \"Motion planning should consider the current game situation and dynamically calculate the best action to perform\". This module is that knock term (prerequisite A); nothing decides by it yet.\n\n**The flight** (`fly`, `_launched`): from her feet at x on a platform, on the ground (`GROUND`) or mid-jump at a height (only the height matters: the world resets her upward speed), launched away from the monster at `KNOCK_VX` and up at `KNOCK_VY` (270 each). The push adds to her own sideways speed but not past the push (`pushed`): standing she flies off at 270; walking at the monster at her walk, at 270 less it (~120). Flown by `motion.physics.flight` (C code, the game's walls including group 0's, no arrow), with the map's outer platform ends as sides. On landing her speed is capped at her walk's, then braked a game step at a time (`body.ground_step`) to a stop, sliding off an end with no wall down onto what's under it; `slides` False models an attack playing as she lands (she stops where she lands). The answer is a `Flown`: the platform she rests on (None: out of the map), x, how far below her old floor, seconds, and whether she slid off.\n\n**The table** (`_Table`, `table`, `prepare`): per platform and her `Shoe`, every `GRID` (5) units from end to end, both sides, the ground and the `AIR` heights (10-70 every 10, and 77, her jump's top), standing and at her walk toward the monster (`TOWARD`). A row of ~45 flights is built the first time it's asked for (2-3 ms); `prepare` builds a whole map (~2.5 s for Tree Dungeon). Lookups (`flown`, `landing`) interpolate between grid points, heights and speeds where both neighbours rest on the same platform the same way, else take the nearer (~3 us; 5-10 us between heights or speeds). `from_state` flies any other state (mid-route, faster than her walk) directly (~40 us). `zone` measures how far in from an end a knock still takes her off.\n\n**The price** (`cost`): `FREE` if she stays on her platform (the flight and the walk back are the touch's own cost). Otherwise seconds lost = flight + the route planner's way back (`planner.arrive`, or `KNOCK_LOST_S` 30 s with none) + `HANG_S` (2 s) under each rope top on that way with a monster at it (`busy_tops`, within `TOP_REACH` 60), times her EXP rate; plus touches expected (`TOP_TOUCH` 0.95 per busy top, `touch_rate` a second elsewhere) times EXP a touch. Example from the README: knocked off 10 at -138 onto 13, 303 down, 0.79 s, way back 4.3 s: 62 EXP at 12.2 EXP/s, 113 with a Horny at the rope top.\n\n**Live check:** standing knocks agree with the table (rest x a median 0.2 short; resting platform the table's 92% of the time). Knocks while walking at the monster fly shorter live than the world's (28 units to rest against the table's 41).",
-      "lines": 385,
-      "key_items": [
-        {
-          "name": "landing",
-          "kind": "function",
-          "line": 325,
-          "signature": "def landing(model, platform, x, phase=GROUND, side=1, vx=0.0, slides=True) -> tuple[Platform | None, float, float]",
-          "summary": "Where a touch's knock from x on a platform puts her: (platform at rest or None, x, fall below her floor), from the table."
-        },
-        {
-          "name": "flown",
-          "kind": "function",
-          "line": 312,
-          "signature": "def flown(model, platform, x, phase=GROUND, side=1, vx=0.0, slides=True, shoe=None) -> Flown",
-          "summary": "landing's whole answer (seconds, slid) from the per-platform table, interpolated over x, height and speed."
-        },
-        {
-          "name": "fly",
-          "kind": "function",
-          "line": 154,
-          "signature": "def fly(model, platform, x, phase=GROUND, side=1, vx=0.0, slides=True, shoe=None) -> Flown",
-          "summary": "The same, worked out directly (~30 us) rather than looked up."
-        },
-        {
-          "name": "from_state",
-          "kind": "function",
-          "line": 168,
-          "signature": "def from_state(model, platform, x, y, vx, side, slides=True, shoe=None) -> Flown",
-          "summary": "A knock from any state the table doesn't hold: mid-move, past her platform's end, or faster than her walk (~40 us)."
-        },
-        {
-          "name": "cost",
-          "kind": "function",
-          "line": 361,
-          "signature": "def cost(model, planner, platform, x, landed, rate, touch_exp, *, busy=None, hang_s=HANG_S, top_touch=TOP_TOUCH, touch_rate=0.0, lost_s=KNOCK_LOST_S) -> Price",
-          "summary": "The EXP price of a knock landing her at `landed`: FREE on her platform, else seconds lost x rate + touches expected x EXP a touch."
-        },
-        {
-          "name": "Flown",
-          "kind": "dataclass",
-          "line": 82,
-          "signature": "@dataclass(frozen=True) class Flown(platform, x, fall, seconds, slid=False)",
-          "summary": "Where a knock leaves her; off(model, platform) says whether it took her off her place."
-        },
-        {
-          "name": "Price",
-          "kind": "dataclass",
-          "line": 98,
-          "signature": "@dataclass(frozen=True) class Price(exp, seconds=0.0, touches=0.0, back=0.0, hang=0.0, tops=0)",
-          "summary": "What a knock landing costs: EXP in all and its parts."
-        },
-        {
-          "name": "_launched",
-          "kind": "function",
-          "line": 187,
-          "signature": "def _launched(model, platform, x, y, vx, floor, shoe) -> tuple[Flown, Flown]",
-          "summary": "Flies the knock and slides her to rest (or off an end, down to what's under it); returns the sliding and the stopped-on-landing answers."
-        },
-        {
-          "name": "_Table",
-          "kind": "class",
-          "line": 225,
-          "signature": "class _Table(model, platform, shoe)",
-          "summary": "One platform's knocks by phase, side and speed, each row built on first use; at() interpolates."
-        },
-        {
-          "name": "prepare",
-          "kind": "function",
-          "line": 289,
-          "signature": "def prepare(model, shoe=None) -> None",
-          "summary": "Builds every platform's table now (a map's load) instead of at first lookup."
-        },
-        {
-          "name": "zone",
-          "kind": "function",
-          "line": 337,
-          "signature": "def zone(model, platform, end, phase=GROUND, vx=0.0, step=1.0, shoe=None) -> float",
-          "summary": "How far in from an end a knock toward it still takes her off the platform (0 at a wall)."
-        },
-        {
-          "name": "busy_tops",
-          "kind": "function",
-          "line": 350,
-          "signature": "def busy_tops(model, monsters, reach=TOP_REACH) -> Callable",
-          "summary": "cost's `busy` from the monsters seen: a climb is busy where one stands within reach of its top."
-        },
-        {
-          "name": "pushed",
-          "kind": "function",
-          "line": 139,
-          "signature": "def pushed(vx: float, side: int) -> float",
-          "summary": "Her sideways speed as a knock launches her: the push added to her speed, not past the push (the world's KNOCK_ADDS)."
-        }
-      ],
-      "inputs": [
-        "the map model and the platform she's on (localization.mapdata)",
-        "her movement physics and walls (motion.physics.flight, motion.body: fly, ground_step, wall_table, Shoe)",
-        "for cost: a route planner (arrive, plan), her EXP rate and the EXP a touch costs"
-      ],
-      "outputs": [
-        "Flown landings and Price costs for the planned knock term (no caller in gamelab yet; tests/test_knock.py exercises it)"
-      ],
-      "uses": [
-        "gamelab/localization/mapdata.py",
-        "gamelab/motion/body.py",
-        "gamelab/motion/physics.py"
-      ],
-      "files_io": [],
-      "concurrency": "",
-      "tunables": [
-        {
-          "name": "KNOCK_VX / KNOCK_VY",
-          "value": "270 / 270",
-          "meaning": "the knock's launch speed away and up (the simulator's, pinned by tests)"
-        },
-        {
-          "name": "GRID",
-          "value": "5.0",
-          "meaning": "map units between tabled x's"
-        },
-        {
-          "name": "AIR",
-          "value": "10, 20, ..., 70, 77",
-          "meaning": "mid-jump heights tabled (77 is her jump's top)"
-        },
-        {
-          "name": "TOWARD",
-          "value": "(0.0, 1.0)",
-          "meaning": "her speed at the monster as a share of her walk, tabled at both ends"
-        },
-        {
-          "name": "LIMIT",
-          "value": "4.0 s",
-          "meaning": "a flight longer than this means out of the map"
-        },
-        {
-          "name": "HANG_S",
-          "value": "2.0 s",
-          "meaning": "time under a rope top with a monster at it (the navigator's, the user's upper limit)"
-        },
-        {
-          "name": "TOP_TOUCH / TOP_REACH",
-          "value": "0.95 / 60",
-          "meaning": "chance of a touch at a busy rope top; how near the top a monster makes it busy"
-        },
-        {
-          "name": "KNOCK_LOST_S",
-          "value": "30.0 s",
-          "meaning": "the navigator's bound for a knock with no way back"
-        }
-      ],
-      "decisions": [
-        {
-          "date": "2026-11-03",
-          "what": "Knocks flown as the simulator's world flies them, tabled per platform and priced in EXP; nothing decides by it yet.",
-          "why": "The arrival study found no decision priced where a knock throws her; the user: 'Motion planning should consider the current game situation and dynamically calculate the best action to perform, not trying to reach some pre-defined attack location'."
-        },
-        {
-          "date": "",
-          "what": "A knock-zone step before attacking was tried twice with the target-first planner and dropped.",
-          "why": "As a price on each place and as a step off the zone (0.19 and 0.54 a run), her knock-offs were no lower (24 against 22): the monster that knocks her is mostly on her way back."
-        }
-      ],
-      "gotchas": [
-        "Not wired into any decision: the older knock models still decide (the navigator's flat KNOCK_REACH, 87 units on any slope; stance's end_drop looking 5 units past an end; the 25/50/100 margins kept from ends), and the README's reconciliation finds each of them disagreeing with this flown model at some of Tree Dungeon's platform ends.",
-        "Live, knocks while walking at the monster fly shorter than the world's (28 units to rest vs 41); the simulator was deliberately not changed (that re-baselines everything, the user's call).",
-        "8-21% of live knocks rest on another platform than the table says, mostly short steps between platforms; unchecked against frames.",
-        "The table only covers knocks from her platform; a route's moves must use from_state.",
-        "Flights call physics.flight with cache=False so they stay out of the route planner's cache."
-      ],
-      "tests": [
-        "tests/test_knock.py"
       ]
     },
     {
@@ -1788,7 +1606,7 @@
       "title": "Magic",
       "tagline": "The magician's Magic Claw, done the quick way: swap reach's constants at a command's start.",
       "summary": "For the magician, overwrites the attack layer's module constants (reach's search geometry, spots' copy of the range, and several stance switches) with her spell's search, so every decision reads her geometry instead of the thief's star. Called once at the start of the hunting commands; the thief's process never calls it.",
-      "details_md": "**Why so blunt.** The user, 2026-10-28 ~23:55: \"I need it ASAP to start grinding on magician\". The proper design (an aim facade with per-profile geometry, S1 in D:/MapleHelper-scratch/mage/design.md) is for later. Because the thief's decisions already read reach's constants at call time, setting them once per process makes every decision go by her search.\n\n**What `swaps` sets** (from her profile, `classes.magician.SEARCH`: start 50, range 300):\n- reach: `STAR_RANGE` 300, `STAR_REACH` 300 + the widest body's half, `SHOT_RANGE` 310, `SEARCH_START` 50, `SEARCH_STEP` and `SEARCH_SPREAD` from her profile, `SEARCH_FLOOR0`/`SEARCH_TOP0` (first window 16-40 over her feet), `BANDS` 13, `AREA_UP`, `CLAW_FAR` 50 and a `CLAW` box no body reaches (no swipe), `RAMP_BELOW` False, `WALLS_BLOCK` False (nothing stops a spell), `STAR_SPEED` 1e9 (no flight);\n- spots: `SHOT_RANGE` 310;\n- stance: `PASSING_JUMPS`, `JUMP_THROW_SNAILS` and `ESCAPE_UP` False (she never casts mid-jump), `POINT_BLANK` = her `Policy.close_quarters == 'claw'` (False for 'touch'), `FIGHT_CLEAR` False.\n\n**`apply(c)`** does nothing for the thief (or a profile whose skill geometry isn't a 'search'); otherwise restores any earlier swap first, saves the old values (and `can_hit`/`can_shoot`'s `__defaults__`, which bound `SHOT_RANGE` at import) on `_SAVED`, sets the new ones, recomputes `reach.STAR_SURE` and clears stance's `_JUMP_REACH` cache. `restore()` puts everything back; `swapped(c)` is a context manager for tests. One swap at a time.\n\nCallers: `gamelab/__main__.py` for the commands that hunt (`hunt`, `nav`, `tour`), printing that her search is in use, and the simulator's harness for a magician run. Her keys are also kept on the ground by `control.actions.Actions.ground_only`, and her casts are gated by `behavior.attacks.Attacks.picks`, both outside this module.",
+      "details_md": "**Why so blunt.** The user, 2026-10-28 ~23:55: \"I need it ASAP to start grinding on magician\". The proper design (an aim facade with per-profile geometry, S1 in D:/MapleHelper-scratch/mage/design.md) is for later. Because the thief's decisions already read reach's constants at call time, setting them once per process makes every decision go by her search.\n\n**What `swaps` sets** (from her profile, `classes.magician.SEARCH`: start 50, range 300):\n- reach: `STAR_RANGE` 300, `STAR_REACH` 300 + the widest body's half, `SHOT_RANGE` 310, `SEARCH_START` 50, `SEARCH_STEP` and `SEARCH_SPREAD` from her profile, `SEARCH_FLOOR0`/`SEARCH_TOP0` (first window 16-40 over her feet), `BANDS` 13, `AREA_UP`, `CLAW_FAR` 50 and a `CLAW` box no body reaches (no swipe), `RAMP_BELOW` False, `WALLS_BLOCK` False (nothing stops a spell), `STAR_SPEED` 1e9 (no flight);\n- spots: `SHOT_RANGE` 310;\n- stance: `PASSING_JUMPS`, `JUMP_THROW_SNAILS` and `ESCAPE_UP` False (she never casts mid-jump), `POINT_BLANK` = her `Policy.close_quarters == 'claw'` (False for 'touch'), `FIGHT_CLEAR` False.\n\n**`apply(c)`** does nothing for the thief (or a profile whose skill geometry isn't a 'search'); otherwise restores any earlier swap first, saves the old values (and `can_hit`/`can_shoot`'s `__defaults__`, which bound `SHOT_RANGE` at import) on `_SAVED`, sets the new ones, recomputes `reach.STAR_SURE` and clears stance's `_JUMP_REACH` cache. `restore()` puts everything back; `swapped(c)` is a context manager for tests and for sim.live_config's per-character values. One swap at a time.\n\nCallers: `gamelab/__main__.py` for the commands that hunt (`hunt`, `nav`, `tour`), printing that her search is in use, and the simulator's harness for a magician run. Her keys are also kept on the ground by `control.actions.Actions.ground_only`, and her casts are gated by `behavior.attacks.Attacks.picks`, both outside this module.",
       "lines": 131,
       "key_items": [
         {
@@ -1817,7 +1635,7 @@
           "kind": "function",
           "line": 124,
           "signature": "def swapped(c: Character)",
-          "summary": "Context manager for tests: apply for the block, then restore."
+          "summary": "Context manager: apply for the block, then restore (tests; sim.live_config's per-character values)."
         },
         {
           "name": "applied",
@@ -2528,52 +2346,6 @@
       ]
     },
     {
-      "name": "Flown",
-      "module": "gamelab/attack/knock.py",
-      "line": 82,
-      "summary": "Where a knock leaves her; from knock.fly/flown/from_state.",
-      "fields": [
-        {
-          "name": "platform",
-          "type": "Platform | None",
-          "meaning": "where she comes to rest (None: out of the map)"
-        },
-        {
-          "name": "x / fall / seconds",
-          "type": "float",
-          "meaning": "rest x, how far below her old floor, time from the touch"
-        },
-        {
-          "name": "slid",
-          "type": "bool",
-          "meaning": "she slid off an end after landing"
-        }
-      ]
-    },
-    {
-      "name": "Price",
-      "module": "gamelab/attack/knock.py",
-      "line": 98,
-      "summary": "What a knock landing costs her (knock.cost).",
-      "fields": [
-        {
-          "name": "exp",
-          "type": "float",
-          "meaning": "EXP in all"
-        },
-        {
-          "name": "seconds / touches",
-          "type": "float",
-          "meaning": "time lost and touches expected"
-        },
-        {
-          "name": "back / hang / tops",
-          "type": "float | None / float / int",
-          "meaning": "the planner's way back, hang time, busy rope tops"
-        }
-      ]
-    },
-    {
       "name": "Attack",
       "module": "gamelab/attack/choice.py",
       "line": 81,
@@ -2827,10 +2599,10 @@
     }
   ],
   "not_done": [
-    "attack.knock is built and tested but no decision uses it yet; the navigator's flat KNOCK_REACH and stance's end_drop margins still decide, and all three knock models disagree (README 'Her knock landings').",
+    "No decision prices a knock: the navigator's flat KNOCK_REACH and stance's end_drop margins still decide, and all three knock models disagree with the flown one (README 'Her knock landings'; knock.py, which flew and priced it, was deleted unused in S0).",
     "Live, knocks while walking at the monster fly shorter than the simulator's (28 units to rest vs 41); whether the world changes is the user's call.",
     "The jump aside and the hop up (stance._aside, _hop) are off by default: the pre-registered whole-run test failed on attacks at nothing; only the wall's-foot scene is solved whatever the seed.",
-    "reach.SEARCH_TOP0: the client's 44 against the logs' lean to 21 is unsettled until `probe run top-60`; the claw's edge, step-down, hanging-wall and below-42 probes are also unrun in game.",
+    "reach.SEARCH_TOP0: the client's 44 against the logs' lean to 21 is unsettled, and so are the claw's edge, step-down, hanging-wall and below 42: open, with no in-game probe since S0 (`probe` was deleted unused).",
     "The target-first planner is on by default by the user's call although its pre-registered second gate failed (README, 'The reviews' fixes and the second gate: FAIL'); GAMELAB_TARGET=0 turns it off.",
     "A monster already on her during her invulnerability isn't 'coming'; target flips on one-look misses aren't held through the gap.",
     "The magician's aim facade (design S1) isn't built: her geometry is a process-wide swap of module constants.",

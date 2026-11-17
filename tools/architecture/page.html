@@ -802,7 +802,7 @@ function tcat(c) {
 }
 // Where each process sits: launchers on the left, the game on top, the elevated player on the right, watchers below.
 const POS = {
-  game: [300, 14, 400, 58], helper: [760, 14, 220, 58],
+  game: [300, 14, 400, 58],
   user: [14, 150, 150, 50], claude: [14, 220, 150, 50], "grind-loop": [14, 290, 150, 50], babysitter: [14, 360, 150, 50],
   perceive: [210, 150, 200, 64], hunt: [450, 150, 200, 64], player: [700, 150, 220, 64],
   "lie-tracker": [190, 290, 120, 50], partwriter: [320, 290, 120, 50],
@@ -1108,8 +1108,8 @@ function wireSystem(main, sub) {
 /* ---------- scenarios as sequence diagrams: each step's arrow and its words on one row ---------- */
 const SHORT = { perceive: "Perception service", hunt: "Hunt", player: "Key player", pet: "Pet feeder", park: "Parker", babysitter: "Babysitter",
   game: "MapleStory", windows: "Windows", user: "You", claude: "Claude", phone: "Phone", cloudflare: "Cloudflare", minimap: "Mini-map / web",
-  "lie-tracker": "Mini-game tracker", partwriter: "Part writer", "grind-loop": "Grind loop", helper: "MapleHelper app", toast: "Windows toast",
-  tools: "Short command", recorder: "Old recorder", keyviewer: "Key viewer" };
+  "lie-tracker": "Mini-game tracker", partwriter: "Part writer", "grind-loop": "Grind loop", toast: "Windows toast",
+  tools: "Short command" };
 const shortOf = id => SHORT[id] || sysName(id).replace(/^The /, "");
 function laneWidth(n) {
   const avail = Math.min(1240, window.innerWidth - (window.innerWidth > 1000 ? 360 : 40));

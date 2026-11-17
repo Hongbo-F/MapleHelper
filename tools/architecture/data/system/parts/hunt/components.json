@@ -1,11 +1,11 @@
 {
  "id": "components",
- "summary_md": "Two kinds of short-to-medium-lived, **non-elevated** Python processes: **a hunt** (`tour --loop`, `tour`, `hunt kill|clear`, `nav`, `nav --walk`, `probe run`), which looks at the perception service's latest state, decides, and hands every key to the elevated player as a plan file (so the player, which you start with `player --elevate` and a UAC click, must already run); and **a park** (`nav --park`), which only walks her to a safe place and ends. Neither is started by the babysitter: you or Claude start a hunt (by hand, or through an external grind-loop script that restarts `tour --loop`), and the pet feeder's guard, `gamelab stop` or you start a park. The babysitter itself is a PowerShell loop outside the repo, `D:/MapleHelper-scratch/live/babysit3.ps1` (not at the `pconst/finish` path runtime.json names: that folder is gone), started once by hand or by a Claude session detached through WMI and checking every 5 s; no scheduled task runs it, and none was running on 2026-11-16. For these two it only reads the process list and stops the pet feeder while either runs.",
+ "summary_md": "Two kinds of short-to-medium-lived, **non-elevated** Python processes: **a hunt** (`tour --loop`, `tour`, `hunt kill|clear`, `nav`, `nav --walk`), which looks at the perception service's latest state, decides, and hands every key to the elevated player as a plan file (so the player, which you start with `player --elevate` and a UAC click, must already run); and **a park** (`nav --park`), which only walks her to a safe place and ends. Neither is started by the babysitter: you or Claude start a hunt (by hand, or through an external grind-loop script that restarts `tour --loop`), and the pet feeder's guard, `gamelab stop` or you start a park. The babysitter itself is a PowerShell loop outside the repo, `D:/MapleHelper-scratch/live/babysit3.ps1` (not at the `pconst/finish` path runtime.json names: that folder is gone), started once by hand or by a Claude session detached through WMI and checking every 5 s; no scheduled task runs it, and none was running on 2026-11-16. For these two it only reads the process list and stops the pet feeder while either runs.",
  "processes": [
   {
    "process": "hunt",
    "is_os_process": true,
-   "plain_md": "**A hunt is the agent that plays.** It is one command: `python -m gamelab tour --loop --minutes 20 --map 10002073` (a 20-minute grind, what runs live), `tour` (one sweep of the map), `hunt kill` or `hunt clear` (fight from where she stands), `nav PLATFORM` (one trip), `nav --walk MINUTES` (random trips, a movement test) or `probe run NAME` (a throwing test). **Each is its own ordinary OS process** (`python.exe -m gamelab ...`), not elevated. It never presses a key itself: every key goes to the elevated key player as a plan file, so **the player must already be running** (you start it with `python -m gamelab player --elevate` and a UAC click). Without the player its first plan waits 120 s and the hunt ends with \"is the player running?\". It never captures the screen either: what it sees comes from the perception service, and if none runs it starts one (hidden, through WMI) and waits up to 20 s for it.\n\n**Who starts it: you, by hand in a terminal, or Claude when it drives gamelab.** Claude may also run it through a grind-loop script outside the repo (`D:/MapleHelper-scratch/mageq/empty/grind_loop.py` or `grind_loop_thief.py`). That script runs `tour --loop` as its child, with the hunt's output in a log file, waits for it, and starts it again for the time left after a Lie Detector you answered or a safety stop her pet's potions recovered from. How a grind loop itself gets launched is not written down; `chain_loop.sh` beside it starts the next one hidden through WMI. **The babysitter never starts a hunt.** It only sees it in the process list (its pattern is `gamelab (tour|hunt|nav|probe|combo|act|do) `) and stops the pet feeder while it runs, because the hunt feeds the pet itself.\n\n**It lives** until its job or `--minutes` is done (`tour --loop` then parks her on a safe place), or until `gamelab stop` (she parks, exit 9), a Lie Detector (she retreats, exit 3), a hunt stop (exit 4 to 8: her HP, out of darts, her keys, her stat window, out of MP), an error (exit 1) or Ctrl+C. While it runs, `gamelab/lab/hunt.json` names it. A normal end, a Lie Detector or a hunt stop deletes that file. An error, Ctrl+C, a kill or a crash leaves it behind, and the guard in the pet feeder (back once the hunt is gone) takes that as a sign to park her. `hunt look`, `hunt shots`, `probe list|score` and `patrol` share this code but send no keys: `hunt look` only reads the service, the others work offline from files.",
+   "plain_md": "**A hunt is the agent that plays.** It is one command: `python -m gamelab tour --loop --minutes 20 --map 10002073` (a 20-minute grind, what runs live), `tour` (one sweep of the map), `hunt kill` or `hunt clear` (fight from where she stands), `nav PLATFORM` (one trip), or `nav --walk MINUTES` (random trips, a movement test; `probe run NAME`, a throwing test, went in S0). **Each is its own ordinary OS process** (`python.exe -m gamelab ...`), not elevated. It never presses a key itself: every key goes to the elevated key player as a plan file, so **the player must already be running** (you start it with `python -m gamelab player --elevate` and a UAC click). Without the player its first plan waits 120 s and the hunt ends with \"is the player running?\". It never captures the screen either: what it sees comes from the perception service, and if none runs it starts one (hidden, through WMI) and waits up to 20 s for it.\n\n**Who starts it: you, by hand in a terminal, or Claude when it drives gamelab.** Claude may also run it through a grind-loop script outside the repo (`D:/MapleHelper-scratch/mageq/empty/grind_loop.py` or `grind_loop_thief.py`). That script runs `tour --loop` as its child, with the hunt's output in a log file, waits for it, and starts it again for the time left after a Lie Detector you answered or a safety stop her pet's potions recovered from. How a grind loop itself gets launched is not written down; `chain_loop.sh` beside it starts the next one hidden through WMI. **The babysitter never starts a hunt.** It only sees it in the process list (its pattern is `gamelab (tour|hunt|nav|probe|combo|act|do) `) and stops the pet feeder while it runs, because the hunt feeds the pet itself.\n\n**It lives** until its job or `--minutes` is done (`tour --loop` then parks her on a safe place), or until `gamelab stop` (she parks, exit 9), a Lie Detector (she retreats, exit 3), a hunt stop (exit 4 to 8: her HP, out of darts, her keys, her stat window, out of MP), an error (exit 1) or Ctrl+C. While it runs, `gamelab/lab/hunt.json` names it. A normal end, a Lie Detector or a hunt stop deletes that file. An error, Ctrl+C, a kill or a crash leaves it behind, and the guard in the pet feeder (back once the hunt is gone) takes that as a sign to park her. `hunt look`, `hunt shots` and `patrol` share this code but send no keys: `hunt look` only reads the service, the others work offline from files.",
    "expected_start": "you, by hand in a terminal; or Claude when it drives gamelab, directly or through the external grind-loop script (which runs `tour --loop` as its child and restarts it); never the babysitter. The elevated player (your UAC click) must be running first",
    "started_by": [
     "user",
@@ -35,37 +35,32 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1962,
+     "line": 1926,
      "symbol": "cmd_tour"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1618,
+     "line": 1631,
      "symbol": "cmd_hunt"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1902,
+     "line": 1864,
      "symbol": "cmd_nav"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1756,
-     "symbol": "cmd_probe"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2948,
+     "line": 2899,
      "symbol": "cmd_patrol"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3528,
+     "line": 3444,
      "symbol": "main"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 380,
+     "line": 440,
      "symbol": "is the player running"
     },
     {
@@ -84,9 +79,9 @@
      "id": "main-thread",
      "name": "Main thread: start-up, the job, the end",
      "runs_as": "main thread",
-     "started_by": "Python, when the command starts (`main` calls `cmd_tour`, `cmd_hunt`, `cmd_nav` or `cmd_probe`)",
+     "started_by": "Python, when the command starts (`main` calls `cmd_tour`, `cmd_hunt` or `cmd_nav`)",
      "lives": "the whole process",
-     "does": "First the Lie Detector alarm: with `gamelab/lab/ALARM.json` there, `hunt`, `tour`, `nav` and `probe run` exit 3 at once. Then it records the run (`_record`: opens the telemetry file and claims `gamelab/lab/hunt.json`) and builds the agent (`_hunter`): it attaches to the perception service, writes her keys for the player (`gamelab/lab/alarm_keys.json`), and sets a wrongly sized game window right. For the commands that attack (`hunt`, `tour`, `probe run`) it also waits up to 5 s for her max HP off the HUD, collapses the chat box, opens and reads her stat window, and refuses a map whose monsters are too strong for her (exit 4). It brings the game to the front (3 s at most, else exit 1) and runs the job inside the retreat guard (`on_alarm`). At the end it turns what happened into an exit code (0, 1, 3, 4-9) and deletes `gamelab/lab/hunt.json`, unless an error was raised (exit 1) or Ctrl+C ended it. Last it detaches from the service, printing how many states it was handed.",
+     "does": "First the Lie Detector alarm: with `gamelab/lab/ALARM.json` there, `hunt`, `tour` and `nav` exit 3 at once. Then it records the run (`_record`: opens the telemetry file and claims `gamelab/lab/hunt.json`) and builds the agent (`_hunter`): it attaches to the perception service, writes her keys for the player (`gamelab/lab/alarm_keys.json`), and sets a wrongly sized game window right. For the commands that attack (`hunt`, `tour`) it also waits up to 5 s for her max HP off the HUD, collapses the chat box, opens and reads her stat window, and refuses a map whose monsters are too strong for her (exit 4). It brings the game to the front (3 s at most, else exit 1), freezes what it built for the garbage collector (`_freeze`, from 2026-11-17: `tour` and `nav`), and runs the job inside the retreat guard (`on_alarm`). At the end it turns what happened into an exit code (0, 1, 3, 4-9) and deletes `gamelab/lab/hunt.json`, unless an error was raised (exit 1) or Ctrl+C ended it. Last it detaches from the service, printing how many states it was handed.",
      "rate": "once per run",
      "talks_to": [
       {
@@ -118,68 +113,68 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 3550,
+       "line": 3466,
        "symbol": "client.check_alarm"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1601,
+       "line": 1602,
        "symbol": "_record"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1040,
+       "line": 1036,
        "symbol": "_hunter"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1083,
+       "line": 1082,
        "symbol": "keymap.publish"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 46,
+       "line": 45,
        "symbol": "GAME_COMMANDS"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3200,
-       "symbol": "set_defaults"
-      },
-      {
-       "path": "gamelab/__main__.py",
-       "line": 1582,
+       "line": 1583,
        "symbol": "_to_game"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1101,
+       "line": 1100,
        "symbol": "too_strong"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3521,
+       "line": 3437,
        "symbol": "_hunt_over"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3561,
+       "line": 3477,
        "symbol": "client.PlayerError"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3572,
+       "line": 3488,
        "symbol": "_close_perception"
+      },
+      {
+       "path": "gamelab/__main__.py",
+       "line": 1619,
+       "symbol": "_freeze"
       }
      ]
     },
     {
      "id": "job-loop",
-     "name": "The job: the grind loop, a tour, a fight, a trip or a probe",
+     "name": "The job: the grind loop, a tour, a fight or a trip",
      "runs_as": "library code on the caller's thread",
      "started_by": "the main thread, inside the retreat guard (`on_alarm`)",
      "lives": "until the job or `--minutes` is done, or a stop",
-     "does": "`tour --loop` runs the hunt loop (`Grind.run` by default, `Hunt.run` with `--camp`): one decision after every look (shoot, pick up, move on, wait), for `--minutes` (20 by default), then she stands by and parks. Now and then, at a quiet moment, it opens her stat window or checks her keys in the game's Key Bindings window. `tour` sweeps the hunting platforms once (`Tour.run`). `hunt kill|clear` fight from where she stands, `nav` takes one trip (`Navigator.go`), `nav --walk` takes random trips and then parks, `probe run` throws only at a lone monster and logs each throw. When looks stop passing their checks (the game covered, minimized, resized), nothing is sent and a look is taken every 0.5 s until one passes: the hunt loop waits like that until its time is up (then it ends as usual), a trip up to its own deadline. A fight, or a trip whose deadline passes, ends the command with an error (exit 1).",
+     "does": "`tour --loop` runs the hunt loop (`Grind.run` by default, `Hunt.run` with `--camp`): one decision after every look (shoot, pick up, move on, wait), for `--minutes` (20 by default), then she stands by and parks. Now and then, at a quiet moment, it opens her stat window or checks her keys in the game's Key Bindings window. `tour` sweeps the hunting platforms once (`Tour.run`). `hunt kill|clear` fight from where she stands, `nav` takes one trip (`Navigator.go`), `nav --walk` takes random trips and then parks. When looks stop passing their checks (the game covered, minimized, resized), nothing is sent and a look is taken every 0.5 s until one passes: the hunt loop waits like that until its time is up (then it ends as usual), a trip up to its own deadline. A fight, or a trip whose deadline passes, ends the command with an error (exit 1).",
      "rate": "one decision per look; looks are taken from perception states that come 15 times a second",
      "talks_to": [
       {
@@ -211,23 +206,18 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1982,
+       "line": 1945,
        "symbol": "Grind"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1645,
+       "line": 1658,
        "symbol": "hunter.clear"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1922,
+       "line": 1885,
        "symbol": "nav.go"
-      },
-      {
-       "path": "gamelab/__main__.py",
-       "line": 1790,
-       "symbol": "probe.run"
       },
       {
        "path": "gamelab/localization/senses.py",
@@ -319,7 +309,7 @@
       },
       {
        "path": "gamelab/paths.py",
-       "line": 52,
+       "line": 49,
        "symbol": "PET"
       },
       {
@@ -334,7 +324,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1082,
+       "line": 1081,
        "symbol": "Vitals"
       }
      ]
@@ -387,12 +377,12 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1349,
+       "line": 1357,
        "symbol": "ServiceClient.latest"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1384,
+       "line": 1392,
        "symbol": "ServiceClient.bring_forward"
       }
      ]
@@ -401,7 +391,7 @@
      "id": "navigator",
      "name": "The Navigator: routes and chains of moves",
      "runs_as": "library code on the caller's thread",
-     "started_by": "`Hunter.navigator()` in `cmd_tour`, `cmd_nav` and `cmd_probe` (the retreat makes one of its own)",
+     "started_by": "`Hunter.navigator()` in `cmd_tour` and `cmd_nav` (the retreat makes one of its own)",
      "lives": "the whole run",
      "does": "Plans a route of walks, jumps, ropes and drops, and sends a whole chain of moves as one key plan without waiting for it (`client.send`). While the plan plays it glances at her minimap dot and HP about 15 times a second. A touch, a drop in HP or her landing on the wrong platform cuts the plan short (a `.cancel` file); a better chain can replace the rest of the running plan (`client.splice`). A fighting navigator (tours, the grind) shoots monsters in her way.",
      "rate": "glances about 15 a second while a chain plays",
@@ -468,27 +458,27 @@
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 71,
+       "line": 78,
        "symbol": "send"
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 366,
+       "line": 424,
        "symbol": "wait"
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 21,
+       "line": 27,
        "symbol": "POLL_S"
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 38,
+       "line": 45,
        "symbol": "check_alarm"
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 91,
+       "line": 99,
        "symbol": "focus"
       },
       {
@@ -526,22 +516,22 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 1147,
+       "line": 1155,
        "symbol": "ServiceClient"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1192,
+       "line": 1200,
        "symbol": "start"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1198,
+       "line": 1206,
        "symbol": "_run"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1257,
+       "line": 1265,
        "symbol": "_take"
       },
       {
@@ -561,7 +551,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1007,
+       "line": 1003,
        "symbol": "ServiceClient"
       }
      ]
@@ -594,7 +584,7 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1204,
+       "line": 1212,
        "symbol": "_ensure"
       }
      ]
@@ -642,7 +632,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1985,
+       "line": 1951,
        "symbol": "park"
       }
      ]
@@ -713,7 +703,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 1144,
+       "line": 1143,
        "symbol": "_fit_start"
       },
       {
@@ -756,27 +746,27 @@
      "evidence": [
       {
        "path": "gamelab/telemetry.py",
-       "line": 192,
+       "line": 208,
        "symbol": "Recorder"
       },
       {
        "path": "gamelab/telemetry.py",
-       "line": 218,
+       "line": 234,
        "symbol": "telemetry-writer"
       },
       {
        "path": "gamelab/telemetry.py",
-       "line": 136,
+       "line": 152,
        "symbol": "FLUSH_S"
       },
       {
        "path": "gamelab/telemetry.py",
-       "line": 342,
+       "line": 358,
        "symbol": "atexit.register"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1608,
+       "line": 1609,
        "symbol": "telemetry.record_to"
       }
      ]
@@ -799,17 +789,17 @@
      "evidence": [
       {
        "path": "gamelab/gcstats.py",
-       "line": 113,
+       "line": 198,
        "symbol": "report_every"
       },
       {
        "path": "gamelab/gcstats.py",
-       "line": 131,
+       "line": 213,
        "symbol": "gc-report"
       },
       {
        "path": "gamelab/gcstats.py",
-       "line": 21,
+       "line": 28,
        "symbol": "REPORT_S"
       }
      ]
@@ -842,7 +832,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1075,
+       "line": 1073,
        "symbol": "warm"
       }
      ]
@@ -913,7 +903,7 @@
       },
       {
        "path": "gamelab/perception/eyes.py",
-       "line": 543,
+       "line": 507,
        "symbol": "heading_bank"
       },
       {
@@ -956,7 +946,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1081,
+       "line": 1080,
        "symbol": "BackpackPush"
       }
      ]
@@ -1010,7 +1000,7 @@
      "runs_as": "thread",
      "started_by": "`Hunter._no_hit` (her attacks hit nothing) through `alarm.keep_recent_after`",
      "lives": "a few seconds: it waits, asks, gets the answer and ends",
-     "does": "Asks the rolling recording, which the perception service keeps (or the old `gamelab recorder`, if that still runs), to save its last seconds to `gamelab/lab/recent/`, without the hunt waiting. The out-of-darts and out-of-MP stops ask the same on the main thread, after her retreat, and `nav --walk` saves its test recording that way.",
+     "does": "Asks the rolling recording, which the perception service keeps, to save its last seconds to `gamelab/lab/recent/`, without the hunt waiting. The out-of-darts and out-of-MP stops ask the same on the main thread, after her retreat, and `nav --walk` saves its test recording that way.",
      "rate": "rare",
      "talks_to": [
       {
@@ -1037,7 +1027,7 @@
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 1237,
+       "line": 1208,
        "symbol": "ask"
       }
      ]
@@ -1057,12 +1047,12 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1861,
+     "line": 1823,
      "symbol": "_nav_park"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1463,
+     "line": 1464,
      "symbol": "start_park"
     },
     {
@@ -1087,7 +1077,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1868,
+     "line": 1830,
      "symbol": "running_hunt"
     },
     {
@@ -1140,27 +1130,27 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 1861,
+       "line": 1823,
        "symbol": "_nav_park"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1841,
+       "line": 1803,
        "symbol": "_park_map"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1852,
+       "line": 1814,
        "symbol": "_not_minimized"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1879,
+       "line": 1841,
        "symbol": "_record"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1898,
+       "line": 1860,
        "symbol": "notify.phone"
       }
      ]
@@ -1241,12 +1231,12 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 1881,
+       "line": 1843,
        "symbol": "_hunter"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1073,
+       "line": 1071,
        "symbol": "throws"
       },
       {
@@ -1274,7 +1264,7 @@
      "evidence": [
       {
        "path": "gamelab/control/client.py",
-       "line": 91,
+       "line": 99,
        "symbol": "RETREAT"
       },
       {
@@ -1284,7 +1274,7 @@
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 366,
+       "line": 424,
        "symbol": "wait"
       }
      ]
@@ -1312,12 +1302,12 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 1162,
+       "line": 1170,
        "symbol": "Hello"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1192,
+       "line": 1200,
        "symbol": "start"
       },
       {
@@ -1350,7 +1340,7 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1204,
+       "line": 1212,
        "symbol": "_ensure"
       }
      ]
@@ -1373,12 +1363,12 @@
      "evidence": [
       {
        "path": "gamelab/telemetry.py",
-       "line": 218,
+       "line": 234,
        "symbol": "telemetry-writer"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1879,
+       "line": 1841,
        "symbol": "_record"
       }
      ]
@@ -1401,7 +1391,7 @@
      "evidence": [
       {
        "path": "gamelab/gcstats.py",
-       "line": 131,
+       "line": 213,
        "symbol": "gc-report"
       }
      ]
@@ -1447,7 +1437,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 1898,
+       "line": 1860,
        "symbol": "notify.phone"
       },
       {

@@ -4,7 +4,7 @@
   "title": "Simulator: scenarios, the harness, goldens and replay",
   "tagline": "How offline runs are set up, judged, cached and compared, with no game and no keys",
   "summary": "This slice is the offline test bench around the simulated game. Scenarios run the real stack against the simulated world and pin what it does as golden traces; the harness hunts many seeded worlds and judges a change against master's cached baseline; soak and latency runs watch memory and the stack's own computing; and the replay kit runs her real recordings through any commit's perception and scores them against hand-checked labels.",
-  "details_md": "Everything here runs with **no game window and no key player**. Inside a simulated run that is enforced, not hoped for: entering `with Sim(...)` calls `fakes.patched`, which points `control.client`'s `submit`/`send`/`wait`/`cancel` (and the Lie Detector alarm calls) at the fake player, makes `maplehelper.win32.send_key`, the game-window functions of `gamelab.window` and `analysis.recordings.record` raise `SimViolation`, and refuses any write under the real `gamelab/lab`. The simulated world itself (`sim/world.py`) and the fakes that stand in for the screen, the clock and the key player (`sim/fakes.py`) belong to the neighbouring slice; this slice is how they are *used* to check the stack.\n\n**Four ways a change is checked offline** (README, Checking a change, from 2026-10-28):\n\n1. **Scenarios and golden traces.** `scenarios.py` holds 47 named set-pieces, all on Tree Dungeon, Forest Up North II (map 10002073): 13 trips (`nav_tree_*`), 33 hunt-loop or grinding runs (`loop_tree_*`) and one tour (`tour_tree_run`). Each builds the stack the way `gamelab/__main__.py` does, inside `with Sim(model, scenario)`, which swaps in a fake clock, a fake player and fake eyes and refuses to run otherwise. A run returns a *trace*: every key plan sent, every cancel and splice, every log line, the result, and what the world saw. Traces are deterministic, so `golden.py record` stores them and `golden.py check` re-runs every scenario and diffs: a refactor that leaves all traces byte-identical hasn't changed what she does. Each scenario also `expects` the behaviour it is there for (a hop, an arrival, a retreat within 10 s), and `tests/test_sim.py` checks those.\n2. **The harness** (`harness.py`). A *policy* (`tour`, `loop`, `loop-grind`, `walk`) hunts for a fixed simulated time on many world seeds, under a *preset* (how noisy and crowded the game is) and any of 60 named `--world` switches (what isn't known of the game, or a rule of the stack switched off to price it). What each run gave is read from the simulated world, not the bot's own reports: EXP a minute, kills, touches, HP lost, deaths, falls, drops picked up, trip and rope statistics, over a hundred keys a seed. `compare` applies *the bar* seed by seed (the pass/fail rule: more EXP a minute on at least 8 of 10 paired seeds and none more than 10% worse, no fewer drops picked up, no more HP lost, no death, fall, portal or hunt stop); `ab` runs the candidate against master's cached results and adds seeds (12, then 24, then 48) only while a *headline* difference (EXP a minute, touches, deaths, falls, stops) is within 2 standard errors of the paired seed-by-seed differences, i.e. can't yet be told from noise.\n3. **The baseline cache** (`baseline.py`). Master's side of a comparison is run once and read after: one file per seed, keyed by the commit's *code* (a hash of its tree under `gamelab/`, `gamedata/`, `maplehelper/` and `config.toml`, Markdown left out) and a hash of the run's arguments, the game data's stamp, the Python and package versions and the resolved `GAMELAB_*` environment. Only deterministic runs are cached.\n4. **Replay** (`replay.py`, `replay_run.py`, `replay_score.py`, from 2026-11-02). The simulator's eyes give no pixels, so a perception change is checked on three lossless recordings of the magician grinding Tree Dungeon (R1-R3). A child process imports a chosen code tree's `gamelab` and runs its perception frame step over the frames exactly as the live service did, fed her throws and the drops the hunt asked for from that night's telemetry. It writes a compact per-frame dump, which is scored against labels kept in git (`tests/fixtures/recordings/<clip>/labels-v3.json`): spawn onsets, births, touches, monsters under her, which monster each kill was, her casts at the dead, other players.\n\n**Long runs.** `soak.py` keeps the stack going for minutes (on saved frames, in the simulator, or against the real perception service in a child process) and fits a line to memory samples to find leaks. `latency.py` runs the harness's hunts while timing, with the real clock, each stretch of the stack's own computing between two calls to the game, without charging it to the fake clock. Neither takes a `--map`: both run on the harness's default, the first map (10000012), whose scenarios are gone.\n\n**Determinism is the backbone.** `golden`, `harness`, `soak` and `latency` each restart themselves with `PYTHONHASHSEED=0` (so Python's set order is the same every run) and `GAMELAB_FIXED_STATS=1` (her stats as measured, not as `config.toml` has them); the replay kit instead runs its child with the clip's `GAMELAB_CHARACTER` and `GAMELAB_GPU=0`; worlds and policies are seeded (`POLICY_SEED = 7`), and outputs are made the same to the byte whatever the number of worker processes. That is what lets a reviewer `spot`-check two seeds instead of re-running a table, and lets master's numbers be cached at all.\n\n**Where things live.** Golden traces and saved harness runs hold map-derived data, so they stay in the git-ignored `gamelab/lab/golden` and `gamelab/lab/harness`. The caches and the recordings are on the scratch drive (`D:/MapleHelper-scratch/baselines`, `D:/MapleHelper-scratch/golden-clips`). Every job that runs frames or many seeds goes through the CPU rules' wrapper (`bg_quiet.cmd` / heavy.sh), 2 workers while the user plays.",
+  "details_md": "Everything here runs with **no game window and no key player**. Inside a simulated run that is enforced, not hoped for: entering `with Sim(...)` calls `fakes.patched`, which points `control.client`'s `submit`/`send`/`wait`/`cancel` (and the Lie Detector alarm calls) at the fake player, makes `maplehelper.win32.send_key`, the game-window functions of `gamelab.window` and `analysis.recordings.record` raise `SimViolation`, and refuses any write under the real `gamelab/lab`. The simulated world itself (`sim/world.py`) and the fakes that stand in for the screen, the clock and the key player (`sim/fakes.py`) belong to the neighbouring slice; this slice is how they are *used* to check the stack.\n\n**Four ways a change is checked offline** (README, Checking a change, from 2026-10-28):\n\n1. **Scenarios and golden traces.** `scenarios.py` holds 47 named set-pieces, all on Tree Dungeon, Forest Up North II (map 10002073): 13 trips (`nav_tree_*`), 33 hunt-loop or grinding runs (`loop_tree_*`) and one tour (`tour_tree_run`). Each builds the stack the way `gamelab/__main__.py` does, inside `with Sim(model, scenario)`, which swaps in a fake clock, a fake player and fake eyes and refuses to run otherwise. A run returns a *trace*: every key plan sent, every cancel and splice, every log line, the result, and what the world saw. Traces are deterministic, so `golden.py record` stores them and `golden.py check` re-runs every scenario and diffs: a refactor that leaves all traces byte-identical hasn't changed what she does. Each scenario also `expects` the behaviour it is there for (a hop, an arrival, a retreat within 10 s), and `tests/test_sim.py` checks those.\n2. **The harness** (`harness.py`). A *policy* (`tour`, `loop`, `loop-grind`, `walk`) hunts for a fixed simulated time on many world seeds, under a *preset* (how noisy and crowded the game is) and any of 60 named `--world` switches (what isn't known of the game, or a rule of the stack switched off to price it). What each run gave is read from the simulated world, not the bot's own reports: EXP a minute, kills, touches, HP lost, deaths, falls, drops picked up, trip and rope statistics, over a hundred keys a seed. `compare` applies *the bar* seed by seed (the pass/fail rule: more EXP a minute on at least 8 of 10 paired seeds and none more than 10% worse, no fewer drops picked up, no more HP lost, no death, fall, portal or hunt stop); `ab` runs the candidate against master's cached results and adds seeds (12, then 24, then 48) only while a *headline* difference (EXP a minute, touches, deaths, falls, stops) is within 2 standard errors of the paired seed-by-seed differences, i.e. can't yet be told from noise.\n3. **The baseline cache** (`baseline.py`). Master's side of a comparison is run once and read after: one file per seed, keyed by the commit's *code* (a hash of its tree under `gamelab/`, `gamedata/`, `maplehelper/` and `config.toml`, Markdown left out) and a hash of the run's arguments, the game data's stamp, the Python and package versions and the resolved `GAMELAB_*` environment. Only deterministic runs are cached.\n4. **Replay** (`replay.py`, `replay_run.py`, `replay_score.py`, from 2026-11-02). The simulator's eyes give no pixels, so a perception change is checked on three lossless recordings of the magician grinding Tree Dungeon (R1-R3). A child process imports a chosen code tree's `gamelab` and runs its perception frame step over the frames exactly as the live service did, fed her throws and the drops the hunt asked for from that night's telemetry. It writes a compact per-frame dump, which is scored against labels kept in git (`tests/fixtures/recordings/<clip>/labels-v3.json`): spawn onsets, births, touches, monsters under her, which monster each kill was, her casts at the dead, other players.\n\n**Long runs.** `soak.py` keeps the stack going for minutes (on saved frames, in the simulator, or against the real perception service in a child process) and fits a line to memory samples to find leaks. `latency.py` runs the harness's hunts while timing, with the real clock, each stretch of the stack's own computing between two calls to the game, without charging it to the fake clock. Neither takes a `--map`: both run on the harness's default, the first map (10000012), whose scenarios are gone.\n\n**Determinism is the backbone.** `golden`, `harness`, `soak` and `latency` each restart themselves with `PYTHONHASHSEED=0` (`golden --hashseed N` another, and `golden sweep` each of several to show a trace that hangs on a set's order) (so Python's set order is the same every run) and `GAMELAB_FIXED_STATS=1` (her stats as measured, not as `config.toml` has them); the replay kit instead runs its child with the clip's `GAMELAB_CHARACTER`; worlds and policies are seeded (`POLICY_SEED = 7`), and outputs are made the same to the byte whatever the number of worker processes. That is what lets a reviewer `spot`-check two seeds instead of re-running a table, and lets master's numbers be cached at all.\n\n**Where things live.** Golden traces and saved harness runs hold map-derived data, so they stay in the git-ignored `gamelab/lab/golden` and `gamelab/lab/harness`. The caches and the recordings are on the scratch drive (`D:/MapleHelper-scratch/baselines`, `D:/MapleHelper-scratch/golden-clips`). Every job that runs frames or many seeds goes through the CPU rules' wrapper (`bg_quiet.cmd` / heavy.sh), 2 workers while the user plays.",
   "groups": [
     {
       "id": "scenarios-goldens",
@@ -41,6 +41,14 @@
         "gamelab/sim/replay.py",
         "gamelab/sim/replay_run.py",
         "gamelab/sim/replay_score.py"
+      ]
+    },
+    {
+      "id": "live-config",
+      "title": "Every flag's live value",
+      "summary": "native/live_config.json, made from the code: what S2, S5 and S7a freeze, port or make a character's.",
+      "modules": [
+        "gamelab/sim/live_config.py"
       ]
     }
   ],
@@ -301,85 +309,106 @@
       "title": "Golden traces",
       "tagline": "Record every scenario's trace once; check a change leaves them byte-identical",
       "summary": "A golden-master check: `record` writes each scenario's trace to `gamelab/lab/golden/<scenario>.json`, `check` runs them again and reports the first difference per part. A refactor whose traces stay byte-identical hasn't changed what she does. Both can run on a pool of processes with output identical to one process.",
-      "details_md": "**Commands.** `python -m gamelab.sim.golden record|check|list [names] [--jobs N] [--folder DIR]`. With no names, every scenario. Scenarios whose map data isn't on the computer are named and left out; if nothing is left, exit 2.\n\n**Same environment every time.** `main` restarts itself in a subprocess unless `PYTHONHASHSEED=0` (so no set of strings iterates in a different order) and `GAMELAB_FIXED_STATS=1` (her stats as measured, so editing `config.toml`'s `[character]` changes nothing). It refuses outright when `GAMELAB_CHARACTER` names anyone but the thief (`_thief_only`): the scenarios are the thief's until the magician's come (the design's S6), and `record` would overwrite the thief's traces with her stats.\n\n**Running on a pool** (`ran`). With `--jobs N`, a `ProcessPoolExecutor` of N workers, each made ready as the command is (`_ready`: scenarios imported, every map loaded), runs each scenario exactly as here and sends back its trace as the JSON `record` writes (`Ran`). The longest go first, judged by their recorded traces' file size, but results are yielded in the order the names were given, each once it and those before it are done; what a worker printed is printed in its place. So `check`'s output is the same to the byte whatever N. The README's timing for Tree Dungeon's 30 scenarios at the time: 411 s in one process, 265 s on 2, 135 s on 4.\n\n**Diffing** (`diff`). Per top-level key of the trace (but `IGNORED`, the docstring), the first item that differs: for lists, the index and both sides shortened to 300 characters (labelled plan, log line, cancel, world event); for a plan, which field parts (sent at, name, events from which event, end_ms); for dicts, each key that differs.\n\n**Exit codes.** `record` exits 1 when a scenario no longer shows what it's there for (`scenarios.unmet`), but still writes the trace. `check` exits 0 only when every scenario asked for ran and matched, 1 on any difference or missing trace, and 2 when nothing could be compared: a check that compared nothing never passes.\n\nThe traces hold map-derived data, so they live in git-ignored `gamelab/lab/golden`. A branch in its own worktree re-records them in its own lab; once merged, `record` is run in the main checkout too.",
-      "lines": 275,
+      "details_md": "**Commands.** `python -m gamelab.sim.golden record|check|list [names] [--jobs N] [--folder DIR] [--hashseed N]`, and `sweep [names] [--hashseeds 0,1,2,3,4,5] [--jobs N] [--folder DIR]` (from 2026-11-17). With no names, every scenario. Scenarios whose map data isn't on the computer are named and left out; if nothing is left, exit 2.\n\n**Same environment every time.** `main` parses its options first, then restarts itself in a subprocess unless `PYTHONHASHSEED` is the seed asked (`--hashseed`, 0 by default: so no set of strings iterates in a different order) and `GAMELAB_FIXED_STATS=1` (her stats as measured, so editing `config.toml`'s `[character]` changes nothing). It refuses outright when `GAMELAB_CHARACTER` names anyone but the thief (`_thief_only`): the scenarios are the thief's until the magician's come (the design's S6), and `record` would overwrite the thief's traces with her stats. `record` under a seed other than 0 is refused without `--folder` (the lab's traces stay seed 0's).\n\n**The hash-order sweep** (`sweep`, `_verdict`). `check` once per seed (`SEEDS` 0-5 unless `--hashseeds` names others; seed 0, the control, first), each in a process started under that seed, its lines printed as they come prefixed `seed N:`; then a line per scenario that didn't match under every seed: \"stale: differs at seed 0\" when the control differs, \"hash order: matches at seed 0, differs at seed ...\" otherwise. Exit 0 only when every scenario matched under every seed, 1 otherwise, 2 when a seed's check ran nothing. At S0's start all 47 matched under seeds 0-5.\n\n**Running on a pool** (`ran`). With `--jobs N`, a `ProcessPoolExecutor` of N workers, each made ready as the command is (`_ready`: scenarios imported, every map loaded), runs each scenario exactly as here and sends back its trace as the JSON `record` writes (`Ran`). The longest go first, judged by their recorded traces' file size, but results are yielded in the order the names were given, each once it and those before it are done; what a worker printed is printed in its place. So `check`'s output is the same to the byte whatever N. The README's timing for Tree Dungeon's 30 scenarios at the time: 411 s in one process, 265 s on 2, 135 s on 4.\n\n**Diffing** (`diff`). Per top-level key of the trace (but `IGNORED`, the docstring), the first item that differs: for lists, the index and both sides shortened to 300 characters (labelled plan, log line, cancel, world event); for a plan, which field parts (sent at, name, events from which event, end_ms); for dicts, each key that differs.\n\n**Exit codes.** `record` exits 1 when a scenario no longer shows what it's there for (`scenarios.unmet`), but still writes the trace. `check` exits 0 only when every scenario asked for ran and matched, 1 on any difference or missing trace, and 2 when nothing could be compared: a check that compared nothing never passes.\n\nThe traces hold map-derived data, so they live in git-ignored `gamelab/lab/golden`. A branch in its own worktree re-records them in its own lab; once merged, `record` is run in the main checkout too.",
+      "lines": 375,
       "key_items": [
         {
           "name": "main",
           "kind": "function",
-          "line": 211,
+          "line": 275,
           "signature": "def main(argv: list[str] | None = None) -> int",
-          "summary": "Refuses a non-thief character, restarts itself with PYTHONHASHSEED=0 and fixed stats, loads every map involved, then runs record, check or list."
+          "summary": "Refuses a non-thief character, restarts itself with PYTHONHASHSEED at --hashseed's seed (0) and fixed stats, loads every map involved, then runs record, check, sweep or list."
         },
         {
           "name": "ran",
           "kind": "function",
-          "line": 87,
+          "line": 100,
           "signature": "def ran(names: list[str], jobs: int = 1, folder: Path | None = None) -> Iterator[tuple[str, Ran]]",
           "summary": "Each scenario's run in name order: in this process, or on a pool longest-first with results handed back in order."
         },
         {
           "name": "check",
           "kind": "function",
-          "line": 128,
+          "line": 141,
           "signature": "def check(names: list[str], jobs: int = 1, folder: Path | None = None) -> int",
           "summary": "Runs the scenarios again and compares each with its recorded trace through JSON; prints ok, DIFFERS with the diff lines, or MISSING."
         },
         {
           "name": "record",
           "kind": "function",
-          "line": 112,
+          "line": 125,
           "signature": "def record(names: list[str], jobs: int = 1, folder: Path | None = None) -> int",
           "summary": "Writes each scenario's trace and its counts; exit 1 if one no longer meets its `expects`."
         },
         {
           "name": "diff",
           "kind": "function",
-          "line": 155,
+          "line": 219,
           "signature": "def diff(want: dict, got: dict) -> list[str]",
           "summary": "What differs between two traces, readably: per part, the first item that differs (and for a plan, which field)."
         },
         {
           "name": "Ran",
           "kind": "dataclass",
-          "line": 46,
+          "line": 59,
           "signature": "@dataclass class Ran: text, unmet, plans, log, seconds, took, out='', err=''",
           "summary": "One scenario's run as record and check use it, including what a worker printed."
         },
         {
           "name": "run_one",
           "kind": "function",
-          "line": 60,
+          "line": 73,
           "signature": "def run_one(name: str) -> Ran",
           "summary": "Runs scenario `name` in this process and packs its trace as JSON with its counts and wall time."
         },
         {
           "name": "_ready",
           "kind": "function",
-          "line": 80,
+          "line": 93,
           "signature": "def _ready(map_ids: tuple[int, ...]) -> None",
           "summary": "Pool initializer: a worker made ready as main() makes the command (scenarios imported, maps loaded)."
         },
         {
           "name": "_thief_only",
           "kind": "function",
-          "line": 199,
+          "line": 263,
           "signature": "def _thief_only() -> str | None",
           "summary": "Why the command refuses to run under another GAMELAB_CHARACTER, or None."
         },
         {
           "name": "IGNORED",
           "kind": "constant",
-          "line": 38,
+          "line": 50,
           "signature": "IGNORED = (\"doc\",)",
           "summary": "Trace keys left out of the comparison: a scenario's description may change without its behaviour changing."
         },
         {
           "name": "FOLDER",
           "kind": "constant",
-          "line": 37,
+          "line": 49,
           "signature": "FOLDER = LAB / \"golden\"",
           "summary": "Where the traces live: gamelab/lab/golden, git-ignored."
+        },
+        {
+          "name": "sweep",
+          "kind": "function",
+          "line": 168,
+          "signature": "def sweep(names: list[str], hashseeds: Sequence[int] = SEEDS, jobs: int = 1, folder: Path | None = None) -> int",
+          "summary": "check once per hash seed, each in a process started under it, seed 0 the control; the scenarios that differ, stale or hash order."
+        },
+        {
+          "name": "_options",
+          "kind": "function",
+          "line": 326,
+          "signature": "def _options(argv: list[str]) -> tuple[list[str], int, Path | None, int]",
+          "summary": "The names, --jobs, --folder and --hashseed (0 to 4294967295), parsed before the restart."
+        },
+        {
+          "name": "SEEDS",
+          "kind": "constant",
+          "line": 51,
+          "signature": "SEEDS = (0, 1, 2, 3, 4, 5)",
+          "summary": "sweep's hash seeds unless --hashseeds names others; 0, the control, first."
         }
       ],
       "inputs": [
@@ -426,6 +455,11 @@
           "date": "",
           "what": "Refuse to run under a non-thief GAMELAB_CHARACTER.",
           "why": "The scenarios are the thief's until the magician's come (the design's S6); `record` would overwrite the thief's traces with her stats."
+        },
+        {
+          "date": "2026-11-17",
+          "what": "`--hashseed N` for record and check, and `sweep` over seeds with seed 0 as the control.",
+          "why": "S0's goldens were to be unchanged but for hash-order fixes: the sweep is the evidence (all 47 identical under seeds 0-5; no fix needed)."
         }
       ],
       "gotchas": [
@@ -749,20 +783,20 @@
       "title": "The baseline cache",
       "tagline": "One file per seed, keyed by the commit's code and everything else a run depends on",
       "summary": "Keeps the harness's per-seed results so the side of a comparison that doesn't change (master's) is run once and read after. A result is filed under the commit's code identity and a key that hashes the run's arguments, the game data's stamp, Python and package versions and the resolved GAMELAB_* environment. Only deterministic runs from a checkout whose code is exactly as committed are kept.",
-      "details_md": "**Layout.** `<ROOT>/harness/<code>/<key>/seed-NNN.json` (one seed's result, the dict `harness.run_one` returns) and `meta.json` beside them (what the key covers, readably, and the commit that ran it first). `ROOT` is `D:/MapleHelper-scratch/baselines` unless `GAMELAB_BASELINES` says otherwise.\n\n**The code** (`identity`, `code_id`). A commit's code is a SHA-1 of `git ls-tree -r` over `gamelab/`, `gamedata/`, `maplehelper/` and `config.toml` (mode, blob and path of each file) with Markdown lines dropped. So commits that change only tests, READMEs or files elsewhere share one baseline, and `master` or a SHA name the same thing. `identity` returns this only while the checkout's code is as committed: `git status --porcelain --untracked-files=all` over those paths must be empty (git-ignored files like `gamelab/lab`, `gamelab/build`, `gamedata/data` aside). A checkout being edited runs everything and keeps nothing: a hash of the working tree would change with every edit and keep runs nobody reads again.\n\n**The key** (`params`, `covered`, `key`; 16 hex of a SHA-256 over sorted JSON):\n- every argument of `run_one` but the seed, bound with its defaults: those in `CORE` always, any other only when not at its default, so a switch a later commit adds, left off, keeps every earlier key and still pairs base with candidate. Tuples become lists and an int where the default is a float becomes a float (5 and 5.0 minutes are one run);\n- the game data, which isn't in git (`data_stamp`: every file under `gamedata/data` by path, size and mtime);\n- Python's version and the versions of every distribution that could provide a module a run imports (`PACKAGES`: numpy, the four OpenCV wheels, Pillow, mss);\n- the `GAMELAB_*` environment as it resolves (`gamelab_env`): the character played, whether stats are fixed, the GPU mode, and any other `GAMELAB_*` variable as set, but not `NOT_KEYED` (where the cache is and who fills it);\n- `FORMAT` (2).\n\n**Not cached** (`uncacheable`): runs with `think` or `think_clock` set, which charge this computer's computing to the fake clock. Timing benches never are: what they measure is the computer.\n\n**Writing** (`Cache.put`). The folder and `meta.json` are made on first put; each seed's file is written to a temporary name and renamed into place (`_write`), so a run cut short keeps the seeds it finished. The harness keeps a seed only if the checkout is still as committed when that seed ends.\n\n**Filling the base** (`filler_env`). `ab` hands the base's filler the environment its key resolved, with `GAMELAB_CHARACTER` and `GAMELAB_GPU` stated outright, so the base's seeds land where the candidate then reads them even if the candidate's process resolved them another way (a `lab/GPU` file, say).\n\nThe DLLs' compiler isn't in the key: they are built with `/fp:precise` to give Python's answers to the bit, which their tests check. The README's proof: the same run cached and uncached, from master and from the branch, read back the same to the byte; a 12-seed table took 178 s and 245 s without the cache, 2 s each with it.",
-      "lines": 246,
+      "details_md": "**Layout.** `<ROOT>/harness/<code>/<key>/seed-NNN.json` (one seed's result, the dict `harness.run_one` returns) and `meta.json` beside them (what the key covers, readably, and the commit that ran it first). `ROOT` is `D:/MapleHelper-scratch/baselines` unless `GAMELAB_BASELINES` says otherwise.\n\n**The code** (`identity`, `code_id`). A commit's code is a SHA-1 of `git ls-tree -r` over `gamelab/`, `gamedata/`, `maplehelper/` and `config.toml` (mode, blob and path of each file) with Markdown lines dropped. So commits that change only tests, READMEs or files elsewhere share one baseline, and `master` or a SHA name the same thing. `identity` returns this only while the checkout's code is as committed: `git status --porcelain --untracked-files=all` over those paths must be empty (git-ignored files like `gamelab/lab`, `gamelab/build`, `gamedata/data` aside). A checkout being edited runs everything and keeps nothing: a hash of the working tree would change with every edit and keep runs nobody reads again.\n\n**The key** (`params`, `covered`, `key`; 16 hex of a SHA-256 over sorted JSON):\n- every argument of `run_one` but the seed, bound with its defaults: those in `CORE` always, any other only when not at its default, so a switch a later commit adds, left off, keeps every earlier key and still pairs base with candidate. Tuples become lists and an int where the default is a float becomes a float (5 and 5.0 minutes are one run);\n- the game data, which isn't in git (`data_stamp`: every file under `gamedata/data` by path, size and mtime);\n- Python's version and the versions of every distribution that could provide a module a run imports (`PACKAGES`: numpy, the four OpenCV wheels, Pillow, mss);\n- the `GAMELAB_*` environment as it resolves (`gamelab_env`): the character played, whether stats are fixed, and any other `GAMELAB_*` variable as set, but not `NOT_KEYED` (where the cache is and who fills it);\n- `FORMAT` (3 since S0, when the GPU mode left the key with the GPU backend; 2 from the review).\n\n**Not cached** (`uncacheable`): runs with `think` or `think_clock` set, which charge this computer's computing to the fake clock. Timing benches never are: what they measure is the computer.\n\n**Writing** (`Cache.put`). The folder and `meta.json` are made on first put; each seed's file is written to a temporary name and renamed into place (`_write`), so a run cut short keeps the seeds it finished. The harness keeps a seed only if the checkout is still as committed when that seed ends.\n\n**Filling the base** (`filler_env`). `ab` hands the base's filler the environment its key resolved, with `GAMELAB_CHARACTER` stated outright, so the base's seeds land where the candidate then reads them even if the candidate's process resolved it another way.\n\nThe DLLs' compiler isn't in the key: they are built with `/fp:precise` to give Python's answers to the bit, which their tests check. The README's proof: the same run cached and uncached, from master and from the branch, read back the same to the byte; a 12-seed table took 178 s and 245 s without the cache, 2 s each with it.",
+      "lines": 244,
       "key_items": [
         {
           "name": "Cache",
           "kind": "class",
-          "line": 192,
+          "line": 190,
           "signature": "class Cache: def __init__(self, code: str, p: dict, repo: Path = REPO, root: Path | None = None, commit: str | None = None)",
           "summary": "The cached seeds of one run's arguments on one code: `get`, `put`, `seeds`, with its folder `<root>/harness/<code>/<key>`."
         },
         {
           "name": "Cache.put",
           "kind": "method",
-          "line": 215,
+          "line": 213,
           "signature": "def put(self, seed: int, result: dict) -> None",
           "summary": "Writes meta.json once and the seed's file atomically (temp file, then rename)."
         },
@@ -790,7 +824,7 @@
         {
           "name": "covered",
           "kind": "function",
-          "line": 183,
+          "line": 181,
           "signature": "def covered(p: dict, repo: Path = REPO) -> dict",
           "summary": "Everything the key covers, as meta.json shows it: format, params, the data stamp and the environment."
         },
@@ -799,14 +833,14 @@
           "kind": "function",
           "line": 152,
           "signature": "def gamelab_env(environ=None) -> dict",
-          "summary": "The GAMELAB_* environment as it bears on a run: character, fixed stats, GPU mode, and any other GAMELAB_* variable as set."
+          "summary": "The GAMELAB_* environment as it bears on a run: character, fixed stats, and any other GAMELAB_* variable as set."
         },
         {
           "name": "filler_env",
           "kind": "function",
-          "line": 166,
+          "line": 165,
           "signature": "def filler_env(env: dict, environ=None) -> dict",
-          "summary": "The environment for the base's filler whose runs' keys resolve to `env`, character and GPU stated outright."
+          "summary": "The environment for the base's filler whose runs' keys resolve to `env`, the character stated outright."
         },
         {
           "name": "data_stamp",
@@ -840,7 +874,7 @@
           "name": "FORMAT",
           "kind": "constant",
           "line": 52,
-          "signature": "FORMAT = 2",
+          "signature": "FORMAT = 3",
           "summary": "The scheme's version: 2 adds package versions and the resolved GAMELAB_* environment (1 had numpy's version alone and the variables as set)."
         },
         {
@@ -885,7 +919,7 @@
       "tunables": [
         {
           "name": "FORMAT",
-          "value": "2",
+          "value": "3",
           "meaning": "the key scheme's version"
         },
         {
@@ -924,6 +958,11 @@
           "date": "",
           "what": "FORMAT 2 from the review: package versions of every possible OpenCV wheel and Pillow, and GAMELAB_* as resolved.",
           "why": "FORMAT 1 split the cache on GAMELAB_BASE_FILL or GAMELAB_GPU=0, failed `ab` with GAMELAB_CHARACTER=thief, and missed OpenCV or Pillow upgrades."
+        },
+        {
+          "date": "2026-11-17",
+          "what": "FORMAT 3: the GPU mode out of the key (`gamelab_env`, `RESOLVED`, `filler_env`).",
+          "why": "S0 deleted the GPU backend and its switch; no cache existed to lose (owner question 5)."
         }
       ],
       "gotchas": [
@@ -1252,83 +1291,83 @@
       "title": "The replay kit",
       "tagline": "Her recordings through any commit's perception, cached per commit and scored",
       "summary": "Runs a code tree's perception frame step over three lossless recordings of the magician grinding Tree Dungeon (R1-R3, 2026-11-02), feeding it what the live service took from outside (her throws, the drops the hunt asked for) from that night's telemetry. Each run is a child process (`replay_run.py`) per recording; a commit's dumps are cached like the harness's baselines; `score` (in `replay_score.py`) compares dumps against labels in git.",
-      "details_md": "**Why.** The simulator's eyes give no pixels, so a perception change can't be judged there. The kit (ROADMAP item 5, 2026-11-02) replaces hand-built replay scripts with one command set, in the simulator's layer beside the harness (the analysis layer may import neither localization nor sim).\n\n**Commands.** `run [CLIPS] [--root DIR | --commit REF] [--out DIR] [--range A:B] [--unpaced] [--jobs 2]`, `cached [CLIPS] [--commit master] [--where]`, `score [CLIPS] [--dumps DIR] [--base REF] [--labels v3] [--json FILE]`, `check A B` (two dumps the same to the byte, or the first frame and fields where they part), `bench [CLIPS] --base REF [--rounds 1]`, `feed CLIP`. CLIPS are R1, R2, R3 (`CLIPS`, the `Clip`s for folders under `GAMELAB_GOLDEN_CLIPS`, default `D:/MapleHelper-scratch/golden-clips`; 6.6 GB of 1366x768 PNG at 15 a second, kept as fixtures by the user's word). Every job that runs frames goes through the CPU rules' wrapper; a replay takes about a core and a half.\n\n**The clock** (`clock`). Frames are stamped in wall time (summary.json's `from`, local UTC-8, plus index.jsonl's `t`); the perception service's telemetry names frame times on its own `time.monotonic` (a victim's gain, a touch's popup). `clock` finds the one offset that puts the most of those within 2 ms of a frame, over candidates on a 1 ms grid around the median. The README: 1793544509.301 s on all three (R2 106 of 107 within 2 ms). The step then runs on the service's own clock (frame 0 at `t0`), so its events read against the live ones directly.\n\n**The feed** (`feed`). From the tour's telemetry: each `attack` record becomes a throw told when the record went, with its side (the record's own, else the fight's `stance` within `STANCE_S` = 1.2 s before, else her target's side by the last scene), its key `TURN_S` = 0.080 s later when her keys didn't have her facing that way (as `Actions.throw` taps the arrow first), and its aim (kind, x, platform, track). Each tour `scene` that looked at drops becomes an ask on the last frame shown 12 ms before it (her platform's, or every one in view if the look was wide; mesos only if her backpack was full). `how` counts how each was told.\n\n**Trees** (`tree`). `--commit REF` runs a commit: `git archive` of its `gamelab/`, `gamedata/`, `maplehelper/` and `config.toml` under `<cache>/trees/<code 12>-<lab 8>/`, with this checkout's DLLs and this checkout's lab inputs (`LAB_INPUTS`: calibration, name tags, character.json, the stat window's place, plate and pose models, map art), so both sides read the same; made once and marked `.ready`. A tree with no game data of its own reads `MAIN_DATA`.\n\n**Running** (`run_one`, `run_all`). Each recording gets a `replay_run.py` child (`-B`, by path) in an environment with `GAMELAB_CHARACTER` set to the clip's character and `GAMELAB_GPU=0` (`child_env`); `jobs` run at once, polled every 0.5 s; a failure prints the log's tail.\n\n**The cache** (`cached`, `key_of`, `_keep`, `data_stale`). A commit's dumps live under `<GAMELAB_REPLAYS, else baselines ROOT/recordings>/<code 12>/<key 16>/`. The key hashes the runner's own source (so editing `replay_run.py` remakes every commit's dumps), the feed, the lab inputs by content, the child's GAMELAB_* environment as the harness resolves it, Python and package versions, the recording's frames stamp and the range. The game data is checked rather than keyed: `key.json` names every data file the run read, by content, and a dump whose data changed since is stale and made again. A dump that opened a lab file `LAB_INPUTS` doesn't cover isn't kept. Labels aren't in the key: a score takes seconds.\n\n**`bench`.** Pass times only from runs made side by side: base and tree alternated (base, tree, tree, base per round) on the same frames, paced, one at a time; never against a cached dump's times, since the machine changes between them.",
-      "lines": 615,
+      "details_md": "**Why.** The simulator's eyes give no pixels, so a perception change can't be judged there. The kit (ROADMAP item 5, 2026-11-02) replaces hand-built replay scripts with one command set, in the simulator's layer beside the harness (the analysis layer may import neither localization nor sim).\n\n**Commands.** `run [CLIPS] [--root DIR | --commit REF] [--out DIR] [--range A:B] [--unpaced] [--jobs 2]`, `cached [CLIPS] [--commit master] [--where]`, `score [CLIPS] [--dumps DIR] [--base REF] [--labels v3] [--json FILE]`, `check A B` (two dumps the same to the byte, or the first frame and fields where they part), `bench [CLIPS] --base REF [--rounds 1]`, `feed CLIP`. CLIPS are R1, R2, R3 (`CLIPS`, the `Clip`s for folders under `GAMELAB_GOLDEN_CLIPS`, default `D:/MapleHelper-scratch/golden-clips`; 6.6 GB of 1366x768 PNG at 15 a second, kept as fixtures by the user's word). Every job that runs frames goes through the CPU rules' wrapper; a replay takes about a core and a half.\n\n**The clock** (`clock`). Frames are stamped in wall time (summary.json's `from`, local UTC-8, plus index.jsonl's `t`); the perception service's telemetry names frame times on its own `time.monotonic` (a victim's gain, a touch's popup). `clock` finds the one offset that puts the most of those within 2 ms of a frame, over candidates on a 1 ms grid around the median. The README: 1793544509.301 s on all three (R2 106 of 107 within 2 ms). The step then runs on the service's own clock (frame 0 at `t0`), so its events read against the live ones directly.\n\n**The feed** (`feed`). From the tour's telemetry: each `attack` record becomes a throw told when the record went, with its side (the record's own, else the fight's `stance` within `STANCE_S` = 1.2 s before, else her target's side by the last scene), its key `TURN_S` = 0.080 s later when her keys didn't have her facing that way (as `Actions.throw` taps the arrow first), and its aim (kind, x, platform, track). Each tour `scene` that looked at drops becomes an ask on the last frame shown 12 ms before it (her platform's, or every one in view if the look was wide; mesos only if her backpack was full). `how` counts how each was told.\n\n**Trees** (`tree`). `--commit REF` runs a commit: `git archive` of its `gamelab/`, `gamedata/`, `maplehelper/` and `config.toml` under `<cache>/trees/<code 12>-<lab 8>/`, with this checkout's DLLs and this checkout's lab inputs (`LAB_INPUTS`: calibration, name tags, character.json, the stat window's place, plate and pose models, map art), so both sides read the same; made once and marked `.ready`. A tree with no game data of its own reads `MAIN_DATA`.\n\n**Running** (`run_one`, `run_all`). Each recording gets a `replay_run.py` child (`-B`, by path) in an environment with `GAMELAB_CHARACTER` set to the clip's character (`child_env`); `jobs` run at once, polled every 0.5 s; a failure prints the log's tail.\n\n**The cache** (`cached`, `key_of`, `_keep`, `data_stale`). A commit's dumps live under `<GAMELAB_REPLAYS, else baselines ROOT/recordings>/<code 12>/<key 16>/`. The key hashes the runner's own source (so editing `replay_run.py` remakes every commit's dumps), the feed, the lab inputs by content, the child's GAMELAB_* environment as the harness resolves it, Python and package versions, the recording's frames stamp and the range. The game data is checked rather than keyed: `key.json` names every data file the run read, by content, and a dump whose data changed since is stale and made again. A dump that opened a lab file `LAB_INPUTS` doesn't cover isn't kept. Labels aren't in the key: a score takes seconds.\n\n**`bench`.** Pass times only from runs made side by side: base and tree alternated (base, tree, tree, base per round) on the same frames, paced, one at a time; never against a cached dump's times, since the machine changes between them.",
+      "lines": 614,
       "key_items": [
         {
           "name": "Clip",
           "kind": "dataclass",
-          "line": 103,
+          "line": 102,
           "signature": "@dataclass(frozen=True) class Clip: name, folder, character='magician'",
           "summary": "A recording: its folder in golden-clips, who played, a short name; gives its frames, rows, frame-0 wall time, telemetry files and labels."
         },
         {
           "name": "CLIPS",
           "kind": "constant",
-          "line": 137,
+          "line": 136,
           "signature": "CLIPS = {R1: ricebaby-grind-20261102-0009, R2: ...-0017-5min, R3: ...-0017-5min-b}",
           "summary": "The three recordings of RiceBaby (level 31-32) grinding Tree Dungeon on master 40ba190."
         },
         {
           "name": "clock",
           "kind": "function",
-          "line": 161,
+          "line": 160,
           "signature": "def clock(clip: Clip) -> dict",
           "summary": "The offset (wall time minus the service's monotonic) that puts the most named frame times within 2 ms of a frame, searched on a 1 ms grid."
         },
         {
           "name": "feed",
           "kind": "function",
-          "line": 189,
+          "line": 188,
           "signature": "def feed(clip: Clip) -> dict",
           "summary": "What the service took from outside that night, from the run's records: t0, her throws (side, time told, key time, aim) and the drop asks per frame."
         },
         {
           "name": "tree",
           "kind": "function",
-          "line": 284,
+          "line": 283,
           "signature": "def tree(ref: str, lab_from: Path = ...) -> tuple[Path, str, str]",
           "summary": "A commit's code exported once as a runnable tree, with this checkout's DLLs and lab inputs."
         },
         {
           "name": "run_one",
           "kind": "function",
-          "line": 344,
+          "line": 343,
           "signature": "def run_one(clip, root, out, start=0, limit=0, paced=True, the_feed=None) -> subprocess.Popen",
           "summary": "Writes the feed file and starts replay_run.py on one recording with tree `root`."
         },
         {
           "name": "run_all",
           "kind": "function",
-          "line": 361,
+          "line": 360,
           "signature": "def run_all(clips, root, out, start, limit, paced, jobs) -> list[Path]",
           "summary": "Each recording through `root`, `jobs` at once; returns the dumps made."
         },
         {
           "name": "cached",
           "kind": "function",
-          "line": 412,
+          "line": 411,
           "signature": "def cached(clips, ref, start, limit, jobs, make=True) -> dict[str, Path]",
           "summary": "A commit's dumps, read where kept and fresh, else made paced and kept (unless make=False)."
         },
         {
           "name": "key_of",
           "kind": "function",
-          "line": 381,
+          "line": 380,
           "signature": "def key_of(clip, code, lab, start, limit, the_feed) -> dict",
           "summary": "What a cached dump depends on beside its code: runner hash, feed, lab, environment, versions, frames stamp, range."
         },
         {
           "name": "_keep",
           "kind": "function",
-          "line": 457,
+          "line": 456,
           "signature": "def _keep(c, where, k, tmp, sha) -> Path | None",
           "summary": "Moves a fresh dump into its key's folder with key.json (and the data files it read), unless it opened an unkeyed lab file."
         },
         {
           "name": "data_stale",
           "kind": "function",
-          "line": 391,
+          "line": 390,
           "signature": "def data_stale(where: Path, data: Path = MAIN_DATA) -> list[str]",
           "summary": "The game data files a kept dump read that have changed since (all of them if key.json says none)."
         },
@@ -1342,21 +1381,21 @@
         {
           "name": "bench",
           "kind": "function",
-          "line": 512,
+          "line": 511,
           "signature": "def bench(clips, base, root, out, start, limit, rounds) -> int",
           "summary": "Pass and spawn-watch times of base and tree alternated on the same frames, paced, one at a time: median, p90, p99."
         },
         {
           "name": "check",
           "kind": "function",
-          "line": 490,
+          "line": 489,
           "signature": "def check(a: Path, b: Path) -> int",
           "summary": "Two dumps the same to the byte (0), else the first frame where they part and in which fields (1)."
         },
         {
           "name": "TURN_S",
           "kind": "constant",
-          "line": 97,
+          "line": 96,
           "signature": "TURN_S = 0.080",
           "summary": "A ground throw that turns her first: its key 80 ms after the arrow's tap (50 ms tap plus 30 ms settle)."
         }
@@ -1423,11 +1462,6 @@
           "name": "LABELS_VERSION",
           "value": "v3",
           "meaning": "the labels scored against by default"
-        },
-        {
-          "name": "ENV",
-          "value": "{\"GAMELAB_GPU\": \"0\"}",
-          "meaning": "the dumps run with the GPU off (its answers are the same to the bit)"
         },
         {
           "name": "LOCAL",
@@ -1824,6 +1858,134 @@
       "tests": [
         "tests/test_replay.py"
       ]
+    },
+    {
+      "path": "gamelab/sim/live_config.py",
+      "title": "Every flag's live value: native/live_config.json",
+      "tagline": "Every module flag and GAMELAB_* switch with the value it has live, made from the code",
+      "summary": "Scans gamelab for its module-level booleans (166) and who sets each, in gamelab/, tests/, tools/ and maplehelper/, and the GAMELAB_* names the code reads (23), and writes native/live_config.json: each flag's place, setters, category, live value for each character and whether it can be frozen; each name's read sites, default, kind and fate; the hooks only tests set; how each live process starts; config.toml's switches. `--check` makes it again and names the first difference, and the suite runs it, so S2, S5 and S7a freeze, port or turn into a character's fields from a list that can't go stale.",
+      "details_md": "**Run it** as `python -m gamelab.sim.live_config [--out native/live_config.json] [--check]`: a plain run writes the\nfile (sorted, indent 1, with the lab's guard_mode.txt and character.json and the commit); `--check` compares,\nleaving `lab` and `code` aside (`NOT_COMPARED`), and exits 1 at the first difference, named.\n\n**Flags** (`flags`, `_File`). A module-level `NAME = True|False` in gamelab/**/*.py (lab/ left out), inside top-level\nif/try/with too. Its setters by the scan's rules: attribute assignments through each file's imports, `setattr` and\n`monkeypatch.setattr` (a module or a dotted string), `patch.object` and `patch`, an assignment after `global` in the\nflag's own module, `attack.magic.swaps`' {(module, name): value} table and the harness worlds' (\"gamelab.x\", \"NAME\",\nvalue) triples. Its category: never, tests, runtime, latch, sim (74, 74, 7, 6, 5). Its live value per character\n(`character_values`: `magic.swaps` through `magic.swapped`, so everything is put back, with GAMELAB_FIXED_STATS left\nout; `CONFIGURED`: localization.locate.ON from config.toml's `[perception] scene`), and its `freeze`: yes (144), per\ncharacter (S7a: the six the magician's swaps flip), no (config.toml) for a configured flag live off its default (none\ntoday), no (state) for a latch, n/a for the simulator's own.\n\n**GAMELAB_* names** (`env`, `ENV`). Every `<mapping>.get(NAME[, default])` and `os.getenv` (a literal, or a constant\nof the file or of a module it imports) and PowerShell's `$env:NAME`, with ENV's hand-kept kind, meaning and fate: a\nname read but not in ENV, or one of ENV's nothing reads, stops the generator. `HOOKS`: the reach scorer's switches and\nthe simulator's `Realism.air_pick`/`damage_ms`, which only tests set since probe went (dead: S2/S7b). `LIVE`: how each\nlive process starts until S1's `python -m gamelab run`, each launch site checked to be where it's cited.\n\nIt imports attack.magic and localization.locate, so it's the simulator's layer, not analysis's (tests/test_architecture.py).",
+      "lines": 626,
+      "key_items": [
+        {
+          "name": "main",
+          "kind": "function",
+          "line": 589,
+          "signature": "def main(argv: list[str] | None = None, lab: Path | None = None) -> int",
+          "summary": "Writes native/live_config.json, or with --check compares and names the first difference."
+        },
+        {
+          "name": "generate",
+          "kind": "function",
+          "line": 547,
+          "signature": "def generate(root: Path = paths.REPO, config: Path = paths.CONFIG) -> dict",
+          "summary": "The whole document: flags, env, hooks, processes, config_toml, format."
+        },
+        {
+          "name": "flags",
+          "kind": "function",
+          "line": 405,
+          "signature": "def flags(root: Path = paths.REPO, values: dict | None = None, config: Path = paths.CONFIG, ...) -> list[dict]",
+          "summary": "Every module flag with its setters, category, live values per character and freeze."
+        },
+        {
+          "name": "character_values",
+          "kind": "function",
+          "line": 392,
+          "signature": "def character_values(config: Path = paths.CONFIG) -> dict[str, dict[str, object]]",
+          "summary": "Each character's live values of the flags magic.swaps sets, through magic.swapped."
+        },
+        {
+          "name": "env",
+          "kind": "function",
+          "line": 458,
+          "signature": "def env(root: Path = paths.REPO, files: list | None = None) -> list[dict]",
+          "summary": "Every GAMELAB_* name the code reads, with its read sites and ENV's kind, meaning and fate."
+        },
+        {
+          "name": "first_difference",
+          "kind": "function",
+          "line": 558,
+          "signature": "def first_difference(old, new, where: str = \"\") -> str | None",
+          "summary": "--check's verdict: the first place the file and the code's document differ."
+        },
+        {
+          "name": "ENV",
+          "kind": "constant",
+          "line": 74,
+          "signature": "ENV = {...}",
+          "summary": "The GAMELAB_* names' kinds, meanings and fates, kept by hand."
+        },
+        {
+          "name": "LIVE",
+          "kind": "constant",
+          "line": 137,
+          "signature": "LIVE = {...}",
+          "summary": "How each live process starts, with its launch site's evidence."
+        }
+      ],
+      "inputs": [
+        "gamelab/, tests/, tools/ and maplehelper/ (parsed, never imported but for attack.magic, character and localization.locate)",
+        "config.toml (characters, capture, scene)",
+        "the lab's guard_mode.txt and character.json (a plain run only)"
+      ],
+      "outputs": [
+        "native/live_config.json",
+        "--check's verdict and exit code (tests/test_live_config.py runs it)"
+      ],
+      "uses": [
+        "gamelab/attack/magic.py",
+        "gamelab/character.py",
+        "gamelab/localization/locate.py",
+        "gamelab/capture.py",
+        "gamelab/paths.py",
+        "gamelab/sim/baseline.py"
+      ],
+      "files_io": [
+        {
+          "path": "native/live_config.json",
+          "mode": "read-write",
+          "what": "every flag and GAMELAB_* name with its live value: written by a plain run, compared by --check"
+        },
+        {
+          "path": "config.toml",
+          "mode": "read",
+          "what": "the characters it knows and the live switches"
+        }
+      ],
+      "concurrency": "",
+      "tunables": [
+        {
+          "name": "SCANNED",
+          "value": "('gamelab', 'tests', 'tools', 'maplehelper')",
+          "meaning": "where flags are set and GAMELAB_* names read"
+        },
+        {
+          "name": "NOT_COMPARED",
+          "value": "('lab', 'code')",
+          "meaning": "where and when the file was written, not the code: --check leaves them aside"
+        }
+      ],
+      "decisions": [
+        {
+          "date": "2026-11-17",
+          "what": "In sim/, not analysis/ (the plan's conflict 21).",
+          "why": "It imports attack.magic and localization.locate, which the analysis layer may not."
+        },
+        {
+          "date": "2026-11-17",
+          "what": "The four experiments (STAY_OR_GO, JUMP_ASIDE, HOP_UP, TAKE_WEIGHT) recorded `keep (live trial pending)`.",
+          "why": "Their code says they wait for the user's live trial: freezing them to their live value would delete them (owner question 28)."
+        }
+      ],
+      "gotchas": [
+        "A commit that moves a flag, a setter or a read site fails tests/test_live_config.py until the file is made again (`python -m gamelab.sim.live_config`).",
+        "`code` is the commit the checkout was at when it was written, not the one it's committed in: a commit can't hold its own hash."
+      ],
+      "tests": [
+        "tests/test_live_config.py",
+        "tests/test_architecture.py"
+      ]
     }
   ],
   "data_types": [
@@ -2072,7 +2234,7 @@
     {
       "name": "Ran",
       "module": "gamelab/sim/golden.py",
-      "line": 46,
+      "line": 59,
       "summary": "One scenario's run as golden's record and check use it, sent back from pool workers.",
       "fields": [
         {
@@ -2105,7 +2267,7 @@
     {
       "name": "Cache",
       "module": "gamelab/sim/baseline.py",
-      "line": 192,
+      "line": 190,
       "summary": "The cached seeds of one run's arguments on one code id; made by `harness.cache_of`, read and written by `cached_run`, `_cached` and `ab`.",
       "fields": [
         {
@@ -2189,7 +2351,7 @@
     {
       "name": "Clip",
       "module": "gamelab/sim/replay.py",
-      "line": 103,
+      "line": 102,
       "summary": "One of her recordings (R1-R3) and where its frames, telemetry and labels are; used throughout the replay kit.",
       "fields": [
         {
@@ -2217,7 +2379,7 @@
     {
       "name": "feed",
       "module": "gamelab/sim/replay.py",
-      "line": 189,
+      "line": 188,
       "summary": "The replay feed dict: what the perception service took from outside while the grind ran, made from the run's records and written beside each dump for replay_run (and for score_casts).",
       "fields": [
         {
@@ -2344,7 +2506,7 @@
         {
           "module": "gamelab/sim/golden.py",
           "symbol": "main",
-          "text": "Refuses a non-thief GAMELAB_CHARACTER, restarts itself with PYTHONHASHSEED=0 and GAMELAB_FIXED_STATS=1, drops scenarios whose map data is missing and loads every map involved.",
+          "text": "Refuses a non-thief GAMELAB_CHARACTER, parses its options, restarts itself with PYTHONHASHSEED at --hashseed's seed (0 by default) and GAMELAB_FIXED_STATS=1, drops scenarios whose map data is missing and loads every map involved.",
           "process": "golden"
         },
         {
@@ -2462,7 +2624,7 @@
         {
           "module": "gamelab/sim/replay.py",
           "symbol": "run_one",
-          "text": "Writes the feed file beside the dump-to-be and starts a `replay_run.py` child by path with GAMELAB_CHARACTER=magician and GAMELAB_GPU=0 (`child_env`).",
+          "text": "Writes the feed file beside the dump-to-be and starts a `replay_run.py` child by path with GAMELAB_CHARACTER=magician (`child_env`).",
           "process": "replay"
         },
         {

@@ -14,27 +14,27 @@
    "evidence": [
     {
      "path": "gamelab/control/player.py",
-     "line": 30,
+     "line": 35,
      "symbol": "STOP"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 35,
+     "line": 40,
      "symbol": "player --elevate"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 108,
+     "line": 105,
      "symbol": "cmd_player"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3057,
+     "line": 3008,
      "symbol": "player"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1136,
+     "line": 1161,
      "symbol": "serve"
     },
     {
@@ -77,42 +77,42 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 108,
+       "line": 105,
        "symbol": "cmd_player"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 110,
+       "line": 107,
        "symbol": "args.elevate"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 112,
+       "line": 109,
        "symbol": "serve"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 119,
+       "line": 116,
        "symbol": "ShellExecuteW"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 120,
+       "line": 117,
        "symbol": "REPO"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 68,
+       "line": 65,
        "symbol": "SW_SHOWMINNOACTIVE"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 69,
+       "line": 66,
        "symbol": "SHELL_ERRORS"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3550,
+       "line": 3466,
        "symbol": "client.check_alarm"
       }
      ]
@@ -160,87 +160,87 @@
      "evidence": [
       {
        "path": "gamelab/control/player.py",
-       "line": 1136,
+       "line": 1161,
        "symbol": "serve"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1162,
+       "line": 1187,
        "symbol": "alarm_up"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1165,
+       "line": 1190,
        "symbol": "INBOX.glob"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1168,
+       "line": 1193,
        "symbol": "config.load"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1193,
+       "line": 1219,
        "symbol": "PLAYER_INFO"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1206,
+       "line": 1252,
        "symbol": "_serve"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1209,
+       "line": 1255,
        "symbol": "win32.precise_timers"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1210,
+       "line": 1256,
        "symbol": "IDLE_LIMIT_S"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1221,
+       "line": 1267,
        "symbol": "time.sleep"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1226,
+       "line": 1272,
        "symbol": "path.replace"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1247,
+       "line": 1295,
        "symbol": "watchdog.join"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1124,
+       "line": 1149,
        "symbol": "_answer"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 69,
+       "line": 75,
        "symbol": "IDLE_LIMIT_S"
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 380,
+       "line": 440,
        "symbol": "PlayerError"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 146,
+       "line": 143,
        "symbol": "cmd_stop_player"
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 186,
+       "line": 238,
        "symbol": "can_splice"
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 206,
+       "line": 258,
        "symbol": "player_up"
       },
       {
@@ -255,7 +255,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 751,
+       "line": 747,
        "symbol": "_window_recover"
       }
      ]
@@ -283,37 +283,37 @@
      "evidence": [
       {
        "path": "gamelab/control/player.py",
-       "line": 102,
+       "line": 108,
        "symbol": "validate"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 202,
+       "line": 208,
        "symbol": "alarm_refusal"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 182,
+       "line": 188,
        "symbol": "lie_cursor_refusal"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 737,
+       "line": 743,
        "symbol": "Player.run"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 751,
+       "line": 763,
        "symbol": "lie_cursor_refusal"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1003,
+       "line": 1028,
        "symbol": "Player._with_alarm"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 984,
+       "line": 1009,
        "symbol": "Player._splice_refusal"
       },
       {
@@ -376,62 +376,62 @@
      "evidence": [
       {
        "path": "gamelab/control/player.py",
-       "line": 945,
+       "line": 968,
        "symbol": "threading.Thread"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 875,
+       "line": 895,
        "symbol": "press_keys"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 822,
+       "line": 842,
        "symbol": "wait"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 273,
+       "line": 279,
        "symbol": "WAIT_STEP_S"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 795,
+       "line": 813,
        "symbol": "splice_taken"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 850,
+       "line": 870,
        "symbol": "switch"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 888,
+       "line": 908,
        "symbol": "win32.foreground_title"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 917,
+       "line": 937,
        "symbol": "window.pointer_on"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 793,
+       "line": 806,
        "symbol": "halt"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 960,
+       "line": 983,
        "symbol": "held"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1024,
+       "line": 1049,
        "symbol": "_press"
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 333,
+       "line": 389,
        "symbol": "cancel"
       }
      ]
@@ -459,22 +459,22 @@
      "evidence": [
       {
        "path": "gamelab/control/player.py",
-       "line": 950,
+       "line": 973,
        "symbol": "mss.MSS"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 953,
+       "line": 976,
        "symbol": "_sleep_until"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 955,
+       "line": 978,
        "symbol": "sct.grab"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 980,
+       "line": 1005,
        "symbol": "np.savez_compressed"
       },
       {
@@ -484,22 +484,22 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 802,
+       "line": 798,
        "symbol": "recordings.screenshot"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 878,
+       "line": 874,
        "symbol": "client.submit"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 871,
+       "line": 867,
        "symbol": "recordings.record"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 756,
+       "line": 752,
        "symbol": "client.submit"
       },
       {
@@ -509,12 +509,12 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 373,
+       "line": 370,
        "symbol": "client.submit"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1310,
+       "line": 1309,
        "symbol": "client.submit"
       }
      ]
@@ -582,12 +582,12 @@
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 767,
+       "line": 779,
        "symbol": "window.resize_client"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 773,
+       "line": 785,
        "symbol": "window.bring_to_front"
       }
      ]
@@ -635,87 +635,87 @@
      "evidence": [
       {
        "path": "gamelab/control/player.py",
-       "line": 330,
+       "line": 336,
        "symbol": "Watchdog"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 390,
+       "line": 396,
        "symbol": "daemon"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 443,
+       "line": 449,
        "symbol": "Watchdog.run"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 445,
+       "line": 451,
        "symbol": "cv2.setNumThreads"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 464,
+       "line": 470,
        "symbol": "Watchdog.tick"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 483,
+       "line": 489,
        "symbol": "self.alarm.set"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 486,
+       "line": 492,
        "symbol": "_raise"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 502,
+       "line": 508,
        "symbol": "_start_recording"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 516,
+       "line": 522,
        "symbol": "self.pusher.seen"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 526,
+       "line": 532,
        "symbol": "cycle_going"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 580,
+       "line": 586,
        "symbol": "_resume"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 629,
+       "line": 635,
        "symbol": "_raise_again"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 651,
+       "line": 657,
        "symbol": "_grab"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 311,
+       "line": 317,
        "symbol": "Alarm"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 81,
+       "line": 87,
        "symbol": "AUTO_RESUME"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1179,
+       "line": 1204,
        "symbol": "watchdog.start"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1214,
+       "line": 1260,
        "symbol": "watchdog.is_alive"
       },
       {
@@ -778,7 +778,7 @@
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 603,
+       "line": 609,
        "symbol": "_scores"
       }
      ]
@@ -826,17 +826,17 @@
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 38,
+       "line": 45,
        "symbol": "check_alarm"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 46,
+       "line": 45,
        "symbol": "GAME_COMMANDS"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 677,
+       "line": 683,
        "symbol": "_raise"
       }
      ]
@@ -942,22 +942,22 @@
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 685,
+       "line": 691,
        "symbol": "_start_recording"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 462,
+       "line": 468,
        "symbol": "rec.join"
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 723,
+       "line": 694,
        "symbol": "cycle_end"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 207,
+       "line": 204,
        "symbol": "cmd_clear_alarm"
       }
      ]
@@ -1038,12 +1038,12 @@
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1177,
+       "line": 1202,
        "symbol": "notify.Pusher.from_lab"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 516,
+       "line": 522,
        "symbol": "self.pusher.seen"
       }
      ]
@@ -1157,22 +1157,22 @@
      "evidence": [
       {
        "path": "gamelab/control/player.py",
-       "line": 1087,
+       "line": 1112,
        "symbol": "_log"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1101,
+       "line": 1126,
        "symbol": "_rotate_log"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 84,
+       "line": 90,
        "symbol": "LOG_MAX_BYTES"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 151,
+       "line": 148,
        "symbol": "PLAYER_LOG"
       },
       {

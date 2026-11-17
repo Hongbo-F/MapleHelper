@@ -4,7 +4,7 @@
  "title": "Control: the elevated key player, alarms and recordings",
  "tagline": "The one admin process that presses keys, its Lie Detector guard, and the recorders",
  "summary": "MapleStory runs as administrator, so one small elevated process, the key player, presses every key and click; everything else hands it JSON plans through files in `gamelab/lab`. Around it sit the Lie Detector safety net (a watchdog 4 times a second, the alarm file, PC paging, phone pushes, a per-cycle recording), the rolling 5-minute recording that saves what led up to an alarm, the perception service's live helpers for the Lie Detector's mini-games, and the Alt+Enter fix for a game window of the wrong size.",
- "details_md": "### Why one elevated process\nWindows blocks input sent by normal programs into an administrator window, and the game runs as administrator. So `python -m gamelab player --elevate` starts one process through a UAC prompt (ShellExecute \"runas\"), and the hunt, the perception service and every command stay unelevated. They talk through files: a plan is `lab/inbox/<id>.json`, claimed as `.running`, cut short by `.cancel`, taken over by `.splice`; its result is `lab/outbox/<id>.json`. The player's rules: it runs no code from plans (they are data that `validate` checks), presses keys only with the game in front (checked before every key), moves the pointer only inside the game, loads its code and keys once (only `lab/alarm_keys.json` is read again, and it can only move which keys her moves and pet food are on), stops itself (`lab/STOP`, 24 idle hours, or after a Lie Detector), and lets go of every held key when a plan is cancelled or ends.\n\n### The Lie Detector\nThe game's anti-bot check comes in several forms: a countdown window (the Violetta shuffle game), the mouse mini-game and its notice 10 s ahead, an image quiz and its warning 30 s ahead, and the Truth Booth a failed test sends her to. The player's `Watchdog` looks at the game 4 times a second, idle or not. On a sighting:\n\n1. the `Alarm` event is set first: the key thread's waits end and a running plan stops within about 10 ms, its held keys let go;\n2. `lab/ALARM.json` and a screenshot are written and the PC is paged (control.alarm), the phone pushed (control.notify);\n3. the cycle is recorded look by look (control.lie_recorder), and the rolling recorder saves the 5 minutes before it and a lossless clip (control.rolling);\n4. every plan is refused but four kinds (`alarm.PLAN_KINDS`): a pet-food tap (3 a minute), her retreat's moves for 12 s (the running hunt's behavior.retreat), and two kinds of strictly shaped mouse plan that the perception service's helpers send: the mini-game cursor (control.lie_tracking) and the Violetta answer and pass-dialog OK clicks (control.violetta_live);\n5. every other gamelab command refuses to send keys while the alarm file exists (exit code 3).\n\nAn answered Lie Detector (off the screen 10 s, no Truth Booth seen) clears its own alarm and plans resume. A cycle that saw the Truth Booth keeps the player locked: a person runs `clear-alarm`, the player stops 10 s after the screen is clear, and only a person's UAC click starts it again.\n\n### The recordings\n| What | Who | Where |\n|---|---|---|\n| per-look scores of each cycle | the player's Watchdog (lie_recorder) | `lab/lie_detector/<stamp>/` |\n| the last 5 minutes, lossless, in memory | the perception service (recording + rolling, 15 frames a second), or `gamelab recorder` (its own grabs, 10 a second) | memory; saves below |\n| 5 minutes before an alarm | rolling | `<cycle folder>/before/` |\n| the alarm's clip, lossless: 2 s before the first frame showing it to 5 s after the test's last sight (3 minutes after the alarm at most) | rolling | `lab/alarm_clips/` |\n| the 5 minutes before a Truth Booth no test was seen before (cause unknown), at once | rolling | `lab/booth_unknown/` |\n| on demand (`save-recent`) | rolling | `lab/recent/` |\n\nSaves made in the perception service are encoded by a separate partwriter process, so they don't share Python's lock with the frame loop.\n\n### Window sizing\nThe eyes are built for a 1366x768 client. When it's another size or the game draws off its client, control.window_size sends Alt+Enter twice through the player (full screen and back), checking before every press that the alarm isn't up, no Lie Detector is on the picture, no plan is running and no other process is trying, at most 4 tries an hour.\n\n### Processes in this slice\nThe elevated player (watchdog thread inside); the perception service, which hosts the recording, the mini-game tracker and the Violetta solver; their child processes (the partwriter per save, the target tracker during an alarm); and, where the service doesn't record, the standalone `gamelab recorder`.",
+ "details_md": "### Why one elevated process\nWindows blocks input sent by normal programs into an administrator window, and the game runs as administrator. So `python -m gamelab player --elevate` starts one process through a UAC prompt (ShellExecute \"runas\"), and the hunt, the perception service and every command stay unelevated. They talk through files: a plan is `lab/inbox/<id>.json`, claimed as `.running`, cut short by `.cancel`, taken over by `.splice`; its result is `lab/outbox/<id>.json`. The player's rules: it runs no code from plans (they are data that `validate` checks), presses keys only with the game in front (checked before every key), moves the pointer only inside the game, loads its code and keys once (only `lab/alarm_keys.json` is read again, and it can only move which keys her moves and pet food are on), stops itself (`lab/STOP`, 24 idle hours, or after a Lie Detector), and lets go of every held key when a plan is cancelled or ends.\n\n### The Lie Detector\nThe game's anti-bot check comes in several forms: a countdown window (the Violetta shuffle game), the mouse mini-game and its notice 10 s ahead, an image quiz and its warning 30 s ahead, and the Truth Booth a failed test sends her to. The player's `Watchdog` looks at the game 4 times a second, idle or not. On a sighting:\n\n1. the `Alarm` event is set first: the key thread's waits end and a running plan stops within about 10 ms, its held keys let go;\n2. `lab/ALARM.json` and a screenshot are written and the PC is paged (control.alarm), the phone pushed (control.notify);\n3. the cycle is recorded look by look (control.lie_recorder), and the rolling recorder saves the 5 minutes before it and a lossless clip (control.rolling);\n4. every plan is refused but four kinds (`alarm.PLAN_KINDS`): a pet-food tap (3 a minute), her retreat's moves for 12 s (the running hunt's behavior.retreat), and two kinds of strictly shaped mouse plan that the perception service's helpers send: the mini-game cursor (control.lie_tracking) and the Violetta answer and pass-dialog OK clicks (control.violetta_live);\n5. every other gamelab command refuses to send keys while the alarm file exists (exit code 3).\n\nAn answered Lie Detector (off the screen 10 s, no Truth Booth seen) clears its own alarm and plans resume. A cycle that saw the Truth Booth keeps the player locked: a person runs `clear-alarm`, the player stops 10 s after the screen is clear, and only a person's UAC click starts it again.\n\n### The recordings\n| What | Who | Where |\n|---|---|---|\n| per-look scores of each cycle | the player's Watchdog (lie_recorder) | `lab/lie_detector/<stamp>/` |\n| the last 5 minutes, lossless, in memory | the perception service (recording + rolling, 15 frames a second; `gamelab recorder`, with its own grabs, went in S0) | memory; saves below |\n| 5 minutes before an alarm | rolling | `<cycle folder>/before/` |\n| the alarm's clip, lossless: 2 s before the first frame showing it to 5 s after the test's last sight (3 minutes after the alarm at most) | rolling | `lab/alarm_clips/` |\n| the 5 minutes before a Truth Booth no test was seen before (cause unknown), at once | rolling | `lab/booth_unknown/` |\n| on demand (`save-recent`) | rolling | `lab/recent/` |\n\nSaves made in the perception service are encoded by a separate partwriter process, so they don't share Python's lock with the frame loop.\n\n### Window sizing\nThe eyes are built for a 1366x768 client. When it's another size or the game draws off its client, control.window_size sends Alt+Enter twice through the player (full screen and back), checking before every press that the alarm isn't up, no Lie Detector is on the picture, no plan is running and no other process is trying, at most 4 tries an hour.\n\n### Processes in this slice\nThe elevated player (watchdog thread inside); the perception service, which hosts the recording, the mini-game tracker and the Violetta solver; and their child processes (the partwriter per save, the target tracker during an alarm). The standalone `gamelab recorder` that recorded where the service didn't went in S0.",
  "groups": [
   {
    "id": "key-player",
@@ -58,13 +58,13 @@
    "title": "The key player",
    "tagline": "The one elevated process that plays JSON key plans, watched over by a Lie Detector watchdog",
    "summary": "`python -m gamelab player --elevate` runs `serve`: a single administrator process (one UAC click) that takes plans from `lab/inbox` in name order, presses their keys, mouse moves and clicks on time on a thread of its own, optionally records the game's client area, and answers in `lab/outbox`. A `Watchdog` thread looks at the game 4 times a second for the Lie Detector; on a sighting it sets the `Alarm` event (keys stop within about 10 ms), raises the alarm, pages, pushes the phone and records the cycle, and from then on `alarm_refusal` lets only four kinds of plan through.",
-   "details_md": "MapleStory runs as administrator, and Windows blocks input from normal programs into an administrator window. So every key gamelab sends goes through this one elevated process, and everything else runs unelevated and talks to it through files. The safety rules are what make it acceptable to run elevated:\n\n| Rule | How the code enforces it |\n|---|---|\n| No code from plans | plans are JSON data; `validate` checks every event, time and option |\n| Game in front only | checked before a plan and again before every single key (`win32.foreground_title`) |\n| Pointer only inside the game | mouse moves are client pixels; one outside the client area is skipped |\n| Fixed at start | code, config.toml and the key list are read once (only `lab/alarm_keys.json` is re-read: it can move her move and pet-food keys, nothing more); the watchdog's perception imports are made only when it is created |\n| Stops itself | `lab/STOP`, 24 idle hours (`IDLE_LIMIT_S`), or after a Lie Detector once a person cleared it |\n| Cancel files | `lab/inbox/<id>.cancel` is checked between 15 ms wait steps; every held key is let go |\n| Lie Detector watchdog | 4 looks a second; the alarm event stops keys mid-plan |\n\n### A plan's life\n1. control.client writes `lab/inbox/<id>.json` atomically.\n2. `_serve` polls every 10 ms, takes the first by name and claims it by renaming it `<id>.running` (from then on the client can cancel it but not withdraw it). `_read_plan` retries every 5 ms for up to `READ_RETRY_S` (0.5 s) while Windows refuses the file.\n3. `Player.run` checks and plays it; `_answer` writes the result to `lab/outbox/<id>.json` via a `.tmp` file and an atomic replace. Output names come from the sanitized file name, never from the plan's contents.\n\n### Timing\nThe key thread waits for each event's time in 15 ms steps (`WAIT_STEP_S`) slept on the halt event, so a Lie Detector sighting ends the wait at once, and waits the last 20 ms (`FINAL_S`) with `_sleep_until`: `time.sleep` steps of at most 10 ms that wake 2 ms early, spinning only the final 4 ms. Waiting with `_sleep_until` all the way had cost 0.12 cores while plans ran back to back; the stepped wait costs about 0.02. The serve loop runs inside `win32.precise_timers()` (a 1 ms system timer).\n\n### Splices\nA plan can be taken over mid-flight: `<running id>.splice` (written by `control.client.splice`) is claimed, validated, never a resize or recording, held to the alarm rules like any plan, and at its `at_ms` the keys not in its `held` list are let go and the missing ones pressed; the old plan is answered with the problem `spliced` (`{to, at_ms, late_ms}`). The player advertises this in `lab/player.json` (`SPLICE` = 1) so the navigator knows it can splice instead of cutting and resending.\n\n### The Lie Detector\nSee `Watchdog.tick` and `alarm_refusal`. In short: the alarm event is set first, then the alarm file, screenshot and paging (control.alarm), the phone push (control.notify) and the cycle's recording (control.lie_recorder). An answered Lie Detector (off the screen 10 s, no Truth Booth) clears its own alarm (`AUTO_RESUME`); a Truth Booth cycle keeps the player locked until `clear-alarm`, after which it stops and needs a person's UAC click to start again.",
-   "lines": 1254,
+   "details_md": "MapleStory runs as administrator, and Windows blocks input from normal programs into an administrator window. So every key gamelab sends goes through this one elevated process, and everything else runs unelevated and talks to it through files. The safety rules are what make it acceptable to run elevated:\n\n| Rule | How the code enforces it |\n|---|---|\n| No code from plans | plans are JSON data; `validate` checks every event, time and option |\n| Game in front only | checked before a plan and again before every single key (`win32.foreground_title`) |\n| Pointer only inside the game | mouse moves are client pixels; one outside the client area is skipped |\n| Fixed at start | code, config.toml and the key list are read once (only `lab/alarm_keys.json` is re-read: it can move her move and pet-food keys, nothing more); the watchdog's perception imports are made only when it is created |\n| Stops itself | `lab/STOP`, 24 idle hours (`IDLE_LIMIT_S`), or after a Lie Detector once a person cleared it |\n| Cancel files | `lab/inbox/<id>.cancel` is checked between 15 ms wait steps; every held key is let go |\n| Lie Detector watchdog | 4 looks a second; the alarm event stops keys mid-plan |\n\n### A plan's life\n1. control.client writes `lab/inbox/<id>.json` atomically.\n2. `_serve` polls every 10 ms, takes the first by name and claims it by renaming it `<id>.running` (from then on the client can cancel it but not withdraw it). `_read_plan` retries every 5 ms for up to `READ_RETRY_S` (0.5 s) while Windows refuses the file.\n3. `Player.run` checks and plays it; `_answer` writes the result to `lab/outbox/<id>.json` via a `.tmp` file and an atomic replace. Output names come from the sanitized file name, never from the plan's contents.\n\n### Timing\nThe key thread waits for each event's time in 15 ms steps (`WAIT_STEP_S`) slept on the halt event, so a Lie Detector sighting ends the wait at once, and waits the last 20 ms (`FINAL_S`) with `_sleep_until`: `time.sleep` steps of at most 10 ms that wake 2 ms early, spinning only the final 4 ms. Waiting with `_sleep_until` all the way had cost 0.12 cores while plans ran back to back; the stepped wait costs about 0.02. The serve loop runs inside `win32.precise_timers()` (a 1 ms system timer).\n\n### Splices\nA plan can be taken over mid-flight: `<running id>.splice` (written by `control.client.splice`) is claimed, validated, never a resize or recording, held to the alarm rules like any plan, and at its `at_ms` the keys not in its `held` list are let go and the missing ones pressed; the old plan is answered with the problem `spliced` (`{to, at_ms, late_ms}`). The player advertises this in `lab/player.json` (`SPLICE` = 1) so the navigator knows it can splice instead of cutting and resending.\n\n### Its clock and its own telemetry (from 2026-11-17, S0)\n`_serve` reads `time.perf_counter()` as it claims a plan's file and puts it in the plan as `taken`; `Player.run` notes its timeline's start and its first key's SendInput done (`first_key`), and every answer of a played plan carries `clock` {asked, taken, t0, first_key}, from which control.client.wait records the plan (`plan` records). `_serve_held` starts `_telemetry`: its own file, `<time>-player.jsonl`, a `session` record {command: \"player\"} and `gcstats.report_every`'s `gc` and `proc` once a minute; telemetry and gcstats import the standard library alone, so the elevated process loads no more of gamelab than it did (tests/test_architecture.py). The file is no run's: what takes the newest run leaves it out (`telemetry.player_file`).\n\n### The Lie Detector\nSee `Watchdog.tick` and `alarm_refusal`. In short: the alarm event is set first, then the alarm file, screenshot and paging (control.alarm), the phone push (control.notify) and the cycle's recording (control.lie_recorder). An answered Lie Detector (off the screen 10 s, no Truth Booth) clears its own alarm (`AUTO_RESUME`); a Truth Booth cycle keeps the player locked until `clear-alarm`, after which it stops and needs a person's UAC click to start again.",
+   "lines": 1302,
    "key_items": [
     {
      "name": "serve",
      "kind": "function",
-     "line": 1136,
+     "line": 1161,
      "signature": "def serve() -> None",
      "summary": "The player's entry point: refuses to start with the alarm up, cleans stale inbox files, builds the Player, the phone Pusher and the Watchdog, then runs `_serve` until it stops.",
      "details_md": "Steps: make `lab`, `lab/inbox`, `lab/outbox`; rotate `player.log` past 5 MB (`_rotate_log`); delete `lab/STOP`; return at once if `lab/ALARM.json` exists (\"refusing to start: a Lie Detector alarm hasn't been cleared\"); delete leftover `*.json`, `*.cancel`, `*.running`, `*.splice`, `*.spliced`; load config.toml once; build the unsafe-key list for the alarm's key file (`ALARM_UNSAFE` plus maplehelper's `[hotkeys]` and `[control]` keys); make `Player(allowed_keys(cfg.keys), title, alarm, keys=cfg.keys, keys_file=ALARM_KEYS)`; enable DPI awareness; `notify.Pusher.from_lab`; start the `Watchdog`; log what is allowed; write `lab/player.json` (`{\"splice\": 1, \"pid\", \"started\"}`), removed again when it stops."
@@ -72,7 +72,7 @@
     {
      "name": "Player.run",
      "kind": "method",
-     "line": 737,
+     "line": 743,
      "signature": "def run(self, plan: dict) -> dict",
      "summary": "Checks one plan and plays it: key events on a `key-player` thread, frames captured on the calling thread, every held key let go at the end.",
      "details_md": "1. With the alarm event set and a kind not in `PLAN_KINDS`: the Lie Detector error at once. A plan of one of those kinds with only the alarm *file* up (raised by `watch --lie-detector`, not this player) is treated as if this player had seen it (`filed`), its retreat window counted from the file's `at`.\n2. `validate`; `lie_cursor` and `lie_ok` plans always held to their exact shapes (`lie_cursor_refusal`, `lie_ok_refusal`); with the alarm up, `_with_alarm` -> `alarm_refusal`. A retreat gets a cutoff at `RETREAT_WINDOW_S` (12 s) after the sighting.\n3. `window_client` resizes the client first (0.5 s to lay out); `focus` brings the game to the front (0.5 s) but never with the alarm up; then the game must be in front.\n4. `t0` = now + `lead_ms` (default 100). A `key-player` thread runs `press_keys`: for each event `wait(due)` (cancel files, retreat cutoff, pending splice, halt event), the foreground checked again, then `_press` (win32 SendInput) or `window.move_cursor` (a generated trail, recorded as `trail`). A `lie_cursor`/`lie_ok` button press goes down only if the game is the window under the pointer (`window.pointer_on`).\n5. Meanwhile, if the plan asked, mss grabs the region at `fps` for `duration_ms` (+ lead), every `scale`-th pixel, RGB; saved to `lab/outbox/<id>.npz` with each frame's time.\n6. `finally`: every held key let go, the plan's `.cancel` and late `.splice` removed, a splice taken but never reached answered as cancelled.\n\nThe halt event is the player's `Alarm` for a normal plan; a plan let through with the alarm up gets a private `threading.Event`, so the alarm that is already up doesn't stop it."
@@ -80,7 +80,7 @@
     {
      "name": "Watchdog",
      "kind": "class",
-     "line": 330,
+     "line": 336,
      "signature": "class Watchdog(threading.Thread)",
      "summary": "The `lie-detector-watch` daemon thread: one look at the game every 0.25 s, idle or not, and the Lie Detector's whole cycle from first sight to its end.",
      "details_md": "Made with `Watchdog(game_title, alarm, spotter=None, grab=None, interval=0.25, on_alarm=None, folder=None, log=None, end_s=None, cap_s=None, pusher=None, auto_resume=None, test_tail_s=None)`; it imports `perception.framecheck`, `perception.lie_detector`, `control.lie_recorder` and `control.alarm.raise_alarm` only here, so the elevated process loads them only when it watches. `run` sets OpenCV to one thread (its 24 threads cost 0.27 cores more at 4 looks a second), opens an mss grabber and schedules a look every `interval` from the *start* of the previous one (`due = max(due + interval, now)`): 4 looks a second, where waiting 0.25 s after each look (plus the look's own ~70 ms) had made 3.10 a second. A look that ran long (the paging's beeps) is followed at once, not caught up. `looked` is set after the first look: the player takes no plan before it, so a Lie Detector already on screen at start is seen before any key. Nothing that goes wrong in a look, the recording or the log stops it (`_trouble` logs the first failure of a kind and every 1000th). Its events: `looked`, `cleared` (a person cleared the alarm and the screen has been clear `end_s`: the player stops), `stopped`."
@@ -88,7 +88,7 @@
     {
      "name": "Watchdog.tick",
      "kind": "method",
-     "line": 464,
+     "line": 470,
      "signature": "def tick(self, now: float, sct=None) -> None",
      "summary": "One look and everything that follows from it: first sight, re-raising, recording, phone pushes, the cycle's end and the alarm's clearing.",
      "details_md": "1. `_look` -> a frame (RGB), a frame flagged \"covered\", or no frame and why (\"no window\", \"minimized\").\n2. `_scores` -> each form's match / threshold; `seen` if any is >= 1; `tested` if a form other than the Truth Booth is.\n3. A look without a frame resets `gone_since` (the Lie Detector may be up behind a minimized game); a covered frame with nothing seen counts towards gone (since 2026-10-29).\n4. First sight with no cycle in progress: `alarm.set()` before anything else (keys stop within about 10 ms); `form` = the best-scoring form; `cause` = `UNKNOWN_CAUSE` for a Truth Booth with no test seen and outside a known stay; `_raise` (alarm file, screenshot, paging); then the recording starts with this first frame.\n5. Seen again after someone deleted the alarm file mid-cycle: raised again and paged (`_raise_again`), so gamelab's commands keep refusing.\n6. A look that sees a form: `pusher.seen` (the phone) and, if the Truth Booth is among the forms, its on-screen clock read (`_booth_seen`: the stay's end, the median of the readings). Every look while a recording runs: `recording.add`. The recording ends at `cap_s` (600 s), or `test_tail_s` (5 s) after the test's last sight; the cycle then goes on unrecorded, its folder's `cycle.live` touched (`lie_recorder.cycle_going`).\n7. Gone for `end_s` (10 s): the cycle ends, `pusher.ended`; answered (no Truth Booth) with `auto_resume` -> `_resume`.\n8. With the alarm set: once the file has been seen and is then gone with no cycle and the screen clear for `end_s`, `cleared` is set and the player stops."
@@ -96,7 +96,7 @@
     {
      "name": "alarm_refusal",
      "kind": "function",
-     "line": 202,
+     "line": 208,
      "signature": "def alarm_refusal(plan: dict, keys: GameKeys | None, since: float | None, fed: list[float], now: float) -> str | None",
      "summary": "Why a plan can't run with the Lie Detector alarm up (None: it can). Only the four kinds in `alarm.PLAN_KINDS` go, each only in its exact form.",
      "details_md": "- Any kind outside `PLAN_KINDS`, any window resize or recording: refused.\n- `lie_cursor` -> `lie_cursor_refusal`; `lie_ok` -> `lie_ok_refusal` (clicks, see those).\n- Otherwise no mouse at all, and the plan must start within `TAP_MAX_MS` (200 ms) of being taken (its `lead_ms`), so a plan let through can't hold the player.\n- `pet_food`: exactly her pet-food key down then up, the up and any `end_ms` within 200 ms; at most `PET_FOOD_PER_MIN` (3) in any 60 s (`fed`).\n- `retreat`: only her left, right, jump, up and down keys, every key pressed also released, and only while `since` <= `RETREAT_WINDOW_S` (12 s) after the sighting; refused if when it was seen isn't known.\n\n`keys` is `Player.allowance()`: config.toml's keys, or the followed ones from `lab/alarm_keys.json` (control.alarm.AlarmKeys)."
@@ -104,7 +104,7 @@
     {
      "name": "validate",
      "kind": "function",
-     "line": 102,
+     "line": 108,
      "signature": "def validate(plan: dict, allowed: dict[str, Key]) -> None",
      "summary": "Raises ValueError unless a plan is well-formed data that only uses allowed keys.",
      "details_md": "Events are `[ms, key, \"down\"|\"up\"]` (a key in `allowed` or `lbutton`/`rbutton`) or `[ms, \"mouse\", x, y]` (non-negative client px); at most `MAX_EVENTS` (400), times sorted and within `MAX_PLAN_MS` (20 s). `end_ms` after the last event and within 20 s. `window_client` one of `window.CLIENT_SIZES` (1366x768, 1920x1080). `capture`: fps 0-60, duration 0-20 s, at most `MAX_FRAMES` (900) frames including the lead, scale 1-4, crop `[x, y, w, h]` of non-negative ints."
@@ -112,7 +112,7 @@
     {
      "name": "lie_cursor_refusal",
      "kind": "function",
-     "line": 182,
+     "line": 188,
      "signature": "def lie_cursor_refusal(plan: dict) -> str | None",
      "summary": "The two allowed shapes of a `lie_cursor` plan: one immediate mouse move inside the mini-game's board, or one Violetta answer click. Enforced whether or not the alarm is up.",
      "details_md": "Any mouse-button event selects the click form (`lie_answer_refusal`, which may not fall back to the board-wide move allowance). Otherwise: no resize or recording, no focus, `lead_ms` 0, no final wait, exactly one `[0, \"mouse\", x, y]`, and `308 <= x < 1058`, `180 <= y < 680` (`LIE_CURSOR_BOX`)."
@@ -120,7 +120,7 @@
     {
      "name": "_lie_click_refusal",
      "kind": "function",
-     "line": 147,
+     "line": 153,
      "signature": "def _lie_click_refusal(plan: dict, boxes, what: str, button: str) -> str | None",
      "summary": "The one allowed click shape shared by `lie_ok_refusal` (the pass dialog's OK, `LIE_OK_BOX`) and `lie_answer_refusal` (a Violetta button, `LIE_ANSWER_BOXES`).",
      "details_md": "No resize, recording, focus, lead or final wait; exactly three events: a move at 0 ms to a point inside one of `boxes`, then left button down and up; down within `LIE_CLICK_DOWN_MS` (1-1500 ms) and held `LIE_CLICK_HOLD_MS` (30-300 ms). control.client sends the button down at 1000 ms and up 80 ms later."
@@ -128,7 +128,7 @@
     {
      "name": "Alarm",
      "kind": "class",
-     "line": 311,
+     "line": 317,
      "signature": "class Alarm(threading.Event)",
      "summary": "The Lie Detector seen: an Event that also remembers `at`, the time.monotonic() of its first `set`.",
      "details_md": "Set by the Watchdog, cleared by it only when an answered cycle is over (`_resume`). Every normal plan's key waits are on this event, so setting it ends them at once; `at` starts the retreat's 12 s window."
@@ -136,7 +136,7 @@
     {
      "name": "Watchdog._scores",
      "kind": "method",
-     "line": 603,
+     "line": 609,
      "signature": "def _scores(self, frame) -> dict[str, float]",
      "summary": "Chooses how much of the frame to search: only near each form's usual places on most looks, the whole frame when needed.",
      "details_md": "`spotter.near` on a 1366x768 frame with either capture anchor in place (`framecheck.anchors_off`: the minimap's title strip, the HUD's border; 0.04 ms). The whole frame (`spotter.scores`) on every `WHOLE_EVERY`-th look (8: a form shown anywhere else is seen within 2 s), throughout a cycle, on frames of any other size, and when neither anchor is in place (the game drawing its picture off its client moves every form off its places too). At 4 looks a second on saved hunt frames: 0.07-0.12 cores against 0.55-0.58 with the whole frame every look. Of 16,050 saved 1366x768 frames, the 3,809 that show a form all have an anchor in place."
@@ -144,7 +144,7 @@
     {
      "name": "Watchdog._grab",
      "kind": "method",
-     "line": 651,
+     "line": 657,
      "signature": "def _grab(self, sct)",
      "summary": "Grabs the game's client area with mss: the frame, (frame, \"covered\"), or why there is none.",
      "details_md": "Asks Windows whether the window is minimized (a minimized client reports 432x54, not 0x0). `covered` when `window.shows` finds another window over the middle or near a corner: still checked for the Lie Detector (it can show round that window) but never saved, and it counts as gone when nothing is seen. A client of any size other than 1366x768 or 1920x1080 (full screen at 3840x2160, say) is resized to 1920x1080, the templates' size (`lie_detector.to_template`): before that, no saved Lie Detector screen was seen at such sizes (0.53-0.78 of the thresholds)."
@@ -152,7 +152,7 @@
     {
      "name": "Watchdog._resume",
      "kind": "method",
-     "line": 580,
+     "line": 586,
      "signature": "def _resume(self) -> None",
      "summary": "An answered Lie Detector's cycle over: deletes the alarm file and clears the alarm, so plans are taken again with no restart.",
      "details_md": "Only when the cycle saw no Truth Booth, the alarm file was written and is still there, and `auto_resume` is on (`AUTO_RESUME`, the user on 2026-10-29: \"Stop requesting uac after a lie detector. Just detect that I manually solved it and carry on\"). A file that can't be deleted keeps it locked. Seen again later, it's a new cycle and input stops at once."
@@ -160,7 +160,7 @@
     {
      "name": "_serve",
      "kind": "function",
-     "line": 1206,
+     "line": 1252,
      "signature": "def _serve(player: \"Player\", watchdog: \"Watchdog\", idle_since: float) -> None",
      "summary": "The plan loop: polls the inbox every 10 ms, claims, runs and answers plans until a stop condition.",
      "details_md": "Stops on `lab/STOP`, `watchdog.cleared`, 24 idle hours (idle time resets after each plan and while a Lie Detector recording or its post-test cycle runs), or the watchdog thread dying (\"nothing would see one\"). Takes no plan before the watchdog's first look. A spliced run answers under the last plan's id. On the way out it waits up to 30 s for the watchdog to finish its alarm, paging and recording (exiting at once had once killed it mid-write: no ALARM.json, an empty screenshot) and, with the alarm set, answers every waiting plan with the Lie Detector error."
@@ -168,7 +168,7 @@
     {
      "name": "allowed_keys",
      "kind": "function",
-     "line": 96,
+     "line": 102,
      "signature": "def allowed_keys(keys: GameKeys | None = None, extra=ALL_KEYS) -> dict[str, Key]",
      "summary": "Her bound in-game actions plus every key config.toml can name (`ALL_KEYS`), by name.",
      "details_md": "Since 2026-10-23 the player may press any key config.toml can name and both mouse buttons (the in-game key bindings window, `\\`, needs clicks to save a change); until then only her bound keys, `\\` and Esc."
@@ -176,10 +176,17 @@
     {
      "name": "alarm_up",
      "kind": "function",
-     "line": 287,
+     "line": 293,
      "signature": "def alarm_up() -> bool",
      "summary": "Whether `lab/ALARM.json` exists; when that can't be told, it does (the lock stays).",
      "details_md": "Uses `os.stat`: missing -> False, any other OSError -> True. `Path.exists` answers False for any error on the Python used here (3.15), so an alarm file it couldn't look at had read as cleared."
+    },
+    {
+     "name": "_telemetry",
+     "kind": "function",
+     "line": 1233,
+     "signature": "def _telemetry() -> None",
+     "summary": "From 2026-11-17: the player's own telemetry file (record_to('player')), a session record and gcstats.report_every; a file that can't be made is logged and it plays on."
     }
    ],
    "inputs": [
@@ -194,7 +201,8 @@
     "key presses, mouse moves and clicks into the game (win32 SendInput via maplehelper.win32, window.move_cursor)",
     "results in `lab/outbox/<id>.json` and recorded frames in `lab/outbox/<id>.npz`, for control.client",
     "the Lie Detector alarm (`lab/ALARM.json`, screenshot, PC paging), phone pushes, and a cycle recording in `lab/lie_detector/<stamp>/`",
-    "`lab/player.json` (it takes splices; its pid) and `lab/player.log`"
+    "`lab/player.json` (it takes splices; its pid) and `lab/player.log`",
+    "its own telemetry file (from 2026-11-17): `lab/telemetry/<time>-player.jsonl`, its session and once a minute its `gc` and `proc` records; and each result's `clock` (asked, taken, t0, first_key: time.perf_counter's), from which control.client.wait records the plan's `plan` record"
    ],
    "uses": [
     "gamelab/control/alarm.py",
@@ -202,6 +210,8 @@
     "gamelab/control/notify.py",
     "gamelab/window.py",
     "gamelab/paths.py",
+    "gamelab/gcstats.py",
+    "gamelab/telemetry.py",
     "gamelab/perception/lie_detector.py",
     "gamelab/perception/framecheck.py",
     "maplehelper/win32.py",
@@ -269,6 +279,11 @@
      "path": "config.toml",
      "mode": "read",
      "what": "her keys and the game window's title, once at start"
+    },
+    {
+     "path": "lab/telemetry/<time>-player.jsonl",
+     "mode": "write",
+     "what": "its session, gc and proc records once a minute (from 2026-11-17; telemetry.player_file), the oldest telemetry pruned to KEEP_BYTES as any run's"
     }
    ],
    "concurrency": "One elevated process (started by `python -m gamelab player --elevate` through ShellExecute \"runas\": a UAC prompt). Main thread: the serve loop (10 ms polls, inside win32.precise_timers) and, during a plan that records, the mss capture. A `key-player` thread per plan (press_keys). The `lie-detector-watch` daemon thread (Watchdog, 4 looks a second). Per Lie Detector cycle, lie_recorder's writer and prune threads; per phone push, notify's threads.",
@@ -1431,9 +1446,9 @@
    "path": "gamelab/control/rolling.py",
    "title": "The rolling recording",
    "tagline": "The game's last 5 minutes kept losslessly in memory, saved on alarms or on demand",
-   "summary": "A `Recorder` keeps a `Ring` of moments (a compressed frame, or a gap and why) covering the last 300 s, at most 4 GB. It is fed by its own mss grabs 10 times a second (`gamelab recorder`) or, in the perception service, by the service's own frames 15 times a second (control.recording). On a Lie Detector alarm it saves the 5 minutes before into the player's cycle folder (`before/`) and writes a lossless clip of the cycle; `save-recent` asks it for the last N seconds through a file inbox.",
-   "details_md": "### Moments and the ring\nEach `Item` is one moment: `t` (wall clock) and either `data` (the pixels, zstd level 1 through Python 3.14's `compression.zstd`, zlib on older Pythons) or a gap with `why` (\"no window\", \"minimized\", \"no client area\", \"off the screen\", \"covered\", \"moved\", \"capture failed\", \"not encoded\"). Frames it grabs itself are packed whole (`pack`: BGRA to BGR into a per-thread buffer, then compressed; about 757 KB and 9.5 ms a 1366x768 frame). The perception service's frames are kept as their difference from the frame before (`pack_diff`: uint8 subtraction that wraps round; 332 KB against 482 whole), with a whole frame (`key=True`) at least every second: a *chain*. `decode` adds the differences back, giving exactly the frames shown. The `Ring` drops whole chains from the front once they are older than `SECONDS` (300), or past `MAX_BYTES` (4 GB, counted as `trimmed`) or `MAX_ITEMS` (twice the moments of 5 minutes: 6,000 at 10 a second, 9,000 in the service at 15).\n\nLossless since 2026-10-25 (the user asked): as JPEG with the usual half-resolution colour, the countdown's thin yellow title lost its colour and the spotter scored it 0.36-0.41 of its threshold.\n\n### What counts as a frame\n`GameWindow.check`: the window exists, isn't minimized, has a client area wholly on the monitors (`window.on_screen`); then the windows above it (`window.overs`). Wholly covered is a gap; partly covered keeps the frame and notes the covered boxes and share (`Item.over`, `Item.covered`; since 2026-11-01, when seven alarms' clips of 2026-10-29 had kept no frame at all). `tick` checks before and after the grab; a window that moved in between is a gap.\n\n### Saving\n`poll` runs between ticks: inbox requests (every tick), a new alarm (every 0.5 s, keyed by the alarm's `time`), clips that are due, the status file every 5 s, a log line every 10 minutes. Saves go on a queue to one `rolling-saves` thread at below-normal thread priority (`WRITER_PRIORITY` -1; the service's recording passes -2) and are written by `write_part`: frames as JPEG (quality 75, full-resolution colour) or PNG (level 1, no row filters), on 4 encoder threads, a chain at a time, plus `index.jsonl` and `summary.json`.\n\nOn an alarm `check_alarm` makes a `Clip` that holds the ring's snapshot (for `before/`) and every new moment (so the ring's cap can't lose them). Once the player's recording of the cycle has a summary, `cycle_end` ends the clip 5 s after the test's last sight (`CLIP_TAIL_S`), and at most 180 s after the alarm (`CLIP_MAX_S`). Then `_save_clip` writes PNG frames from 2 s (`CLIP_BEFORE_S`) before the first frame where the spotter sees the Lie Detector (looked for from 3 s before the alarm) to `lab/alarm_clips/<stamp>-lie-detector[-form]/`, and `_save_before` writes the 5 minutes before plus the alarm's first 5 s (JPEG) into the cycle folder's `before/` (found by its name, 2 s before to 20 s after the alarm; none: `lab/recent`). Writing waits for the cycle's end so heavy encoding doesn't run while the Lie Detector is up. A Truth Booth of unknown cause has its 5 minutes written at once, PNG, to `lab/booth_unknown/`. Each folder is pruned to its budget: recent 20 GB, clips 30 GB, unknown-cause 20 GB, Lie Detector recordings 10 GB.\n\n### One recorder, and asking it\n`only_one` holds the named mutex `Local\\gamelab-rolling-recorder`. `ask` is the command line's side of `save-recent`: it writes a request into `lab/recorder/inbox/`, withdraws it if not taken (renamed `.taken`) within 3 s, and waits up to 180 s for the answer in `lab/recorder/outbox/`. `status_lines` prints `recorder --status`.",
-   "lines": 1346,
+   "summary": "A `Recorder` keeps a `Ring` of moments (a compressed frame, or a gap and why) covering the last 300 s, at most 4 GB. In the perception service it is fed the service's own frames 15 times a second (control.recording), with its own mss grabs (`tick`) only where the service has none to give; `gamelab recorder`, which ran it on its own grabs, went in S0. On a Lie Detector alarm it saves the 5 minutes before into the player's cycle folder (`before/`) and writes a lossless clip of the cycle; `save-recent` asks it for the last N seconds through a file inbox.",
+   "details_md": "### Moments and the ring\nEach `Item` is one moment: `t` (wall clock) and either `data` (the pixels, zstd level 1 through Python 3.14's `compression.zstd`, zlib on older Pythons) or a gap with `why` (\"no window\", \"minimized\", \"no client area\", \"off the screen\", \"covered\", \"moved\", \"capture failed\", \"not encoded\"). Frames it grabs itself are packed whole (`pack`: BGRA to BGR into a per-thread buffer, then compressed; about 757 KB and 9.5 ms a 1366x768 frame). The perception service's frames are kept as their difference from the frame before (`pack_diff`: uint8 subtraction that wraps round; 332 KB against 482 whole), with a whole frame (`key=True`) at least every second: a *chain*. `decode` adds the differences back, giving exactly the frames shown. The `Ring` drops whole chains from the front once they are older than `SECONDS` (300), or past `MAX_BYTES` (4 GB, counted as `trimmed`) or `MAX_ITEMS` (twice the moments of 5 minutes: 6,000 at 10 a second, 9,000 in the service at 15).\n\nLossless since 2026-10-25 (the user asked): as JPEG with the usual half-resolution colour, the countdown's thin yellow title lost its colour and the spotter scored it 0.36-0.41 of its threshold.\n\n### What counts as a frame\n`GameWindow.check`: the window exists, isn't minimized, has a client area wholly on the monitors (`window.on_screen`); then the windows above it (`window.overs`). Wholly covered is a gap; partly covered keeps the frame and notes the covered boxes and share (`Item.over`, `Item.covered`; since 2026-11-01, when seven alarms' clips of 2026-10-29 had kept no frame at all). `tick` checks before and after the grab; a window that moved in between is a gap.\n\n### Saving\n`poll` runs between ticks: inbox requests (every tick), a new alarm (every 0.5 s, keyed by the alarm's `time`), clips that are due, the status file every 5 s, a log line every 10 minutes. Saves go on a queue to one `rolling-saves` thread at below-normal thread priority (`WRITER_PRIORITY` -1; the service's recording passes -2) and are written by `write_part`: frames as JPEG (quality 75, full-resolution colour) or PNG (level 1, no row filters), on 4 encoder threads, a chain at a time, plus `index.jsonl` and `summary.json`.\n\nOn an alarm `check_alarm` makes a `Clip` that holds the ring's snapshot (for `before/`) and every new moment (so the ring's cap can't lose them). Once the player's recording of the cycle has a summary, `cycle_end` ends the clip 5 s after the test's last sight (`CLIP_TAIL_S`), and at most 180 s after the alarm (`CLIP_MAX_S`). Then `_save_clip` writes PNG frames from 2 s (`CLIP_BEFORE_S`) before the first frame where the spotter sees the Lie Detector (looked for from 3 s before the alarm) to `lab/alarm_clips/<stamp>-lie-detector[-form]/`, and `_save_before` writes the 5 minutes before plus the alarm's first 5 s (JPEG) into the cycle folder's `before/` (found by its name, 2 s before to 20 s after the alarm; none: `lab/recent`). Writing waits for the cycle's end so heavy encoding doesn't run while the Lie Detector is up. A Truth Booth of unknown cause has its 5 minutes written at once, PNG, to `lab/booth_unknown/`. Each folder is pruned to its budget: recent 20 GB, clips 30 GB, unknown-cause 20 GB, Lie Detector recordings 10 GB.\n\n### Asking it\nThe perception service's is the only recording (one service at a time: its own mutex); the recorders' mutex, `only_one` and `Recorder.run` went with `gamelab recorder` in S0. `ask` is the command line's side of `save-recent`: it writes a request into `lab/recorder/inbox/`, withdraws it if not taken (renamed `.taken`) within 3 s, and waits up to 180 s for the answer in `lab/recorder/outbox/`. `status_lines` prints `save-recent --status`.",
+   "lines": 1276,
    "key_items": [
     {
      "name": "Recorder",
@@ -1460,7 +1475,7 @@
     {
      "name": "Recorder.check_alarm",
      "kind": "method",
-     "line": 671,
+     "line": 642,
      "signature": "def check_alarm(self) -> None",
      "summary": "A new alarm (by its `time`): snapshots the ring and starts holding a Clip; a Truth Booth of unknown cause gets its 5 minutes saved at once.",
      "details_md": "An alarm already up when the recorder starts is never saved (`alarm_handled` is set from it)."
@@ -1468,14 +1483,14 @@
     {
      "name": "Recorder.cycle_end",
      "kind": "method",
-     "line": 723,
+     "line": 694,
      "signature": "def cycle_end(self, clip: Clip, now: float) -> float | None",
      "summary": "When an alarm's clip ends: `first_seen_at + test_last + CLIP_TAIL_S` once the player's recording has a summary, never past CLIP_MAX_S; with no player recording within 20 s, when the alarm is cleared."
     },
     {
      "name": "Recorder._save_clip",
      "kind": "method",
-     "line": 877,
+     "line": 848,
      "signature": "def _save_clip(self, clip: Clip, items: list[Item], cut_short: bool, end: float | None = None) -> None",
      "summary": "Writes the alarm's clip as PNG, starting 2 s before the first frame that shows the Lie Detector (`_first_shown`, the spotter's `near`), the first frame re-made whole if it's a difference (`starting_at`)."
     },
@@ -1518,7 +1533,7 @@
     {
      "name": "write_part",
      "kind": "function",
-     "line": 1055,
+     "line": 1026,
      "signature": "def write_part(folder: Path, items: list[Item], info: dict, fps: float = FPS, png: bool = False, encoders: int = ENCODERS, priority: int = WRITER_PRIORITY) -> dict",
      "summary": "Writes a saved part: frames as JPEG or PNG on `encoders` threads a batch of chains at a time, `index.jsonl` (a line a frame or a run of gaps) and `summary.json`.",
      "details_md": "A difference whose chain's whole frame isn't in the part becomes a gap `no whole frame`. Returns the summary."
@@ -1526,7 +1541,7 @@
     {
      "name": "write_part_apart",
      "kind": "function",
-     "line": 1124,
+     "line": 1095,
      "signature": "def write_part_apart(folder: Path, items: list[Item], info: dict, fps: float = FPS, png: bool = False, encoders: int = ENCODERS, log: Callable[[str], None] = print) -> dict",
      "summary": "`write_part` in a `python -m gamelab.control.partwriter` child, the moments pickled down its stdin, the summary back on stdout; on failure, written here instead.",
      "details_md": "Written in the service, a 120 s save during a replayed hunt made the frame loop's steps wait 18-21 ms (median) against 1-2, 8.4-9.7 frames a second against 13.0-14.3; written apart, 3-4 ms and 9.6-10.7. A half-written folder from a failed child is moved aside as `<name>.failed-<HHMMSS>`."
@@ -1541,7 +1556,7 @@
     {
      "name": "ask",
      "kind": "function",
-     "line": 1237,
+     "line": 1208,
      "signature": "def ask(seconds: float = SECONDS, name: str | None = None, box: Path | None = None, taken_s: float = ASK_TAKEN_S, wait_s: float = ASK_WAIT_S, png: bool = False) -> dict",
      "summary": "The `save-recent` side: asks the running recorder through its inbox and waits for the folder it saved; raises NotRunning if none is running or none takes the request within 3 s."
     }
@@ -1554,7 +1569,7 @@
    ],
    "outputs": [
     "`before/` in each Lie Detector cycle folder; alarm clips in `lab/alarm_clips/`; unknown-cause saves in `lab/booth_unknown/`; on-demand saves in `lab/recent/`",
-    "answers in `lab/recorder/outbox/`, and `lab/recorder/status.json` for `recorder --status` and the babysitter"
+    "answers in `lab/recorder/outbox/`, and `lab/recorder/status.json` for `save-recent --status` and `save-recent`"
    ],
    "uses": [
     "gamelab/capture.py",
@@ -1612,12 +1627,12 @@
      "what": "save-recent's saves (JPEG, or PNG if asked)"
     }
    ],
-   "concurrency": "`run` ticks FPS times a second on its caller's thread (or control.recording's ticks thread). One `rolling-saves` saver thread at below-normal priority; `write_part` uses a pool of ENCODERS `rolling-writer` threads; `write_part_apart` starts a partwriter child process per save. `add` may be called from another thread (the service's encoder), guarded by an RLock; the Ring has its own lock. `gamelab recorder` runs it at below-normal process priority with OpenCV on one thread (`quiet`).",
+   "concurrency": "control.recording's ticks thread drives `tick` and `poll` FPS times a second. One `rolling-saves` saver thread at below-normal priority; `write_part` uses a pool of ENCODERS `rolling-writer` threads; `write_part_apart` starts a partwriter child process per save. `add` may be called from another thread (the service's encoder), guarded by an RLock; the Ring has its own lock.",
    "tunables": [
     {
      "name": "FPS",
      "value": "10.0",
-     "meaning": "moments a second for the standalone `gamelab recorder`; the perception service's recording passes its own 15 (localization.rate.HZ)"
+     "meaning": "moments a second by default (the old `gamelab recorder`'s, gone in S0); the perception service's recording passes its own 15 (localization.rate.HZ)"
     },
     {
      "name": "SECONDS",
@@ -1796,57 +1811,57 @@
    "title": "The perception service's recording",
    "tagline": "Feeds the rolling recorder from the perception service's own 15 fps frames",
    "summary": "Since 2026-10-26 the rolling recording lives inside the perception service (`gamelab perceive`). `Recording.saw` takes the frame loop's frames without ever waiting, a token bucket keeps 15 a second, an encoder thread stores each as a difference from the one before, and a ticks thread runs the rolling Recorder's polling and takes its own mss grabs when the frame loop is silent or too slow. Saves are written by a separate partwriter process.",
-   "details_md": "### Taking frames\n`saw(st, frame, run)` is called by the service for every state it emits. It skips frames that don't show the game wholly (`frame.visible`), whose capture is offset from the window (`GAP_KINDS`), or whose cover check wasn't made (`frame.over is None`). A token bucket (`FPS` = 15 tokens a second, `BURST` = 2) picks frames by their own times: a loop slower than 15 a second has all its frames kept, and after a stall at most one extra. On the replays' real frame times a loop at 12-14 a second kept 11.6-13.2, at 25-30 a second 15.0. The picture is passed by reference (perception.frames never overwrites a picture while it's held; never a shared-memory slot: encoding from one crashed the service when a new run unmapped it) onto a queue of `QUEUE` = 8; past it the frame is dropped and counted. Another window over all of the game (or over it where the boxes aren't known) makes a `covered` gap; over part of it, the frame is kept with its boxes.\n\n### Encoding\nThe `perceive-recording-encoder` thread's `encode` stores a difference (`rolling.pack_diff`) unless a whole frame is due (`KEY_EVERY_S` = 1 s), the size changed, or another moment came in between (then `Recorder.add(after=...)` refuses and a whole frame is stored). Frames older than the ring's newest moment are dropped as `late`. Measured: 180-375 KB and 4-7 ms of CPU a frame, so 5 minutes at 15 a second take 0.5-1.6 GB. Keeping camera-pan frames whole saved only 3-5% for 65% more CPU, so it isn't done.\n\n### Its own moments\nThe `perceive-recording` ticks thread runs 15 times a second. When the frame loop has handed nothing over for `OWN_AFTER_S` (0.25 s: the game not on screen, another client size, a stalled capture) it calls `rolling.Recorder.tick` itself. When the loop gives fewer than `FLOOR_FPS` (10) frames in the last second it takes the *floor*: its own grabs, until the loop gives `FLOOR_BACK_FPS` (12) a second over `FLOOR_BACK_S` (2 s); the loop's frames meanwhile are only counted. Then it polls (inbox, alarm, clips, status).\n\n### One recorder\n`take` grabs the rolling mutex first. While `gamelab recorder` holds it, the service writes `lab/recorder/waiting.json` and tries again every 10 s; the babysitter stops the old recorder when it sees this and it has nothing left to write.\n\n### Saves\nThe Recorder is made with `apart=True`: parts are written by a partwriter child process with 4 writer threads (`WRITERS`; 2 while a hunting command is attached), the saver thread at `WRITER_PRIORITY` (-2, the lowest). Written in the service, a save shared Python's lock with the frame loop whatever the priority. It can't outlive the service: a service that ends loses the 5 minutes it held.",
-   "lines": 392,
+   "details_md": "### Taking frames\n`saw(st, frame, run)` is called by the service for every state it emits. It skips frames that don't show the game wholly (`frame.visible`), whose capture is offset from the window (`GAP_KINDS`), or whose cover check wasn't made (`frame.over is None`). A token bucket (`FPS` = 15 tokens a second, `BURST` = 2) picks frames by their own times: a loop slower than 15 a second has all its frames kept, and after a stall at most one extra. On the replays' real frame times a loop at 12-14 a second kept 11.6-13.2, at 25-30 a second 15.0. The picture is passed by reference (perception.frames never overwrites a picture while it's held; never a shared-memory slot: encoding from one crashed the service when a new run unmapped it) onto a queue of `QUEUE` = 8; past it the frame is dropped and counted. Another window over all of the game (or over it where the boxes aren't known) makes a `covered` gap; over part of it, the frame is kept with its boxes.\n\n### Encoding\nThe `perceive-recording-encoder` thread's `encode` stores a difference (`rolling.pack_diff`) unless a whole frame is due (`KEY_EVERY_S` = 1 s), the size changed, or another moment came in between (then `Recorder.add(after=...)` refuses and a whole frame is stored). Frames older than the ring's newest moment are dropped as `late`. Measured: 180-375 KB and 4-7 ms of CPU a frame, so 5 minutes at 15 a second take 0.5-1.6 GB. Keeping camera-pan frames whole saved only 3-5% for 65% more CPU, so it isn't done.\n\n### Its own moments\nThe `perceive-recording` ticks thread runs 15 times a second. When the frame loop has handed nothing over for `OWN_AFTER_S` (0.25 s: the game not on screen, another client size, a stalled capture) it calls `rolling.Recorder.tick` itself. When the loop gives fewer than `FLOOR_FPS` (10) frames in the last second it takes the *floor*: its own grabs, until the loop gives `FLOOR_BACK_FPS` (12) a second over `FLOOR_BACK_S` (2 s); the loop's frames meanwhile are only counted. Then it polls (inbox, alarm, clips, status).\n\n### One recorder\nThe service is the only recorder (one perception service at a time: `localization.service.MUTEX`), so `take` only makes the Recorder. Until S0 it took the recorders' mutex first and, while `gamelab recorder` held it, waited (`lab/recorder/waiting.json`) for the babysitter to stop the old recorder; that command, the mutex and the hand-off went in S0.\n\n### Saves\nThe Recorder is made with `apart=True`: parts are written by a partwriter child process with 4 writer threads (`WRITERS`; 2 while a hunting command is attached), the saver thread at `WRITER_PRIORITY` (-2, the lowest). Written in the service, a save shared Python's lock with the frame loop whatever the priority. It can't outlive the service: a service that ends loses the 5 minutes it held.",
+   "lines": 350,
    "key_items": [
     {
      "name": "Recording",
      "kind": "class",
-     "line": 104,
+     "line": 98,
      "signature": "class Recording",
      "summary": "The rolling recording in the perception service: `saw` from the frame loop, `start` its threads, `close` at the service's end."
     },
     {
      "name": "Recording.saw",
      "kind": "method",
-     "line": 146,
+     "line": 136,
      "signature": "def saw(self, st, frame, run: int) -> None",
      "summary": "Takes a frame from the frame loop if it shows the game and the token bucket has a token; queues it for the encoder. Never waits."
     },
     {
      "name": "Recording.encode",
      "kind": "method",
-     "line": 189,
+     "line": 179,
      "signature": "def encode(self, t: float, full, seq: int | None, run: int | None, over: str = \"\", covered: float = 0.0, boxes: tuple = ()) -> Item | None",
      "summary": "One frame into the ring as a difference or a whole frame (or a covered gap); None if a moment of its own came after its time."
     },
     {
      "name": "Recording.tick",
      "kind": "method",
-     "line": 242,
+     "line": 232,
      "signature": "def tick(self) -> None",
      "summary": "A tick: a moment of its own if the loop has been silent 0.25 s or the floor is taken, then the recorder's poll."
     },
     {
      "name": "Recording.floored",
      "kind": "method",
-     "line": 259,
+     "line": 249,
      "signature": "def floored(self, now: float) -> bool",
      "summary": "Whether to grab its own moments for the floor: under 10 frames from the loop in the last second, held until 12 a second over 2 s."
     },
     {
      "name": "Recording.take",
      "kind": "method",
-     "line": 307,
+     "line": 294,
      "signature": "def take(self) -> bool",
-     "summary": "Takes the recorders' mutex and builds the rolling.Recorder (GameWindow with perception.frames' z-order walk, ScreenGrab, apart saves); else says it's waiting."
+     "summary": "Builds the rolling.Recorder (GameWindow with perception.frames' z-order walk, ScreenGrab, apart saves)."
     },
     {
      "name": "Recording.close",
      "kind": "method",
-     "line": 379,
+     "line": 340,
      "signature": "def close(self, timeout: float = 120.0) -> None",
-     "summary": "Stops its threads, closes the recorder (queued saves written, clips cut short, status says stopped) and lets go of the mutex."
+     "summary": "Stops its threads, closes the recorder (queued saves written, clips cut short, status says stopped)."
     }
    ],
    "inputs": [
@@ -1855,8 +1870,7 @@
    ],
    "outputs": [
     "moments into the rolling.Recorder's ring; everything the Recorder saves (see control.rolling)",
-    "counts for the status file (taken, dropped, late, covered, own moments, floor) and the service's console line",
-    "`lab/recorder/waiting.json` while another recorder holds the mutex"
+    "counts for the status file (taken, dropped, late, covered, own moments, floor) and the service's console line"
    ],
    "uses": [
     "gamelab/control/rolling.py",
@@ -1864,14 +1878,8 @@
     "gamelab/localization/rate.py",
     "gamelab/perception/frames.py"
    ],
-   "files_io": [
-    {
-     "path": "lab/recorder/waiting.json",
-     "mode": "write",
-     "what": "the service waiting for the recorders' mutex (pid, since, updated)"
-    }
-   ],
-   "concurrency": "Inside the perception service: `saw` on the frame loop's thread (never blocks); a `perceive-recording` ticks thread (15 a second, takes the mutex first) and a `perceive-recording-encoder` thread, both daemons; rolling's saver thread; saves in a partwriter child process.",
+   "files_io": [],
+   "concurrency": "Inside the perception service: `saw` on the frame loop's thread (never blocks); a `perceive-recording` ticks thread (15 a second) and a `perceive-recording-encoder` thread, both daemons; rolling's saver thread; saves in a partwriter child process.",
    "tunables": [
     {
      "name": "FPS",
@@ -1907,11 +1915,6 @@
      "name": "FLOOR_BACK_FPS",
      "value": "12.0",
      "meaning": "the loop must give this many a second over FLOOR_BACK_S (2 s) to end the floor"
-    },
-    {
-     "name": "MUTEX_RETRY_S",
-     "value": "10.0",
-     "meaning": "seconds between tries for the mutex"
     },
     {
      "name": "WRITERS",
@@ -1963,8 +1966,8 @@
    ],
    "gotchas": [
     "While the floor is taken, the loop's frames are only counted: a frame of the loop between two of its own would make the second late.",
-    "It can't outlive the service: a crash or restart loses the 5 minutes held, unlike the standalone `gamelab recorder`.",
-    "One recorder at a time: with `gamelab recorder` running, the service records nothing until it is stopped."
+    "It can't outlive the service: a crash or restart loses the 5 minutes held (the standalone `gamelab recorder`, gone in S0, outlived it).",
+    "`perceive --no-record` records nothing: no alarm clip, no `before/`, no `save-recent` (since S0 no other recorder takes over)."
    ],
    "tests": [
     "tests/test_service_recorder.py",
@@ -2303,7 +2306,7 @@
   {
    "name": "plan (inbox JSON)",
    "module": "gamelab/control/player.py",
-   "line": 98,
+   "line": 104,
    "summary": "A key plan: written by control.client into lab/inbox, checked by `validate` and played by `Player.run`. Plain data, never code.",
    "fields": [
     {
@@ -2356,7 +2359,7 @@
   {
    "name": "result (outbox JSON)",
    "module": "gamelab/control/player.py",
-   "line": 967,
+   "line": 992,
    "summary": "A plan's answer in lab/outbox/<id>.json, read by control.client.wait.",
    "fields": [
     {
@@ -2447,7 +2450,7 @@
   {
    "name": "Alarm",
    "module": "gamelab/control/player.py",
-   "line": 307,
+   "line": 313,
    "summary": "The player's in-memory alarm: a threading.Event the Watchdog sets on a sighting and every key wait listens to.",
    "fields": [
     {
@@ -2546,7 +2549,7 @@
   {
    "name": "summary (a saved part)",
    "module": "gamelab/control/rolling.py",
-   "line": 1107,
+   "line": 1078,
    "summary": "summary.json of every saved part (before/, a clip, save-recent, unknown-cause): the save's own `info` fields first, then the counts.",
    "fields": [
     {
@@ -2728,8 +2731,8 @@
   {
    "name": "Recorder.status",
    "module": "gamelab/control/rolling.py",
-   "line": 991,
-   "summary": "lab/recorder/status.json, written every 5 s: read by `recorder --status`, `save-recent` (is one running?) and the babysitter (anything left to write?).",
+   "line": 962,
+   "summary": "lab/recorder/status.json, written every 5 s: read by `save-recent --status` and `save-recent` (is one running?).",
    "fields": [
     {
      "name": "pid, started, updated, stopped",
@@ -2828,7 +2831,7 @@
     {
      "module": "gamelab/control/rolling.py",
      "symbol": "Recorder.cycle_end",
-     "text": "With the summary there, the clip ends 5 s after `test_last`; the clip (PNG) and before/ (JPEG) are then written, by a partwriter process in the perception service (the standalone `gamelab recorder` writes them itself).",
+     "text": "With the summary there, the clip ends 5 s after `test_last`; the clip (PNG) and before/ (JPEG) are then written, by a partwriter process of the perception service's.",
      "process": "perception service"
     },
     {

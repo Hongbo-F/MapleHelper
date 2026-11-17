@@ -112,7 +112,7 @@
         {
           "module": "maplehelper/win32.py",
           "symbol": "send_key",
-          "text": "Each key down or up is one SendInput keyboard event by scan code, tagged INJECTED_TAG (0x4D484C50) so maplehelper's own hook can tell it apart.",
+          "text": "Each key down or up is one SendInput keyboard event by scan code, tagged INJECTED_TAG (0x4D484C50) (the retired combo app's hook told its own presses apart by it).",
           "process": "player"
         },
         {
@@ -1124,7 +1124,7 @@
         {
           "module": "gamelab/sim/golden.py",
           "symbol": "main",
-          "text": "Refuses a non-thief character and restarts itself with PYTHONHASHSEED=0 and fixed stats, so every run orders sets the same way and uses measured stats.",
+          "text": "Refuses a non-thief character and restarts itself with PYTHONHASHSEED=0 (or `--hashseed`'s; `golden sweep` runs each of several) and fixed stats, so every run orders sets the same way and uses measured stats.",
           "process": "golden (python -m gamelab.sim.golden; offline)"
         },
         {
@@ -1314,77 +1314,6 @@
         "behavior-hunter",
         "shared",
         "ui"
-      ]
-    },
-    {
-      "id": "combo-hotkey",
-      "title": "The original maplehelper: a hotkey becomes a combo",
-      "summary": "maplehelper, the one-button combo helper gamelab grew from, works inside one process: a low-level keyboard hook swallows a hotkey, a runner thread plays the combo's script with SendInput, and an on-screen coach shows each step. gamelab reuses its key names, SendInput wrapper, config loader and combo engine.",
-      "trigger": "A person presses a hotkey from config.toml [hotkeys] (for example F4, jump_back_shot) with the game focused while `python -m maplehelper` runs.",
-      "steps": [
-        {
-          "module": "maplehelper/app.py",
-          "symbol": "main",
-          "text": "Loads config.toml (her keys as gamelab last read them unless --config-keys), builds the Coach, the Runner over win32.send_key, the Controller and the KeyboardHook, then runs the coach's Tk loop.",
-          "process": "maplehelper (python -m maplehelper)"
-        },
-        {
-          "module": "maplehelper/hook.py",
-          "symbol": "KeyboardHook._callback",
-          "text": "Windows calls the low-level hook on its thread. Events tagged INJECTED_TAG (the helper's own) are skipped; the rest go to Controller.on_key. Returning 1 hides the key from the game.",
-          "process": "maplehelper (python -m maplehelper)"
-        },
-        {
-          "module": "maplehelper/controller.py",
-          "symbol": "Controller.on_key",
-          "text": "Only when the focused window's title contains the game's: arrows note her facing, Esc aborts, F12 toggles slow mode, and a hotkey is swallowed (its key-up too) and its combo triggered.",
-          "process": "maplehelper (python -m maplehelper)"
-        },
-        {
-          "module": "maplehelper/engine.py",
-          "symbol": "Runner.trigger",
-          "text": "Idle: STARTED and queued for the runner thread. Busy: QUEUED if the running combo ends within the buffer window (the newest press wins), else DROPPED.",
-          "process": "maplehelper (python -m maplehelper)"
-        },
-        {
-          "module": "maplehelper/engine.py",
-          "symbol": "Runner._run",
-          "text": "On the runner thread: both arrows released, the combo's length worked out by a dry run, a Ctx built with front and back from her facing, and the script run.",
-          "process": "maplehelper (python -m maplehelper)"
-        },
-        {
-          "module": "maplehelper/combos.py",
-          "symbol": "jump_back_shot",
-          "text": "The script: hold the away arrow, jump, keep pushing through takeoff, release, hold the front arrow, throw in the air, wait. Each `say` is a step for the coach.",
-          "process": "maplehelper (python -m maplehelper)"
-        },
-        {
-          "module": "maplehelper/engine.py",
-          "symbol": "Ctx.down",
-          "text": "Each key goes through the Ctx's sender, which is win32.send_key.",
-          "process": "maplehelper (python -m maplehelper)"
-        },
-        {
-          "module": "maplehelper/win32.py",
-          "symbol": "send_key",
-          "text": "One SendInput keyboard event by scan code, tagged 0x4D484C50 ('MHLP') so the hook ignores it.",
-          "process": "maplehelper (python -m maplehelper)"
-        },
-        {
-          "module": "maplehelper/coach.py",
-          "symbol": "Coach._poll",
-          "text": "The Tk thread drains the step queue every 30 ms (POLL_MS) and shows each step; at the end the recipe lingers.",
-          "process": "maplehelper (python -m maplehelper)"
-        },
-        {
-          "module": "maplehelper/engine.py",
-          "symbol": "Runner._work",
-          "text": "When the combo ends (`finally` released every held key), a press buffered in its last moments starts next.",
-          "process": "maplehelper (python -m maplehelper)"
-        }
-      ],
-      "slices": [
-        "foundation"
       ]
     }
   ]

@@ -309,15 +309,15 @@
       "tagline": "Planner constants, cached landings, safe jump timing, and her walk from SPEED",
       "summary": "Turns the engine into the numbers and helpers the planner uses: her walk, climb, lags, slides and holds; where a jump or fall lands on a map (`flight`, cached, and run in C when the DLL is built); and when a jump from standing may be keyed so it surely leaves at full speed. It also owns her planned walk and climb, set from her stat window's SPEED and re-derived everywhere at once when that changes.",
       "details_md": "**Her stats and shoe.** At import, `CHARACTER = character.active().stats`: the character this process plays (the thief unless `--character`, `GAMELAB_CHARACTER`, lab/character.json or config.toml's [characters] default names another), her stats from config.toml, or her class's fixed copy when `GAMELAB_FIXED_STATS` is set (`FIXED_STATS`: tests, goldens and the harness, so config.toml edits change nothing they check). `shoe_of` builds a `body.Shoe` from Physics.img, her SPEED plus `body.SPEED_BONUS`, and her JUMP. `walk_of(speed)` is 125 x (SPEED + 20)/100 and `climb_of(speed)` SPEED + 20: the thief's SPEED 101 walks 151.25 and climbs 121, the magician's 100 walks 150 and climbs 120.\n\n**The planner's constants**, from the engine with the median lags: `WALK_SPEED` (the shoe's vmax), `CLIMB_SPEED`, `JUMP_SPEED` 555, `GRAVITY` 2000, `FALL_SPEED` 670, `JUMP_HEIGHT` 77, `RUN_LAG` 0.119 s (how far a standing start lags full-speed running), `JUMP_LAG` 0.065, `DROP_LAG` 0.28, `STOP_RUN` 24.0 units and `STOP_S` 0.25 s (after letting go at full speed), `LAND_SLIDE` 13.9 (at a walk of 149; the thief's 151.25: 0.120 s, 24.6, 0.26 s, 14.3), `LAND_MARGIN` 18, `GRAB_SURE` 82 (JUMP_HEIGHT + 5: HeavenClient grabs a rope when a point 5 above her feet is on it), `ROPE_REACH` 95 (a guess). The jump-attack timings of control.actions and attack.reach live here too (`JUMP_ATTACK_MS` 40, `AIR_TURN_MS` 60, ...), as does the planner's knock (`KNOCK_VX` 180, `KNOCK_VY` 220).\n\n**Landings.** `flight(model, x, y, vx, vy, ...)` returns (platform, landing x, seconds, landing vx); `fly` is its first three. The start is rounded (to 0.01 units and 0.1 units/s) and is the cache key, so call order never changes an answer. `_FLY_CACHE` keeps the 20,000 most recently used landings (`FLY_CACHE_SIZE`, about 9 MB). A miss is flown by `native.fly` (the same steps in C, identical to the bit: 0.019 ms a flight instead of 0.85-0.95 in Python, by the README) when the DLL is built, else by `body.fly`. Walls (`_rule`): any foothold group gets the game's rule (`body.wall_table`, one set of landings for every group); the default `body.EVERY_WALL` has every wall stop her. Route and flow pass the platform's group. The arrow is held the way she leaves. `_MODELS` keeps the last 4 maps (`MODELS_KEPT`), each with a serial number in the key, so a reused id can't get another map's landings. `sure_landing` re-flies a jump taking off 12 units early or late, 10% slower, or at `SLOW_TAKEOFF` (0.85 x its speed: three game steps into a run is 126, 0.846 x 149), and requires the same platform each time.\n\n**When to key a jump from standing.** A jump keyed after the arrow lifts off after 0, 1-2, 3, or 4+ game steps of running: at 119 (the kick from standing), kicked to full speed, at 126 (13 units short), or at full speed. `BLIND_ENDS_MS` (150 ms) is the worst case of `body.blind_ends_ms` over the jump sweeps' range of the lags' gap (`SWEEP_LAG_GAP`, -13 to -1 ms) and spread (`SWEEP_LAG_GAP_SD`, 4-17 ms), allowing `BLIND_RISK` (5%) short. `sure_jump_ms` never keys a jump from standing sooner; `run_ms(units)` gives the jump key for a run-up, so a run-up under about 14 units is keyed 150 ms in. `KICK_JUMPS` (off) would also allow the kick's window (40-52 ms).\n\n**Jump shapes for attacks.** `Jump`, `jump_of`, `jump_variants`, `jump_landing` and `pose` say where she is t s after a jump key ('up', 'forward', 'back', 'run'), for attack.reach and attack.stance; `rise_after`, `lift_time`, `air_time`, `fall_time` and `jump_rise` are the arc in closed form (top 0.2775 s after lift-off, `APEX_S`). `hold_ms(units)` is how long to hold an arrow to walk a distance (at least `MIN_HOLD_MS` 30).\n\n**Changing her walk mid-run.** `set_speed(speed)` (and `set_planned`, the simulator's) builds a new shoe and calls `_apply`: `_derive` recomputes every name in `WALK_NAMES`; in every loaded `gamelab.*` module a global still bound to an old object of those names is rebound to the new one; each `@follows` hook runs (route's and flow's `_follow`, control.actions', control.navigator's); and `EPOCH` goes up so a navigator rebuilds its route graph. Only where no chain runs: behavior.hunter calls `propose`, and `settle` makes it (at once at a hunter's start; in the hunt loop at the next pass of `Hunt.run` or `Navigator._follow_walk`), so a running chain keeps its timings. `reset` returns to the profile's walk. Landings aren't re-flown: her air steps use Physics.img and her JUMP only.",
-      "lines": 686,
+      "lines": 684,
       "key_items": [
         {
           "name": "flight",
           "kind": "function",
           "line": 260,
-          "signature": "def flight(model: MapModel, x: float, y: float, vx: float, vy: float, skip: Platform | None = None, dt: float = body.TICK, limit: float = 4.0, group=body.EVERY_WALL, arrow: int | None = None, cache: bool = True) -> tuple[Platform | None, float, float, float]",
+          "signature": "def flight(model: MapModel, x: float, y: float, vx: float, vy: float, skip: Platform | None = None, dt: float = body.TICK, limit: float = 4.0, group=body.EVERY_WALL, arrow: int | None = None) -> tuple[Platform | None, float, float, float]",
           "summary": "Where a jump or fall lands on a map, and her sideways speed then: (platform, landing x, seconds, landing vx). The start is rounded and cached; flown in C when built, else by body.fly.",
-          "details_md": "`group` picks the wall rule (any group means the game's rule; `body.EVERY_WALL` every wall). `arrow` defaults to the way she leaves. `cache=False` (attack.knock's) works it out from the same rounded start without touching the planner's cache. The landing vx is 0 after a wall stopped her."
+          "details_md": "`group` picks the wall rule (any group means the game's rule; `body.EVERY_WALL` every wall). `arrow` defaults to the way she leaves. Every landing is looked up in and kept in the cache (the `cache=False` switch went in S0 with its only caller, the knock module). The landing vx is 0 after a wall stopped her."
         },
         {
           "name": "fly",
@@ -329,7 +329,7 @@
         {
           "name": "sure_landing",
           "kind": "function",
-          "line": 327,
+          "line": 325,
           "signature": "def sure_landing(model: MapModel, x: float, y: float, vx: float, vy: float, land: Platform, slop: float = 12.0, group=body.EVERY_WALL) -> bool",
           "summary": "Whether a jump from (x, y) still lands on `land` if she leaves `slop` (12) units early or late, 10% slower, or as slow as SLOW_TAKEOFF (0.85 x its takeoff speed).",
           "details_md": "Added after a jump down from platform 25 meant for the basin landed on platform 33, whose edge its arc passed close by."
@@ -351,7 +351,7 @@
         {
           "name": "sure_jump_ms",
           "kind": "function",
-          "line": 537,
+          "line": 535,
           "signature": "def sure_jump_ms(gap: float) -> float",
           "summary": "The soonest a jump from standing can be keyed after the arrow and surely leave at full speed: BLIND_ENDS_MS (150) for any gap up to that, the gap itself after.",
           "details_md": "With `KICK_JUMPS` on, a gap inside the kick's window (before three game steps, short at most 5% of the time by the median lags) would be allowed too."
@@ -375,21 +375,21 @@
         {
           "name": "run_ms",
           "kind": "function",
-          "line": 554,
+          "line": 552,
           "signature": "def run_ms(units: float) -> int",
           "summary": "How long after pressing the arrow (from standing) to press jump to lift off `units` along, never in the blind spot: a run-up shorter than about 14 units is keyed 150 ms in."
         },
         {
           "name": "hold_ms",
           "kind": "function",
-          "line": 531,
+          "line": 529,
           "signature": "def hold_ms(units: float) -> int",
           "summary": "How long to hold an arrow to walk `units` and come to rest there (body.hold_for: 46 ms for 5 units, 104 for 20, 294 for 50 at a walk of 149), MIN_HOLD_MS (30) at least."
         },
         {
           "name": "jump_of",
           "kind": "function",
-          "line": 443,
+          "line": 441,
           "signature": "def jump_of(kind: str, way: int = 0, lead_ms: float | None = None) -> Jump",
           "summary": "The Jump a key plan's jump kind makes ('up', 'forward', 'back', 'run') toward a side, by the engine with the median lags: her speed and run at lift-off from the arrow's lead.",
           "details_md": "'forward' (keyed FORWARD_JUMP_MS 40 after the arrow) leaves at full speed 1.1 units on by the kick; 'back' (keyed BLIND_ENDS_MS, 150 ms, after its arrow) leaves at full speed 14.3 units on; 'run' at full speed from where the jump key goes."
@@ -397,14 +397,14 @@
         {
           "name": "pose",
           "kind": "function",
-          "line": 485,
+          "line": 483,
           "signature": "def pose(model: MapModel, platform: Platform, x: float, j: Jump, t: float, landing: tuple[Platform | None, float, float] | None = None) -> tuple[float, float, bool]",
           "summary": "Her feet t s after a jump's key from a spot on a platform: (x, y, in the air?), stopped sideways by walls as body.fly stops her, on the landing once she's down. What attack.reach picks targets from."
         },
         {
           "name": "set_speed",
           "kind": "function",
-          "line": 614,
+          "line": 612,
           "signature": "def set_speed(speed: float) -> bool",
           "summary": "Sets her planner's walk and climb from a stat window SPEED by the client's formula, re-deriving every walk-dependent name everywhere (see the module notes). Only where no chain of hers runs.",
           "details_md": "Returns whether her walk or climb changed. Called by settle (behavior.hunter proposes, then settles at once at its start or later at a settle point), by reset and by the tests. A SPEED equal to her profile's reuses PROFILE_SHOE."
@@ -412,14 +412,14 @@
         {
           "name": "settle",
           "kind": "function",
-          "line": 665,
+          "line": 663,
           "signature": "def settle() -> bool",
           "summary": "Makes a proposed walk change now (propose queued it), and tells the caller old and new (walk, climb, SPEED). Called at the start of a navigator's pass and of the hunt loop's, where no chain runs."
         },
         {
           "name": "follows",
           "kind": "function",
-          "line": 607,
+          "line": 605,
           "signature": "def follows(fn: Callable[[], None]) -> Callable[[], None]",
           "summary": "Decorator: registers a module's hook that rebuilds its own walk-dependent globals after every walk change, in import order (route._follow, flow._follow, and the hooks in control.actions and control.navigator)."
         }
@@ -432,7 +432,7 @@
       ],
       "outputs": [
         "the planner's constants (WALK_SPEED, JUMP_LAG, STOP_RUN, ...) imported by route, flow, control.actions, control.mover, control.navigator, attack.* and behavior.*",
-        "cached landings (flight, fly) for route's moves, flow's legs and attack.knock",
+        "cached landings (flight, fly) for route's moves and flow's legs",
         "jump timing rules (sure_jump_ms, run_ms, hold_ms) for flow, control.mover, control.actions and attack.stance",
         "Jump shapes and poses for attack.reach and attack.stance",
         "record(): her planned walk, climb and SPEED for the telemetry 'session' record",
@@ -593,7 +593,6 @@
         "tests/test_fight.py",
         "tests/test_jump_reach.py",
         "tests/test_key_pick.py",
-        "tests/test_knock.py",
         "tests/test_locate.py",
         "tests/test_records.py",
         "tests/test_replan.py",
@@ -902,7 +901,6 @@
         "tests/test_guard.py",
         "tests/test_harness.py",
         "tests/test_jump_reach.py",
-        "tests/test_knock.py",
         "tests/test_landing.py",
         "tests/test_loot_chain.py",
         "tests/test_panel_speed.py",
@@ -1676,7 +1674,7 @@
     {
       "name": "Jump",
       "module": "gamelab/motion/physics.py",
-      "line": 420,
+      "line": 418,
       "summary": "One kind of jump a key plan makes, from standing, timed from the jump key (physics.jump_of). attack.reach and attack.stance use it, with physics.pose, to know where she is when an attack from a jump starts.",
       "fields": [
         {

@@ -39,7 +39,8 @@ LAYERS = [
     ("ui", "UI", "Watching a run: the mini-map window, the web page, review pages"),
     ("tests", "Tests", "The checks: layer rules, the simulator's goldens, the test data"),
     ("shared", "Shared", "What every layer may use: telemetry, the game window, capture, native C, her profile"),
-    ("foundation", "Foundation", "MapleHelper, the combo helper gamelab grew from, and the game data reader"),
+    ("foundation", "Foundation", "maplehelper (the library gamelab imports: config, keys, input, combo and move scripts, "
+                                 "OCR) and the game data reader"),
 ]
 
 

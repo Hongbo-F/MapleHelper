@@ -14,8 +14,8 @@ of its own module), sim (by the simulator or an offline tool, and tests). Its li
 knows (character.known), as the live processes have it (GAMELAB_FIXED_STATS aside): its default, but what
 attack.magic.apply sets at a command's start (magic.swaps, from the code itself: the magician's, nothing for the
 thief) and a flag config.toml overrides (CONFIGURED: localization.locate.ON, [perception] scene). `freeze`: yes where
-every character's live value is the default (S2 may delete the other branch, and the flag with it); per character
-(S7a) where they differ, her Character's fields to be; no (state) for a latch; n/a for the simulator's own.
+every character's live value is the default (S2 may delete the other branch and the flag); per character (S7a) where
+they differ; no (config.toml) where config.toml sets it live off its default; no (state) for a latch; n/a: the sim's.
 
 The GAMELAB_* names (`env`): each `<mapping>.get(NAME[, default])` and `os.getenv` (NAME a literal, or a constant of the
 file or of a module it imports: localization.service reads character.ENV) and each PowerShell `$env:NAME` in a string,

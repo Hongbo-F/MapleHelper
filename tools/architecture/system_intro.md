@@ -1,4 +1,4 @@
-Everything here is a Python program started as `python -m gamelab <command>` (or `maplehelper`, `gamedata`). While the bot plays, four of them run side by side, each its own Windows process:
+Everything here is a Python program started as `python -m gamelab <command>` (or `gamedata`; `maplehelper` is a library gamelab imports). While the bot plays, four of them run side by side, each its own Windows process:
 
 - **The perception service** (`perceive`) is the bot's only eye. It captures the game 15 times a second and hands what it saw to every other program over one named pipe, `\\.\pipe\gamelab-perceive`. Only one runs per PC.
 - **A hunting command** (`tour --loop`, `hunt`, `nav`, ...) is the brain. It reads the service's picture of the game, decides what to do, and writes every key it wants pressed as a JSON plan into `gamelab/lab/inbox/`. It never captures the screen and never presses a key itself (it does bring the game's window to the front when it needs to).

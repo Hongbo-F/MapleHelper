@@ -133,7 +133,7 @@ class CharacterConfig:
 class Config:
     game_window_title: str
     keys: GameKeys
-    hotkeys: dict[str, Key]  # combo name -> its reserved key (no app presses it since S0)
+    hotkeys: dict[str, Key]  # combo name -> its reserved key (nothing listens for it since S0; S3's STOP hotkey slot)
     abort: Key
     slow_mode: Key
     timing: Timing

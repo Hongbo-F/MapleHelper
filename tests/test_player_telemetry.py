@@ -95,11 +95,11 @@ def test_a_player_that_refuses_to_start_makes_no_telemetry_file(tmp_path, monkey
 
 
 def test_no_reader_of_the_live_runs_takes_the_players_file_for_one(tmp_path, monkeypatch, capsys):
-    """The player outlives every hunt (only STOP, 24 idle hours or a cleared Lie Detector end it) and writes its file
-    once a minute, so a minute after a hunt that file, or its latest part, is the one written to last; and its session
-    record names no map. `python -m gamelab.analysis.jumps` with no file takes the hunt's all the same, and `coverage
-    --live`, `respawn` and `jitter` count and read the hunt's alone: the player's counted as a run of whichever map was
-    asked, and `jitter` looked through the perception service's files for its hours."""
+    """The player outlives every hunt (STOP, 24 idle hours, a cleared Lie Detector or its watch stopping end it) and
+    writes its file once a minute, so a minute after a hunt that file, or its latest part, is the one written to last;
+    and its session record names no map. `python -m gamelab.analysis.jumps` with no file takes the hunt's all the same,
+    and `coverage --live`, `respawn` and `jitter` count and read the hunt's alone: the player's counted as a run of
+    whichever map was asked, and `jitter` looked through the perception service's files for its hours."""
     import json
     import os
     import time

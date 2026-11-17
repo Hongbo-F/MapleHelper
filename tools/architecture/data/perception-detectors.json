@@ -60,13 +60,13 @@
       "title": "Monster detector (MobDetector)",
       "tagline": "Finds every monster on screen: colour silhouettes first, then masked picture matches.",
       "summary": "MobDetector finds monsters in a look frame in two steps: a fast single-channel match of each picture's body-colour silhouette against the frame's body-colour mask, then a full masked colour match of the game's own picture at the best few spots. Each monster found is a `Mob` that knows its kind, which picture matched, where its feet are, which way it faces and its pose. The perception service's pass calls `detect_wide` over the whole play area on every frame (15 a second); its answers feed the monster tracker.",
-      "details_md": "**The pictures.** Templates are PNGs named `<kind>_<anything>.png` (RGBA, the alpha is the mask): screenshot cut-outs in `gamelab/assets/mobs` and the game's own sprites that `perception.sprites` builds from the game data (every stand, move and hit1 frame). Each folder's `index.json` / `cutouts.json` says, per picture, where the monster's feet are (`origin`), which way it faces, its game frame (`move/2`) and body box; `scale.json` says its px per game px. Every picture is also used flipped (the game's sprites face left). At the game's own 1366x768 step 2 matches only the fully opaque pixels (alpha 255): a slime is see-through, and its half-opaque pixels on screen are partly what's behind it.\n\n**Step 1: where to look.** The frame (or a band of rows) is shrunk to `SEARCH_SCALE` (the old 1920x1080 window's half size, 0.703 px per game px, where every step-1 number was measured) and then to 1/`COARSE`. Each kind's body-colour test makes a mask: hand-written for the first map's four kinds (`PALETTES`: pig, slime, snail, orange-mushroom), or a gate learned from the map's background colours (`perception.gates`) for every other kind. A kind is skipped where fewer than `MIN_BODY_PIXELS` have its colour. Each picture's silhouette is matched against the mask (`TM_CCOEFF_NORMED`); windows whose share of body colour is under `MIN_COVER` (0.25) times the silhouette's own share are zeroed first (their normalised score is noise that can reach 1.0), and 3x3 local peaks at `SILHOUETTE_THRESHOLD` (0.35) or more become spots.\n\n**Step 2: is it really one.** At half size the best `MAX_CHECKS` (12) spots per kind, at least `CHECK_SLACK` apart, get the full masked colour match a few px around (a learned kind's place: its best `PER_PLACE`, 3, pictures); `THRESHOLD` (0.6) or more is a monster. On a finer frame (1366x768 at full size, the live case) spots are grouped into places; a place must first pass a gate at step 1's scale (`FINE_GATE` 0.55, trying `GATE_TRIES` pictures for learned kinds), then its best `FINE_TEMPLATES` (6) pictures are matched at full size within `FINE_SLACK` (4) px, because a monster's animation frames differ crisply there. Overlapping finds are suppressed (`match.suppress_overlaps`).\n\n**Kinds that share a body.** Horny and Green Mushroom (one sprite, two caps) and Stump and Dark Stump (one sprite, two colours) have `SAME_SHAPE` (0.9) of their pixels in common: they are searched as one unit with one silhouette, and each kind's picture is checked side by side at a place. An Axe Stump is a Stump plus an axe (`TWIN_COVER` 0.8): a find is re-judged at its feet (`_pick_kind`), where a picture with parts of its own (`OWN_PARTS`, the axe) wins only if those parts alone match `OWN_MATCH` (0.6).\n\n**The whole screen.** `detect_wide` cuts the play area into bands of `WIDE_BAND` rows every `WIDE_STEP`, overlapping by the tallest learned picture, each band getting its own best spots (one pass over the whole screen once lost three slimes to green foliage that took all the slime spots). Bands run at once on a thread pool.\n\n**C, with the same answers.** Step 1 runs in `gamelab/search.c` (`_InC`, switch `SEARCH_C`) with exact integer sums; where OpenCV's float32 noise (bounded by `NOISE_K`) could change which windows peak or their order, those shapes are redone the OpenCV way (`_InC._master`), so the answers are the reference implementation's by construction. Step 2's matches go to `native.c`'s re-find contexts (`_matches`). Without the DLL everything runs in numpy and OpenCV with the same answers.\n\n**Re-finds.** `refind`, `refind_all` and `refind_ahead` look for a followed monster near where it should be (`REFIND_PAD` 16 px, a smaller near window first, a memo of identical pixels, the animation's likely next frames, optionally on the GPU). Since 2026-10-30 the live pass searches the whole screen every frame instead and these are unused there, kept for analysis and tests.\n\n**What it misses.** A monster partly covered near her (her body, her pet, damage numbers, effects) loses masked score with the share still showing: on a clip of 2026-11-02 it was found on 6% of the frames within 25 units of her, most misses refused at `FINE_GATE`. Since 2026-11-04 `perception.exact`'s finder (exact pixels of the same pictures, another slice) runs right after the search on the same thread and adds them.",
-      "lines": 1898,
+      "details_md": "**The pictures.** Templates are PNGs named `<kind>_<anything>.png` (RGBA, the alpha is the mask): screenshot cut-outs in `gamelab/assets/mobs` and the game's own sprites that `perception.sprites` builds from the game data (every stand, move and hit1 frame). Each folder's `index.json` / `cutouts.json` says, per picture, where the monster's feet are (`origin`), which way it faces, its game frame (`move/2`) and body box; `scale.json` says its px per game px. Every picture is also used flipped (the game's sprites face left). At the game's own 1366x768 step 2 matches only the fully opaque pixels (alpha 255): a slime is see-through, and its half-opaque pixels on screen are partly what's behind it.\n\n**Step 1: where to look.** The frame (or a band of rows) is shrunk to `SEARCH_SCALE` (the old 1920x1080 window's half size, 0.703 px per game px, where every step-1 number was measured) and then to 1/`COARSE`. Each kind's body-colour test makes a mask: hand-written for the first map's four kinds (`PALETTES`: pig, slime, snail, orange-mushroom), or a gate learned from the map's background colours (`perception.gates`) for every other kind. A kind is skipped where fewer than `MIN_BODY_PIXELS` have its colour. Each picture's silhouette is matched against the mask (`TM_CCOEFF_NORMED`); windows whose share of body colour is under `MIN_COVER` (0.25) times the silhouette's own share are zeroed first (their normalised score is noise that can reach 1.0), and 3x3 local peaks at `SILHOUETTE_THRESHOLD` (0.35) or more become spots.\n\n**Step 2: is it really one.** At half size the best `MAX_CHECKS` (12) spots per kind, at least `CHECK_SLACK` apart, get the full masked colour match a few px around (a learned kind's place: its best `PER_PLACE`, 3, pictures); `THRESHOLD` (0.6) or more is a monster. On a finer frame (1366x768 at full size, the live case) spots are grouped into places; a place must first pass a gate at step 1's scale (`FINE_GATE` 0.55, trying `GATE_TRIES` pictures for learned kinds), then its best `FINE_TEMPLATES` (6) pictures are matched at full size within `FINE_SLACK` (4) px, because a monster's animation frames differ crisply there. Overlapping finds are suppressed (`match.suppress_overlaps`).\n\n**Kinds that share a body.** Horny and Green Mushroom (one sprite, two caps) and Stump and Dark Stump (one sprite, two colours) have `SAME_SHAPE` (0.9) of their pixels in common: they are searched as one unit with one silhouette, and each kind's picture is checked side by side at a place. An Axe Stump is a Stump plus an axe (`TWIN_COVER` 0.8): a find is re-judged at its feet (`_pick_kind`), where a picture with parts of its own (`OWN_PARTS`, the axe) wins only if those parts alone match `OWN_MATCH` (0.6).\n\n**The whole screen.** `detect_wide` cuts the play area into bands of `WIDE_BAND` rows every `WIDE_STEP`, overlapping by the tallest learned picture, each band getting its own best spots (one pass over the whole screen once lost three slimes to green foliage that took all the slime spots). Bands run at once on a thread pool.\n\n**C, with the same answers.** Step 1 runs in `gamelab/search.c` (`_InC`, switch `SEARCH_C`) with exact integer sums; where OpenCV's float32 noise (bounded by `NOISE_K`) could change which windows peak or their order, those shapes are redone the OpenCV way (`_InC._master`), so the answers are the reference implementation's by construction. Step 2's matches go to `native.c`'s re-find contexts (`_matches`). Without the DLL everything runs in numpy and OpenCV with the same answers.\n\n**Re-finds** (gone in S0). `refind`, `refind_all` and `refind_ahead` looked for a followed monster near where it should be (`REFIND_PAD` 16 px, a smaller near window first, a memo of identical pixels, the animation's likely next frames, optionally on the GPU). Since 2026-10-30 the live pass searches the whole screen every frame instead; S0 deleted them, with what only they used (`_fallback`, `_its_kind`, `aligned`/`ALIGN`, `_pick_here`, `near_pad`, `_next_frames`). native.c's `rf_*` and its memo stay: step 2's matches and the fine gate are their jobs (`_matches`, `_gated`, through `native.Refinds`).\n\n**What it misses.** A monster partly covered near her (her body, her pet, damage numbers, effects) loses masked score with the share still showing: on a clip of 2026-11-02 it was found on 6% of the frames within 25 units of her, most misses refused at `FINE_GATE`. Since 2026-11-04 `perception.exact`'s finder (exact pixels of the same pictures, another slice) runs right after the search on the same thread and adds them.",
+      "lines": 1297,
       "key_items": [
         {
           "name": "MobDetector",
           "kind": "class",
-          "line": 392,
+          "line": 326,
           "signature": "class MobDetector",
           "summary": "The detector: loads every picture (both facings), learns gates for kinds without a hand-made colour test, groups kinds into units, and owns the thread pools and C contexts.",
           "details_md": "Constructor: `MobDetector(folder=ASSETS, threads=THREADS, meta=None, frame_scale=STRETCHED.frame_scale, search_scale=SEARCH_SCALE, kinds=None, background=None, learned=None, fog_alphas=FOG_ALPHAS)`. A map's detector is made by `sprites.detector_for` at the game's own size. `background` (gates.load_background) is what lets kinds with no hand-made test be looked for at all."
@@ -74,98 +74,70 @@
         {
           "name": "MobDetector.detect_wide",
           "kind": "method",
-          "line": 524,
+          "line": 445,
           "signature": "def detect_wide(self, frame: np.ndarray, rows: tuple[int, int]) -> list[Mob]",
           "summary": "Every monster over a tall stretch of the frame, band by band (WIDE_BAND rows every WIDE_STEP), the bands searched at once on a pool; the live per-frame search."
         },
         {
           "name": "MobDetector._detect",
           "kind": "method",
-          "line": 886,
+          "line": 487,
           "signature": "def _detect(self, frame: np.ndarray, rows: tuple[int, int] | None, run, only=None) -> list[Mob]",
           "summary": "One band's search: step 1 (in C where it can), places or spots picked, step 2's masked matches, finds of THRESHOLD or more turned into Mobs, overlaps suppressed."
         },
         {
           "name": "MobDetector.detect",
           "kind": "method",
-          "line": 520,
+          "line": 441,
           "signature": "def detect(self, frame: np.ndarray, rows: tuple[int, int] | None = None) -> list[Mob]",
           "summary": "Monsters in a frame or a band of rows (her band: Eyes.monsters)."
         },
         {
           "name": "Mob",
           "kind": "dataclass",
-          "line": 255,
+          "line": 189,
           "signature": "@dataclass(frozen=True) class Mob",
           "summary": "A monster seen: kind, picture centre and size, score, feet (`ox`, `feet`), facing, pose, frame, picture name, and `fading` (its alpha when the spawn watch found it fading in)."
         },
         {
           "name": "_spots",
           "kind": "function",
-          "line": 1797,
+          "line": 1196,
           "signature": "def _spots(coarse, cover, template, i) -> list[tuple[float, int, int, int]]",
           "summary": "Step 1 for one picture in numpy/OpenCV: silhouette matched against the coarse colour mask, low-cover windows zeroed, local peaks at SILHOUETTE_THRESHOLD kept (in C via native.peaks when built)."
         },
         {
           "name": "_InC",
           "kind": "class",
-          "line": 1108,
+          "line": 709,
           "signature": "class _InC",
           "summary": "Step 1 made ready for gamelab/search.c: each silhouette's integer tables, groups of shapes, the learned gates' lookup; shapes whose float32 noise could decide a peak are redone as OpenCV does (`_master`)."
         },
         {
           "name": "_pick_kind",
           "kind": "function",
-          "line": 1510,
-          "signature": "def _pick_kind(frame, m, twins, templates, slack, aligned=None, cache=None) -> Mob",
+          "line": 1103,
+          "signature": "def _pick_kind(frame, m, twins, templates, slack) -> Mob",
           "summary": "Tells twin kinds apart at a find's feet: a picture with its own parts (an Axe Stump's axe) wins only where those parts match OWN_MATCH; otherwise the best score."
-        },
-        {
-          "name": "MobDetector.refind",
-          "kind": "method",
-          "line": 542,
-          "signature": "def refind(self, frame, box, kind, template='', facing=0, bounds=None, fallback=True, near=None, memo=None) -> Mob | None",
-          "summary": "A monster seen before, looked for again REFIND_PAD px around where it should be: its last picture, then its animation's next frames, then its kind's whole set. Unused by the live pass since 2026-10-30."
-        },
-        {
-          "name": "MobDetector.refind_all",
-          "kind": "method",
-          "line": 638,
-          "signature": "def refind_all(self, frame, asks, bounds=None, threads=1, pool=None, ahead=None) -> list[Mob | None] | None",
-          "summary": "Every re-find of a frame in one C call (native.Refinds), the same answers as `refind` one by one."
         },
         {
           "name": "PALETTES",
           "kind": "constant",
-          "line": 332,
+          "line": 266,
           "signature": "PALETTES = {\"pig\": _pig, \"slime\": _slime, \"snail\": _snail, \"orange-mushroom\": _orange_mushroom}",
           "summary": "The first map's hand-written body-colour tests on r, g, b; every other kind needs a learned gate."
         },
         {
           "name": "THRESHOLD",
           "kind": "constant",
-          "line": 76,
+          "line": 66,
           "signature": "THRESHOLD = 0.6",
           "summary": "The masked colour match a spot needs to count as a monster."
         },
         {
-          "name": "near_pad",
-          "kind": "function",
-          "line": 1688,
-          "signature": "def near_pad(speed: float, dt: float) -> int",
-          "summary": "How far around its predicted box a followed monster is looked for first: NEAR_MARGIN + 2 x speed x dt."
-        },
-        {
-          "name": "_next_frames",
-          "kind": "function",
-          "line": 1742,
-          "signature": "def _next_frames(templates, last, most=None) -> list[MobTemplate]",
-          "summary": "The frames a monster most likely shows next (its pose's next two, the other poses' first, the rest), for re-finds at the game's own size."
-        },
-        {
           "name": "_one_opencv_thread",
           "kind": "function",
-          "line": 1767,
+          "line": 1166,
           "signature": "def _one_opencv_thread() -> None",
           "summary": "Pool initializer: OpenCV on one thread (its own threads made the whole screen 141 ms instead of 117)."
         }
@@ -174,13 +146,12 @@
         "a look frame (RGB) from perception.eyes, or the service's full frame at 1366x768, at Geometry.frame_scale px per game px",
         "a band of rows (her band) or the play area's rows down to the HUD's top",
         "monster pictures: gamelab/assets/mobs cut-outs and the game's sprites built by perception.sprites (with index.json, cutouts.json, scale.json)",
-        "a map's background colour counts (perception.gates) for kinds with no hand-made colour test",
-        "for a re-find: a followed monster's box, kind, last picture and facing"
+        "a map's background colour counts (perception.gates) for kinds with no hand-made colour test"
       ],
       "outputs": [
         "a list of `Mob` per search to Eyes.monsters / Eyes.monsters_wide and localization.worldstate's pass (then localization.tracking)",
         "its pictures and their metadata to perception.exact, perception.sprites, analysis.pasted and analysis.bodies",
-        "counters (fallbacks, recalled, redone, noise_over) for benchmarks"
+        "counters (redone, noise_over) for benchmarks"
       ],
       "uses": [
         "gamelab/native.py",
@@ -201,7 +172,7 @@
           "what": "the game sprites' feet, facing, frame and scale (built by perception.sprites)"
         }
       ],
-      "concurrency": "Two lazily used ThreadPoolExecutors: 'monster-search' with THREADS (6) workers for the numpy/OpenCV path, and 'monster-search-bands' with min(threads, SEARCH_THREADS=3) for the whole screen's bands when step 1 is in C; each worker sets OpenCV to one thread. The C calls (search.c, native.c) release Python's GIL. Per-thread C re-find contexts (threading.local); locks guard lazy C setup and the counters. In the live pass the whole screen runs on worldstate's one-thread pool named 'wide' (`WorldStep._halves`, switch `HALVES`) beside her look.",
+      "concurrency": "Two lazily used ThreadPoolExecutors: 'monster-search' with THREADS (6) workers for the numpy/OpenCV path, and 'monster-search-bands' with min(threads, SEARCH_THREADS=3) for the whole screen's bands when step 1 is in C; each worker sets OpenCV to one thread. The C calls (search.c, native.c) release Python's GIL. Per-thread C match contexts (native.Refinds, threading.local); locks guard lazy C setup and the counters. In the live pass the whole screen runs on worldstate's one-thread pool named 'wide' (`WorldStep._halves`, switch `HALVES`) beside her look.",
       "tunables": [
         {
           "name": "THRESHOLD",
@@ -259,11 +230,6 @@
           "meaning": "matches at once; bands at once with step 1 in C"
         },
         {
-          "name": "REFIND_PAD / REFIND_GOOD / NEAR_GOOD",
-          "value": "16 / 0.9 / 0.95",
-          "meaning": "re-find window, score that stops trying next frames, score a near window must reach"
-        },
-        {
           "name": "SAME_SHAPE / TWIN_COVER",
           "value": "0.9 / 0.8",
           "meaning": "shared pixels for one search unit / for twin kinds told apart at their feet"
@@ -293,7 +259,7 @@
         {
           "date": "2026-10-26",
           "what": "Re-finds look in a near window first and recall a window's last answer when its pixels are identical.",
-          "why": "Fewer matches a frame with the reference implementation's answers (README, Fewer re-find matches)."
+          "why": "Fewer matches a frame with the reference implementation's answers (README, Fewer re-find matches). Gone in S0 with the re-finds; the C memo stays."
         },
         {
           "date": "2026-10-27",
@@ -307,8 +273,13 @@
         },
         {
           "date": "2026-10-30",
-          "what": "The live pass searches the whole screen every frame at 15 a second; re-finds left unused.",
+          "what": "The live pass searches the whole screen every frame at 15 a second; re-finds left unused, then deleted in S0.",
           "why": "The user: \"make perception output the 15fps whole screen only, no need for a separate 30fps existing tracking\"."
+        },
+        {
+          "date": "2026-11-17",
+          "what": "The re-finds deleted (S0, B-full): refind, refind_all, refind_ahead and what only they used; the GPU backend with them.",
+          "why": "Nothing had re-found a monster since 2026-10-30, and no live session ever turned the GPU on. native.c's rf_* core and memo stay: the search's matches run through them (S5 decides their trim with budget.py)."
         }
       ],
       "gotchas": [
@@ -316,19 +287,17 @@
         "Step 1's frame is cut to a multiple of COARSE: an odd band height (151 rows) once smeared faint colour into blank windows that then scored a perfect 1.0.",
         "Kinds with neither a hand-made colour test nor the map's background counts aren't looked for at all; a detector given `kinds` may legitimately find nothing.",
         "`_one_opencv_thread` sets OpenCV's thread count for the whole process, not just the pool's thread.",
-        "The re-find API (refind, refind_all, refind_ahead, native.c's rf_* and the GPU path) is unused by the live pass since 2026-10-30 and left for a later cleanup.",
+        "native.c's rf_* contract still has the re-finds' near window, next frames, `ngood` and `keep` (`native.Refinds.start` passes them), which only the deleted re-finds used; the search's jobs never set them. S5's native pass decides their trim.",
         "The search stops at the HUD's top (row 700 at 1366x768): a monster half under the chat bar, its feet below that row, isn't looked for.",
         "Partly covered monsters near her are mostly missed (6% found within 25 units of her on a 2026-11-02 clip): perception.exact's finder, run after the search, adds them."
       ],
       "tests": [
         "tests/test_perception.py",
-        "tests/test_refind.py",
         "tests/test_search_c.py",
         "tests/test_native_search.py",
         "tests/test_gates.py",
         "tests/test_sprites.py",
         "tests/test_pasted.py",
-        "tests/test_gpumatch.py",
         "tests/test_native_match.py",
         "tests/test_worldstate.py",
         "tests/test_feed.py",
@@ -2317,7 +2286,7 @@
     {
       "name": "Mob",
       "module": "gamelab/perception/mobs.py",
-      "line": 255,
+      "line": 189,
       "summary": "A monster seen on screen, made by MobDetector (and by SpawnWatch's Sighting.mob for newborns); consumed by localization.worldstate and localization.tracking, which place it on the map and follow it.",
       "fields": [
         {
@@ -2370,7 +2339,7 @@
     {
       "name": "MobTemplate",
       "module": "gamelab/perception/mobs.py",
-      "line": 288,
+      "line": 222,
       "summary": "One monster picture (one pose, one facing) at frame size, with what its folder says of it; built by MobDetector, used by both search steps, the twin checks and perception.exact.",
       "fields": [
         {
@@ -2977,7 +2946,7 @@
     }
   ],
   "not_done": [
-    "The monster re-find code (MobDetector.refind, refind_all, refind_ahead, native.c's rf_* and the GPU path) has been unused by the live pass since 2026-10-30, left for a later cleanup.",
+    "native.c's rf_* keeps what only the deleted re-finds used (the near window, the next-frames stage, `ngood`, `keep`; the memo answers 1.2% of the search's jobs): S5's native pass decides, with budget.py before and after (the re-finds and the GPU path went in S0).",
     "Monsters partly covered near her (by her body, pet, name plate, numbers, effects) are mostly missed by the masked search: on a clip of 2026-11-02 it found a monster within 25 units of her on 6% of the frames, 700 of its 791 misses refused at FINE_GATE. Since 2026-11-04 perception.exact's finder (another slice) adds them; the masked match at a missed track's predicted box (the design's MISSED_CHECK) stays unbuilt.",
     "The spawn watch's README notes (2026-11-01) say it had not yet run in game; other maps aren't measured, points under the chat box aren't looked at, and only 20 of 90 newborns whose start is hidden are found (every stand and move picture at the onset would find 12 more for about 3 times the cost).",
     "The death watch only watches Tree Dungeon's Horny and Green Mushrooms; other kinds wait for a replayed recording to measure their margins.",

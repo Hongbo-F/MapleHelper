@@ -1,9 +1,9 @@
 """`gc.freeze()` after warm-up (gamelab.__main__._freeze, gcstats.freeze): `tour`, `pet --every` and `nav` move what
 they built into the permanent generation once, as the perception service does as each run is made: after their hunter
-(its OCR's models' load waited for, 3 s at most), its navigator and what they run are made, before they send a key.
-`nav --park`, which lives seconds, never does. Live until 2026-11-17, every `gc` record of `tour` (1,501 in 25 h), `pet`
-and `nav` said `frozen: 0`, with pauses of up to 164 ms. One test a command, so a command that goes takes its test with
-it. The freeze is faked: the tests' own process isn't frozen."""
+(its OCR's models' load waited for, 3 s at most), its navigator and what they run are made, before they hunt (the
+hunt's, the trip's or the follow's first key). `nav --park`, which lives seconds, never does. Live until 2026-11-17,
+every `gc` record of `tour` (1,501 in 25 h), `pet` and `nav` said `frozen: 0`, with pauses of up to 164 ms. One test a
+command, so a command that goes takes its test with it. The freeze is faked: the tests' own process isn't frozen."""
 
 from contextlib import contextmanager
 from types import SimpleNamespace

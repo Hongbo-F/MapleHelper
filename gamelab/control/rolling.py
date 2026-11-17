@@ -1,5 +1,5 @@
-"""The rolling recording: the game's client area 10 times a second, the last 5 minutes kept in memory losslessly (its
-pixels zstd-compressed: `pack`; JPEG until 2026-10-25), so what led up to a moment can be saved after it. The user asked for it on 2026-10-24 (21:50): something had popped up in the
+"""The rolling recording: the game's client area FPS times a second (the service's 15: recording.FPS), the last 5
+minutes kept in memory losslessly (its pixels zstd-compressed: `pack`; JPEG until 2026-10-25), so what led up to a moment can be saved after it. The user asked for it on 2026-10-24 (21:50): something had popped up in the
 game wanting an answer within 10 s, and nothing recorded it (the player's Lie Detector check knew only the countdown,
 the mouse mini-game and the Truth Booth, and records only once it has seen one). It was the image quiz: since
 2026-10-25 the player knows it and its warning, and the mini-game's notice, so their alarms are saved as any.
@@ -8,7 +8,7 @@ the mouse mini-game and the Truth Booth, and records only once it has seen one).
 babysitter, hunts or not. Since 2026-10-26 the perception service keeps it instead, from its own frames (the user:
 "The recording should probably just take frames from within the same perception process to have a rolling window copy
 of things in memory, match fps or fps/2"): control.recording feeds a Recorder here from outside (`add`), every
-other frame of its 30 a second, each kept as its difference from the one before (`pack_diff`; a whole frame every
+one of its frames (recording.FPS: 15 a second), each kept as its difference from the one before (`pack_diff`; a whole frame every
 second: a chain, decoded whole, `decode`), and takes a moment itself (`tick`) while the service has no frame of the
 game to give. The service's is the only recording on the PC (one service at a time: localization.service.MUTEX; the
 old command, its mutex and its hand-off to the service went in S0). What it keeps is saved:

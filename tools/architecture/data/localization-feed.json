@@ -56,8 +56,8 @@
    "title": "Perception service",
    "tagline": "The always-on process that perceives every frame and serves states to commands.",
    "summary": "Both sides of the perception service. `Service` is the process started by `python -m gamelab perceive` (one per PC, a named mutex) that runs the frame loop on the screen and pushes each frame's WorldState to every attached command over a named pipe, its frames in shared memory. `ServiceClient` is a command's side: a `Feed` that Senses reads, which connects, reconnects and starts the service when none runs. `Publisher` and `Perf` write its telemetry and console line.",
-   "details_md": "**Why one process.** On 2026-10-25 the user asked that \"perception should just always run and the other modules just\nwork based on latest perception result\", via \"one shared perception process at all times\". Before, each command had its\nown feed child and its own screen duplication (a third DXGI duplication failed with 0x887A0022). Now `ScreenFrames` is\nmade only here (tests/test_architecture.py checks), and the service never sends a key.\n\n**Threads in the service process.** The main thread runs the frame loop (`Service.serve` calling `feed.run`).\n`perceive-accept` takes new pipe connections. Each client gets a `perceive-reader-<id>` thread (its requests) and a\n`perceive-writer-<id>` thread (`Writer`, its states). `perceive-watchdog` ends the process with exit code 3 when the\nloop hasn't gone round for `STUCK_S` (10 s; 60 s while a run is built), so a client's `ensure` or the babysitter starts\nanother. The world step adds its own `wide` search thread.\n\n**Runs (`epoch`).** `_build` makes a `feed.Runner` for the map (`screen_world`: ScreenFrames on the process's one\nDXGI duplication, Eyes with the map's monster templates and minimap picture, Senses with her Shape, a WorldStep) and two\nnew shared-memory rings, then tells every client (`epoch`). A run starts when the game is first seen or the map\nchanges. The map is *held* by commands that hunt (`Hello.fast`): a second hunting command on another map is refused,\nsaying why. A viewer or `pet` moves it only while no hunt holds it (`_hello`, and `_follow` when a client leaves).\n\n**Asks.** Clients don't get frames of their own. `_read` puts each `ask`, `throw` and `full` in the frame loop's inbox;\n`_poll` merges asks while waiting for the next frame due (mesos only if every asker wanted only mesos). A `full` ask is\nanswered from the next frame, copied into the full ring (`_answer_fulls`); while the window is a size Alt+Enter mends,\nan any-size ask gets the client's picture down the pipe (`glimpse`).\n\n**Sending without blocking.** `_emit` puts the frame in the ring, hands it to the rolling recording and the Lie\nDetector tracker by reference, pickles the state once (picture removed) and queues it to every `Writer`. A writer keeps\nat most `QUEUE_KEEP` (64, 4.3 s) states, dropping the oldest and sending a `gap` count. Measured before it was built:\na state reaches a client 0.13-0.25 ms after it goes; a frame copies out of the ring in 1-1.6 ms; a client that never\nread held the frame loop up 10.5 s with the writes in the loop, never with a writer thread per client.\n\n**No game.** With no window, a minimized one, or a client size other than 1366x768 or 1920x1080 (`window_geometry`),\n`_not_visible` sends a state every 0.25 s saying why, and keeps waiting `full` asks.\n\n**The command's side (`ServiceClient`).** A `perceive-client` thread reads the pipe address and authkey from\n`lab/perceive.json`, connects, sends `hello`, then loops on `recv` (`_take`). Silent for `SILENT_S` (10 s), it drops\nand reconnects every `RECONNECT_S` (0.5 s); while it can't, it calls `ensure`, which starts `python -m gamelab perceive`\ndetached through WMI (PowerShell `Win32_Process.Create`) at most every `ENSURE_EVERY_S` (10 s), its console in\n`lab/perceive.log`. `latest(want)` returns the newest kept state that's `feed.fresh` for the look, sending one `ask`\nand waiting up to 0.6 s if none is. States of an older run are dropped; a command that sends keys is handed states only\nonce the service looks at its map (`on_map`). `frame_of` copies the look frame out of the ring; one already\noverwritten comes back black and is counted (`lost`). `bring_forward` (commands that send keys only) brings the game\nwindow to the front at most once a second.\n\n**Telemetry.** `Publisher` writes what `watch` used to: a `scene` every 0.1 s, `tracks` every 0.5 s, an `event` for\ndeaths, gains, victims, let-gos, HP and level reads and touches, an `exp` record per gain; `Perf` times each pass for a\n`perf` record and the console line every 10 s.\n\n**Saved frames.** `perceive --frames DIR` builds its runs with `feed.saved_world` (each PNG `--hold` frames in a row,\nround and round) at its own pipe, mutex and `lab/perceive-saved.json`, with no telemetry, recording or Lie Detector\ntracking; a command reaches it only with `GAMELAB_PERCEIVE=saved`. `serve_saved` is the same as a child process's\ntarget (sim.soak, offline measurements).",
-   "lines": 1493,
+   "details_md": "**Why one process.** On 2026-10-25 the user asked that \"perception should just always run and the other modules just\nwork based on latest perception result\", via \"one shared perception process at all times\". Before, each command had its\nown feed child and its own screen duplication (a third DXGI duplication failed with 0x887A0022). Now `ScreenFrames` is\nmade only here (tests/test_architecture.py checks), and the service never sends a key.\n\n**Threads in the service process.** The main thread runs the frame loop (`Service.serve` calling `feed.run`).\n`perceive-accept` takes new pipe connections. Each client gets a `perceive-reader-<id>` thread (its requests) and a\n`perceive-writer-<id>` thread (`Writer`, its states). `perceive-watchdog` ends the process with exit code 3 when the\nloop hasn't gone round for `STUCK_S` (10 s; 60 s while a run is built), so a client's `ensure` or the babysitter starts\nanother. The world step adds its own `wide` search thread.\n\n**Runs (`epoch`).** `_build` makes a `feed.Runner` for the map (`screen_world`: ScreenFrames on the process's one\nDXGI duplication, Eyes with the map's monster templates and minimap picture, Senses with her Shape, a WorldStep) and two\nnew shared-memory rings, then tells every client (`epoch`). A run starts when the game is first seen or the map\nchanges. The map is *held* by commands that hunt (`Hello.fast`): a second hunting command on another map is refused,\nsaying why. A viewer or `pet` moves it only while no hunt holds it (`_hello`, and `_follow` when a client leaves).\n\n**Asks.** Clients don't get frames of their own. `_read` puts each `ask`, `throw` and `full` in the frame loop's inbox;\n`_poll` merges asks while waiting for the next frame due (mesos only if every asker wanted only mesos). A `full` ask is\nanswered from the next frame, copied into the full ring (`_answer_fulls`); while the window is a size Alt+Enter mends,\nan any-size ask gets the client's picture down the pipe (`glimpse`).\n\n**Sending without blocking.** `_emit` puts the frame in the ring, hands it to the rolling recording and the Lie\nDetector tracker by reference, pickles the state once (picture removed) and queues it to every `Writer`. A writer keeps\nat most `QUEUE_KEEP` (64, 4.3 s) states, dropping the oldest and sending a `gap` count. Measured before it was built:\na state reaches a client 0.13-0.25 ms after it goes; a frame copies out of the ring in 1-1.6 ms; a client that never\nread held the frame loop up 10.5 s with the writes in the loop, never with a writer thread per client.\n\n**No game.** With no window, a minimized one, or a client size other than 1366x768 or 1920x1080 (`window_geometry`),\n`_not_visible` sends a state every 0.25 s saying why, and keeps waiting `full` asks.\n\n**The command's side (`ServiceClient`).** A `perceive-client` thread reads the pipe address and authkey from\n`lab/perceive.json`, connects, sends `hello`, then loops on `recv` (`_take`). Silent for `SILENT_S` (10 s), it drops\nand reconnects every `RECONNECT_S` (0.5 s); while it can't, it calls `ensure`, which starts `python -m gamelab perceive`\ndetached through WMI (PowerShell `Win32_Process.Create`) at most every `ENSURE_EVERY_S` (10 s), its console in\n`lab/perceive.log`. `latest(want)` returns the newest kept state that's `feed.fresh` for the look, sending one `ask`\nand waiting up to 0.6 s if none is. States of an older run are dropped; a command that sends keys is handed states only\nonce the service looks at its map (`on_map`). `frame_of` copies the look frame out of the ring; one already\noverwritten comes back black and is counted (`lost`). `bring_forward` (commands that send keys only) brings the game\nwindow to the front at most once a second.\n\n**Telemetry.** `Publisher` writes what `watch` used to: a `scene` every 0.1 s, `tracks` every 0.5 s, an `event` for\ndeaths, gains, victims, let-gos, HP and level reads and touches, an `exp` record per gain; `Perf` times each pass for a\n`perf` record and the console line every 10 s (from 2026-11-17 the record's `pass_hist` counts the passes by the ms, so\n`analysis.budget` has exact percentiles).\n\n**Saved frames.** `perceive --frames DIR` builds its runs with `feed.saved_world` (each PNG `--hold` frames in a row,\nround and round) at its own pipe, mutex and `lab/perceive-saved.json`, with no telemetry, recording or Lie Detector\ntracking; a command reaches it only with `GAMELAB_PERCEIVE=saved`. `serve_saved` is the same as a child process's\ntarget (sim.soak, offline measurements).",
+   "lines": 1501,
    "key_items": [
     {
      "name": "Service",
@@ -133,7 +133,7 @@
     {
      "name": "ServiceClient",
      "kind": "class",
-     "line": 1147,
+     "line": 1155,
      "signature": "ServiceClient(name, *, acts=False, throws=False, fast=None, map_id=None, title='', address=None, info=None, ensure=ensure, log=print, start=True)",
      "summary": "The service from a command's side: a feed.Feed that Senses reads. A `perceive-client` thread connects, sends `hello`, takes states, events, welcomes and answers; reconnects and starts the service when needed.",
      "details_md": "Keeps the 8 newest states (`KEEP`) and up to EVENTS_KEPT events for the next drain; counts `gaps`, `stale` (older run), `lost` (ring frame overwritten), `served`, `refused`."
@@ -141,21 +141,21 @@
     {
      "name": "ServiceClient.latest",
      "kind": "method",
-     "line": 1349,
+     "line": 1357,
      "signature": "def latest(self, want: Asks, timeout: float = feed.FEED_WAIT_S, ask: bool = True) -> WorldState | None",
      "summary": "The newest kept state fresh for the look (feed.fresh); if none, sends one `ask` (feed.to_ask) and waits up to FEED_WAIT_S. Returns None at once when the newest state, shown at or after the look's time, isn't usable (the game not wholly on screen, or a failed check)."
     },
     {
      "name": "ServiceClient.on_map",
      "kind": "method",
-     "line": 1340,
+     "line": 1348,
      "signature": "def on_map(self) -> bool",
      "summary": "Whether the states handed out are of this command's map: a command that acts on a map gets only states of the service's run on it (and its events only then)."
     },
     {
      "name": "ServiceClient.frame_of",
      "kind": "method",
-     "line": 1399,
+     "line": 1407,
      "signature": "def frame_of(self, st: WorldState) -> np.ndarray",
      "summary": "The state's look frame copied out of the shared ring by slot and frame number; black (counted in `lost`) if the ring has overwritten it since."
     },
@@ -170,7 +170,7 @@
     {
      "name": "Publisher",
      "kind": "class",
-     "line": 1001,
+     "line": 1014,
      "signature": "Publisher(band: tuple[float, float], log=print)",
      "summary": "The service's telemetry, as `watch` published it: `session` at a run's start, `scene` every SCENE_S, `tracks` every TRACKS_S, an `event` per death/gain/victim/let-go/HP and level read/touch, an `exp` per gain, and the console line with `Perf`'s 'perf' record every STATUS_S.",
      "details_md": "`Perf` gathers each pass's time (median, p90, p99, max), her look's and the whole screen's in it, detections and tracks a frame, newborns and exact finds a minute, the state's age as it goes out, and the process's cores."
@@ -185,7 +185,7 @@
    "outputs": [
     "A WorldState per frame (picture removed) pickled down the pipe to every attached command",
     "Look frames in a shared-memory Ring (16 slots) and full-size frames in another (2 slots)",
-    "Telemetry records (session, scene, tracks, event, exp, perf) into the run's lab/telemetry/<time>-perceive.jsonl",
+    "Telemetry records (session, scene, tracks, event, exp, perf with its pass_hist from 2026-11-17, gc and proc) into the run's lab/telemetry/<time>-perceive.jsonl",
     "Its frames, by reference, to control.recording (the rolling recording) and to the Lie Detector tracking that `perceive` hands it (control.lie_tracking together with control.violetta_live's Violetta answers)",
     "A console line every 10 s: frames a second, who's attached, monsters followed, deaths, EXP a minute, the pass's time"
    ],
@@ -336,7 +336,7 @@
     {
      "date": "2026-10-26",
      "what": "The rolling recording is kept by the service from its own frames.",
-     "why": "`gamelab recorder` had kept it with a capture of its own until then."
+     "why": "`gamelab recorder` had kept it with a capture of its own until then (that command, its mutex and the hand-off went in S0: the service is the only recorder)."
     },
     {
      "date": "2026-10-26",

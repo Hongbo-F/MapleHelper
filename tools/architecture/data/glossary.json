@@ -202,9 +202,8 @@
     },
     {
       "term": "Knock-back",
-      "meaning": "A touch that does damage pushes her away from the monster. In this game, unlike v83, it doesn't knock her off a rope. `attack/knock.py` flies the knock as the simulator does (270 units/s away and up) and prices a knock off her platform in EXP. That price isn't used by any decision yet.",
+      "meaning": "A touch that does damage pushes her away from the monster. In this game, unlike v83, it doesn't knock her off a rope. The simulator flies it (270 units/s away and up). `attack/knock.py`, which flew it so and priced a knock off her platform in EXP, was never used by a decision and went in S0; the README keeps what it found (Her knock landings).",
       "see": [
-        "gamelab/attack/knock.py",
         "gamelab/sim/world.py"
       ]
     },
@@ -299,12 +298,10 @@
     },
     {
       "term": "MapleHelper (maplehelper)",
-      "meaning": "The original one-button combo helper for a dart thief. F1-F4 play escape combos (Jump-Throw, Back Off & Throw, Hop Back & Throw, Jump-Back Shot) from a keyboard hook, Esc stops one, and an on-screen coach narrates each step. gamelab grew out of measuring its timing, and still plays its combo scripts.",
+      "meaning": "The library gamelab imports (`maplehelper/`): config.toml's loader, key names, Win32 input, the combo and move scripts with the game facts measured for them, and the OCR of the pick-up log, stat window and pet panel. It began as a one-button combo app for a dart thief (F1-F4 escape combos from a keyboard hook, with an on-screen coach); gamelab grew out of measuring its timing and still plays its combo scripts (`gamelab combo`). The app was retired in S0 (2026-11-16).",
       "see": [
         "README.md",
-        "maplehelper/combos.py",
-        "maplehelper/hook.py",
-        "maplehelper/coach.py"
+        "maplehelper/combos.py"
       ]
     },
     {
@@ -350,7 +347,7 @@
     },
     {
       "term": "Eyes",
-      "meaning": "Perception's only door to pixels (`perception/eyes.py`): a frame goes in and an Observation comes out. Localization asks Eyes questions about that frame (monsters, re-finds, drops, HP bars, her heading) instead of reading pixels itself. That's what lets the simulator's FakeEyes stand in for the game.",
+      "meaning": "Perception's only door to pixels (`perception/eyes.py`): a frame goes in and an Observation comes out. Localization asks Eyes questions about that frame (monsters, drops, HP bars, her heading) instead of reading pixels itself. That's what lets the simulator's FakeEyes stand in for the game.",
       "see": [
         "gamelab/perception/eyes.py",
         "gamelab/sim/fakes.py"
@@ -405,11 +402,10 @@
     },
     {
       "term": "Re-find",
-      "meaning": "Looking for a monster seen in the last frame again, in a small window around where it should be, instead of searching the whole screen (`Eyes.refind`, `MobDetector.refind`). A frame's re-finds run in one threaded C call. The GPU can do them instead (`gpumatch.c`), but only if lab/GPU exists or GAMELAB_GPU=1.",
+      "meaning": "Looking for a monster seen in the last frame again, in a small window around where it should be, instead of searching the whole screen (`MobDetector.refind`, a frame's re-finds in one threaded C call, the GPU backend `gpumatch.c` optional). Unused since 2026-10-30, when every frame's whole screen came to be searched; the re-finds and the GPU backend were deleted in S0. native.c's `rf_*`, the one-call contract they ran on, now runs the search's matches.",
       "see": [
         "gamelab/perception/mobs.py",
-        "gamelab/native.c",
-        "gamelab/gpumatch.c"
+        "gamelab/native.c"
       ]
     },
     {
@@ -810,9 +806,8 @@
     },
     {
       "term": "Probe",
-      "meaning": "An in-game experiment that settles one open question about reach, such as the star search's window, which walls stop a star, or the claw's swipe. It stands her at a set place on Thicket Around the Beach II and throws, and `probe score` weighs the answers (`behavior/probe.py`, 11 probes).",
+      "meaning": "An in-game experiment to settle one open question about reach, such as the star search's window, which walls stop a star, or the claw's swipe: `probe run` stood her at a set place on Thicket Around the Beach II and threw, and `probe score` weighed the answers (`behavior/probe.py`, 11 probes). Deleted unused in S0 (2026-11-17); the questions stay open.",
       "see": [
-        "gamelab/behavior/probe.py",
         "gamelab/attack/reach.py"
       ]
     },
@@ -914,13 +909,12 @@
       ]
     },
     {
-      "term": "Native C (and the GPU)",
-      "meaning": "`gamelab/native.py` compiles gamelab's C sources with MSVC into DLLs named for each source's hash, and wraps them with ctypes. The C covers the masked template match, the monster search's first step, a frame's re-finds, her flight, camera registration, spawn fade-ins and the exact finder. A Direct3D 11 backend can do the re-finds with the CPU's answers to the bit.",
+      "term": "Native C",
+      "meaning": "`gamelab/native.py` compiles gamelab's C sources with MSVC into DLLs named for each source's hash, and wraps them with ctypes. The C covers the masked template match, the monster search's first step and its matches in one call, her flight, camera registration, spawn fade-ins and the exact finder. The Direct3D 11 backend that could do the re-finds' matches went with the re-finds in S0.",
       "see": [
         "gamelab/native.py",
         "gamelab/native.c",
-        "gamelab/search.c",
-        "gamelab/gpumatch.c"
+        "gamelab/search.c"
       ]
     },
     {
@@ -969,16 +963,17 @@
     },
     {
       "term": "GAMELAB_* switches",
-      "meaning": "Environment variables that change behaviour for a run. GAMELAB_CHARACTER says who plays. GAMELAB_TARGET, GAMELAB_SCREEN and GAMELAB_LOOT_CHAIN set to 0 turn off the target planner, its whole screen or the loot chain. GAMELAB_GPU turns on the GPU re-finds. GAMELAB_FIXED_STATS (for tests and the harness) fixes her stats and leaves config.toml unread. The harness's baseline cache keys on all of them.",
+      "meaning": "Environment variables that change behaviour for a run. GAMELAB_CHARACTER says who plays. GAMELAB_TARGET, GAMELAB_SCREEN and GAMELAB_LOOT_CHAIN set to 0 turn off the target planner, its whole screen or the loot chain. GAMELAB_FIXED_STATS (for tests and the harness) fixes her stats and leaves config.toml unread. The harness's baseline cache keys on all of them. `native/live_config.json` lists every one the code reads (23), with its read sites, kind and fate (`python -m gamelab.sim.live_config`); GAMELAB_GPU went in S0.",
       "see": [
         "gamelab/character.py",
         "gamelab/sim/baseline.py",
-        "gamelab/behavior/lootchain.py"
+        "gamelab/behavior/lootchain.py",
+        "gamelab/sim/live_config.py"
       ]
     },
     {
       "term": "config.toml",
-      "meaning": "The repo's settings file: her keys (including `pet_food`), MapleHelper's hotkeys, control and timing, her character's stats and the characters, and the capture and perception options. `maplehelper/config.py` validates it into frozen dataclasses.",
+      "meaning": "The repo's settings file: her keys (including `pet_food`), the reserved keys ([hotkeys], [control]) and timing, her character's stats and the characters, and the capture and perception options. `maplehelper/config.py` validates it into frozen dataclasses.",
       "see": [
         "config.toml",
         "maplehelper/config.py"
@@ -992,8 +987,6 @@
       "what": "The combo helper came first: a low-level keyboard hook that turns F1-F4 into timed escape combos for a dart thief, with a click-through coach narrating each step. On the same day it gained an OCR reader for the HUD and the pickup messages.",
       "see": [
         "maplehelper/combos.py",
-        "maplehelper/hook.py",
-        "maplehelper/coach.py",
         "maplehelper/ocr/loot.py"
       ]
     },
@@ -1090,8 +1083,7 @@
       "title": "The client's own star search",
       "what": "Reach became the client's targeting, ported: the star's banded search, the claw's swipe, and walls of her own foothold group. In-game probes to settle its open questions were built and tested offline.",
       "see": [
-        "gamelab/attack/reach.py",
-        "gamelab/behavior/probe.py"
+        "gamelab/attack/reach.py"
       ]
     },
     {
@@ -1255,12 +1247,10 @@
     {
       "date": "2026-10-27",
       "title": "Re-finds on the GPU, off by default",
-      "what": "A Direct3D 11 backend for the re-finds' matches that gives the CPU's answers. It's switched on by lab/GPU or GAMELAB_GPU=1.",
+      "what": "A Direct3D 11 backend for the re-finds' matches that gives the CPU's answers. It was switched on by lab/GPU or GAMELAB_GPU=1, never in a live session, and went in S0.",
       "see": [
-        "gamelab/gpumatch.c",
-        "gamelab/gpumatch.hlsl",
-        "gamelab/native.py"
-      ]
+               "gamelab/native.py"
+             ]
     },
     {
       "date": "2026-10-28",
@@ -1383,9 +1373,8 @@
     {
       "date": "2026-11-03",
       "title": "Knock landings and aggro; grinding follows the spawns",
-      "what": "Two building blocks for what happens after a touch: knock landings flown and priced, and a passive aggro memory. Neither is read by a decision yet. Grinding gained a census of every spawn point's monsters.",
+      "what": "Two building blocks for what happens after a touch: knock landings flown and priced, and a passive aggro memory. Neither is read by a decision yet (the knock module went unused in S0). Grinding gained a census of every spawn point's monsters.",
       "see": [
-        "gamelab/attack/knock.py",
         "gamelab/localization/aggro.py",
         "gamelab/behavior/patrol.py"
       ]
@@ -1451,6 +1440,26 @@
       "see": [
         "gamelab/ui/tls/view.py",
         "gamelab/ui/tls/csauth.py"
+      ]
+    },
+    {
+      "date": "2026-11-16",
+      "title": "The combo app retired (S0)",
+      "what": "Decision 11: maplehelper's app, coach, keyboard hook, key viewer and OCR command line went; maplehelper is the library gamelab imports, and F1-F4/F12 stay reserved for S3's STOP hotkey.",
+      "see": [
+        "maplehelper/__init__.py",
+        "maplehelper/config.py"
+      ]
+    },
+    {
+      "date": "2026-11-17",
+      "title": "S0: what nothing ran goes, and the budget is measured",
+      "what": "Deleted unused: `attack/knock.py`, the review pages' video export, `probe`, the old `gamelab recorder` with its mutex and hand-off, the GPU match backend and the re-finds. Added: the live budget sheet (`analysis.budget`) on new `proc`, `perf.pass_hist` and `plan` records and the key player's own telemetry file; `gc.freeze` at warm-up in tour, pet and nav; `golden --hashseed` and `golden sweep`; every flag's live value in `native/live_config.json`.",
+      "see": [
+        "gamelab/analysis/budget.py",
+        "gamelab/sim/live_config.py",
+        "gamelab/gcstats.py",
+        "gamelab/sim/golden.py"
       ]
     }
   ]

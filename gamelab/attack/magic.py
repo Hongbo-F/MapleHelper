@@ -122,7 +122,7 @@ def applied() -> bool:
 
 @contextlib.contextmanager
 def swapped(c: Character):
-    """Tests: `apply(c)` for the block, then everything back."""
+    """`apply(c)` for the block, then everything back (tests; sim.live_config's per-character values)."""
     done = apply(c)
     try:
         yield done

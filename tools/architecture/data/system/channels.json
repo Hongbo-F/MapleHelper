@@ -1,6 +1,6 @@
 {
  "id": "channels",
- "summary_md": "**Every running piece talks through files in `gamelab/lab/`, one named pipe, shared memory, three named mutexes and a few\npipes to child processes.** Nothing uses sockets except the web page and the phone pushes.\n\n- **Perception service -> commands.** `perceive` serves every command (hunt, pet, park, viewers) over one named pipe,\n  `\\\\.\\pipe\\gamelab-perceive`. The pipe's authkey and the service's pid are in `lab/perceive.json`. The commands send\n  `hello`, `ask`, `throw`, `full`, `status` and `bye`. The service sends a `state` every frame (15 a second) and also\n  `welcome`/`epoch`, `gap`, `full` and `refused`. Pixels go through two shared-memory rings whose names arrive in the\n  `welcome`. The `Local\\gamelab-perceive` mutex keeps it to one service. A command that can't reach a service starts\n  one, detached, through WMI.\n- **Commands -> elevated player.** Every key goes as a JSON plan in `lab/inbox/<id>.json`. The player claims a plan by\n  renaming it to `.running`, plays it and answers in `lab/outbox/<id>.json`, with an optional `.npz` of frames. A\n  sender cuts a plan short with `<id>.cancel`. The navigator hands over the next chain with `<id>.splice`.\n  `lab/player.json` says the player is up and can splice. `lab/STOP` stops it. `lab/player.log` is read back by\n  `stop-player` and by the guard. The perception service is a plan sender too: during a Lie Detector it moves the\n  mini-game cursor and clicks Violetta's answers and the pass's OK.\n- **The Lie Detector alarm.** `lab/ALARM.json` gates every sender. The player's watchdog writes it, and so do\n  `watch --lie-detector` and any Alt+Enter try that sees the Lie Detector. `clear-alarm` removes it, and so does the\n  player once the Lie Detector was answered. `lab/alarm_keys.json` tells the player which keys her moves and her pet\n  food use now. `lab/lie_detector/<time>/` is the player's record of the cycle. The service reads it and adds the\n  5 minutes before into `before/`. Alarms reach the user as beeps, a Windows toast and Bark/SMTP pushes to the phone (the same beeps and toast also carry a hunt's safety stops and key-binding doubts).\n- **Stop, park, guard.** These files are the handshake between `gamelab stop`, the hunt, `nav --park` and the guard\n  inside `pet --every`:\n  - `lab/hunt.json`: who hunts now. A dead hunt's entry becomes a park note.\n  - `lab/stop_hunt.json`: `gamelab stop`'s request to the hunt.\n  - `lab/park_note.json`: a park still owed to her.\n  - `lab/parked.json`: how the last park came out.\n  - `lab/guard_mode.txt`: the guard's off/alert/on switch.\n  - `lab/guard.json`: the guard's state across the pet's restarts.\n\n  The guard starts its parker through WMI.\n- **Shared between commands.** `lab/vitals.json`, `lab/pet.json`, `lab/keybindings-<her>.json`,\n  `lab/character.json` and `lab/window_tries.json` are shared through the lab. So is the `Local\\gamelab-window-fix`\n  mutex.\n- **The rolling recording.** It lives in the service: one recorder on the PC, ensured by the\n  `Local\\gamelab-rolling-recorder` mutex. Requests come in through `lab/recorder/inbox` and answers go out through\n  `lab/recorder/outbox`. Its state is in `lab/recorder/status.json`, and `waiting.json` is for the babysitter. Each\n  save is written by a `partwriter` child fed pickles on stdin. The mini-game tracker is another child, on a\n  two-way stdin/stdout pickle pipe.\n- **Out to people.** `lab/telemetry/*.jsonl` is followed by the mini-map window and by the web page. The page serves\n  Server-Sent Events on port 8765, reachable through a Cloudflare tunnel with Access checks on `/tls/` and\n  `/architecture/`.\n- **Process list and screen.** The babysitter (outside the repo: `D:/MapleHelper-scratch/live/babysit3.ps1`) lists\n  the python processes every 5 s (NtQuerySystemInformation, each one's command line read once; WMI only as a\n  fallback) and matches them by regex. It starts `perceive` when none runs, starts and stops `pet` and the old\n  recorder, and starts things detached through WMI. It also reads `lab/recorder/status.json`, `waiting.json`,\n  `ALARM.json`, the newest `lab/lie_detector/` folder and the recorder's inbox. gamelab checks the pids in\n  `player.json` and `hunt.json` with OpenProcess.\n- **Into the game.** Only the elevated player calls SendInput into the game. It is started by `player --elevate`\n  through ShellExecute `runas` (one UAC click). Commands that send keys may bring the game forward\n  (SetForegroundWindow); the perception service and `nav --park` never do. The service captures with DXGI (its\n  recording falls back to its own mss grabs), the player's watchdog with mss, and the old `gamelab recorder` with\n  mss.\n\nLab paths that are **not** channels between running processes are a single process's working files or outputs. They\nare `shots/`, `calibration*.json`, `tag_template*.npy`, `heading*.npz` and `heading/`, `shots2.jsonl`/`shots.jsonl`,\n`probe_geometry.jsonl`, `hits.jsonl`, `touches.jsonl`, `her_stats.json`, `stat_window.json` and `stat_window/`,\n`grounds.json`, `damage.json`, `recordings/`, `recent/`, `alarm_clips/`, `booth_unknown/` and `lie_target/`. Commands\nread them back on later runs: what one hunt learns, the next uses.",
+ "summary_md": "**Every running piece talks through files in `gamelab/lab/`, one named pipe, shared memory, three named mutexes and a few\npipes to child processes.** Nothing uses sockets except the web page and the phone pushes.\n\n- **Perception service -> commands.** `perceive` serves every command (hunt, pet, park, viewers) over one named pipe,\n  `\\\\.\\pipe\\gamelab-perceive`. The pipe's authkey and the service's pid are in `lab/perceive.json`. The commands send\n  `hello`, `ask`, `throw`, `full`, `status` and `bye`. The service sends a `state` every frame (15 a second) and also\n  `welcome`/`epoch`, `gap`, `full` and `refused`. Pixels go through two shared-memory rings whose names arrive in the\n  `welcome`. The `Local\\gamelab-perceive` mutex keeps it to one service. A command that can't reach a service starts\n  one, detached, through WMI.\n- **Commands -> elevated player.** Every key goes as a JSON plan in `lab/inbox/<id>.json`. The player claims a plan by\n  renaming it to `.running`, plays it and answers in `lab/outbox/<id>.json`, with an optional `.npz` of frames. A\n  sender cuts a plan short with `<id>.cancel`. The navigator hands over the next chain with `<id>.splice`.\n  `lab/player.json` says the player is up and can splice. `lab/STOP` stops it. `lab/player.log` is read back by\n  `stop-player` and by the guard. One player runs per PC: it holds the `Local\\gamelab-player` mutex, which\n  `player --elevate` asks before its UAC prompt. The perception service is a plan sender too: during a Lie\n  Detector it moves the mini-game cursor and clicks Violetta's answers and the pass's OK.\n- **The Lie Detector alarm.** `lab/ALARM.json` gates every sender. The player's watchdog writes it, and so do\n  `watch --lie-detector` and any Alt+Enter try that sees the Lie Detector. `clear-alarm` removes it, and so does the\n  player once the Lie Detector was answered. `lab/alarm_keys.json` tells the player which keys her moves and her pet\n  food use now. `lab/lie_detector/<time>/` is the player's record of the cycle. The service reads it and adds the\n  5 minutes before into `before/`. Alarms reach the user as beeps, a Windows toast and Bark/SMTP pushes to the phone (the same beeps and toast also carry a hunt's safety stops and key-binding doubts).\n- **Stop, park, guard.** These files are the handshake between `gamelab stop`, the hunt, `nav --park` and the guard\n  inside `pet --every`:\n  - `lab/hunt.json`: who hunts now. A dead hunt's entry becomes a park note.\n  - `lab/stop_hunt.json`: `gamelab stop`'s request to the hunt.\n  - `lab/park_note.json`: a park still owed to her.\n  - `lab/parked.json`: how the last park came out.\n  - `lab/guard_mode.txt`: the guard's off/alert/on switch.\n  - `lab/guard.json`: the guard's state across the pet's restarts.\n\n  The guard starts its parker through WMI.\n- **Shared between commands.** `lab/vitals.json`, `lab/pet.json`, `lab/keybindings-<her>.json`,\n  `lab/character.json` and `lab/window_tries.json` are shared through the lab. So is the `Local\\gamelab-window-fix`\n  mutex.\n- **The rolling recording.** It lives in the service: one recorder on the PC, as there is one service (the old\n  `gamelab recorder`, its `Local\\gamelab-rolling-recorder` mutex and `waiting.json` went in S0). Requests come in through\n  `lab/recorder/inbox` and answers go out through `lab/recorder/outbox`. Its state is in `lab/recorder/status.json`\n  (`save-recent --status` prints it). Each\n  save is written by a `partwriter` child fed pickles on stdin. The mini-game tracker is another child, on a\n  two-way stdin/stdout pickle pipe.\n- **Out to people.** `lab/telemetry/*.jsonl` is followed by the mini-map window and by the web page; from 2026-11-17 the\n  key player writes a file of its own there (`<time>-player.jsonl`: its `gc` and `proc`), which no reader takes for a\n  run, and `analysis.budget` reads them all offline. The page serves\n  Server-Sent Events on port 8765, reachable through a Cloudflare tunnel with Access checks on `/tls/` and\n  `/architecture/`.\n- **Process list and screen.** The babysitter (outside the repo: `D:/MapleHelper-scratch/live/babysit3.ps1`) lists\n  the python processes every 5 s (NtQuerySystemInformation, each one's command line read once; WMI only as a\n  fallback) and matches them by regex. It starts `perceive` when none runs, starts and stops `pet` (and, until S0, the old\n  recorder), and starts things detached through WMI. It also reads `lab/recorder/status.json`, `ALARM.json`, the\n  newest `lab/lie_detector/` folder and the recording's inbox (for the old recorder it no longer has to start). gamelab checks the pids in\n  `player.json` and `hunt.json` with OpenProcess.\n- **Into the game.** Only the elevated player calls SendInput into the game. It is started by `player --elevate`\n  through ShellExecute `runas` (one UAC click). Commands that send keys may bring the game forward\n  (SetForegroundWindow); the perception service and `nav --park` never do. The service captures with DXGI (its\n  recording falls back to its own mss grabs) and the player's watchdog with mss (the old `gamelab recorder`, with mss\n  too, went in S0).\n\nLab paths that are **not** channels between running processes are a single process's working files or outputs. They\nare `shots/`, `calibration*.json`, `tag_template*.npy`, `heading*.npz` and `heading/`, `shots2.jsonl`/`shots.jsonl`,\n`hits.jsonl`, `touches.jsonl`, `her_stats.json`, `stat_window.json` and `stat_window/`,\n`grounds.json`, `damage.json`, `recordings/`, `recent/`, `alarm_clips/`, `booth_unknown/` and `lie_target/`. Commands\nread them back on later runs: what one hunt learns, the next uses.",
  "channels": [
   {
    "id": "service-pipe",
@@ -62,37 +62,37 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1247,
+     "line": 1255,
      "symbol": "multiprocessing.connection.Client"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1210,
+     "line": 1218,
      "symbol": "_send_on"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1257,
+     "line": 1265,
      "symbol": "ServiceClient._take"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1365,
+     "line": 1373,
      "symbol": "_send"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1472,
+     "line": 1480,
      "symbol": "ServiceClient.throw"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1431,
+     "line": 1439,
      "symbol": "ServiceClient._full"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1007,
+     "line": 1003,
      "symbol": "service.ServiceClient"
     }
    ]
@@ -131,17 +131,17 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1242,
+     "line": 1250,
      "symbol": "ServiceClient._connect"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1248,
+     "line": 1256,
      "symbol": "bytes.fromhex"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1846,
+     "line": 1808,
      "symbol": "service.info_path"
     }
    ]
@@ -210,12 +210,12 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1297,
+     "line": 1305,
      "symbol": "Ring"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1399,
+     "line": 1407,
      "symbol": "ServiceClient.frame_of"
     }
    ]
@@ -254,7 +254,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2670,
+     "line": 2632,
      "symbol": "service.only_one"
     },
     {
@@ -264,7 +264,7 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1206,
+     "line": 1214,
      "symbol": "RECONNECT_S"
     }
    ]
@@ -308,7 +308,7 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1204,
+     "line": 1212,
      "symbol": "_ensure"
     }
    ]
@@ -326,7 +326,7 @@
    "direction": "one-way",
    "transport": "file",
    "name": "gamelab/lab/inbox/<plan id>.json (renamed <plan id>.running when taken)",
-   "carries": "A key plan: `events` [[ms, key name, 'down'|'up'] or [ms, 'mouse', x, y]], `capture` {fps, duration_ms, scale, lead_ms, crop} (frames to record while it plays), `focus` (bring the game forward first), optional `end_ms`, `window_client` [w, h] (resize the client), and `kind` (pet_food, retreat, lie_cursor, lie_ok: the only plans the player takes with the Lie Detector alarm up). Plain data, never code; the player validates every key against config.toml's names.",
+   "carries": "A key plan: `events` [[ms, key name, 'down'|'up'] or [ms, 'mouse', x, y]], `capture` {fps, duration_ms, scale, lead_ms, crop} (frames to record while it plays), `focus` (bring the game forward first), optional `end_ms`, `window_client` [w, h] (resize the client), and `kind` (pet_food, retreat, lie_cursor, lie_ok: the only plans the player takes with the Lie Detector alarm up), and from 2026-11-17 `asked` (time.perf_counter as the client sent it; not on lie_cursor and lie_ok plans) and `taken` (the player's, as it claims the file). Plain data, never code; the player validates every key against config.toml's names.",
    "format": "JSON; the id is HHMMSS_<name>_<4 hex>; written as <id>.tmp then renamed to <id>.json (atomic)",
    "rate": "one per move/attack/throw while hunting (the navigator chains several and splices them); the player polls the folder every 10 ms when idle and takes plans in name order, one at a time",
    "lifecycle": "The sender writes it (client.send). The player claims it by renaming to .running (from then on the sender can only cancel it, not withdraw it), plays it, and deletes the .running as it writes the answer. A sender withdraws a plan not yet taken by deleting the .json (client.cancel), or when its wait times out, or when the alarm is up and the plan has no kind. The player deletes every leftover *.json/.running/.cancel/.splice at its start, and answers waiting plans with the Lie Detector error when it stops after one.",
@@ -339,42 +339,42 @@
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 71,
+     "line": 78,
      "symbol": "send"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 101,
+     "line": 110,
      "symbol": "tmp.replace"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 179,
+     "line": 188,
      "symbol": "_plan_id"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1217,
+     "line": 1263,
      "symbol": "INBOX.glob"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1226,
+     "line": 1272,
      "symbol": "path.replace"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1111,
+     "line": 1136,
      "symbol": "_read_plan"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 102,
+     "line": 108,
      "symbol": "validate"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1165,
+     "line": 1190,
      "symbol": "INBOX.glob"
     },
     {
@@ -389,7 +389,7 @@
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 105,
+     "line": 114,
      "symbol": "move_lie_cursor"
     },
     {
@@ -404,7 +404,7 @@
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 322,
+     "line": 378,
      "symbol": "busy"
     },
     {
@@ -434,27 +434,27 @@
    "evidence": [
     {
      "path": "gamelab/control/client.py",
-     "line": 333,
+     "line": 389,
      "symbol": "cancel"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 354,
+     "line": 412,
      "symbol": "cancel"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 358,
+     "line": 416,
      "symbol": "cut_running"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 828,
+     "line": 848,
      "symbol": "INBOX"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 962,
+     "line": 985,
      "symbol": "INBOX"
     },
     {
@@ -471,39 +471,39 @@
    "direction": "one-way",
    "transport": "file",
    "name": "gamelab/lab/inbox/<running plan id>.splice (claimed as .spliced; the new plan gets its own <new id>.running)",
-   "carries": "A plan that takes over from the one playing at `at_ms` of its clock: its `id`, `events`, `at_ms`, the keys to keep `held` across the switch, `end_ms`, optional `kind`. The player releases held keys the new plan doesn't hold, presses those it does, answers the old plan with problem 'spliced' and {to, at_ms, late_ms}, and plays the new one with no gap (the navigator's replanned chains).",
+   "carries": "A plan that takes over from the one playing at `at_ms` of its clock: its `id`, `events`, `at_ms`, the keys to keep `held` across the switch, `end_ms`, optional `kind`, and from 2026-11-17 `asked` (when client.splice wrote it). The player releases held keys the new plan doesn't hold, presses those it does, answers the old plan with problem 'spliced' and {to, at_ms, late_ms}, and plays the new one with no gap (the navigator's replanned chains).",
    "format": "JSON; written as .splice.tmp then renamed (not *.json, so it is never taken as a plan of its own)",
    "rate": "while the navigator replans a running chain (only if the player says it splices: player.json `splice` 1)",
    "lifecycle": "Written by client.splice (replacing an untaken one); withdrawn by client.unsplice (delete) if the player hasn't claimed it; claimed by the player by renaming to .spliced, read and deleted; a late one is deleted when the running plan ends.",
    "evidence": [
     {
      "path": "gamelab/control/client.py",
-     "line": 255,
+     "line": 307,
      "symbol": "splice"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 281,
+     "line": 335,
      "symbol": "splice"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 312,
+     "line": 368,
      "symbol": "unsplice"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 795,
+     "line": 813,
      "symbol": "Player.run.splice_taken"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 805,
+     "line": 823,
      "symbol": "path.replace"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 850,
+     "line": 870,
      "symbol": "Player.run.switch"
     },
     {
@@ -526,7 +526,7 @@
    "direction": "one-way",
    "transport": "file",
    "name": "gamelab/lab/outbox/<plan id>.json and <plan id>.npz",
-   "carries": "The plan's result: `sent` (each key/mouse event as played, ms from its start), `problems` ('cancelled', 'game left the foreground', 'spliced', the Lie Detector error...), `region`, `scale`, `client` rect, `trail` (where the pointer went for mouse plans), `spliced` {to, at_ms, late_ms}, or `error` (refused: the alarm, the game not in front, a key not allowed). The .npz holds the frames it recorded and their times when the plan asked for a capture.",
+   "carries": "The plan's result: `sent` (each key/mouse event as played, ms from its start), `problems` ('cancelled', 'game left the foreground', 'spliced', the Lie Detector error...), `region`, `scale`, `client` rect, `trail` (where the pointer went for mouse plans), `spliced` {to, at_ms, late_ms}, or `error` (refused: the alarm, the game not in front, a key not allowed); and from 2026-11-17 `clock` {asked, taken, t0, first_key} (time.perf_counter, one clock for every process), from which client.wait records the plan (`plan` telemetry). The .npz holds the frames it recorded and their times when the plan asked for a capture.",
    "format": "JSON written as <id>.tmp then renamed; frames as numpy savez_compressed (frames, times)",
    "rate": "one per plan",
    "lifecycle": "Written by the player (_answer) as it deletes the .running; read and deleted by the sender's wait() (polled every POLL_S = 10 ms; read again for up to ~1 s while Windows still holds it locked), the .npz loaded and deleted too. A sender that dies leaves its result behind.",
@@ -538,33 +538,38 @@
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1124,
+     "line": 1149,
      "symbol": "_answer"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1132,
+     "line": 1157,
      "symbol": "tmp.replace"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 980,
+     "line": 1005,
      "symbol": "np.savez_compressed"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 366,
+     "line": 424,
      "symbol": "wait"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 402,
+     "line": 464,
      "symbol": "_read_result"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 328,
+     "line": 384,
      "symbol": "done"
+    },
+    {
+     "path": "gamelab/control/client.py",
+     "line": 209,
+     "symbol": "_record"
     }
    ]
   },
@@ -587,38 +592,84 @@
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 23,
+     "line": 22,
      "symbol": "PLAYER_INFO"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1193,
+     "line": 1219,
      "symbol": "PLAYER_INFO.write_text"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1201,
+     "line": 1227,
      "symbol": "PLAYER_INFO.unlink"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 186,
+     "line": 238,
      "symbol": "can_splice"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 206,
+     "line": 258,
      "symbol": "player_up"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 214,
+     "line": 266,
      "symbol": "_alive"
     },
     {
      "path": "gamelab/behavior/guard.py",
      "line": 298,
      "symbol": "client.alarm_up"
+    }
+   ]
+  },
+  {
+   "id": "player-mutex",
+   "from": "player",
+   "to": [
+    "tools"
+   ],
+   "direction": "one-way",
+   "transport": "mutex",
+   "name": "Local\\gamelab-player",
+   "carries": "'A key player is running.' The player holds it for its whole life, so a second player logs that another runs and ends before it touches the inbox; `player --elevate` opens it (OpenMutexW, player.running) and asks for no UAC click while one holds it.",
+   "format": "Windows named mutex (CreateMutexW / OpenMutexW with SYNCHRONIZE; an elevated player's is refused to a process that isn't elevated, which counts as running); presence is the signal",
+   "rate": "looked at once per `player --elevate`, before its UAC prompt",
+   "lifecycle": "Created by serve (player.only_one) as the player starts and let go as serve ends (_let_go); Windows releases it however the process ends. lab/player.json, which a closed or killed player leaves behind, isn't the lock.",
+   "evidence": [
+    {
+     "path": "gamelab/control/player.py",
+     "line": 1057,
+     "symbol": "MUTEX"
+    },
+    {
+     "path": "gamelab/control/player.py",
+     "line": 1062,
+     "symbol": "only_one"
+    },
+    {
+     "path": "gamelab/control/player.py",
+     "line": 1085,
+     "symbol": "running"
+    },
+    {
+     "path": "gamelab/control/player.py",
+     "line": 1172,
+     "symbol": "only_one"
+    },
+    {
+     "path": "gamelab/control/player.py",
+     "line": 1103,
+     "symbol": "_let_go"
+    },
+    {
+     "path": "gamelab/__main__.py",
+     "line": 112,
+     "symbol": "player.running"
     }
    ]
   },
@@ -641,17 +692,17 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 148,
+     "line": 145,
      "symbol": "cmd_stop_player"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1210,
+     "line": 1256,
      "symbol": "_serve"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1161,
+     "line": 1186,
      "symbol": "STOP.unlink"
     }
    ]
@@ -674,27 +725,27 @@
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 22,
+     "line": 21,
      "symbol": "PLAYER_LOG"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1087,
+     "line": 1112,
      "symbol": "_log"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1101,
+     "line": 1126,
      "symbol": "_rotate_log"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1239,
+     "line": 1287,
      "symbol": "_log"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 151,
+     "line": 148,
      "symbol": "PLAYER_LOG.exists"
     },
     {
@@ -724,14 +775,14 @@
    "direction": "one-way",
    "transport": "file",
    "name": "gamelab/lab/ALARM.json (+ its screenshot gamelab/lab/lie_detector_<HHMMSS>.png)",
-   "carries": "'The Lie Detector was seen: no input.' {reason, time, at (epoch s), form, cause, screenshot}. Every command refuses plans without a `kind` while it exists (client.check_alarm, also at every game command's start: exit code 3); the player holds even its allowed kinds to it (`filed`); the guard won't park; the perception service starts the mini-game tracker, Violetta solver and alarm clip, and counts the frames 'covered'. The babysitter (outside the repo) reads its presence as well: while it's up it never stops the old `gamelab recorder`, which still has the alarm's clip to write.",
+   "carries": "'The Lie Detector was seen: no input.' {reason, time, at (epoch s), form, cause, screenshot}. Every command refuses plans without a `kind` while it exists (client.check_alarm, also at every game command's start: exit code 3); the player holds even its allowed kinds to it (`filed`); the guard won't park; the perception service starts the mini-game tracker, Violetta solver and alarm clip, and counts the frames 'covered'. The babysitter (outside the repo) read its presence as well, to keep the old `gamelab recorder` (gone in S0) while it still had the alarm's clip to write.",
    "format": "JSON (indent 1) + PNG",
    "rate": "written once per sighting (the player's watchdog looks 4 times a second); read on every plan send/wait (10 ms polls), every look of a hunt, every 0.5 s by the service's recorder, lie tracker and Violetta solver",
    "lifecycle": "Raised by control.alarm.raise_alarm: by the player's watchdog (normally), by `watch --lie-detector`, or by a hunt/pet Alt+Enter try that sees it (window_size._alarm). Removed by `python -m gamelab clear-alarm` (refused while the player's recording says the cycle is still going), or by the player itself when an answered Lie Detector has been off the screen END_S (AUTO_RESUME). Cleared while still on screen, the watchdog raises it again. The player refuses to start while it exists.",
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 19,
+     "line": 18,
      "symbol": "ALARM"
     },
     {
@@ -751,37 +802,37 @@
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 405,
+     "line": 411,
      "symbol": "raise_alarm"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 585,
+     "line": 591,
      "symbol": "ALARM.unlink"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 287,
+     "line": 293,
      "symbol": "alarm_up"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 38,
+     "line": 45,
      "symbol": "check_alarm"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 375,
+     "line": 435,
      "symbol": "ALARM.exists"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 218,
+     "line": 215,
      "symbol": "clear_alarm"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2648,
+     "line": 2610,
      "symbol": "alarm.raise_alarm"
     },
     {
@@ -791,7 +842,7 @@
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 677,
+     "line": 648,
      "symbol": "alarm.alarm_info"
     },
     {
@@ -808,11 +859,6 @@
      "path": "gamelab/behavior/guard.py",
      "line": 298,
      "symbol": "client.alarm_up"
-    },
-    {
-     "path": "gamelab/control/recording.py",
-     "line": 42,
-     "symbol": ""
     }
    ]
   },
@@ -834,7 +880,7 @@
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 20,
+     "line": 19,
      "symbol": "ALARM_KEYS"
     },
     {
@@ -844,12 +890,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1083,
+     "line": 1082,
      "symbol": "keymap.publish"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1505,
+     "line": 1506,
      "symbol": "keymap.publish"
     },
     {
@@ -864,7 +910,7 @@
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 730,
+     "line": 736,
      "symbol": "AlarmKeys"
     }
    ]
@@ -874,23 +920,21 @@
    "from": "player",
    "to": [
     "perceive",
-    "recorder",
     "partwriter",
     "tools",
-    "babysitter",
     "user"
    ],
    "direction": "two-way",
    "transport": "file",
    "name": "gamelab/lab/lie_detector/<YYYYmmdd-HHMMSS>/ (index.jsonl, summary.json, cycle.live, before/)",
-   "carries": "The player's watchdog's record of a Lie Detector cycle: a line per look (scores, seen, why no frame), then summary.json (first_seen_at, test_last, forms, outcome, booth_until); cycle.live touched while a Truth Booth cycle goes on after the recording ended. The rolling recorder (the service's, or the old `gamelab recorder`) reads the summary to know when the cycle ended (to cut the alarm clip) and adds the 5 minutes before the alarm as the folder's before/ (in the service, written by its partwriter child). `clear-alarm` reads it (lie_recorder.going) and refuses while the cycle is still being recorded. The babysitter reads the newest folder's age: within 300 s of one it leaves the old recorder running.",
+   "carries": "The player's watchdog's record of a Lie Detector cycle: a line per look (scores, seen, why no frame), then summary.json (first_seen_at, test_last, forms, outcome, booth_until); cycle.live touched while a Truth Booth cycle goes on after the recording ended. The rolling recording (the service's) reads the summary to know when the cycle ended (to cut the alarm clip) and adds the 5 minutes before the alarm as the folder's before/ (in the service, written by its partwriter child). `clear-alarm` reads it (lie_recorder.going) and refuses while the cycle is still being recorded.",
    "format": "JSON lines + JSON; before/ is a rolling-recording part (JPEG frames, index.jsonl, summary.json)",
    "rate": "a line per watchdog look (4 a second) during a cycle",
    "lifecycle": "Created by the player at the first sight; summary written at the cycle's end; pruned to KEEP_BYTES when a new one starts. before/ added by the recorder once the clip is over.",
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 26,
+     "line": 25,
      "symbol": "LIE_RECORDINGS"
     },
     {
@@ -915,27 +959,27 @@
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 723,
+     "line": 694,
      "symbol": "Recorder.cycle_end"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 933,
+     "line": 904,
      "symbol": "Recorder.lie_folder"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 835,
+     "line": 806,
      "symbol": "Recorder._save_before"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 210,
+     "line": 207,
      "symbol": "cmd_clear_alarm"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1124,
+     "line": 1095,
      "symbol": "write_part_apart"
     }
    ]
@@ -1118,27 +1162,27 @@
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1177,
+     "line": 1202,
      "symbol": "notify.Pusher.from_lab"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 516,
+     "line": 522,
      "symbol": "_pushed"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1081,
+     "line": 1080,
      "symbol": "notify.BackpackPush.from_lab"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1082,
+     "line": 1081,
      "symbol": "notify.phone"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1898,
+     "line": 1860,
      "symbol": "notify.phone"
     }
    ]
@@ -1194,11 +1238,11 @@
    "carries": "'This process is hunting': {pid, started (process creation time), command}. The guard (in `pet --every`) checks it every pass: a live entry means a hunt has her (the guard stays out); a dead one (killed or crashed hunt) becomes an urgent park note. `gamelab stop` finds the hunt to stop from it; `nav --park` refuses while a hunt runs and ends early when a hunt takes over (retreat._taken_over).",
    "format": "JSON; liveness checked by OpenProcess on the pid plus GetProcessTimes (a reused pid doesn't count)",
    "rate": "written once at a hunt's start; read every guard pass (1 s) and during park moves",
-   "lifecycle": "Written by guard.claim from __main__._record for hunt/probe/nav/tour (a park's entry is replaced by a real hunt's; a real hunt's is kept). Deleted by guard.over when the command ends normally, or by guard.left_behind (the pet's guard) when its process is gone, which writes park_note.json.",
+   "lifecycle": "Written by guard.claim from __main__._record for hunt/nav/tour (a park's entry is replaced by a real hunt's; a real hunt's is kept). Deleted by guard.over when the command ends normally, or by guard.left_behind (the pet's guard) when its process is gone, which writes park_note.json.",
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 54,
+     "line": 51,
      "symbol": "HUNT"
     },
     {
@@ -1213,7 +1257,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1611,
+     "line": 1612,
      "symbol": "guard.claim"
     },
     {
@@ -1223,7 +1267,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3521,
+     "line": 3437,
      "symbol": "_hunt_over"
     },
     {
@@ -1243,7 +1287,7 @@
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 237,
+     "line": 289,
      "symbol": "started"
     }
    ]
@@ -1262,7 +1306,7 @@
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 55,
+     "line": 52,
      "symbol": "STOP_HUNT"
     },
     {
@@ -1316,7 +1360,7 @@
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 56,
+     "line": 53,
      "symbol": "PARK_NOTE"
     },
     {
@@ -1371,7 +1415,7 @@
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 57,
+     "line": 54,
      "symbol": "PARKED"
     },
     {
@@ -1419,17 +1463,17 @@
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 59,
+     "line": 56,
      "symbol": "GUARD_MODE"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 141,
+     "line": 138,
      "symbol": "paths.GUARD_MODE.write_text"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 139,
+     "line": 136,
      "symbol": "cmd_guard"
     },
     {
@@ -1458,7 +1502,7 @@
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 58,
+     "line": 55,
      "symbol": "GUARD"
     },
     {
@@ -1495,17 +1539,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1463,
+     "line": 1464,
      "symbol": "start_park"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1464,
+     "line": 1465,
      "symbol": "paths.LAB"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1465,
+     "line": 1466,
      "symbol": "service._start_detached"
     },
     {
@@ -1569,7 +1613,7 @@
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 53,
+     "line": 50,
      "symbol": "VITALS"
     },
     {
@@ -1584,12 +1628,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1082,
+     "line": 1081,
      "symbol": "notify.phone"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1470,
+     "line": 1471,
      "symbol": "Pass"
     }
    ]
@@ -1614,7 +1658,7 @@
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 52,
+     "line": 49,
      "symbol": "PET"
     },
     {
@@ -1644,20 +1688,19 @@
     "hunt",
     "pet",
     "park",
-    "tools",
-    "helper"
+    "tools"
    ],
    "direction": "one-way",
    "transport": "file",
    "name": "gamelab/lab/keybindings-<character>.json",
-   "carries": "Her key bindings as last read off the game's KEY BINDINGS window ({keys, read_at, frame, preset, functions, config, attack_off, suspect}): every command starts with them over config.toml's [keys]; `pet --every` re-reads them before each follow; maplehelper (the old combo app) uses the thief's file too. A hunt that doubts them marks them `suspect` so the next start uses config.toml's.",
+   "carries": "Her key bindings as last read off the game's KEY BINDINGS window ({keys, read_at, frame, preset, functions, config, attack_off, suspect}): every command starts with them over config.toml's [keys]; `pet --every` re-reads them before each follow. A hunt that doubts them marks them `suspect` so the next start uses config.toml's.",
    "format": "JSON, written whole (.tmp then os.replace)",
    "rate": "at a key read (`keys --read`, a hunt's in-game check) and at a doubt",
    "lifecycle": "Written by keymap.remember / keymap.suspect; deleted by `keys --forget` (keymap.forget).",
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 64,
+     "line": 61,
      "symbol": "KEYBINDINGS"
     },
     {
@@ -1677,18 +1720,13 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1060,
+     "line": 1057,
      "symbol": "keymap.at_start"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1499,
+     "line": 1500,
      "symbol": "keymap.at_start"
-    },
-    {
-     "path": "maplehelper/app.py",
-     "line": 79,
-     "symbol": ""
     },
     {
      "path": "gamelab/behavior/keycheck.py",
@@ -1737,17 +1775,17 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 580,
+     "line": 577,
      "symbol": "character.choose"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1023,
+     "line": 1019,
      "symbol": "_perceives_her"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 585,
+     "line": 582,
      "symbol": ""
     }
    ]
@@ -1789,7 +1827,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1524,
+     "line": 1525,
      "symbol": "window_size.trying"
     }
    ]
@@ -1816,7 +1854,7 @@
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 66,
+     "line": 63,
      "symbol": "WINDOW_TRIES"
     },
     {
@@ -1847,80 +1885,6 @@
    ]
   },
   {
-   "id": "recorder-mutex",
-   "from": [
-    "perceive",
-    "recorder"
-   ],
-   "to": [
-    "perceive",
-    "recorder"
-   ],
-   "direction": "two-way",
-   "transport": "mutex",
-   "name": "Local\\gamelab-rolling-recorder",
-   "carries": "'Someone is keeping the rolling recording': one recorder on the PC, either the perception service's built-in one or the old `gamelab recorder`.",
-   "format": "Windows named mutex",
-   "rate": "the service retries every MUTEX_RETRY_S = 10 s while the old recorder holds it",
-   "lifecycle": "Held by `gamelab recorder` for its life, or by the service's Recording from take() until close() (rolling.let_go).",
-   "evidence": [
-    {
-     "path": "gamelab/control/rolling.py",
-     "line": 188,
-     "symbol": "MUTEX"
-    },
-    {
-     "path": "gamelab/control/rolling.py",
-     "line": 1310,
-     "symbol": "only_one"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2738,
-     "symbol": "rolling.only_one"
-    },
-    {
-     "path": "gamelab/control/recording.py",
-     "line": 310,
-     "symbol": "Recording.take"
-    },
-    {
-     "path": "gamelab/control/recording.py",
-     "line": 391,
-     "symbol": "Recording.close"
-    }
-   ]
-  },
-  {
-   "id": "recorder-waiting",
-   "from": "perceive",
-   "to": "babysitter",
-   "direction": "one-way",
-   "transport": "file",
-   "name": "gamelab/lab/recorder/waiting.json",
-   "carries": "'The service is waiting for the recorder's mutex' {pid, since, updated}: the babysitter then stops the old `gamelab recorder` once it has nothing left to write.",
-   "format": "JSON, written whole",
-   "rate": "every MUTEX_RETRY_S = 10 s while waiting",
-   "lifecycle": "Written by Recording._waiting; deleted by Recording.take once the mutex is had.",
-   "evidence": [
-    {
-     "path": "gamelab/control/recording.py",
-     "line": 100,
-     "symbol": "WAITING"
-    },
-    {
-     "path": "gamelab/control/recording.py",
-     "line": 332,
-     "symbol": "Recording._waiting"
-    },
-    {
-     "path": "gamelab/control/recording.py",
-     "line": 316,
-     "symbol": "WAITING"
-    }
-   ]
-  },
-  {
    "id": "recorder-inbox",
    "from": [
     "tools",
@@ -1928,51 +1892,49 @@
     "park"
    ],
    "to": [
-    "perceive",
-    "recorder",
-    "babysitter"
+    "perceive"
    ],
    "direction": "two-way",
    "transport": "file",
    "name": "gamelab/lab/recorder/inbox/<id>.json (taken as <id>.taken) and gamelab/lab/recorder/outbox/<id>.json",
-   "carries": "Request: save the last N seconds {seconds, name, asked, png}. Answer: {folder, seconds, frames, bytes, gaps, window} or {error} ('busy'...). Asked by `save-recent`, by a hunt's or a park's safety stop and a hunt's no-hit (alarm.keep_recent / keep_recent_after) so the minutes before a problem are kept, and by `nav --walk` after each walk. The babysitter counts the *.json and *.taken in the inbox: a save asked or being written keeps the old recorder running.",
+   "carries": "Request: save the last N seconds {seconds, name, asked, png}. Answer: {folder, seconds, frames, bytes, gaps, window} or {error} ('busy'...). Asked by `save-recent`, by a hunt's or a park's safety stop and a hunt's no-hit (alarm.keep_recent / keep_recent_after) so the minutes before a problem are kept, and by `nav --walk` after each walk.",
    "format": "JSON; request .tmp then os.replace; answer .tmp then os.replace",
-   "rate": "on demand; the recorder looks every tick (15 a second in the service, 10 in the old recorder)",
-   "lifecycle": "The asker writes the request and withdraws it if not taken within ASK_TAKEN_S = 3 s; the recorder renames it .taken, writes the part, writes the answer and deletes .taken; the asker reads and deletes the answer (waits up to 180 s). Stale .taken files are deleted at a recorder's start.",
+   "rate": "on demand; the recorder looks every tick (15 a second in the service)",
+   "lifecycle": "The asker writes the request and withdraws it if not taken within ASK_TAKEN_S = 3 s; the recorder renames it .taken, writes the part, writes the answer and deletes .taken; the asker reads and deletes the answer (waits up to 180 s). Stale .taken files are deleted when the service's recording starts.",
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 31,
+     "line": 30,
      "symbol": "RECORDER"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1237,
+     "line": 1208,
      "symbol": "ask"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1253,
+     "line": 1224,
      "symbol": "os.replace"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 761,
+     "line": 732,
      "symbol": "Recorder.read_inbox"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 771,
+     "line": 742,
      "symbol": "os.replace"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 958,
+     "line": 929,
      "symbol": "Recorder._answer"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2754,
+     "line": 2702,
      "symbol": "rolling.ask"
     },
     {
@@ -1992,54 +1954,50 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1946,
+     "line": 1910,
      "symbol": "rolling.ask"
     }
    ]
   },
   {
    "id": "recorder-status",
-   "from": [
-    "perceive",
-    "recorder"
-   ],
+   "from": "perceive",
    "to": [
     "tools",
     "hunt",
-    "park",
-    "babysitter"
+    "park"
    ],
    "direction": "one-way",
    "transport": "file",
    "name": "gamelab/lab/recorder/status.json",
-   "carries": "How the running recorder is doing: pid, started, updated, source, fps, kept seconds, bytes, gaps, saves waiting, pending alarm clips, stopped. rolling.ask (`save-recent`, a hunt's or park's keep_recent) treats a missing, stopped or >30 s old status as 'no recorder running' and asks nothing; the babysitter reads it to see whether a recording runs and whether the old recorder still has saves or clips to write.",
+   "carries": "How the perception service's recording is doing: pid, started, updated, source, fps, kept seconds, bytes, gaps, saves waiting, pending alarm clips, stopped. rolling.ask (`save-recent`, a hunt's or park's keep_recent) treats a missing, stopped or >30 s old status as 'no recorder running' and asks nothing; `save-recent --status` prints it (rolling.status_lines). The babysitter read it to hand the recording over from the old `gamelab recorder`, gone in S0.",
    "format": "JSON (indent 1), written whole (retried while a reader holds it)",
    "rate": "every STATUS_S = 5 s",
    "lifecycle": "Written by Recorder.write_status; a final one says `stopped` at close.",
    "evidence": [
     {
      "path": "gamelab/control/rolling.py",
-     "line": 132,
+     "line": 134,
      "symbol": "STATUS_S"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1015,
+     "line": 986,
      "symbol": "Recorder.write_status"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1220,
+     "line": 1191,
      "symbol": "read_status"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1228,
+     "line": 1199,
      "symbol": "running"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2736,
+     "line": 2699,
      "symbol": "rolling.status_lines"
     }
    ]
@@ -2058,22 +2016,22 @@
    "evidence": [
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1124,
+     "line": 1095,
      "symbol": "write_part_apart"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1146,
+     "line": 1117,
      "symbol": "subprocess.Popen"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1149,
+     "line": 1120,
      "symbol": "pickle.dump"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1155,
+     "line": 1126,
      "symbol": "proc.communicate"
     },
     {
@@ -2098,39 +2056,39 @@
    "direction": "one-way",
    "transport": "telemetry file",
    "name": "gamelab/lab/telemetry/<YYYYmmdd-HHMMSS>-perceive.jsonl (-partN past 64 MB)",
-   "carries": "What is on screen: `scene` 10 a second, `tracks` twice a second, `event` (died, exp_gain, victim, let_go, hp_read, lv_read, touch), `exp`, `perf` every 10 s, the Lie Detector tracker's `lie_target*` and Violetta's `violetta` records.",
+   "carries": "What is on screen: `scene` 10 a second, `tracks` twice a second, `event` (died, exp_gain, victim, let_go, hp_read, lv_read, touch), `exp`, `perf` every 10 s (its `pass_hist` from 2026-11-17), `gc` and `proc` a minute, the Lie Detector tracker's `lie_target*` and Violetta's `violetta` records.",
    "format": "JSON lines {t, topic, ...}",
    "rate": "~20 MB an hour; written in batches every FLUSH_S = 0.2 s by a writer thread",
    "lifecycle": "Opened by cmd_perceive (telemetry.record_to); parts past 64 MB; the folder pruned to the newest 2 GB when a run or part starts.",
    "evidence": [
     {
      "path": "gamelab/paths.py",
-     "line": 63,
+     "line": 60,
      "symbol": "TELEMETRY"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2704,
+     "line": 2666,
      "symbol": "telemetry.record_to"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1066,
+     "line": 1079,
      "symbol": "telemetry.emit"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1069,
+     "line": 1082,
      "symbol": "telemetry.emit"
     },
     {
      "path": "gamelab/telemetry.py",
-     "line": 162,
+     "line": 178,
      "symbol": "emit"
     },
     {
      "path": "gamelab/telemetry.py",
-     "line": 317,
+     "line": 333,
      "symbol": "record_to"
     },
     {
@@ -2140,7 +2098,7 @@
     },
     {
      "path": "gamelab/ui/sources.py",
-     "line": 84,
+     "line": 86,
      "symbol": "_Followed"
     }
    ]
@@ -2159,20 +2117,20 @@
    ],
    "direction": "one-way",
    "transport": "telemetry file",
-   "name": "gamelab/lab/telemetry/<YYYYmmdd-HHMMSS>-<command>.jsonl (tour, hunt-<mode>, nav, nav-park, pet, probe-..., keys, stats)",
-   "carries": "What the command planned and did: `session` (map, command, her physics), its own `scene`s (her facing), `route`, `chain`, the hunt loop's rule, `log` lines, guard events, `gc` stats.",
+   "name": "gamelab/lab/telemetry/<YYYYmmdd-HHMMSS>-<command>.jsonl (tour, hunt-<mode>, nav, nav-park, pet, keys, stats)",
+   "carries": "What the command planned and did: `session` (map, command, her physics), its own `scene`s (her facing), `route`, `chain`, the hunt loop's rule, `log` lines, guard events, `gc` stats, and from 2026-11-17 `proc` (its CPU and memory a minute) and `plan` (each plan's hand-off and first key).",
    "format": "JSON lines {t, topic, ...}",
    "rate": "~4 MB an hour while hunting",
    "lifecycle": "Opened by __main__._record at the command's start; the mini-map/web follow the newest one (rescanning the folder once a second) and merge in the service's file for what's on screen. Read later by offline commands too (`coverage`, `respawn`, `memory`, `patrol`, `bodies`, `minimap --replay`).",
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1601,
+     "line": 1602,
      "symbol": "_record"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1608,
+     "line": 1609,
      "symbol": "telemetry.record_to"
     },
     {
@@ -2192,7 +2150,7 @@
     },
     {
      "path": "gamelab/telemetry.py",
-     "line": 512,
+     "line": 528,
      "symbol": "Follower"
     },
     {
@@ -2207,13 +2165,49 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2815,
+     "line": 2764,
      "symbol": "telemetry.read"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2889,
+     "line": 2840,
      "symbol": "telemetry.read"
+    }
+   ]
+  },
+  {
+   "id": "telemetry-player",
+   "from": "player",
+   "to": [
+    "tools"
+   ],
+   "direction": "one-way",
+   "transport": "telemetry file",
+   "name": "gamelab/lab/telemetry/<YYYYmmdd-HHMMSS>-player.jsonl (-partN past 64 MB)",
+   "carries": "From 2026-11-17, the key player's own: its `session` record {command: \"player\", mode: \"live\"}, then once a minute its `gc` (collections, pauses) and `proc` (cores, CPU s, working set, private bytes, threads, handles). No reader takes it for a run (telemetry.player_file: the mini-map's run, jumps, coverage, respawn and jitter leave it out); `python -m gamelab.analysis.budget` reads it with the others.",
+   "format": "JSON lines {t, topic, ...}",
+   "rate": "two records a minute while the player runs",
+   "lifecycle": "Opened by control.player._telemetry as `_serve_held` starts (a file that can't be made is logged and the player plays on); closed as the player stops; pruned with the rest of the folder to the newest 2 GB.",
+   "evidence": [
+    {
+     "path": "gamelab/control/player.py",
+     "line": 1233,
+     "symbol": "_telemetry"
+    },
+    {
+     "path": "gamelab/telemetry.py",
+     "line": 551,
+     "symbol": "player_file"
+    },
+    {
+     "path": "gamelab/gcstats.py",
+     "line": 198,
+     "symbol": "report_every"
+    },
+    {
+     "path": "gamelab/analysis/budget.py",
+     "line": 629,
+     "symbol": "gather"
     }
    ]
   },
@@ -2256,12 +2250,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3325,
+     "line": 3245,
      "symbol": "s.add_argument"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2039,
+     "line": 2006,
      "symbol": "web.start"
     },
     {
@@ -2355,35 +2349,6 @@
    ]
   },
   {
-   "id": "gpu-switch",
-   "from": "user",
-   "to": "perceive",
-   "direction": "one-way",
-   "transport": "file",
-   "name": "gamelab/lab/GPU (or the env var GAMELAB_GPU, which wins)",
-   "carries": "Whether the re-finds' template matches run on the GPU: an empty file means on, 'ahead' the ahead mode. Needed because the service started through WMI inherits no environment.",
-   "format": "empty file or one word",
-   "rate": "read once when gamelab.native is imported",
-   "lifecycle": "Created/removed by hand; a running service keeps what it read until restarted.",
-   "evidence": [
-    {
-     "path": "gamelab/paths.py",
-     "line": 18,
-     "symbol": "GPU"
-    },
-    {
-     "path": "gamelab/native.py",
-     "line": 57,
-     "symbol": "GAMELAB_GPU"
-    },
-    {
-     "path": "gamelab/native.py",
-     "line": 74,
-     "symbol": "GPU"
-    }
-   ]
-  },
-  {
    "id": "babysitter-process-list",
    "from": "babysitter",
    "to": [
@@ -2391,13 +2356,12 @@
     "pet",
     "hunt",
     "park",
-    "recorder",
     "tools"
    ],
    "direction": "one-way",
    "transport": "process list",
-   "name": "D:/MapleHelper-scratch/live/babysit3.ps1 (outside this repo): every 5 s one NtQuerySystemInformation list of the python.exe processes, each new one's command line read once (NtQueryInformationProcess; one WMI Win32_Process query a loop only if its C# helper won't load), matched by regex; starts through WMI Win32_Process.Create (hidden, `cmd.exe /c set PYTHONUNBUFFERED=1&& set OPENBLAS_NUM_THREADS=1&& python -u -m gamelab ... >> D:/MapleHelper-scratch/live/<perceive|pet|recorder>.log`), stops with Stop-Process -Force",
-   "carries": "Who runs, read off the command lines: `gamelab perceive(?!.*--frames)` (none: start `perceive --map <the script's map>`; it never stops one), `gamelab (tour|hunt|nav|probe|combo|act|do) ` (a hunt or a park runs: stop every `gamelab pet`), `gamelab pet` (none and no hunt: start `pet --every 1 --map <map>`), `gamelab recorder` (the old recorder: started when no recording runs and no recording service started in the last 60 s; stopped once the service waits for the recorders' mutex and it has nothing left to write), `gamelab watch --hz` (an old watch: stopped). Besides the process list it reads lab/recorder/status.json and waiting.json, lab/ALARM.json, the newest lab/lie_detector/ folder and lab/recorder/inbox. Its idle guard sets simulator and pytest pythons whose parent isn't a live gamelab command to Idle priority. gamelab keeps its command names in its command lines for that match (`--character` goes after the command's name; a park is its own `nav` process so the pet is held meanwhile).",
+   "name": "D:/MapleHelper-scratch/live/babysit3.ps1 (outside this repo): every 5 s one NtQuerySystemInformation list of the python.exe processes, each new one's command line read once (NtQueryInformationProcess; one WMI Win32_Process query a loop only if its C# helper won't load), matched by regex; starts through WMI Win32_Process.Create (hidden, `cmd.exe /c set PYTHONUNBUFFERED=1&& set OPENBLAS_NUM_THREADS=1&& python -u -m gamelab ... >> D:/MapleHelper-scratch/live/<perceive|pet>.log`), stops with Stop-Process -Force",
+   "carries": "Who runs, read off the command lines: `gamelab perceive(?!.*--frames)` (none: start `perceive --map <the script's map>`; it never stops one), `gamelab (tour|hunt|nav|probe|combo|act|do) ` (a hunt or a park runs: stop every `gamelab pet`), `gamelab pet` (none and no hunt: start `pet --every 1 --map <map>`), `gamelab recorder` (the old recorder, gone in S0: babysit3's branch that starts it is the owner's to delete), `gamelab watch --hz` (an old watch: stopped). Besides the process list it reads lab/recorder/status.json, lab/ALARM.json, the newest lab/lie_detector/ folder and lab/recorder/inbox (waiting.json no longer comes). Its idle guard sets simulator and pytest pythons whose parent isn't a live gamelab command to Idle priority. gamelab keeps its command names in its command lines for that match (`--character` goes after the command's name; a park is its own `nav` process so the pet is held meanwhile).",
    "format": "process command lines (regex); JSON status files",
    "rate": "every IntervalS = 5 s",
    "lifecycle": "External: started by hand (detached through WMI), never by gamelab; the code only refers to it. What it starts goes through WMI, so it isn't their parent and they outlive it.",
@@ -2419,22 +2383,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3512,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/control/recording.py",
-     "line": 42,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/control/rolling.py",
-     "line": 1010,
+     "line": 3428,
      "symbol": ""
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1538,
+     "line": 1539,
      "symbol": ""
     }
    ]
@@ -2461,17 +2415,17 @@
    "evidence": [
     {
      "path": "gamelab/control/client.py",
-     "line": 214,
+     "line": 266,
      "symbol": "_alive"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 227,
+     "line": 279,
      "symbol": "k32.OpenProcess"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 237,
+     "line": 289,
      "symbol": "started"
     },
     {
@@ -2495,27 +2449,27 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 108,
+     "line": 105,
      "symbol": "cmd_player"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 109,
+     "line": 106,
      "symbol": "client.check_alarm"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 119,
+     "line": 116,
      "symbol": "ShellExecuteW"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 68,
+     "line": 65,
      "symbol": "SW_SHOWMINNOACTIVE"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1162,
+     "line": 1187,
      "symbol": "alarm_up"
     }
    ]
@@ -2534,7 +2488,7 @@
    "evidence": [
     {
      "path": "gamelab/control/player.py",
-     "line": 1024,
+     "line": 1049,
      "symbol": "_press"
     },
     {
@@ -2559,12 +2513,12 @@
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 773,
+     "line": 785,
      "symbol": "window.bring_to_front"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 888,
+     "line": 908,
      "symbol": "win32.foreground_title"
     }
    ]
@@ -2592,12 +2546,12 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1384,
+     "line": 1392,
      "symbol": "ServiceClient.bring_forward"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1395,
+     "line": 1403,
      "symbol": "window.bring_to_front"
     },
     {
@@ -2612,7 +2566,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1589,
+     "line": 1590,
      "symbol": "window.bring_to_front"
     },
     {
@@ -2622,7 +2576,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1403,
+     "line": 1404,
      "symbol": "window.bring_to_front"
     },
     {
@@ -2666,12 +2620,12 @@
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 323,
+     "line": 300,
      "symbol": "rolling.ScreenGrab"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2702,
+     "line": 2664,
      "symbol": "frames.glimpse"
     }
    ]
@@ -2690,52 +2644,18 @@
    "evidence": [
     {
      "path": "gamelab/control/player.py",
-     "line": 651,
+     "line": 657,
      "symbol": "Watchdog._grab"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 388,
+     "line": 394,
      "symbol": "Watchdog.__init__"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 955,
+     "line": 978,
      "symbol": "sct.grab"
-    }
-   ]
-  },
-  {
-   "id": "game-pixels-recorder",
-   "from": "game",
-   "to": "recorder",
-   "direction": "one-way",
-   "transport": "screen capture",
-   "name": "mss (GDI) grabs of the game's client area by the old `gamelab recorder` (rolling.ScreenGrab: capture.Grabber 'mss'), the window looked at around each grab (rolling.GameWindow)",
-   "carries": "The game's frames for the old rolling recording: the last SECONDS = 300 s kept in memory, saved on a Lie Detector alarm and on `save-recent`.",
-   "format": "BGRA pixels, kept as zstd-packed differences",
-   "rate": "FPS = 10 a second",
-   "lifecycle": "Only while `gamelab recorder` runs: the babysitter starts it when no recording runs and stops it once the perception service waits for the recorders' mutex.",
-   "evidence": [
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2743,
-     "symbol": "rolling.ScreenGrab"
-    },
-    {
-     "path": "gamelab/control/rolling.py",
-     "line": 432,
-     "symbol": "ScreenGrab"
-    },
-    {
-     "path": "gamelab/control/rolling.py",
-     "line": 96,
-     "symbol": "FPS"
-    },
-    {
-     "path": "gamelab/control/rolling.py",
-     "line": 386,
-     "symbol": "GameWindow"
     }
    ]
   },
@@ -2753,22 +2673,22 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 680,
+     "line": 676,
      "symbol": "cmd_spot"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 688,
+     "line": 684,
      "symbol": "mss.MSS"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2417,
+     "line": 2379,
      "symbol": "cmd_bench_capture"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2432,
+     "line": 2394,
      "symbol": "capture.Grabber"
     }
    ]
@@ -2799,59 +2719,6 @@
      "path": "gamelab/behavior/guard.py",
      "line": 243,
      "symbol": "window.last_input_age"
-    }
-   ]
-  },
-  {
-   "id": "helper-hook",
-   "from": "user",
-   "to": "helper",
-   "direction": "one-way",
-   "transport": "keyboard hook",
-   "name": "WH_KEYBOARD_LL low-level keyboard hook (maplehelper.hook.KeyboardHook)",
-   "carries": "Every real key the user presses (its own injected keys skipped by dwExtraInfo); the helper may swallow a combo's trigger key and play the combo with SendInput itself.",
-   "format": "KBDLLHOOKSTRUCT",
-   "rate": "every key event",
-   "lifecycle": "For `python -m maplehelper`'s life; not part of the autonomous player.",
-   "evidence": [
-    {
-     "path": "maplehelper/hook.py",
-     "line": 13,
-     "symbol": "KeyboardHook"
-    },
-    {
-     "path": "maplehelper/hook.py",
-     "line": 42,
-     "symbol": "KeyboardHook._run"
-    },
-    {
-     "path": "maplehelper/hook.py",
-     "line": 59,
-     "symbol": "KeyboardHook._callback"
-    }
-   ]
-  },
-  {
-   "id": "helper-sendinput",
-   "from": "helper",
-   "to": "game",
-   "direction": "one-way",
-   "transport": "SendInput",
-   "name": "maplehelper.win32.send_key (SendInput by scan code, dwExtraInfo INJECTED_TAG), driven by maplehelper.engine.Runner",
-   "carries": "The old combo app's keys: a combo's key sequence played when the user presses its hotkey. Separate from the autonomous player and its plans; the player's plans never pass through it.",
-   "format": "INPUT structs",
-   "rate": "per combo the user triggers",
-   "lifecycle": "For `python -m maplehelper`'s life.",
-   "evidence": [
-    {
-     "path": "maplehelper/app.py",
-     "line": 84,
-     "symbol": "Runner"
-    },
-    {
-     "path": "maplehelper/win32.py",
-     "line": 65,
-     "symbol": "send_key"
     }
    ]
   }

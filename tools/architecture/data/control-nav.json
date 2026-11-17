@@ -563,7 +563,6 @@
     "tests/test_rope_hang.py",
     "tests/test_rope_top.py",
     "tests/test_landing.py",
-    "tests/test_knock.py",
     "tests/test_touches.py",
     "tests/test_feed.py",
     "tests/test_loot_chain.py",
@@ -1137,111 +1136,125 @@
    "title": "Client",
    "tagline": "Mails key plans to the elevated player through lab/inbox; reads answers in lab/outbox.",
    "summary": "The only way the unelevated stack gets keys into the game. `send` writes a plan as JSON into lab/inbox/<id>.json; the player claims it (renames it .running), plays it and writes lab/outbox/<id>.json; `wait` polls for that file every 10 ms. It also cuts plans short or withdraws them (`cancel`), hands over a replacement mid-play (`splice`), and sends nothing but four allowed plan kinds while the Lie Detector alarm is up.",
-   "details_md": "**The mailbox.** Everything is a file in `gamelab/lab/` (`paths.INBOX`, `paths.OUTBOX`), written atomically: a `.tmp`\nbeside the target, then `replace`.\n\n| File | Written by | Meaning |\n|---|---|---|\n| `inbox/<id>.json` | `send` | a plan waiting for the player |\n| `inbox/<id>.running` | the player | claimed (renamed): it can't be withdrawn now, only cut short |\n| `inbox/<id>.cancel` | `cancel`, `cut_running` | stop pressing now and let go of every key |\n| `inbox/<running id>.splice` | `splice` | a plan to take over from the running one at its `at_ms` |\n| `outbox/<id>.json` | the player | the result: `sent` (each key as pressed, ms into the plan), `problems`, `error`, `trail` |\n| `outbox/<id>.npz` | the player | recorded frames and their times, if the plan asked for capture |\n\nA plan id is `HHMMSS_<name>_<4 hex>` (64 characters at most), its name cut to letters, digits, `-` and `_`, because the\nplayer keeps only those of the file name: a plan named \"pet food\" was answered as \"petfood\" and its result never found.\n\n**send, wait, submit.** `send` writes `{events, capture: {fps, duration_ms, scale, lead_ms[, crop]}, focus[, end_ms,\nwindow_client, kind]}` and returns the id at once. `end_ms` makes the plan last that long even past its last key: the\nnavigator queues its next chain this way, to start the moment the running one ends. `wait(id, timeout=120)` polls every\n`POLL_S` (10 ms); reads the result with up to 50 tries 20 ms apart (Windows can still hold a file just moved into place:\na sweep once crashed on PermissionError); deletes it and any cancel file left over; loads frames from the `.npz`; and\nraises `PlayerError` on an `error` (`LieDetectorAlarm` when it's the Lie Detector's). On timeout it deletes the\nunclaimed plan and says how to start the player (`python -m gamelab player --elevate`). `submit` is `send` then `wait`.\n\n**Cutting short.** `cancel(id)`: a plan still `.json` is deleted (withdrawn: True, no result will come); a `.running`\none gets a `.cancel` file and the player lets go of everything (False: wait for its result). A plan already over gets no\ncancel file, since one made then was never read and stayed in the inbox. `cut_running()` (from `gamelab stop`) touches a\ncancel for every plan in the inbox, whoever sent it. Cancelling a splice the player hasn't taken yet withdraws the\n`.splice` file and cuts the plan it was meant to take over from. `busy()` says whether any plan is waiting or playing.\nSmall helpers for other modules: `player_up()` (a player's pid in `lab/player.json` is alive), `started(pid)` (a\nprocess's creation time, so a reused pid isn't taken for the same process), `alarm_up()` and `alarm_age()`.\n\n**Splices** (the navigator's replans, from 2026-10-30). `splice(running_id, events, at_ms, held, end_ms)` writes\n`<running_id>.splice`, not a `.json`, so the player never takes it as a plan of its own; a later splice into the same\nplan replaces one not taken yet. At `at_ms` on the running plan's clock the player drops the old plan's remaining keys,\nlets go of held keys not in `held`, presses those in `held` not held, and plays the new events; the old plan's result\ngets the problem `spliced`. `taken(id)` answers True, False (the old plan ended first: the splice is withdrawn) or None\n(not known yet). `can_splice()` reads `lab/player.json`, which the player writes as it starts (`splice: 1`, its pid), and\nchecks the pid is alive with `OpenProcess` and `GetExitCodeProcess` (never Windows' `os.kill`, which ends a process). A\nplayer started before splices existed writes none, and the navigator cuts and resends instead.\n\n**The Lie Detector.** `send` and `splice` call `check_alarm()` (raises while `lab/ALARM.json` exists) unless the plan\nhas a `kind` from `alarm.PLAN_KINDS`: `pet_food`, `retreat`, `lie_cursor`, `lie_ok`, which the player takes or refuses\nby its own rules. `wait` withdraws a waiting plan without a kind as soon as the alarm appears. `move_lie_cursor`,\n`click_lie_answer` and `click_lie_ok` build the mouse-only plans for the mini-game, Violetta's quiz and the pass's OK\nbutton (a move, the left button down at 1,000 ms and up 80 ms later), withdrawing them if the round ends first. Retreat\nplans never bring the game to the front (`focus` False).\n",
-   "lines": 411,
+   "details_md": "**The mailbox.** Everything is a file in `gamelab/lab/` (`paths.INBOX`, `paths.OUTBOX`), written atomically: a `.tmp`\nbeside the target, then `replace`.\n\n| File | Written by | Meaning |\n|---|---|---|\n| `inbox/<id>.json` | `send` | a plan waiting for the player |\n| `inbox/<id>.running` | the player | claimed (renamed): it can't be withdrawn now, only cut short |\n| `inbox/<id>.cancel` | `cancel`, `cut_running` | stop pressing now and let go of every key |\n| `inbox/<running id>.splice` | `splice` | a plan to take over from the running one at its `at_ms` |\n| `outbox/<id>.json` | the player | the result: `sent` (each key as pressed, ms into the plan), `problems`, `error`, `trail` |\n| `outbox/<id>.npz` | the player | recorded frames and their times, if the plan asked for capture |\n\nA plan id is `HHMMSS_<name>_<4 hex>` (64 characters at most), its name cut to letters, digits, `-` and `_`, because the\nplayer keeps only those of the file name: a plan named \"pet food\" was answered as \"petfood\" and its result never found.\n\n**send, wait, submit.** `send` writes `{events, capture: {fps, duration_ms, scale, lead_ms[, crop]}, focus[, end_ms,\nwindow_client, kind]}` and returns the id at once. `end_ms` makes the plan last that long even past its last key: the\nnavigator queues its next chain this way, to start the moment the running one ends. `wait(id, timeout=120)` polls every\n`POLL_S` (10 ms); reads the result with up to 50 tries 20 ms apart (Windows can still hold a file just moved into place:\na sweep once crashed on PermissionError); deletes it and any cancel file left over; loads frames from the `.npz`; and\nraises `PlayerError` on an `error` (`LieDetectorAlarm` when it's the Lie Detector's). On timeout it deletes the\nunclaimed plan and says how to start the player (`python -m gamelab player --elevate`). `submit` is `send` then `wait`.\n\n**Cutting short.** `cancel(id)`: a plan still `.json` is deleted (withdrawn: True, no result will come); a `.running`\none gets a `.cancel` file and the player lets go of everything (False: wait for its result). A plan already over gets no\ncancel file, since one made then was never read and stayed in the inbox. `cut_running()` (from `gamelab stop`) touches a\ncancel for every plan in the inbox, whoever sent it. Cancelling a splice the player hasn't taken yet withdraws the\n`.splice` file and cuts the plan it was meant to take over from. `busy()` says whether any plan is waiting or playing.\nSmall helpers for other modules: `player_up()` (a player's pid in `lab/player.json` is alive), `started(pid)` (a\nprocess's creation time, so a reused pid isn't taken for the same process), `alarm_up()` and `alarm_age()`.\n\n**Splices** (the navigator's replans, from 2026-10-30). `splice(running_id, events, at_ms, held, end_ms)` writes\n`<running_id>.splice`, not a `.json`, so the player never takes it as a plan of its own; a later splice into the same\nplan replaces one not taken yet. At `at_ms` on the running plan's clock the player drops the old plan's remaining keys,\nlets go of held keys not in `held`, presses those in `held` not held, and plays the new events; the old plan's result\ngets the problem `spliced`. `taken(id)` answers True, False (the old plan ended first: the splice is withdrawn) or None\n(not known yet). `can_splice()` reads `lab/player.json`, which the player writes as it starts (`splice: 1`, its pid), and\nchecks the pid is alive with `OpenProcess` and `GetExitCodeProcess` (never Windows' `os.kill`, which ends a process). A\nplayer started before splices existed writes none, and the navigator cuts and resends instead.\n\n**Plan to first key** (from 2026-11-17, S0). `send` and `splice` read `time.perf_counter()` as they're called and\nwrite it into the plan as `asked` (but the Lie Detector's `lie_cursor` and `lie_ok` plans, which stay as they were),\nkeeping what the record will say of it in `_SENT` (`_stamp`: name, kind, n, the first event's ms, lead, spliced).\nThe player hands back its `clock` in the result (`asked`; `taken`, when it claimed the file; `t0`, its timeline's\nstart; `first_key`, the first key's SendInput done), all on `perf_counter`, one clock for every process. `wait` pops\nthe entry as it starts and, once the result is read, emits a `plan` record (`_record`): `handoff_ms` (send to the\nplayer taking the file), `setup_ms`, `first_key_ms` (send to the first key; null with none), `key_overhead_ms`\n(that less the plan's lead and first event's ms: what S4 brings under 1 ms) and its problems. A plan withdrawn, a\nsplice withdrawn or never taken, or a wait with no result drops its entry and records nothing; a result with no\nclock (a refusal, an older player) records nothing. `analysis.budget` reads the records.\n\n**The Lie Detector.** `send` and `splice` call `check_alarm()` (raises while `lab/ALARM.json` exists) unless the plan\nhas a `kind` from `alarm.PLAN_KINDS`: `pet_food`, `retreat`, `lie_cursor`, `lie_ok`, which the player takes or refuses\nby its own rules. `wait` withdraws a waiting plan without a kind as soon as the alarm appears. `move_lie_cursor`,\n`click_lie_answer` and `click_lie_ok` build the mouse-only plans for the mini-game, Violetta's quiz and the pass's OK\nbutton (a move, the left button down at 1,000 ms and up 80 ms later), withdrawing them if the round ends first. Retreat\nplans never bring the game to the front (`focus` False).\n",
+   "lines": 473,
    "key_items": [
     {
      "name": "send",
      "kind": "function",
-     "line": 71,
+     "line": 78,
      "signature": "def send(events=(), *, fps=0, duration_ms=0, crop=None, scale=1, focus=True, lead_ms=100, name=\"plan\", end_ms: int | None = None, window_client=None, kind: str | None = None) -> str",
      "summary": "Writes a plan into lab/inbox and returns its id without waiting; refused with the Lie Detector alarm up unless it has an allowed kind."
     },
     {
      "name": "wait",
      "kind": "function",
-     "line": 366,
+     "line": 424,
      "signature": "def wait(plan_id: str, timeout: float = 120) -> dict",
      "summary": "Polls lab/outbox every 10 ms for the result, cleans up, loads recorded frames, raises PlayerError or LieDetectorAlarm on an error."
     },
     {
      "name": "submit",
      "kind": "function",
-     "line": 62,
+     "line": 69,
      "signature": "def submit(events=(), *, fps=0, duration_ms=0, crop=None, scale=1, focus=True, lead_ms=100, name=\"plan\", timeout=120, window_client=None, kind: str | None = None) -> dict",
      "summary": "send then wait: what Actions.play uses for every blocking plan."
     },
     {
      "name": "cancel",
      "kind": "function",
-     "line": 333,
+     "line": 389,
      "signature": "def cancel(plan_id: str) -> bool",
      "summary": "Withdraws a plan not yet taken (True) or makes the player stop and let go of every key (False: a result will still come)."
     },
     {
      "name": "splice",
      "kind": "function",
-     "line": 255,
+     "line": 307,
      "signature": "def splice(running_id: str, events=(), at_ms: int = 0, held=(), *, end_ms: int | None = None, name: str = \"plan\", kind: str | None = None) -> str",
      "summary": "Hands the player a plan that takes over from the running one at `at_ms` of its clock, the keys in `held` kept down."
     },
     {
      "name": "taken",
      "kind": "function",
-     "line": 290,
+     "line": 345,
      "signature": "def taken(plan_id: str) -> bool | None",
      "summary": "Whether a splice was taken (True), never will be (False, withdrawn), or isn't known yet (None)."
     },
     {
      "name": "can_splice",
      "kind": "function",
-     "line": 186,
+     "line": 238,
      "signature": "def can_splice() -> bool",
      "summary": "Whether the running player takes splices: lab/player.json says so and its process is alive (re-read when the file changes)."
     },
     {
      "name": "cut_running",
      "kind": "function",
-     "line": 358,
+     "line": 416,
      "signature": "def cut_running() -> None",
      "summary": "`gamelab stop`: a cancel file for every plan in the inbox, from any process."
     },
     {
      "name": "check_alarm",
      "kind": "function",
-     "line": 38,
+     "line": 45,
      "signature": "def check_alarm() -> None",
      "summary": "Raises LieDetectorAlarm while lab/ALARM.json exists."
     },
     {
      "name": "PlayerError",
      "kind": "class",
-     "line": 30,
+     "line": 37,
      "summary": "The player refused or failed a plan, or never answered it."
     },
     {
      "name": "LieDetectorAlarm",
      "kind": "class",
-     "line": 34,
+     "line": 41,
      "summary": "The Lie Detector was seen: no input goes out until the alarm is cleared."
     },
     {
      "name": "move_lie_cursor",
      "kind": "function",
-     "line": 105,
+     "line": 114,
      "signature": "def move_lie_cursor(x: int, y: int, active, trail: list | None = None) -> bool",
      "summary": "A move-only mouse plan for the Lie Detector mini-game, withdrawn or cancelled once the round ends."
     },
     {
      "name": "click_lie_ok",
      "kind": "function",
-     "line": 149,
+     "line": 158,
      "signature": "def click_lie_ok(x: int, y: int, timeout: float = 10.0) -> bool",
      "summary": "Clicks the pass dialog's OK button: a move, left button down at 1,000 ms, up 80 ms later."
     },
     {
      "name": "_read_result",
      "kind": "function",
-     "line": 402,
+     "line": 464,
      "signature": "def _read_result(path, tries: int = 50) -> dict",
      "summary": "Reads a result file, retried for about 1 s because Windows can hold a just-moved file locked."
     },
     {
      "name": "_plan_id",
      "kind": "function",
-     "line": 179,
+     "line": 188,
      "signature": "def _plan_id(name: str) -> str",
      "summary": "A new plan id: time, the sanitized name, a random tail; at most 64 characters."
+    },
+    {
+     "name": "_stamp",
+     "kind": "function",
+     "line": 195,
+     "signature": "def _stamp(plan_id: str, plan: dict, asked: float, name: str, kind: str | None, spliced: bool) -> None",
+     "summary": "Writes `asked` into the plan and keeps in _SENT what its `plan` record will say (not for lie_cursor/lie_ok)."
+    },
+    {
+     "name": "_record",
+     "kind": "function",
+     "line": 209,
+     "signature": "def _record(plan_id: str, sent: dict, result: dict) -> None",
+     "summary": "The `plan` telemetry record of a played plan, from its result's clock: hand-off, setup, first key, key overhead."
     }
    ],
    "inputs": [
@@ -1252,9 +1265,11 @@
    "outputs": [
     "plan, splice and cancel files in lab/inbox for control.player",
     "result dicts (sent keys with their real times, problems, frames) back to the callers",
-    "PlayerError / LieDetectorAlarm exceptions"
+    "PlayerError / LieDetectorAlarm exceptions",
+    "telemetry `plan` records (from 2026-11-17): each played plan's hand-off, setup, first key and key overhead, in the sending process's file"
    ],
    "uses": [
+    "gamelab/telemetry.py",
     "gamelab/paths.py",
     "gamelab/control/alarm.py"
    ],
@@ -1364,7 +1379,6 @@
     "tests/test_lie_tracking.py",
     "tests/test_pet.py",
     "tests/test_player_splice.py",
-    "tests/test_probe.py",
     "tests/test_retreat.py",
     "tests/test_rope_hang.py",
     "tests/test_service.py",
@@ -1703,7 +1717,7 @@
   {
    "name": "plan (inbox JSON)",
    "module": "gamelab/control/client.py",
-   "line": 91,
+   "line": 99,
    "summary": "One key plan for the elevated player, written by client.send as lab/inbox/<id>.json. Made by Actions, the Mover, the Navigator and behavior; consumed by control.player.",
    "fields": [
     {
@@ -1741,7 +1755,7 @@
   {
    "name": "splice (inbox JSON)",
    "module": "gamelab/control/client.py",
-   "line": 255,
+   "line": 307,
    "summary": "A plan that takes over from a running one, written by client.splice as lab/inbox/<running id>.splice for the navigator's replans; the player claims it and switches at at_ms.",
    "fields": [
     {
@@ -1779,7 +1793,7 @@
   {
    "name": "result (outbox JSON)",
    "module": "gamelab/control/client.py",
-   "line": 383,
+   "line": 443,
    "summary": "The player's answer, read and deleted by client.wait (frames loaded from the .npz beside it).",
    "fields": [
     {

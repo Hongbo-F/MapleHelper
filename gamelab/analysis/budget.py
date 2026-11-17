@@ -12,8 +12,8 @@ name's first word (`hunt-kill` is the hunt, `nav-park` the nav); the simulator's
 `soak`), no live process's (the simulator's on its own clock), are left out. The window: `--since` a time to now (a
 telemetry stamp, 20261117-063000, or its start: 20261117-0630, 20261117); `--last` a span up to now (2h, 90m, 1.5h, 1d,
 30s; a bare number is hours); else the files named, whole, and the span of the newest perception service's file in the
-folders that holds a record (`<stamp>-perceive.jsonl` or its newest part: a part is about 3 hours of it), from the
-earliest of them to the latest; each cut to what the files hold.
+folders that holds a record (`<stamp>-perceive.jsonl` or its newest part: 1.5-2.5 h while she plays, more with the
+game closed; a base for an hour wants --since), from the earliest of them to the latest; each cut to what they hold.
 
 Its activities, as the hours not hunting drown the hunts' numbers otherwise (the 10 s windows of 2026-11-01 to 11-07:
 0.75 cores while hunting, 0.0 in the median window: 90% of them weren't hunting, 83% closed and 6% idle):

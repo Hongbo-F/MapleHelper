@@ -386,8 +386,8 @@ def prepare_masked(template: np.ndarray, mask: np.ndarray) -> Masked | None:
     (its step-2 checks 0.31 against 0.53, the one kind it was faster at): D:/MapleHelper-scratch/pconst/pnative-finish/
     simd_bench.py. (The tests compare the plain C with AVX2 on templates made ready while it was on.)
     A template that fits the transform's plane (128 x 128) and whose dot products stay under its prime (255 x its sum)
-    is made ready with its transform too, for the windows with many places (a re-find's): 64 KB a channel, 192 KB a
-    colour template, three transforms of a plane at making (about 0.1 ms; native.c, mm_prepare)."""
+    is made ready with its transform too, for windows with many places (the re-finds', deleted in S0; deaths.py's
+    die1 matches still ask): 64 KB a channel, 192 KB a colour template, 3 transforms of a plane (0.1 ms: mm_prepare)."""
     f = lib()
     if not masked_in_c() or template.dtype != np.uint8 or mask.dtype != np.uint8:
         return None

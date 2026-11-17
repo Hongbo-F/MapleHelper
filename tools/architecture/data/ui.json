@@ -3,8 +3,8 @@
  "layer": "ui",
  "title": "UI: the live mini-map, the web page and review pages",
  "tagline": "How a run is watched: a mini-map window, a phone page, recordings frame by frame",
- "summary": "The ui package only reads: it follows the telemetry the hunting commands and the perception service write, folds it into a State, and draws the map with what the stack sees, predicts and plans, in a tkinter window beside the game and on a web page pushed to a phone over Server-Sent Events (also reachable through a Cloudflare tunnel). The same server shows review pages (overlaid recordings, frame by frame, downloadable as video) built offline by tools/review_pages, and /tls/, a capture viewer that is not part of the player.",
- "details_md": "**What the UI is for.** The autonomous player runs as separate processes (the elevated key player, the\nperception service, a hunting command). The perception service and the hunting commands report what they see, plan and\ndo as *telemetry*: one JSON line per record, `{\"t\": seconds, \"topic\": ..., ...}`, appended to `gamelab/lab/telemetry/<time>-<command>.jsonl` (the\nperception service to `<time>-perceive.jsonl`). The `ui` package is the only reader that turns this into something to\nlook at. It never sends keys and never touches the game; `tests/test_architecture.py` lets it import only\n`localization`, `motion`, `attack` and the shared modules, and nothing in the stack imports it.\n\n**The pipeline.**\n\n```\ntelemetry files ──> source.poll() ──> State.apply ──┬─> MapView.draw ──> Tk window (MapWindow, every 100 ms)\n (hunt command,      LiveSource /                   │\n  perception svc)    ReplaySource / planned          └─> web.Feed ──SSE──> phone page (canvas, its own copy of the drawing)\n```\n\n- **Sources** (`sources.py`) all answer `poll() -> (fresh, records)`. `LiveSource` follows the newest run as it grows\n  (looking for a newer one at most once a second, going on into a run's next part), and while the perception service's\n  file is growing (it gave records within the last 3 s) it takes what's on screen from there (`scene`, `tracks`, `exp`\n  records and the `died`, `exp_gain`, `hp_drop`, `touch`, `touch_fix` events) and the rest (routes, chains, the hunt's\n  rules, the log) from the command. `ReplaySource` plays a recording at its own pace; `planned` previews a route with no game.\n- **State** (`state.py`) keeps the latest record of each kept topic, the tour, her last 240 positions and the log.\n- **MapView** (`render.py`) is pure drawing with OpenCV: State in, RGB out, about 1 ms for the window's picture. It\n  also exports the colours and geometry the web page uses, and draws the route coverage report.\n- **MapWindow** (`app.py`) shows it in tkinter beside the game, never taking the focus (the player only presses keys\n  while the game is in front, and screen captures see whatever is on top).\n- **The web server** (`web.py`, standard library) runs in the same process when `python -m gamelab minimap` starts\n  (port 8765; `web` or `--web-only` for the page alone). A Feed thread reads every 25 ms; each open page gets a\n  Server-Sent Events stream: a snapshot, then the new records (coalesced), text changes at most 5 times a second, and a\n  ping after 5 s with nothing to send. The page draws the map on a canvas at the phone's frame rate, her position interpolated 100 ms behind\n  the run's clock. Pushing records instead of JPEGs took the page from 1.6 pictures a second, 280 ms old, 45-70 KB/s\n  to ~20 ms latency at ~2 KB/s (measured on 2026-10-20 from the moment a record is in the file; since 2026-10-26 the\n  telemetry recorder writes in batches `FLUSH_S` = 0.2 s apart, so a record can wait up to 0.2 s before it is there).\n\n**Exposure.** Since 2026-10-24 the page asks for no key: the user serves it through a named Cloudflare tunnel\n(cloudflared, configured outside the repo) and on the LAN; anyone who reaches it can watch and steer a replay. The one\nexception is `/tls/`, which requires a Cloudflare Access login for requests that come through the tunnel.\n\n**Review pages.** The same server serves `/review` (`review.py`): folders of frames with perception's outcome drawn on\nthem, stepped through one frame at a time on a phone, with smaller frames on request, preloading, and a Download video\nbutton (`video.py` + `h264.ps1`: Windows' own H.264 encoder, then the MP4 index moved first so a phone can play it as\nit arrives). The Lie Detector and Violetta review sets are built offline from the alarm clips by\n`tools/review_pages/build.py`.\n\n**Not the player.** `ui/tls/` is a viewer of a separate packet recorder's captures with their TLS decrypted, moved onto\nthis server on 2026-11-13 for its tunnel. It is listed here for completeness only.",
+ "summary": "The ui package only reads: it follows the telemetry the hunting commands and the perception service write, folds it into a State, and draws the map with what the stack sees, predicts and plans, in a tkinter window beside the game and on a web page pushed to a phone over Server-Sent Events (also reachable through a Cloudflare tunnel). The same server shows review pages (overlaid recordings, frame by frame) built offline by tools/review_pages, and /tls/, a capture viewer that is not part of the player.",
+ "details_md": "**What the UI is for.** The autonomous player runs as separate processes (the elevated key player, the\nperception service, a hunting command). The perception service and the hunting commands report what they see, plan and\ndo as *telemetry*: one JSON line per record, `{\"t\": seconds, \"topic\": ..., ...}`, appended to `gamelab/lab/telemetry/<time>-<command>.jsonl` (the\nperception service to `<time>-perceive.jsonl`). The `ui` package is the only reader that turns this into something to\nlook at. It never sends keys and never touches the game; `tests/test_architecture.py` lets it import only\n`localization`, `motion`, `attack` and the shared modules, and nothing in the stack imports it.\n\n**The pipeline.**\n\n```\ntelemetry files ──> source.poll() ──> State.apply ──┬─> MapView.draw ──> Tk window (MapWindow, every 100 ms)\n (hunt command,      LiveSource /                   │\n  perception svc)    ReplaySource / planned          └─> web.Feed ──SSE──> phone page (canvas, its own copy of the drawing)\n```\n\n- **Sources** (`sources.py`) all answer `poll() -> (fresh, records)`. `LiveSource` follows the newest run as it grows\n  (looking for a newer one at most once a second, going on into a run's next part), and while the perception service's\n  file is growing (it gave records within the last 3 s) it takes what's on screen from there (`scene`, `tracks`, `exp`\n  records and the `died`, `exp_gain`, `hp_drop`, `touch`, `touch_fix` events) and the rest (routes, chains, the hunt's\n  rules, the log) from the command. `ReplaySource` plays a recording at its own pace; `planned` previews a route with no game.\n- **State** (`state.py`) keeps the latest record of each kept topic, the tour, her last 240 positions and the log.\n- **MapView** (`render.py`) is pure drawing with OpenCV: State in, RGB out, about 1 ms for the window's picture. It\n  also exports the colours and geometry the web page uses, and draws the route coverage report.\n- **MapWindow** (`app.py`) shows it in tkinter beside the game, never taking the focus (the player only presses keys\n  while the game is in front, and screen captures see whatever is on top).\n- **The web server** (`web.py`, standard library) runs in the same process when `python -m gamelab minimap` starts\n  (port 8765; `web` or `--web-only` for the page alone). A Feed thread reads every 25 ms; each open page gets a\n  Server-Sent Events stream: a snapshot, then the new records (coalesced), text changes at most 5 times a second, and a\n  ping after 5 s with nothing to send. The page draws the map on a canvas at the phone's frame rate, her position interpolated 100 ms behind\n  the run's clock. Pushing records instead of JPEGs took the page from 1.6 pictures a second, 280 ms old, 45-70 KB/s\n  to ~20 ms latency at ~2 KB/s (measured on 2026-10-20 from the moment a record is in the file; since 2026-10-26 the\n  telemetry recorder writes in batches `FLUSH_S` = 0.2 s apart, so a record can wait up to 0.2 s before it is there).\n\n**Exposure.** Since 2026-10-24 the page asks for no key: the user serves it through a named Cloudflare tunnel\n(cloudflared, configured outside the repo) and on the LAN; anyone who reaches it can watch and steer a replay. The one\nexception is `/tls/`, which requires a Cloudflare Access login for requests that come through the tunnel.\n\n**Review pages.** The same server serves `/review` (`review.py`): folders of frames with perception's outcome drawn on\nthem, stepped through one frame at a time on a phone, with smaller frames on request and preloading (its Download video button, `video.py` and `h264.ps1`, went in S0:\nnothing ever used it). The Lie Detector and Violetta review sets are built offline from the alarm clips by\n`tools/review_pages/build.py`.\n\n**Not the player.** `ui/tls/` is a viewer of a separate packet recorder's captures with their TLS decrypted, moved onto\nthis server on 2026-11-13 for its tunnel. It is listed here for completeness only.",
  "groups": [
   {
    "id": "picture",
@@ -42,12 +42,10 @@
   },
   {
    "id": "review",
-   "title": "Review pages and videos",
-   "summary": "Overlaid recordings served frame by frame, made into phone-playable videos, and the offline builders of the Lie Detector and Violetta sets.",
+   "title": "Review pages",
+   "summary": "Overlaid recordings served frame by frame, and the offline builders of the Lie Detector and Violetta sets.",
    "modules": [
     "gamelab/ui/review.py",
-    "gamelab/ui/video.py",
-    "gamelab/ui/h264.ps1",
     "tools/review_pages/build.py",
     "tools/review_pages/common.py"
    ]
@@ -526,7 +524,7 @@
    "tagline": "Where the mini-map's records come from: followed live, replayed, or planned offline",
    "summary": "Every source answers `poll() -> (fresh, records)`. LiveSource follows the newest run's telemetry file as it grows, merging what's on screen from the perception service's file with the hunting command's plans; ReplaySource plays a recorded run at its own pace with pause, speed and seek; `load` reads a recording and `planned` makes a still picture of a route planned offline.",
    "details_md": "**The source protocol.** `poll()` returns `(fresh, records)`: `fresh` is True when a different run started\n(the window and the page start their State over); `records` are the new telemetry dicts since the last poll.\n\n**_Followed: one kind of file, followed.** It keeps a `telemetry.Follower` (reads what was appended since the last\ncall, holding back a half-written last line) on the newest file matching its `match`. The folder is rescanned at most\nevery `rescan_s` (1 s) through `telemetry.newest`, which goes by each file's last write. When the newest file changes:\n- if its first record is a `session` record whose `continues` names the file being followed, it is the run's next part\n  (a run goes on in a new file past 64 MB): the rest of the old file is read, then the new one, and `fresh` stays False;\n- if the new file is still empty (a part is made a moment before its first line), the next scan sees it;\n- otherwise it is a new run: `fresh` is True.\n\n**LiveSource: two files merged.** Hunting commands write `<time>-<command>.jsonl`; the perception service (which looks at\nevery frame, always) writes `<time>-perceive.jsonl` (`perceive_file`). LiveSource follows both:\n- No command file yet: the service's file is the run.\n- A command file appears: it becomes the run, from its start (`fresh`).\n- While the service's file has given records within `PERCEIVE_LIVE_S` (3 s): the screen's topics come from it\n  (`PERCEIVED`: `scene`, `tracks`, `exp`, plus the events in `PERCEIVED_EVENTS`: `died`, `exp_gain`, `hp_drop`,\n  `touch`, `touch_fix`), the command's own scenes are left out, and the rest (routes, chains, the hunt's rules, the\n  log) comes from the command. The service's scenes don't know which way she faces, so the `HER_OWN` fields\n  (`facing`, `facing_by`, `facing_keys`, `facing_seen`, `facing_strong`) from the command's latest scene are copied onto\n  them. The merged list is sorted by `t`.\n- Otherwise the command's records alone.\n\nThe command files are scanned with `recent_s = COMMANDS_RECENT_S` (1 day) and the service's with telemetry's\n`RECENT_S` (7 days): `telemetry.newest` asks `os.stat` of every file the directory says was written within that time,\nbecause on NTFS the directory's copy of a still-open file's last write is stale. On the live folder (340 files, 20\nwritten within a day, 2026-10-26) a scan took 1.5 ms of CPU against 14.3 ms with 7 days.\n\n**ReplaySource.** Records sorted by `t`; `pos` (s into the recording) advances by elapsed wall time times `speed` unless\n`paused`; `poll` releases every record with `t - t0 <= pos`. `seek(seconds)` moves `pos` (never below 0) and returns\nevery record up to it, so the caller rebuilds its State. Never `fresh`.\n\n**load(path)**: a `.jsonl` telemetry file through `telemetry.read`; anything else is an older sweep track (JSON with\n`track: [[t, x, y, platform], ...]`) turned into one `session` record and a `scene` per position.\n\n**planned(model, src, x, dst)**: what `--plan SRC DST` shows, no game needed: `motion.route.Planner(model).plan(src, x,\ndst)` gives the moves (`route_record`), `motion.flow.Flow(model, names).chain(...)` the first key plan's legs\n(`chain_record`), with dummy key names since nothing is sent; plus a `session` (mode `plan`), a `scene` placing her,\nand a log line listing the moves.",
-   "lines": 183,
+   "lines": 185,
    "key_items": [
     {
      "name": "LiveSource",
@@ -538,7 +536,7 @@
     {
      "name": "LiveSource.poll",
      "kind": "method",
-     "line": 94,
+     "line": 96,
      "signature": "def poll(self) -> tuple[bool, list[dict]]",
      "summary": "(whether a new run started, the records since the last poll): the command's records alone, or, while the service's file is live, the command's minus `PERCEIVED` merged with the service's and sorted by t."
     },
@@ -559,35 +557,35 @@
     {
      "name": "LiveSource._with_her",
      "kind": "method",
-     "line": 116,
+     "line": 118,
      "signature": "def _with_her(self, r: dict) -> dict",
      "summary": "Copies HER_OWN (her facing) from the command's latest scene onto a service scene."
     },
     {
      "name": "ReplaySource",
      "kind": "class",
-     "line": 123,
+     "line": 125,
      "signature": "class ReplaySource",
      "summary": "Recorded records played at their own pace, times `speed`, pausable."
     },
     {
      "name": "ReplaySource.seek",
      "kind": "method",
-     "line": 146,
+     "line": 148,
      "signature": "def seek(self, seconds: float) -> list[dict]",
      "summary": "Jumps back or on; returns every record up to the new position to rebuild the state."
     },
     {
      "name": "load",
      "kind": "function",
-     "line": 153,
+     "line": 155,
      "signature": "def load(path: Path, map_id: int | None = None) -> list[dict]",
      "summary": "A recorded run: a telemetry .jsonl, or an older sweep track's positions."
     },
     {
      "name": "planned",
      "kind": "function",
-     "line": 166,
+     "line": 168,
      "signature": "def planned(model, src: int, x: float, dst: int) -> list[dict]",
      "summary": "Records for a still picture of a route and its first chain, planned offline."
     },
@@ -968,99 +966,92 @@
   {
    "path": "gamelab/ui/review.py",
    "title": "Review pages (/review)",
-   "tagline": "Overlaid recordings served frame by frame to a phone, with smaller frames and video",
-   "summary": "Serves folders of overlaid frames (perception's outcome drawn on each frame of a recording) under /review: a listing of sets and groups, a mobile viewer that steps and plays frames, meta.json, the frames (optionally re-encoded smaller), the set's files with byte ranges, and the set as a downloadable MP4. The sets are made elsewhere (the overlay tool, and tools/review_pages for the Lie Detector and Violetta).",
-   "details_md": "**Where sets live.** `ROOT` is `GAMELAB_REVIEW_ROOT`, else `MapleHelper-scratch/golden-tree` beside the repo.\nA *set* is a folder with a `frames/` folder of `00000.jpg ...`; it may also hold `legend.png`, `overlay.mp4`,\n`README.md`, `LEGEND.md` and `problems.json` (`[{\"frames\": [a, b], \"what\": \"...\"}]`, the frames worth a look). A\n*group* is a folder with no `frames/` of its own and sets inside (one level only).\n\n**Routes** (`handle`, called from `web._Handler.do_GET`):\n- `/review`: the groups and sets; `/review/<group>/`: a group's sets;\n- `/review/[<group>/]<set>/`: the viewer (`_VIEWER`);\n- `.../meta.json`: `meta()` — frame count, last frame number, problems, files present, frame rate and version;\n- `.../frames/N.jpg[?w=W&q=Q]`: a frame, as it is or made smaller (`smaller`);\n- `.../legend.png`, `overlay.mp4`, `README.md`, `LEGEND.md`: sent by `_file` with byte ranges;\n- `.../video.mp4`: `video_of()` sent as an attachment.\nNames must match `[A-Za-z0-9_-]+` and frames `\\d{5}.jpg`, so nothing outside a set is served.\n\n**Smaller frames.** `w` clamped to 64-4096 and `q` to 30-95; never wider than the frame (INTER_AREA resize), quality 85\nwhen only `w` is given. Kept in an in-memory LRU of 96 MB (`SMALL_CACHE`), keyed by path, mtime, size, width and\nquality; sent with `Cache-Control: max-age=86400`. A 750 px frame of 178 KB is about 40 KB at 540 px. JPEG, not WebP:\nWebP took 40-100 ms a frame against 1-4 ms for 10-25% less (commit 9a51e6f4).\n\n**Version.** `version()` is the newest frame mtime in ms, hex; the viewer puts it in each frame URL (`&v=`) so a set\ndrawn again is fetched again instead of read from the day-long browser cache.\n\n**Frame rate.** `fps()`: the `overlay.mp4`'s rate (0-120), else the `NNfps` in the set's name, else 15.\n\n**The viewer** (inline HTML/JS): back/on by 1 and 15, play at 2, 5, 15 fps or the recorded rate (added and marked\n\"(recorded)\"), a slider, a frame number box, swipe (over 50 px) and arrow keys, full size with scrolling, a data saver\n(on by default, remembered: frames as wide as shown, at most 1.5 device px per CSS px, in 60 px steps, quality 60),\nproblem buttons, links to the set's files, the frame in the URL `#`. It preloads from the start: the frames nearest\nahead of the one shown, then just behind, 8 at a time, up to 600 ahead and 60 behind (\"loading n/N\"). No double-tap\nzoom (`touch-action: manipulation`).\n\n**Video.** `video_of`: the set's `overlay.mp4` if any; else one made from its frames by `ui.video.frames_video` at its\nframe rate, kept in `ROOT/.videos/<set>-<version>.mp4` (`<group>__<set>-...` for a set in a group) (written as `.making.mp4` then renamed; older versions\ndeleted); one making at a time per set (a lock per set name), others wait.\n\n**Byte ranges** (`_file`): `Range: bytes=a-b`, `a-` and `-N` (the last N bytes); 416 when unsatisfiable; 206 with\n`Content-Range`; written in 1 MB chunks. Phones' video players ask this way.",
-   "lines": 438,
+   "tagline": "Overlaid recordings served frame by frame to a phone, with smaller frames",
+   "summary": "Serves folders of overlaid frames (perception's outcome drawn on each frame of a recording) under /review: a listing of sets and groups, a mobile viewer that steps and plays frames, meta.json, the frames (optionally re-encoded smaller), and the set's files with byte ranges. The sets are made elsewhere (the overlay tool, and tools/review_pages for the Lie Detector and Violetta).",
+   "details_md": "**Where sets live.** `ROOT` is `GAMELAB_REVIEW_ROOT`, else `MapleHelper-scratch/golden-tree` beside the repo.\nA *set* is a folder with a `frames/` folder of `00000.jpg ...`; it may also hold `legend.png`, `overlay.mp4`,\n`README.md`, `LEGEND.md` and `problems.json` (`[{\"frames\": [a, b], \"what\": \"...\"}]`, the frames worth a look). A\n*group* is a folder with no `frames/` of its own and sets inside (one level only).\n\n**Routes** (`handle`, called from `web._Handler.do_GET`):\n- `/review`: the groups and sets; `/review/<group>/`: a group's sets;\n- `/review/[<group>/]<set>/`: the viewer (`_VIEWER`);\n- `.../meta.json`: `meta()` — frame count, last frame number, problems, files present, frame rate and version;\n- `.../frames/N.jpg[?w=W&q=Q]`: a frame, as it is or made smaller (`smaller`);\n- `.../legend.png`, `overlay.mp4`, `README.md`, `LEGEND.md`: sent by `_file` with byte ranges (`.../video.mp4`, the video export, went in S0: a 404 as any unknown path).\nNames must match `[A-Za-z0-9_-]+` and frames `\\d{5}.jpg`, so nothing outside a set is served.\n\n**Smaller frames.** `w` clamped to 64-4096 and `q` to 30-95; never wider than the frame (INTER_AREA resize), quality 85\nwhen only `w` is given. Kept in an in-memory LRU of 96 MB (`SMALL_CACHE`), keyed by path, mtime, size, width and\nquality; sent with `Cache-Control: max-age=86400`. A 750 px frame of 178 KB is about 40 KB at 540 px. JPEG, not WebP:\nWebP took 40-100 ms a frame against 1-4 ms for 10-25% less (commit 9a51e6f4).\n\n**Version.** `version()` is the newest frame mtime in ms, hex; the viewer puts it in each frame URL (`&v=`) so a set\ndrawn again is fetched again instead of read from the day-long browser cache.\n\n**Frame rate.** `fps()`: the `overlay.mp4`'s rate (0-120), else the `NNfps` in the set's name, else 15.\n\n**The viewer** (inline HTML/JS): back/on by 1 and 15, play at 2, 5, 15 fps or the recorded rate (added and marked\n\"(recorded)\"), a slider, a frame number box, swipe (over 50 px) and arrow keys, full size with scrolling, a data saver\n(on by default, remembered: frames as wide as shown, at most 1.5 device px per CSS px, in 60 px steps, quality 60),\nproblem buttons, links to the set's files, the frame in the URL `#`. It preloads from the start: the frames nearest\nahead of the one shown, then just behind, 8 at a time, up to 600 ahead and 60 behind (\"loading n/N\"). No double-tap\nzoom (`touch-action: manipulation`).\n\n**Byte ranges** (`_file`): `Range: bytes=a-b`, `a-` and `-N` (the last N bytes); 416 when unsatisfiable; 206 with\n`Content-Range`; written in 1 MB chunks. Phones' video players ask this way.",
+   "lines": 387,
    "key_items": [
     {
      "name": "handle",
      "kind": "function",
-     "line": 168,
+     "line": 161,
      "signature": "def handle(handler, path: str, root: Path | None = None, query: dict | None = None) -> bool",
-     "summary": "Answers a GET under /review (listing, group, viewer, meta, frames, files, video); True if answered."
+     "summary": "Answers a GET under /review (listing, group, viewer, meta, frames, files); True if answered."
     },
     {
      "name": "smaller",
      "kind": "function",
-     "line": 125,
+     "line": 118,
      "signature": "def smaller(file: Path, width: int | None, quality: int | None) -> bytes | None",
      "summary": "A frame at most `width` px wide at JPEG `quality`, kept in a 96 MB LRU."
     },
     {
-     "name": "video_of",
-     "kind": "function",
-     "line": 220,
-     "signature": "def video_of(folder: Path, cache: Path, label: str) -> Path",
-     "summary": "The set's video: its overlay.mp4, else one made from its frames, cached by version, one making per set."
-    },
-    {
      "name": "_file",
      "kind": "function",
-     "line": 244,
-     "signature": "def _file(handler, file: Path, kind: str, cache: bool = False, download: str | None = None) -> None",
+     "line": 206,
+     "signature": "def _file(handler, file: Path, kind: str, cache: bool = False) -> None",
      "summary": "A file whole or by byte range (206/416), optionally as an attachment."
     },
     {
      "name": "meta",
      "kind": "function",
-     "line": 82,
+     "line": 75,
      "signature": "def meta(folder: Path) -> dict",
      "summary": "A set's meta.json: frames, last, problems, files, fps, version."
     },
     {
      "name": "version",
      "kind": "function",
-     "line": 93,
+     "line": 86,
      "signature": "def version(folder: Path, frames: list[str]) -> str",
      "summary": "The frames' newest change (ms, hex), put into frame URLs to bust the browser cache."
     },
     {
      "name": "fps",
      "kind": "function",
-     "line": 106,
+     "line": 99,
      "signature": "def fps(folder: Path) -> float",
      "summary": "The set's frame rate: overlay.mp4's, else its name's NNfps, else 15."
     },
     {
      "name": "sets",
      "kind": "function",
-     "line": 56,
+     "line": 49,
      "signature": "def sets(root: Path | None = None) -> list[str]",
      "summary": "Folders under root with a frames/ folder."
     },
     {
      "name": "groups",
      "kind": "function",
-     "line": 65,
+     "line": 58,
      "signature": "def groups(root: Path | None = None) -> list[str]",
      "summary": "Folders with no frames/ of their own and sets inside."
     },
     {
      "name": "_VIEWER",
      "kind": "constant",
-     "line": 292,
+     "line": 250,
      "signature": "_VIEWER = r\"\"\"<!doctype html>...\"\"\"",
      "summary": "The frame-by-frame viewer page (HTML, CSS and JavaScript)."
     },
     {
      "name": "ROOT",
      "kind": "constant",
-     "line": 39,
+     "line": 35,
      "signature": "ROOT = Path(os.environ.get(\"GAMELAB_REVIEW_ROOT\") or paths.REPO.parent / \"MapleHelper-scratch\" / \"golden-tree\")",
      "summary": "Where the sets are looked for."
     },
     {
      "name": "SMALL_CACHE",
      "kind": "constant",
-     "line": 49,
+     "line": 45,
      "signature": "SMALL_CACHE = 96 << 20",
      "summary": "Bytes of smaller frames kept in memory, least recently sent first out."
     },
     {
      "name": "NAME",
      "kind": "constant",
-     "line": 40,
+     "line": 36,
      "signature": "NAME = re.compile(r\"^[A-Za-z0-9_-]+$\")",
      "summary": "Allowed set and group names (keeps requests inside ROOT)."
     }
@@ -1070,25 +1061,19 @@
     "HTTP GETs routed by web._Handler"
    ],
    "outputs": [
-    "listings, the viewer page, meta.json, frames (original or smaller), files with byte ranges, MP4 downloads"
+    "listings, the viewer page, meta.json, frames (original or smaller), files with byte ranges"
    ],
    "uses": [
-    "gamelab/paths.py",
-    "gamelab/ui/video.py"
+    "gamelab/paths.py"
    ],
    "files_io": [
     {
      "path": "$GAMELAB_REVIEW_ROOT or ../MapleHelper-scratch/golden-tree/<set>/",
      "mode": "read",
      "what": "frames/, legend.png, overlay.mp4, README.md, LEGEND.md, problems.json"
-    },
-    {
-     "path": "<ROOT>/.videos/<set or group__set>-<version>.mp4",
-     "mode": "read-write",
-     "what": "videos made from a set's frames, kept for next time (written as .making.mp4, then renamed; older versions deleted)"
     }
    ],
-   "concurrency": "Runs in the web server's per-connection threads; a module-level lock guards the smaller-frame LRU, and a lock per set serialises video making.",
+   "concurrency": "Runs in the web server's per-connection threads; a module-level lock guards the smaller-frame LRU.",
    "tunables": [
     {
      "name": "SMALL_W",
@@ -1149,228 +1134,17 @@
     },
     {
      "date": "2026-11-02",
-     "what": "A Download video button (video.mp4)",
+     "what": "A Download video button (video.mp4); deleted in S0 (2026-11-16) with video.py and h264.ps1, nothing having used it",
      "why": "the user: \"a button to download a review clip as video\""
     }
    ],
    "gotchas": [
     "Through the tunnel a frame takes 0.5-1 s to arrive (60 ms locally), hence the preloading.",
-    "The first video request for a frames-only set encodes it (the button says \"Preparing the video...\" for 30 s); the request blocks until done.",
     "`tools/review_pages/common.root()` reads `review.ROOT`, so the builders and the server agree on where sets go (a test checks)."
    ],
    "tests": [
     "tests/test_review.py",
     "tests/test_review_pages.py"
-   ]
-  },
-  {
-   "path": "gamelab/ui/video.py",
-   "title": "Review video helpers (H.264 via Windows)",
-   "tagline": "Frames to a phone-playable H.264 MP4 using Windows' own encoder, index first",
-   "summary": "Turns a review set's frames into an MP4 a phone can play: frames into a temporary MJPEG AVI with OpenCV, re-encoded to H.264 by Windows Media Foundation through h264.ps1, then the MP4 index (moov) moved before the media (faststart). If Windows' step fails, OpenCV's MPEG-4 Part 2 ('mp4v') file is the result.",
-   "details_md": "**Why this detour.** An iPhone plays no MPEG-4 Part 2, which is all OpenCV writes here ('mp4v'); OpenCV's\nFFmpeg has no H.264 encoder on this machine (it asks for OpenH264's DLL). Windows 10 ships an H.264 encoder, reachable\nfrom PowerShell through WinRT's `MediaTranscoder`, with nothing downloaded or installed.\n\n**frames_video(frames, fps, dst)**:\n1. Reads the first frame for the size; the output is padded to even width and height (H.264 takes even sizes only:\n   a black column or row via `copyMakeBorder`). Frames of another size are resized to the first's; unreadable ones\n   become black.\n2. Writes the frames to `dst` with its suffix swapped for `.mjpg.avi` (fourcc `MJPG`, at `fps`).\n3. `h264()` runs `powershell -NoProfile -ExecutionPolicy Bypass -File h264.ps1 -In ... -Out <dst stem>.h264.mp4 -Width W\n   -Height H -Fps round(fps) -Bitrate 8*W*H` with `CREATE_NO_WINDOW` and a 600 s timeout; success means exit 0 and a\n   non-empty output.\n4. On success `faststart(raw, dst)` and returns `\"h264\"`; otherwise `mp4v(avi, dst, fps)` re-writes the AVI as OpenCV's\n   MPEG-4 Part 2 and returns `\"mp4v\"`.\n5. The temporary AVI and raw MP4 are always deleted.\n\n**faststart(src, dst)**: walks the top-level MP4 boxes (`_boxes`, handling 64-bit sizes and size 0 = to the end). If\n`moov` is already before `mdat` it copies the file. Otherwise it takes `moov` out, adds its size to every chunk offset\ninside it (`_shift` recurses through the container boxes in `CONTAINERS` and rewrites `stco` 32-bit and `co64` 64-bit\noffsets; an `stco` offset past 4 GB raises), and writes ftyp, moov, then the rest, via a `.tmp` file renamed into\nplace. This is what ffmpeg's `-movflags +faststart` does, so a phone can start playing as the file arrives.",
-   "lines": 152,
-   "key_items": [
-    {
-     "name": "frames_video",
-     "kind": "function",
-     "line": 25,
-     "signature": "def frames_video(frames: list[Path], fps: float, dst: Path) -> str",
-     "summary": "Frames to an MP4 at fps: \"h264\", or \"mp4v\" where Windows' encoder failed."
-    },
-    {
-     "name": "h264",
-     "kind": "function",
-     "line": 60,
-     "signature": "def h264(src: Path, dst: Path, width: int, height: int, fps: float, bitrate: int) -> tuple[bool, str]",
-     "summary": "Runs h264.ps1 through PowerShell; whether it worked and the last 600 chars it said."
-    },
-    {
-     "name": "faststart",
-     "kind": "function",
-     "line": 125,
-     "signature": "def faststart(src: Path, dst: Path) -> bool",
-     "summary": "Rewrites an MP4 with moov right after ftyp, shifting chunk offsets; whether it had to move."
-    },
-    {
-     "name": "_shift",
-     "kind": "function",
-     "line": 107,
-     "signature": "def _shift(moov: bytearray, delta: int) -> None",
-     "summary": "Adds delta to every stco/co64 chunk offset inside moov."
-    },
-    {
-     "name": "_boxes",
-     "kind": "function",
-     "line": 92,
-     "signature": "def _boxes(b: bytes, start: int, end: int)",
-     "summary": "Iterates MP4 boxes (kind, offset, size, header length)."
-    },
-    {
-     "name": "mp4v",
-     "kind": "function",
-     "line": 74,
-     "signature": "def mp4v(src: Path, dst: Path, fps: float) -> None",
-     "summary": "Fallback: re-writes the video as OpenCV's MPEG-4 Part 2 MP4."
-    },
-    {
-     "name": "BITS_PER_PIXEL",
-     "kind": "constant",
-     "line": 20,
-     "signature": "BITS_PER_PIXEL = 8.0",
-     "summary": "The H.264 bitrate in bits per pixel per second (750 x 554 at 15 fps: 3.3 Mbit/s)."
-    },
-    {
-     "name": "TIMEOUT_S",
-     "kind": "constant",
-     "line": 21,
-     "signature": "TIMEOUT_S = 600",
-     "summary": "How long the PowerShell encode may run."
-    }
-   ],
-   "inputs": [
-    "a set's frame JPEGs and its frame rate, from `review.video_of`"
-   ],
-   "outputs": [
-    "an MP4 at `dst` (H.264 faststart, or mp4v)"
-   ],
-   "uses": [
-    "gamelab/ui/h264.ps1"
-   ],
-   "files_io": [
-    {
-     "path": "<dst stem>.mjpg.avi",
-     "mode": "write",
-     "what": "temporary MJPEG AVI (always deleted)"
-    },
-    {
-     "path": "<dst stem>.h264.mp4",
-     "mode": "write",
-     "what": "Windows' raw H.264 output, index last (always deleted)"
-    },
-    {
-     "path": "<dst>",
-     "mode": "write",
-     "what": "the final MP4 (faststart writes it via <dst>.tmp, renamed into place)"
-    }
-   ],
-   "concurrency": "Starts a PowerShell child process (h264.ps1) and waits for it, up to 600 s.",
-   "tunables": [
-    {
-     "name": "BITS_PER_PIXEL",
-     "value": "8.0",
-     "meaning": "H.264 bitrate = 8 x W x H bits/s"
-    },
-    {
-     "name": "TIMEOUT_S",
-     "value": "600",
-     "meaning": "seconds the encoder may take"
-    }
-   ],
-   "decisions": [
-    {
-     "date": "2026-11-02",
-     "what": "Videos encoded to H.264 by Windows' Media Foundation through PowerShell, faststart applied in Python",
-     "why": "an iPhone plays no 'mp4v' and OpenCV has no H.264 encoder here; nothing to download or install"
-    }
-   ],
-   "gotchas": [
-    "Windows-only for H.264; elsewhere (or if the transcoder refuses) the result is 'mp4v', which an iPhone won't play — the return value says which.",
-    "Odd frame sizes are padded, not cropped (a 151 x 101 frame comes out 152 x 102).",
-    "`faststart` raises `ValueError` on a file without both `moov` and `mdat`; `review.video_of` lets it reach `handle`, which answers 500 \"no video: ...\"."
-   ],
-   "tests": [
-    "tests/test_review.py"
-   ]
-  },
-  {
-   "path": "gamelab/ui/h264.ps1",
-   "title": "h264.ps1 (Windows H.264 transcoder)",
-   "tagline": "PowerShell: re-encode a video to H.264 MP4 with WinRT's MediaTranscoder",
-   "summary": "A PowerShell script that loads WinRT types and re-encodes any video Media Foundation reads into an H.264 MP4 of a given size, frame rate and bitrate, with no audio. Called by `ui/video.py`'s `h264()`; uses only Windows 10's built-in codecs.",
-   "details_md": "Parameters: `-In` and `-Out` (required), `-Width` (default 1696), `-Height` (1030), `-Fps` (15), `-Bitrate`\n(12000000). `$ErrorActionPreference = 'Stop'`.\n\nSteps:\n1. `Add-Type System.Runtime.WindowsRuntime` and reference the WinRT types `StorageFile`, `MediaTranscoder` and\n   `MediaEncodingProfile`.\n2. `Await($op, $type)`: finds the generic `AsTask` overload on `System.WindowsRuntimeSystemExtensions` by reflection,\n   turns a WinRT `IAsyncOperation` into a .NET Task and waits for its result (a second `AsTask` overload is used for the\n   transcode's `IAsyncActionWithProgress<double>`).\n3. Opens the input `StorageFile` from its full path, the output folder, and creates the output file\n   (`ReplaceExisting`).\n4. `MediaEncodingProfile.CreateMp4(HD1080p)`, audio removed, video width, height, bitrate and frame rate `Fps/1` set.\n5. A `MediaTranscoder` with `HardwareAccelerationEnabled = $false`; `PrepareFileTranscodeAsync(src, dst, profile)`; if it\n   can't transcode, prints `cannot transcode: <reason>` and exits 2; else runs `TranscodeAsync()` and prints\n   `h264: <path>`.",
-   "lines": 54,
-   "key_items": [
-    {
-     "name": "param",
-     "kind": "function",
-     "line": 5,
-     "signature": "param([string]$In, [string]$Out, [int]$Width = 1696, [int]$Height = 1030, [int]$Fps = 15, [int]$Bitrate = 12000000)",
-     "summary": "The script's parameters; video.py passes all six."
-    },
-    {
-     "name": "Await",
-     "kind": "function",
-     "line": 25,
-     "signature": "function Await($op, [Type]$type)",
-     "summary": "Waits for a WinRT async operation by turning it into a .NET Task via reflection."
-    },
-    {
-     "name": "MediaEncodingProfile.CreateMp4",
-     "kind": "method",
-     "line": 37,
-     "signature": "[MediaEncodingProfile]::CreateMp4([VideoEncodingQuality]::HD1080p)",
-     "summary": "The H.264 MP4 profile, then resized, re-rated and stripped of audio."
-    },
-    {
-     "name": "HardwareAccelerationEnabled",
-     "kind": "constant",
-     "line": 46,
-     "signature": "$tr.HardwareAccelerationEnabled = $false",
-     "summary": "The transcoder runs in software."
-    },
-    {
-     "name": "PrepareFileTranscodeAsync",
-     "kind": "method",
-     "line": 47,
-     "signature": "$tr.PrepareFileTranscodeAsync($src, $dst, $profile)",
-     "summary": "Checks the transcode can run; exit 2 with the failure reason if not."
-    }
-   ],
-   "inputs": [
-    "a video file (the temporary MJPEG AVI from video.py)"
-   ],
-   "outputs": [
-    "an H.264 MP4 at -Out; a line on stdout"
-   ],
-   "uses": [],
-   "files_io": [
-    {
-     "path": "-In",
-     "mode": "read",
-     "what": "the source video"
-    },
-    {
-     "path": "-Out",
-     "mode": "write",
-     "what": "the H.264 MP4"
-    }
-   ],
-   "concurrency": "Runs as its own powershell.exe child process, started and waited for by video.h264().",
-   "tunables": [
-    {
-     "name": "-Bitrate default",
-     "value": "12000000",
-     "meaning": "used only when video.py doesn't pass one (it always does)"
-    },
-    {
-     "name": "HardwareAccelerationEnabled",
-     "value": "$false",
-     "meaning": "software encoding"
-    }
-   ],
-   "decisions": [
-    {
-     "date": "2026-11-02",
-     "what": "Windows' own encoder through WinRT MediaTranscoder",
-     "why": "no download, nothing installed: Windows 10's built-in codecs"
-    }
-   ],
-   "gotchas": [
-    "Exit code 2 means Media Foundation refused the transcode; video.py then falls back to 'mp4v'."
-   ],
-   "tests": [
-    "tests/test_review.py"
    ]
   },
   {
@@ -2561,7 +2335,7 @@
   {
    "name": "meta",
    "module": "gamelab/ui/review.py",
-   "line": 82,
+   "line": 75,
    "summary": "A review set's meta.json, read by the viewer.",
    "fields": [
     {
@@ -2735,56 +2509,6 @@
      "process": "browser"
     }
    ]
-  },
-  {
-   "id": "review-video",
-   "title": "Downloading a review set as a video",
-   "summary": "The viewer's Download video button, for a set with only frames.",
-   "trigger": "GET /review/<set>/video.mp4 from the viewer.",
-   "steps": [
-    {
-     "module": "gamelab/ui/review.py",
-     "symbol": "handle",
-     "text": "Checks the set name and routes video.mp4.",
-     "process": "minimap / web"
-    },
-    {
-     "module": "gamelab/ui/review.py",
-     "symbol": "video_of",
-     "text": "No overlay.mp4: looks for ROOT/.videos/<set>-<version>.mp4; if missing, takes the set's lock and makes it.",
-     "process": "minimap / web"
-    },
-    {
-     "module": "gamelab/ui/video.py",
-     "symbol": "frames_video",
-     "text": "Writes the frames into a temporary MJPEG AVI at the set's frame rate, padded to even sizes.",
-     "process": "minimap / web"
-    },
-    {
-     "module": "gamelab/ui/video.py",
-     "symbol": "h264",
-     "text": "Runs h264.ps1 in PowerShell: Windows' MediaTranscoder re-encodes to H.264 at 8 bits a pixel a second. If it fails, `mp4v` re-writes the AVI as OpenCV's MPEG-4 Part 2 instead and the next step is skipped.",
-     "process": "powershell"
-    },
-    {
-     "module": "gamelab/ui/video.py",
-     "symbol": "faststart",
-     "text": "Moves moov before mdat and shifts the chunk offsets, so a phone plays it as it arrives.",
-     "process": "minimap / web"
-    },
-    {
-     "module": "gamelab/ui/review.py",
-     "symbol": "video_of",
-     "text": "Renames the finished `.making.mp4` to `<set>-<version>.mp4` and deletes the set's older versions; then releases the set's lock.",
-     "process": "minimap / web"
-    },
-    {
-     "module": "gamelab/ui/review.py",
-     "symbol": "_file",
-     "text": "Sends the MP4 as an attachment, whole or by byte range.",
-     "process": "minimap / web"
-    }
-   ]
   }
  ],
  "not_done": [
@@ -2794,7 +2518,6 @@
   "WebRTC was left out (it would need aiortc and FFmpeg's libraries for a 2 KB/s stream on a home network).",
   "The page duplicates the window's drawing and State logic in JavaScript; only the constants are shared.",
   "A cropped 'around her' JPEG differs from the full picture in 11-27 of 648,000 px (antialiasing at the edges).",
-  "Review videos are H.264 only on Windows with Media Foundation; elsewhere, or if it refuses, they fall back to 'mp4v', which an iPhone won't play.",
   "The references of the 5 Lie Detector clips of Nov 4 and 5 are unchecked until the user approves them (tools/review_pages/README.md)."
  ]
 }
