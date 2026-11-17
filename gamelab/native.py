@@ -4,9 +4,8 @@ engine (motion.body.fly, as motion.physics.flight flies her); and where OpenCV w
 (perception.match: the monsters' re-finds and step-2 checks, the drops), OpenCV's score worked out exactly, a
 re-find's window's dot products all at once by number-theoretic transform (native.c's ntt_*: exact, the same scores);
 and a frame's re-finds, all their masked matches in one call on threads of the C's own (`Refinds`: rf_*, its contract
-in native.c), where each re-find was a Python thread's, a call a picture list; or on the GPU (gpumatch.c and
-gpumatch.hlsl, Direct3D 11, in the same DLL: `GPU`, off by default), the same answers. Called through ctypes, which lets
-go of the lock for the call. Each but the masked match does what the Python it
+in native.c), where each re-find was a Python thread's, a call a picture list. Called through ctypes, which lets go of
+the lock for the call. Each but the masked match does what the Python it
 stands in for does, to the bit, and each caller does it in Python (or OpenCV) when the DLL isn't there (tests compare
 the two; OpenCV's masked scores were within 1e-6 of the C's in colour and 3e-5 on brightness on a crowd's frames, a
 little more where a window is about flat: native.c). The masked match is the C's only where the CPU has AVX2: without
@@ -19,10 +18,9 @@ as before (perception.mobs). So are her cues' (locate.c, `locate_lib`) and the s
 the blend fit's integer sums of the monsters fading in at their spawn points, perception.spawns). The exact finder's
 (exact.c, `exact_lib`: perception.exact) takes no AVX2: plain C; without it the finder isn't there, the search alone.
 
-The DLLs are built from their sources (native.c's with gpumatch.c and gpumatch.hlsl in it) with MSVC 2022 (the Build
-Tools) the first time they're needed, into build/ next to this file (git-ignored), each named for its sources' hash: an
-edited source gets a DLL of its own, and a DLL another process has loaded is never written over. Without a compiler, or
-with USE off, `lib` and `search_lib` are None.
+The DLLs are built from their sources with MSVC 2022 (the Build Tools) the first time they're needed, into build/
+next to this file (git-ignored), each named for its source's hash: an edited source gets a DLL of its own, and a DLL
+another process has loaded is never written over. Without a compiler, or with USE off, `lib` and `search_lib` are None.
 
     python -m gamelab.native    builds them now, and says where they are or why they couldn't be
 """
@@ -34,48 +32,13 @@ import subprocess
 import sys
 import tempfile
 import threading
-import weakref
 from pathlib import Path
 
 import numpy as np
 
 USE = True  # False: Python only, as before
-
-
-def gpu_switch(environ=os.environ, path: Path | None = None) -> bool:
-    """Whether the GPU backend is asked for: GAMELAB_GPU's 1, `ahead` or 0, else whether `path` (paths.GPU, lab/GPU) is
-    there. The file is the switch a perceive started through WMI sees (babysit3's, service.ensure's: a WMI process gets
-    none of its starter's environment, the correctness review's wmi_env.txt)."""
-    return gpu_mode(environ, path) != "off"
-
-
-def gpu_mode(environ=os.environ, path: Path | None = None) -> str:
-    """How the GPU backend is asked for: "off"; "start" (GAMELAB_GPU=1, or the file empty: each frame's re-finds sent
-    when the step's look has placed her, at rf_start, as first built); "ahead" (GAMELAB_GPU=ahead, or the file saying
-    `ahead`: sent at the frame's start from the frame before's camera, WorldStep's AHEAD; a call not sent ahead the
-    CPU's). GAMELAB_GPU's 0, 1 or ahead wins over the file."""
-    v = environ.get("GAMELAB_GPU", "")
-    if v in ("0", "1", "ahead"):
-        return {"0": "off", "1": "start", "ahead": "ahead"}[v]
-    if path is None:
-        from .paths import GPU as path
-    if not path.exists():
-        return "off"
-    try:
-        said = path.read_text(encoding="utf-8").strip()
-    except (OSError, UnicodeDecodeError):
-        said = ""
-    return "ahead" if said == "ahead" else "start"
-
-
-# The re-finds' matches on the GPU (gpumatch.c, gpumatch.hlsl: Direct3D 11, behind rf_*; the answers the CPU's to the
-# bit), for the contexts `Refinds` opens while it's on: off unless switched on (`gpu_switch`), as on this machine it
-# doesn't pay (README, The re-finds' matches on the GPU).
-GPU = gpu_switch()
-AHEAD = gpu_mode() == "ahead"  # (with GPU: each frame's re-finds sent ahead, at its start: gpu_mode)
 SOURCE = Path(__file__).with_name("native.c")
 SEARCH_SOURCE = Path(__file__).with_name("search.c")  # the monster search's step 1 (`search_lib`)
-GPU_SOURCES = (Path(__file__).with_name("gpumatch.c"), Path(__file__).with_name("gpumatch.hlsl"))  # (in the DLL)
 BUILD = Path(__file__).with_name("build")
 VCVARS = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / \
     "Microsoft Visual Studio/2022/BuildTools/VC/Auxiliary/Build/vcvars64.bat"
@@ -90,8 +53,6 @@ why = ""  # why the DLL isn't in use, if it isn't
 _search: ctypes.CDLL | None = None
 _search_tried = False
 search_why = ""  # why the search's DLL isn't in use, if it isn't
-_open: "weakref.WeakSet[Refinds]" = weakref.WeakSet()  # the Refinds with a context (gpu_line)
-_open_lock = threading.Lock()
 
 _P, _I, _D, _F, _L = ctypes.c_void_p, ctypes.c_int, ctypes.c_double, ctypes.c_float, ctypes.c_longlong
 SIGNATURES = {  # each function's (return type, argument types)
@@ -105,31 +66,19 @@ SIGNATURES = {  # each function's (return type, argument types)
     "mm_ntt": (_L, [_L]),
     "mm_transformed": (_I, [_P]),
     "rf_open": (_P, [_P, _I, _I]),
-    "rf_open_as": (_P, [_P, _I, _I, _I]),
     "rf_run": (_I, [_P, _P, _I, _I, _L, _I, _P, _I, _P, _D, _D, _D, _I, _P]),
     "rf_start": (_I, [_P, _P, _I, _I, _L, _I, _P, _I, _P, _D, _D, _D, _I, _P]),
     "rf_next": (_I, [_P]),
     "rf_end": (None, [_P]),
     "rf_close": (None, [_P]),
     "rf_rounded": (_D, [_F]),
-    "gm_on": (_I, [_I]),
-    "rf_gpu": (_I, [_P, _P, _I]),
-    "rf_gpu_fault": (None, [_P, _I]),
-    "gm_bests": (_I, [_P, _I, _P, _P, _P, _P, _I, _I, _P, _P, _P, _P, _P, _P]),
-    "gm_approx": (_I, [_P, _P, _I, _I, _L, _I, _I, _P]),
-    "gm_waits": (None, [_L, _L, _P]),
-    "gm_priority": (_I, [_I]),
-    "gm_ahead": (_I, [_I, _L]),
-    "rf_ahead": (_I, [_P, _P, _I, _I, _L, _I, _P, _I, _P, _L]),
-    "rf_ahead_use": (None, [_P, _L]),
 }
 
 
 def dll_path(source: Path | None = None) -> Path:
-    """Where the DLL built from the current source (native.c, with GPU_SOURCES in it; or `source`) is."""
+    """Where the DLL built from the current source (native.c, or `source`) is."""
     source = source or SOURCE
-    extra = b"".join(p.read_bytes() for p in GPU_SOURCES) if source == SOURCE else b""
-    digest = hashlib.sha1(source.read_bytes() + extra + " ".join(FLAGS).encode()).hexdigest()[:12]
+    digest = hashlib.sha1(source.read_bytes() + " ".join(FLAGS).encode()).hexdigest()[:12]
     return BUILD / f"{source.stem}-{digest}.dll"
 
 
@@ -147,11 +96,7 @@ def build(source: Path | None = None) -> Path:
     BUILD.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="native-", dir=BUILD) as tmp:
         dll = Path(tmp) / out.name
-        # gpumatch.hlsl as a C string (gpumatch.c's GM_HLSL), compiled at run time by d3dcompiler_47; native.c's only.
-        (Path(tmp) / "gpumatch_hlsl.h").write_text(_c_string("GM_HLSL", GPU_SOURCES[1].read_text(encoding="utf-8")),
-                                                   encoding="utf-8")
-        command = (f'call "{VCVARS}" >nul && cl {" ".join(FLAGS)} /I"{tmp}" "{source}" /Fe:"{dll}" '
-                   f'/Fo:{source.stem}.obj')
+        command = f'call "{VCVARS}" >nul && cl {" ".join(FLAGS)} "{source}" /Fe:"{dll}" /Fo:{source.stem}.obj'
         # One string, as cmd reads it (/s: the outer quotes go, the rest as written); a list would escape the
         # quotes in it the C runtime's way, which cmd doesn't read.
         done = subprocess.run(f'cmd /d /s /c "{command}"', capture_output=True, text=True, cwd=tmp,
@@ -172,12 +117,6 @@ def build(source: Path | None = None) -> Path:
     return out
 
 
-def _c_string(name: str, text: str) -> str:
-    """`text` as a C header defining `name`, a string literal (a line a piece)."""
-    lines = [line.replace("\\", "\\\\").replace('"', '\\"') for line in text.splitlines()]
-    return f"#define {name} \\\n" + "".join(f'    "{line}\\n" \\\n' for line in lines) + '    ""\n'
-
-
 def lib() -> ctypes.CDLL | None:
     """The DLL, built and loaded on first use; None if it can't be (`why` says why) or USE is off."""
     global _lib, _tried, why
@@ -194,8 +133,6 @@ def lib() -> ctypes.CDLL | None:
             for name, (restype, argtypes) in SIGNATURES.items():
                 f = getattr(dll, name)
                 f.restype, f.argtypes = restype, argtypes
-            dll.gm_on(1 if GPU else 0)
-            dll.gm_ahead(1 if AHEAD else 0, -1)
             _lib, why = dll, ""
         except (OSError, RuntimeError, subprocess.SubprocessError, AttributeError) as e:
             why = str(e).splitlines()[0] if str(e) else type(e).__name__
@@ -425,60 +362,8 @@ def state() -> str:
     couldn't be built leaves everything to Python and OpenCV, slower, and nothing else would show it)."""
     if lib() is None:
         return f"off ({why or 'not built'}): Python and OpenCV instead, slower"
-    on = ("; the re-finds' matches switched to the GPU (its device made at a detector's first re-finds: whether it's"
-          " on, the status line's \"the re-finds' GPU\")") if gpu() else ""
     return "in use, " + ("the masked match on AVX2" if masked_in_c() else
-                         "but not the masked match (no AVX2 on this CPU: OpenCV's, faster than the plain C)") + on
-
-
-def gpu(on: bool | None = None) -> bool:
-    """Whether the `Refinds` made from now on have the GPU backend (native.c's gm_on; GPU at the start); `on` sets
-    it. False without the DLL."""
-    f = lib()
-    if f is None:
-        return False
-    return bool(f.gm_on(-1 if on is None else int(bool(on))))
-
-
-GPU_STATS = ("calls", "answered", "late", "busy", "full", "pairs", "cpu_pairs", "wait_us", "wait_max_us", "tasks",
-             "places", "why", "gpu_us", "gpu_max_us", "many", "none", "prep_us", "match_us", "choose_us",
-             "copy_us", "memo", "woke", "priority", "ahead", "ahead_sent", "ahead_in", "ahead_late", "ahead_jobs",
-             "ahead_covered", "ahead_wait_us", "ahead_cands")  # gpumatch.c's GS_* (rf_gpu's stats)
-GPU_WHY = {1: "no hardware adapter", 2: "no device", 3: "no fence", 4: "its shader didn't compile",
-           5: "its buffers couldn't be made", 6: "no Direct3D 11 here, or the DLL built without its headers",
-           7: "the device removed: a driver reset?", 8: "an error sending a call"}  # gpumatch.c's gm_off
-
-
-def gpu_line() -> str:
-    """The perception service's status line's part on the GPU backend (localization.service.Publisher.status, every
-    STATUS_S), "" while no `Refinds` has one: each one's state and what it did since it was made (calls answered in
-    time of those asked, late, the CPU's meanwhile, windows left to the memo, its wait a call; with AHEAD the frames
-    sent ahead, in for their calls, the windows inside the ones sent, the wait)."""
-    with _open_lock:
-        open_ = list(_open)
-    parts = []
-    for rf in open_:
-        state, st = rf.gpu_state()
-        if state == "none":
-            continue
-        sent = st["answered"] + st["late"]
-        if st.get("ahead"):  # (AHEAD: the frames' re-finds sent ahead of their calls, rf_ahead)
-            did = (f"{st['ahead_sent']:,} of {st['ahead']:,} frames' re-finds sent ahead, {st['ahead_in']:,} in for "
-                   f"their calls ({st['ahead_late']:,} late), {st['ahead_covered']:,} of {st['ahead_jobs']:,} windows "
-                   f"inside the ones sent, {st['pairs']:,} of {st['pairs'] + st['cpu_pairs']:,} pairs the GPU's" +
-                   (f", the wait {st['ahead_wait_us'] / st['ahead_in'] / 1000:.2f} ms a call" if st["ahead_in"] else ""))
-        else:
-            did = (f"{st['answered']:,} of {st['calls']:,} calls answered, {st['late']} late, {st['busy']:,} the CPU's "
-                   f"after a late one, {st['memo']:,} windows the memo's" + (
-                       f", its wait {st['wait_us'] / sent / 1000:.1f} ms a call ({st['wait_max_us'] / 1000:.1f} at "
-                       f"most)" if sent else ""))
-        if state == "off":
-            parts.append(f"the re-finds' GPU off ({GPU_WHY.get(st['why'], st['why'])}): {did}")
-        elif state == "starting":
-            parts.append("the re-finds' GPU starting (its device being made)")
-        else:
-            parts.append(f"the re-finds' GPU on: {did}")
-    return "; ".join(parts)
+                         "but not the masked match (no AVX2 on this CPU: OpenCV's, faster than the plain C)")
 
 
 class Masked:
@@ -593,31 +478,23 @@ class Refinds:
     there): a detector's prepared pictures (`Masked`, kept with it), its threads (the caller's among them, a pool made
     once), the memos of the windows it looked at. One call at a time (a lock, held from `start` to `end`)."""
 
-    def __init__(self, pictures: list[Masked], threads: int, gpu: bool = True):
-        """`gpu`: whether it may have the GPU backend while that's switched on (`gpu`; rf_open_as): False for the
-        monster search's own matches (mobs.MobDetector._contexts), the CPU's always."""
+    def __init__(self, pictures: list[Masked], threads: int):
         self._lib = lib()
         self.pictures = list(pictures)  # (their bytes stay while the C holds their addresses)
         self.threads = threads
         self._lock = threading.Lock()
-        self._ctx_lock = threading.Lock()  # (the context's life: `close`, and `gpu_state` from another thread)
         self._held = None  # what the C reads during a call
         self.ctx = None
         if self._lib is not None and self.pictures:
             n = len(self.pictures)
-            self.ctx = self._lib.rf_open_as((ctypes.c_void_p * n)(*[p.address for p in self.pictures]), n, threads,
-                                            int(gpu)) or None
-        if self.ctx is not None:
-            with _open_lock:
-                _open.add(self)
+            self.ctx = self._lib.rf_open((ctypes.c_void_p * n)(*[p.address for p in self.pictures]), n, threads) or None
 
     def start(self, frame: np.ndarray, jobs: ctypes.Array, lists: np.ndarray, thr: float, good: float,
-              keep: bool = False, near_good: float | None = None, ahead: int | None = None) -> ctypes.Array | None:
+              keep: bool = False, near_good: float | None = None) -> ctypes.Array | None:
         """rf_start over `frame` (uint8, its rows' pixels side by side: `takes`) for `jobs` (an RfJob array, each id
         once), `lists` the jobs' picture indices (int32, contiguous): an RfOut each, filled in as `next` hands each job
         over (until -1); `end` after it, always. `near_good`: the bar of a near window's answer (rf_start's `ngood`;
-        None: `good`'s alone). `ahead`: the token the frame's re-finds were sent ahead with (`ahead`), if they were.
-        None if the C does nothing (no `end` then)."""
+        None: `good`'s alone). None if the C does nothing (no `end` then)."""
         if self.ctx is None or not _takes(frame, self.pictures[0].shape[2]) or lists.dtype != np.int32 \
                 or not lists.flags.c_contiguous:
             return None
@@ -625,8 +502,6 @@ class Refinds:
         outs = (RfOut * n)()
         h, w = frame.shape[:2]
         self._lock.acquire()
-        if ahead is not None:
-            self._lib.rf_ahead_use(self.ctx, ahead)
         if self._lib.rf_start(self.ctx, frame.ctypes.data, h, w, frame.strides[0], self.pictures[0].shape[2], jobs, n,
                               lists.ctypes.data, thr, good, good if near_good is None else near_good, int(keep),
                               outs) != 0:
@@ -634,23 +509,6 @@ class Refinds:
             return None
         self._held = (frame, jobs, lists, outs)
         return outs
-
-    def ahead(self, frame: np.ndarray, jobs: ctypes.Array, lists: np.ndarray, token: int) -> bool:
-        """rf_ahead: a frame's re-finds sent to the GPU before its call (`start` with `ahead=token`), `jobs` each with
-        its full window only (where its call should look, wider); the windows' pixels copied before it returns. False
-        if they weren't sent (no GPU in use, the GPU still on the last ones, a call running): the call the CPU's."""
-        if self.ctx is None or not len(jobs) or not _takes(frame, self.pictures[0].shape[2]) \
-                or lists.dtype != np.int32 or not lists.flags.c_contiguous:
-            return False
-        h, w = frame.shape[:2]
-        with self._lock:
-            return self._lib.rf_ahead(self.ctx, frame.ctypes.data, h, w, frame.strides[0], self.pictures[0].shape[2],
-                                      jobs, len(jobs), lists.ctypes.data, token) == 0
-
-    def gpu_ready(self) -> bool:
-        """Whether its GPU backend is in use (rf_gpu's 2)."""
-        with self._ctx_lock:
-            return self.ctx is not None and self._lib.rf_gpu(self.ctx, None, 0) == 2
 
     def next(self) -> int:
         """The next job done (its index; -1: none left), Python's lock let go while it waits or does one itself."""
@@ -675,20 +533,10 @@ class Refinds:
                 self.end()
         return outs
 
-    def gpu_state(self) -> tuple[str, dict[str, int]]:
-        """Its GPU backend's state ("none": made with the GPU off; "starting", "on", "off": couldn't be made, or lost)
-        and what it did (GPU_STATS: calls asked of it, answered in time, late, ...)."""
-        stats = (ctypes.c_longlong * len(GPU_STATS))()
-        with self._ctx_lock:  # (not the call's lock: read from the status line's thread while a call runs)
-            if self.ctx is None:
-                return "none", {}
-            state = self._lib.rf_gpu(self.ctx, stats, len(stats))
-        return ("none", "starting", "on", "off")[state], dict(zip(GPU_STATS, stats))
-
     def close(self) -> None:
-        with self._lock, self._ctx_lock:
+        with self._lock:
             if self.ctx is not None:
-                self._lib.rf_close(self.ctx)  # (never waits for the GPU's device: gpumatch.c's gm_close)
+                self._lib.rf_close(self.ctx)
                 self.ctx = None
 
     def __del__(self):

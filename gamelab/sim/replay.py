@@ -93,7 +93,6 @@ LOCAL = datetime.timezone(datetime.timedelta(hours=-8))  # the recordings' local
 LAB_INPUTS = ("character.json", "calibration*.json", "tag_template*.npy", "stat_window.json", "plate*.npz",
               "poses*.npz", "mapart/*.npz", "characters/*/calibration*.json", "characters/*/tag_template*.npy",
               "characters/*/plate*.npz", "characters/*/poses*.npz")
-ENV = {"GAMELAB_GPU": "0"}  # the dumps' (as the analyses' and the baselines' replays: the GPU's are the same to the bit)
 TURN_S = 0.080  # a throw from the ground that turns her first: its key after the arrow's tap (MOVEMENT.tap_turn_ms 50
                 # + actions.TURN_SETTLE_MS 30)
 STANCE_S = 1.2  # a throw's side from the fight's stance at most this long before its attack record (kplace's replay)
@@ -330,8 +329,8 @@ def _range(text: str) -> tuple[int, int]:
 
 
 def child_env(clip: Clip) -> dict:
-    """The environment replay_run runs in for `clip`: this one's, with its character and ENV."""
-    return dict(os.environ, GAMELAB_CHARACTER=clip.character, **ENV)
+    """The environment replay_run runs in for `clip`: this one's, with its character."""
+    return dict(os.environ, GAMELAB_CHARACTER=clip.character)
 
 
 def data_of(root: Path) -> Path:

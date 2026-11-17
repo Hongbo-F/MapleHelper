@@ -1082,12 +1082,9 @@ class Publisher:
         registered, its time a frame), the frame loop's time
         (`_pace`, also published as a 'perf' record; `fps`: the frames a second the line says, for it); gamelab's C
         pieces
-        while they're not all in use (native.state: perception slower); if it ever happens, the monster search's noise
-        bound broken (MobDetector.noise_over: a peak where OpenCV's score lay outside mobs.NOISE_K's bound of the exact
-        one, at a shape worked out as master does; measured, not proven: README, A cheaper whole screen); and the
-        re-finds' GPU while it's switched on (native.gpu_line: on, starting or off and why, calls answered and late,
-        its wait)."""
-        from .. import native
+        while they're not all in use (native.state: perception slower); and, if it ever happens, the monster search's
+        noise bound broken (MobDetector.noise_over: a peak where OpenCV's score lay outside mobs.NOISE_K's bound of the
+        exact one, at a shape worked out as master does; measured, not proven: README, A cheaper whole screen)."""
         if self.runner is None:
             return ""
         step = self.runner.step
@@ -1100,7 +1097,6 @@ class Publisher:
         per_minute = meter.per_minute(now)
         exp = "" if meter.at is None else f"; EXP {meter.at[1]:,}" + (
             "" if per_minute is None else f", {per_minute:.0f} a minute")
-        gpu = native.gpu_line()
         n = step.counts
         touched = f"; touches {n['touches']} ({n['misses']} MISS" + (
             f", {n['touches by HP']} by her HP bar alone)" if n["touches by HP"] else ")")
@@ -1109,8 +1105,7 @@ class Publisher:
         return (f"; {len(live)} monsters followed; deaths seen: {c['died hers']} hers, {c['died other']} others'"
                 f"{exp}{touched}" + (f"; {placed}" if placed else "") + self._pace(now, fps)
                 + (f"; gamelab's C pieces {self.native}" if self.slow else "")
-                + (f"; the monster search's noise bound broken {over} times" if over else "")
-                + (f"; {gpu}" if gpu else ""))
+                + (f"; the monster search's noise bound broken {over} times" if over else ""))
 
     def _pace(self, now: float, fps: float | None = None) -> str:
         """The frame loop's time since the last console line (`Perf`, `perf_line`), the same numbers published as a

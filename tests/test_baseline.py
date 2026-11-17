@@ -54,26 +54,20 @@ def test_a_switch_a_later_commit_adds_counts_only_when_its_not_at_its_default():
 
 
 def test_the_key_covers_the_environment_as_it_resolves_and_the_game_data(monkeypatch, tmp_path):
-    from gamelab import paths
     for name in [k for k in baseline.os.environ if k.startswith("GAMELAB_")]:
         monkeypatch.delenv(name)
     monkeypatch.setenv("GAMELAB_FIXED_STATS", "1")  # (as the harness runs)
-    monkeypatch.setattr(paths, "GPU", tmp_path / "GPU")  # (no lab/GPU file)
     before = _key()
-    assert baseline.gamelab_env() == {"character": "thief", "fixed_stats": True, "gpu": "off"}
+    assert baseline.gamelab_env() == {"character": "thief", "fixed_stats": True}
     for name, value in (("GAMELAB_BASELINES", "elsewhere"), ("GAMELAB_BASE_FILL", "fill.py"),  # where and who
-                        ("GAMELAB_CHARACTER", "thief"), ("GAMELAB_GPU", "0")):  # ... and what they are by default
+                        ("GAMELAB_CHARACTER", "thief")):  # ... and what it is by default
         monkeypatch.setenv(name, value)
         assert _key() == before, name
-    for name, value in (("GAMELAB_GPU", "1"), ("GAMELAB_GPU", "ahead"), ("GAMELAB_CHARACTER", "magician"),
+    for name, value in (("GAMELAB_CHARACTER", "magician"),
                         ("GAMELAB_SOMETHING_NEW", "1")):  # (one no code reads yet: kept, to be safe)
         monkeypatch.setenv(name, value)
         assert _key() != before, (name, value)
         monkeypatch.delenv(name)
-    assert _key() == before
-    (tmp_path / "GPU").write_text("ahead")  # the checkout's lab/GPU file, with GAMELAB_GPU unset ...
-    assert baseline.gamelab_env()["gpu"] == "ahead" and _key() != before
-    monkeypatch.setenv("GAMELAB_GPU", "0")  # ... which GAMELAB_GPU wins over
     assert _key() == before
     real = baseline.importlib.metadata.version
     monkeypatch.setattr(baseline.importlib.metadata, "version",  # OpenCV upgraded
@@ -90,16 +84,11 @@ def test_the_key_covers_the_environment_as_it_resolves_and_the_game_data(monkeyp
     assert baseline.data_stamp(tmp_path) != stamp
 
 
-def test_the_bases_filler_gets_the_environment_its_key_resolved(monkeypatch, tmp_path):
-    from gamelab import paths
-    monkeypatch.setattr(paths, "GPU", tmp_path / "GPU")
-    (tmp_path / "GPU").write_text("")  # the candidate's lab/GPU: the GPU on, at rf_start
+def test_the_bases_filler_gets_the_environment_its_key_resolved():
     env = baseline.gamelab_env({"GAMELAB_FIXED_STATS": "1", "GAMELAB_BASE_FILL": "f.py", "GAMELAB_X": "y"})
-    assert env == {"character": "thief", "fixed_stats": True, "gpu": "start", "other": {"GAMELAB_X": "y"}}
+    assert env == {"character": "thief", "fixed_stats": True, "other": {"GAMELAB_X": "y"}}
     filler = baseline.filler_env(env, {"PATH": "p", "GAMELAB_X": "y"})
-    assert filler == {"PATH": "p", "GAMELAB_X": "y", "GAMELAB_CHARACTER": "thief", "GAMELAB_GPU": "1",
-                      "GAMELAB_FIXED_STATS": "1"}
-    (tmp_path / "GPU").unlink()  # the base's checkout has none
+    assert filler == {"PATH": "p", "GAMELAB_X": "y", "GAMELAB_CHARACTER": "thief", "GAMELAB_FIXED_STATS": "1"}
     assert baseline.gamelab_env(filler) == env
 
 
@@ -346,9 +335,6 @@ def test_ab_reads_the_base_from_its_cache_and_says_the_seeds_it_used_and_why_it_
 
 
 def test_ab_has_the_filler_run_the_bases_missing_seeds(monkeypatch, tmp_path, capsys):
-    from gamelab import paths
-    monkeypatch.setattr(paths, "GPU", tmp_path / "GPU")  # (no lab/GPU file here)
-    monkeypatch.delenv("GAMELAB_GPU", raising=False)
     monkeypatch.setattr(baseline, "ROOT", tmp_path)
     monkeypatch.setattr(baseline, "rev", lambda ref, repo=None: "b" * 40)
     monkeypatch.setattr(baseline, "code_id", lambda commit, repo=None: commit)
@@ -363,7 +349,7 @@ def test_ab_has_the_filler_run_the_bases_missing_seeds(monkeypatch, tmp_path, ca
     def fill(command, **k):
         commands.append(command)
         env = k["env"]  # the environment the base's key resolved, said outright
-        assert env["GAMELAB_CHARACTER"] == "thief" and env["GAMELAB_GPU"] == "0"
+        assert env["GAMELAB_CHARACTER"] == "thief"
         assert baseline.gamelab_env(env) == cache.meta["env"]["gamelab"]
         for r in base:
             cache.put(r["seed"], r)

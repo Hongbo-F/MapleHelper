@@ -1113,12 +1113,12 @@ EXPORT int mm_best(const unsigned char *img, int ih, int iw, long long irow, int
  * matches a call a picture list, with numpy's slices and copies and the pool's hand-offs between (README, One call for
  * the re-finds).
  *
- * THE CONTRACT: this CPU backend's, and any other's behind the same calls (a Direct3D 11 compute shader's is being built
- * apart, to slot in later). A backend gives these answers to the bit; how it gets them is its own.
+ * THE CONTRACT: this CPU backend's, and any other's behind the same calls. A backend gives these answers to the bit;
+ * how it gets them is its own.
  *   rf_open(tpls, n, threads): a context, or NULL if it can't make one. `tpls[0..n)`: the detector's pictures, each a
  *     template and its mask as mm_prepare made them ready (Masked), the same for the context's life; a picture is named
- *     in a job by its index there (a backend may copy them: a GPU's, uploaded once, here). `threads`: how many threads
- *     work at a call, the caller's own among them (a pool made here, once: none made a call).
+ *     in a job by its index there (a backend may copy them). `threads`: how many threads work at a call, the caller's
+ *     own among them (a pool made here, once: none made a call).
  *   rf_run(ctx, frame, fh, fw, frow, cn, jobs, njobs, lists, thr, good, ngood, keep, outs): 0, or -1 if it did nothing
  *     (the caller then does it all its own way). The frame: pixel (y, x) channel c at frame[y * frow + x * cn + c],
  *     uint8, cn the pictures' channels. Each job (RfJob), a monster followed:
@@ -1159,20 +1159,7 @@ EXPORT int mm_best(const unsigned char *img, int ih, int iw, long long irow, int
  *
  * Here: each job on one thread, the jobs taken in turn from a counter (largest first) by the pool's threads and by the
  * caller's in rf_next when none is in yet; each window loaded once (`load`) for its pictures; the matches through
- * `rf_best`, the one place this calls the matcher. The GPU backend (gpumatch.c, included below; contexts opened while
- * gm_on is on, native.GPU) sends every job's windows and pictures in one submission at rf_start (the pictures uploaded
- * once; the windows the memo will answer left out) and answers rf_window's matches from what comes back (gm_rf_best),
- * the CPU's way where it can't (the pool's threads woken for those, as for a call of theirs).
- * What a GPU can give to the bit (2026-10-27, the review of this contract): Direct3D 11's shader model 5 has no 64-bit
- * integers and no double square root (doubles are optional, their division only with the extended-doubles feature).
- * So its exact part is each place's integer sums, as mm_match's place-by-place code has them: the dot products of the
- * window's channels with the template's (STI), and over the mask the window's sums S1_c and sum of squares S2, each
- * under 2^32 for a picture up to 128 x 128 (STI and S2 at most 255 x 255 x 16,384 x 3 = 3.2e9, S1_c 255 x 16,384):
- * uint32 arithmetic, wrapping nowhere. N and B (int64) from them, the score (float)((double)N / sqrt((double)A *
- * (double)B)) (-1 where that product isn't over 0), and the first highest float32 row by row, are score_at's and
- * rf_best's, on the CPU (or emulated exactly, every rounding IEEE's one rounding): the best is picked among
- * float32-rounded scores, ties going to the first place, so a best picked by exact ratios or by float approximations
- * of them can be another place even where the highest score is right. */
+ * `rf_best`, the one place this calls the matcher. */
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -1227,8 +1214,6 @@ typedef struct {
     double thr, good, ngood;
     volatile long next;               /* the next of `order` to take */
     int nfinished, reported;          /* jobs done (in `finished`, in the order they were), and handed to the caller */
-    int gpu;                          /* 0 the CPU's threads; 1 sent to the GPU (gpumatch.c), not in yet; 2 its answers
-                                       * in; 3 the call sent ahead's in (rf_ahead), the pool's threads on it */
     RfEntry *memo[RF_MAX_JOBS];       /* each job's */
     int order[RF_MAX_JOBS];           /* the jobs, largest first */
     double cost[RF_MAX_JOBS];
@@ -1242,7 +1227,6 @@ typedef struct {
     int nmemo, capmemo;
     double tick_us;
     RfBatch b;          /* the call's (one at a time) */
-    struct GmCtx *gpu;  /* the GPU's backend (gpumatch.c), or 0 */
 #ifdef _WIN32
     HANDLE *workers;
     int nworkers;
@@ -1285,8 +1269,6 @@ static void rf_best(Picture *im, const Masked *p, float *score, int *x, int *y)
 }
 
 static int rf_empty(const int *w) { return w[2] <= w[0] || w[3] <= w[1]; }
-
-#include "gpumatch.c"  /* the GPU's backend: each place's sums on the GPU, the answers the CPU's (gm_rf_best) */
 
 static int rf_recall(const RfBatch *b, const RfJob *j, const int *w, const RfMemo *m)
 {
@@ -1365,18 +1347,14 @@ static int rf_window(const RfCtx *c, const RfBatch *b, const RfJob *j, const int
             const Masked *p = c->tpls[list[k]];
             if (wh < p->th || ww < p->tw)
                 continue;  /* (doesn't fit) */
+            if (!loaded) {  /* once for both stages: room for the transform if any of its pictures that fit wants it */
+                if (load(&im, at, wh, ww, b->frow, b->cn, rf_wants_ntt(c, b, j, wh, ww)) != 0)
+                    return -1;
+                loaded = 1;
+            }
             float s;
             int px, py;
-            int gpu = b->gpu == 2 ? gm_rf_best(c->gpu, b, (int)(j - b->jobs), side, list[k], &s, &px, &py) :
-                      b->gpu == 3 ? gm_ahead_best(c->gpu, b, (int)(j - b->jobs), side, list[k], &s, &px, &py) : 0;
-            if (!gpu) {
-                if (!loaded) {  /* once for both stages: room for the transform if any of its pictures that fit wants it */
-                    if (load(&im, at, wh, ww, b->frow, b->cn, rf_wants_ntt(c, b, j, wh, ww)) != 0)
-                        return -1;
-                    loaded = 1;
-                }
-                rf_best(&im, p, &s, &px, &py);
-            }
+            rf_best(&im, p, &s, &px, &py);
             o->matches++;
             o->work += (long long)(wh - p->th + 1) * (ww - p->tw + 1) * p->th * p->tw;
             if ((double)s >= b->thr && (best < 0 || (double)s > br)) {
@@ -1480,22 +1458,6 @@ static void rf_wake(RfCtx *c)  /* the pool's threads to the call's jobs */
 #endif
 }
 
-/* The GPU's answers for the call (b.gpu 2: the pool's threads woken too where they leave pairs to the CPU), or the
- * call to the CPU's threads (0). */
-static void rf_gpu_in(RfCtx *c)
-{
-    if (gm_wait(c->gpu) == 0) {
-        c->b.gpu = 2;
-        if (gm_rf_cpu_left(c->gpu)) {
-            c->gpu->stats[GS_WOKE]++;
-            rf_wake(c);
-        }
-    } else {
-        c->b.gpu = 0;
-        rf_wake(c);
-    }
-}
-
 static void rf_done(RfCtx *c, int i)  /* job i done: handed over by the next rf_next */
 {
     rf_lock(c);
@@ -1538,7 +1500,6 @@ EXPORT void rf_close(void *ctx)
     RfCtx *c = (RfCtx *)ctx;
     if (!c)
         return;
-    gm_close(c->gpu);
 #ifdef _WIN32
     if (c->workers) {
         AcquireSRWLockExclusive(&c->lock);
@@ -1561,10 +1522,7 @@ EXPORT void rf_close(void *ctx)
     free(c);
 }
 
-/* rf_open, the GPU's backend only where `gpu` is on as well as gm_on (rf_open: 1): the monster search's own matches'
- * contexts (mobs.MobDetector._contexts, a pair a search thread) are the CPU's whatever gm_on says, a device each being
- * ~35 MB of video memory and 127-156 MB of the process's, for calls it was never measured on. */
-EXPORT void *rf_open_as(const void *const *tpls, int n, int threads, int gpu)
+EXPORT void *rf_open(const void *const *tpls, int n, int threads)
 {
     if (n <= 0 || threads <= 0)
         return 0;
@@ -1582,8 +1540,6 @@ EXPORT void *rf_open_as(const void *const *tpls, int n, int threads, int gpu)
         c->tpls[i] = (const Masked *)tpls[i];
     c->ntpl = n;
     c->threads = threads;
-    if (gm_use && gpu)
-        c->gpu = gm_open(c->tpls, n, gm_fault_open);
 #ifdef _WIN32
     LARGE_INTEGER f;
     QueryPerformanceFrequency(&f);
@@ -1608,11 +1564,6 @@ EXPORT void *rf_open_as(const void *const *tpls, int n, int threads, int gpu)
     }
 #endif
     return c;
-}
-
-EXPORT void *rf_open(const void *const *tpls, int n, int threads)
-{
-    return rf_open_as(tpls, n, threads, 1);
 }
 
 /* Job id's memo entry (made if it has none); NULL without memory. */
@@ -1719,12 +1670,7 @@ EXPORT int rf_start(void *ctx, const unsigned char *frame, int fh, int fw, long 
     b->nfinished = 0;
     b->reported = 0;
     c->running = 1;
-    if (c->gpu && gm_rf_ahead_in(c->gpu, b))  /* sent ahead and in: answered on the pool's threads from it */
-        b->gpu = 3;
-    else  /* on the GPU, else the pool's threads at once */
-        b->gpu = c->gpu && !gm_ahead_only && gm_rf_send(c->gpu, b) == 0;
-    if (b->gpu != 1)
-        rf_wake(c);
+    rf_wake(c);
     return 0;
 }
 
@@ -1734,8 +1680,6 @@ EXPORT int rf_next(void *ctx)
     if (!c || !c->running)
         return -1;
     RfBatch *b = &c->b;
-    if (b->gpu == 1)
-        rf_gpu_in(c);
     for (;;) {
         rf_lock(c);
         if (b->reported < b->nfinished) {
@@ -1769,8 +1713,6 @@ EXPORT void rf_end(void *ctx)
     if (!c || !c->running)
         return;
     RfBatch *b = &c->b;
-    if (b->gpu == 1)
-        rf_gpu_in(c);
     for (int i; (i = rf_take(b)) >= 0;)  /* (the jobs not taken yet, if the caller stopped asking) */
     {
         rf_job(c, b, i);
@@ -1783,11 +1725,6 @@ EXPORT void rf_end(void *ctx)
     c->open = 0;
     ReleaseSRWLockExclusive(&c->lock);
 #endif
-    if (b->gpu == 2)
-        gm_done(c->gpu);
-    if (b->gpu == 3)
-        gm_ahead_done(c->gpu);
-    b->gpu = 0;
     c->running = 0;
 }
 

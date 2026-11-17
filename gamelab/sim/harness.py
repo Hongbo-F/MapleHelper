@@ -2058,7 +2058,7 @@ def ab(args) -> int:
                       f"them in a checkout of {base_sha[:12]} with `run ... --cache`, or give --fill")
                 return 2
             print(f"base: seed(s) {_seed_span(missing)} not cached: {' '.join(command[1:])}", flush=True)
-            # (its environment the one this key resolved: its runs' keys the same, whatever lab/GPU there says)
+            # (its environment the one this key resolved: its runs' keys the same, whatever character it would pick)
             done = subprocess.run(command, stdin=subprocess.DEVNULL,
                                   env=baseline.filler_env(cache.meta["env"]["gamelab"]))
             missing = [k for k in seeds if cache.get(k) is None]

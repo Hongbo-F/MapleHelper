@@ -15,7 +15,6 @@ SHOTS = LAB / "shots"            # the pictures commands save (snap, act, hunt l
 INBOX = LAB / "inbox"            # plans waiting for the player
 OUTBOX = LAB / "outbox"          # player results
 STOP = LAB / "STOP"              # create this file to stop the player
-GPU = LAB / "GPU"                # create this file for the re-finds' matches on the GPU (native.GPU; GAMELAB_GPU wins)
 ALARM = LAB / "ALARM.json"       # the Lie Detector was seen; nothing runs until it's cleared
 ALARM_KEYS = LAB / "alarm_keys.json"  # her moves' and pet food's keys as the running commands follow them: the player's
                                       # allowance with the alarm up (control.alarm.AlarmKeys)

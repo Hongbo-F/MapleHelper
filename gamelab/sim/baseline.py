@@ -30,9 +30,9 @@ The key (`key`: 16 hex of a SHA-256) is of:
     the distributions that could give its module, so two OpenCV wheels side by side are both in it; tests/
     test_baseline.py checks that a run imports no other);
   - the GAMELAB_* environment as what it resolves to (`gamelab_env`): the character played (character.active_id) and
-    whether her stats are fixed, the GPU mode (native.gpu_mode: GAMELAB_GPU, else lab/GPU), and any other GAMELAB_*
-    variable as it is (none changes a run today, so one set splits the cache rather than risk it); where the cache is
-    and who fills it (NOT_KEYED: GAMELAB_BASELINES, GAMELAB_BASE_FILL) aside;
+    whether her stats are fixed, and any other GAMELAB_* variable as it is (none changes a run today, so one set splits
+    the cache rather than risk it); where the cache is and who fills it (NOT_KEYED: GAMELAB_BASELINES,
+    GAMELAB_BASE_FILL) aside;
   - FORMAT, this scheme's version.
 `ab` hands the base's filler the environment its key resolved (`filler_env`), so the base's seeds land where it reads.
 The DLLs' compiler isn't in it: they're built with /fp:precise to give Python's answers to the bit (native.FLAGS), and
@@ -49,7 +49,7 @@ import platform
 import subprocess
 from pathlib import Path
 
-FORMAT = 2  # 2: the installed packages' versions and the GAMELAB_* environment as resolved (1: numpy's, as set)
+FORMAT = 3  # 3: no GPU mode (2: the installed packages' versions and the GAMELAB_* as resolved; 1: numpy's, as set)
 ROOT = Path(os.environ.get("GAMELAB_BASELINES", "D:/MapleHelper-scratch/baselines"))
 REPO = Path(__file__).resolve().parents[2]
 CODE = ("gamelab", "gamedata", "maplehelper", "config.toml")  # what identity() requires as committed
@@ -63,7 +63,7 @@ PACKAGES = {"numpy": ("numpy",),
                     "opencv-contrib-python-headless"),
             "PIL": ("pillow",), "mss": ("mss",)}
 NOT_KEYED = ("GAMELAB_BASELINES", "GAMELAB_BASE_FILL")  # where the cache is and who fills it, not what a run does
-RESOLVED = ("GAMELAB_CHARACTER", "GAMELAB_FIXED_STATS", "GAMELAB_GPU")  # keyed as what they resolve to (gamelab_env)
+RESOLVED = ("GAMELAB_CHARACTER", "GAMELAB_FIXED_STATS")  # keyed as what they resolve to (gamelab_env)
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
@@ -151,25 +151,23 @@ def packages() -> dict:
 
 def gamelab_env(environ=None) -> dict:
     """The GAMELAB_* environment as it bears on a run: the character played and whether her stats are fixed
-    (character.active_id: GAMELAB_CHARACTER, under GAMELAB_FIXED_STATS the thief by default), the GPU mode
-    (native.gpu_mode: GAMELAB_GPU, else the checkout's lab/GPU), and any other GAMELAB_* variable as set (NOT_KEYED
-    aside). An unset GAMELAB_CHARACTER and one naming the thief, or GAMELAB_GPU unset and 0, are one key. (Absolute
+    (character.active_id: GAMELAB_CHARACTER, under GAMELAB_FIXED_STATS the thief by default), and any other GAMELAB_*
+    variable as set (NOT_KEYED aside). An unset GAMELAB_CHARACTER and one naming the thief are one key. (Absolute
     imports: lib/baseline.py, a copy of this file, runs it inside an older checkout's gamelab.)"""
-    from gamelab import character, native
+    from gamelab import character
     environ = os.environ if environ is None else environ
     other = {k: v for k, v in sorted(environ.items())
              if k.startswith("GAMELAB_") and k not in NOT_KEYED and k not in RESOLVED}
     return {"character": character.active_id(environ), "fixed_stats": bool(environ.get(character.FIXED_STATS)),
-            "gpu": native.gpu_mode(environ), **({"other": other} if other else {})}
+            **({"other": other} if other else {})}
 
 
 def filler_env(env: dict, environ=None) -> dict:
     """The environment for the base's filler (base.py, in the base's checkout) whose runs' keys resolve to `env`
-    (gamelab_env's, as `ab` keyed the base): the character and the GPU mode said outright, so a lab/GPU file or a
-    character the candidate's process resolved some other way gives the base's key the same."""
+    (gamelab_env's, as `ab` keyed the base): the character said outright, so a character the candidate's process
+    resolved some other way gives the base's key the same."""
     environ = dict(os.environ if environ is None else environ)
     environ["GAMELAB_CHARACTER"] = env["character"]
-    environ["GAMELAB_GPU"] = {"off": "0", "start": "1", "ahead": "ahead"}[env["gpu"]]
     if env["fixed_stats"]:
         environ["GAMELAB_FIXED_STATS"] = "1"
     return environ
