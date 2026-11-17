@@ -437,14 +437,14 @@ def test_the_character_command(monkeypatch, capsys, tmp_path):
     assert "nothing was looked at" in capsys.readouterr().out
 
 
-def test_the_magician_hunts_but_runs_none_of_the_thiefs_probes_locks_or_combos(monkeypatch):
-    """From 2026-10-29 the magician hunts (`tour`, `hunt`, `nav`: her Magic Claw, gamelab.attack.magic); `lock`,
-    `combo` and `probe run` stay the thief's (__main__.HERS_NOT_YET), refused saying why and what chose her."""
+def test_the_magician_hunts_but_runs_none_of_the_thiefs_locks_or_combos(monkeypatch):
+    """From 2026-10-29 the magician hunts (`tour`, `hunt`, `nav`: her Magic Claw, gamelab.attack.magic); `lock` and
+    `combo` stay the thief's (__main__.HERS_NOT_YET), refused saying why and what chose her."""
     from gamelab import __main__ as cli
     parser = cli.build_parser()
     monkeypatch.delenv(character.ENV, raising=False)
     monkeypatch.setattr(character, "_ACTIVE", [])  # (who plays resolved again, as a command's start does)
-    for argv in (["hunt", "kill"], ["tour"], ["lock"], ["probe", "run", "claw-edge"], ["perceive"]):
+    for argv in (["hunt", "kill"], ["tour"], ["lock"], ["perceive"]):
         try:
             args = parser.parse_args(argv)
         except SystemExit:  # (a command's own arguments aside: only its name counts)
@@ -453,14 +453,13 @@ def test_the_magician_hunts_but_runs_none_of_the_thiefs_probes_locks_or_combos(m
     monkeypatch.setenv(character.ENV, "magician")
     monkeypatch.setattr(character, "_ACTIVE", [])
     assert cli._refused_as(parser.parse_args(["tour"])) is None  # (hers: Magic Claw)
-    refused = cli._refused_as(parser.parse_args(["probe", "run", "claw-edge"]))
+    refused = cli._refused_as(parser.parse_args(["lock", "attack", "100"]))
     assert "only the thief runs it so far" in refused and "by GAMELAB_CHARACTER (--character)" in refused
-    assert "star and claw probes" in refused
-    assert cli._refused_as(parser.parse_args(["probe", "list"])) is None  # offline
+    assert "lock measurements are the thief's throws" in refused
     assert cli._refused_as(parser.parse_args(["character"])) is None
     assert cli._refused_as(parser.parse_args(["calibrate"])) is None  # (her own: L0's first step)
     assert cli._refused_as(parser.parse_args(["perceive"])) is None  # (the service is whoever plays)
-    assert cli.main(["probe", "run", "claw-edge"]) == 2
+    assert cli.main(["lock", "attack", "100"]) == 2
 
 
 def test_the_perception_service_is_whoever_plays_and_says_so(monkeypatch):
@@ -515,7 +514,7 @@ def test_a_choice_by_file_alone_plays_the_thief_in_the_game_but_for_the_service_
     assert character.active_id() == "magician"
     assert cli._unnamed(parser.parse_args(["tour"])) is None  # it hunts: hers
     assert cli._refused_as(parser.parse_args(["tour"])) is None
-    refused = cli._refused_as(parser.parse_args(["probe", "run", "claw-edge"]))
+    refused = cli._refused_as(parser.parse_args(["lock", "attack", "100"]))
     assert "only the thief runs it so far" in refused and "`gamelab character use`" in refused
     monkeypatch.setenv(character.ENV, "magician")
     assert cli._unnamed(parser.parse_args(["pet", "--every", "1"])) is None  # named: hers (L0's `pet --read`)

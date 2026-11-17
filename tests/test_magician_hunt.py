@@ -231,7 +231,7 @@ def test_out_of_mp_when_her_mp_stays_under_two_casts():
     assert w.due(t + 40) is None  # (once)
 
 
-def test_she_hunts_tours_and_travels_but_not_the_thiefs_probes_locks_or_combos(monkeypatch):
+def test_she_hunts_tours_and_travels_but_not_the_thiefs_locks_or_combos(monkeypatch):
     from gamelab import __main__ as cli
     parser = cli.build_parser()
     monkeypatch.setenv(character.ENV, "magician")
@@ -242,7 +242,7 @@ def test_she_hunts_tours_and_travels_but_not_the_thiefs_probes_locks_or_combos(m
         except SystemExit:
             continue
         assert cli._refused_as(args) is None, argv
-    for argv in (["probe", "run", "claw-edge"], ["lock", "attack"]):
+    for argv in (["lock", "attack", "100"], ["combo", "jump_throw"]):
         try:
             args = parser.parse_args(argv)
         except SystemExit:

@@ -89,7 +89,7 @@ Topics (map units; producers build the records, ui.state folds them):
                                                                invulnerability spent planning), potion, safety_stop,
                                                                exp (what a gain's size said), player (one
             by, share, seen; victim's kind, x, platform,       coming or going), died (the feed's deaths
-            gain, share; let_go's kind, gain, why; retold's    not hers), backstop, follow, probe, retold (a
+            gain, share; let_go's kind, gain, why; retold's    not hers), backstop, follow, retold (a
             key, side; backstop's (a pass regardless, from     throw told again the way the frame showed her
             2026-11-02) move, blocker, waited, blocked_s,      facing), landing (a trip's last landing priced:
             shots, why_not, episode, nth; kill_moved's         control.navigator), kill_moved (her kill put on

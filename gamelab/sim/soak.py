@@ -115,7 +115,7 @@ def cpu_seconds(pid: int | None = None) -> float | None:
     elsewhere (or if it can't be read)."""
     if sys.platform != "win32":
         return None
-    k32 = ctypes.windll.kernel32
+    k32 = ctypes.WinDLL("kernel32")  # (its own: these argtypes on ctypes.windll's would refuse client.started's)
     k32.GetCurrentProcess.restype = ctypes.c_void_p
     k32.OpenProcess.restype = ctypes.c_void_p
     k32.OpenProcess.argtypes = [ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong]

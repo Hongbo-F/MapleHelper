@@ -41,18 +41,15 @@ MINIMAP_RETRY_S = 0.5   # ... this long apart (in case what kept it from loading
 # telemetry itself: localization.service.SCENE_S, TRACKS_S).
 WATCH_STATUS_S = 10.0
 WATCH_LIE_DETECTOR_S = 0.5  # --lie-detector: s between checks of the screen for it (the player checks 4 a second)
-# Commands that bring the game to the front or send it input; refused while the alarm is set. So is any
-# subcommand whose parser sets `game` (`probe run`; `probe list` and `probe score` send nothing).
+# Commands that bring the game to the front or send it input; refused while the alarm is set.
 GAME_COMMANDS = {"player", "calibrate", "window", "snap", "act", "do", "lock", "combo", "hunt", "nav", "tour"}
-# Commands that attack in the game (`probe` only with `run`): refused for a character whose attacks aren't built for
+# Commands that attack in the game: refused for a character whose attacks aren't built for
 # them (_refused_as): the magician hunts (`hunt`, `nav`, `tour`: her Magic Claw, gamelab.attack.magic, from 2026-10-29),
 # the rest stay the thief's (HERS_NOT_YET)
-ATTACKING = {"lock", "combo", "hunt", "nav", "tour", "probe"}
+ATTACKING = {"lock", "combo", "hunt", "nav", "tour"}
 HUNTS_AS_ANY = {"hunt", "nav", "tour"}
 HERS_NOT_YET = {"lock": "its lock measurements are the thief's throws (her Magic Claw's lock is L1's to measure)",
-                "combo": "its combos are the thief's (jump throws and jump-back shots: Magic Claw isn't cast mid-jump)",
-                "probe": "its probes are the thief's star and claw probes (Magic Claw's on Tree Dungeon: the design's "
-                         "S5b, not built)"}
+                "combo": "its combos are the thief's (jump throws and jump-back shots: Magic Claw isn't cast mid-jump)"}
 # Commands that look at the game or act in it. Until her bottom bar is read (the design's S0g: nothing tells a running
 # process who plays) each plays another character than the thief only when she's named (--character, before or after
 # the command's name, or GAMELAB_CHARACTER): under `character use`'s file or [characters] default alone the thief plays
@@ -585,8 +582,8 @@ def cmd_character(args) -> int:
                       f"processes running now keep the character they started as: stop them, the babysitter starts "
                       f"them again), and `tour`, `hunt` and `nav` play her (refusing a service perceiving another); "
                       f"until her bottom bar is read (the design's S0g) any other command in the game plays her only "
-                      f"when named (`python -m gamelab --character {args.id} ...`), and `lock`, `combo` and "
-                      f"`probe run` are the thief's")
+                      f"when named (`python -m gamelab --character {args.id} ...`), and `lock` and `combo` "
+                      f"are the thief's")
             return 0
         if args.action == "check":
             print("her bottom bar (job above name) isn't read yet (perception.whoami, to come): nothing was looked at; "
@@ -630,7 +627,7 @@ def _play_as(which: str) -> str | None:
 
 
 def _in_game(args) -> bool:
-    return (args.cmd in IN_GAME and not _saved_frames(args)) or getattr(args, "game", False)
+    return args.cmd in IN_GAME and not _saved_frames(args)
 
 
 def _saved_frames(args) -> bool:
@@ -659,10 +656,9 @@ def _unnamed(args) -> str | None:
 
 def _refused_as(args) -> str | None:
     """A command that attacks in the game, played by a character whose attacks aren't built for it (a magician's
-    `lock`, `combo` and `probe run`: HERS_NOT_YET): why it doesn't run, saying what chose her. None for the thief, for
+    `lock` and `combo`: HERS_NOT_YET): why it doesn't run, saying what chose her. None for the thief, for
     the commands that hunt (HUNTS_AS_ANY), and for everything else (the perception service is whoever plays)."""
-    attacks = args.cmd in ATTACKING and (args.cmd != "probe" or getattr(args, "game", False))
-    if not attacks:
+    if args.cmd not in ATTACKING:
         return None
     from maplehelper.config import ConfigError
 
@@ -1047,7 +1043,7 @@ def _hunter(args, viewer: bool = False, throws: bool = True, fit=None, restore: 
     before the eyes are made (the pet's: PetWait; `nav --park`'s: _not_minimized). `restore` False: a minimized game isn't
     brought back, but waited for (`pet --every`). A command that hunts has the OCR's models loaded at its start, on a
     thread of their own (perception.messages.warm: the message bar's first read comes in a fight). A command that
-    hunts (one that takes `--low-hp`: `hunt`, `tour`, `probe run`) waits for her max HP off her HUD's HP number
+    hunts (one that takes `--low-hp`: `hunt`, `tour`) waits for her max HP off her HUD's HP number
     (Hunter.wait_max_hp: the perception service's newest states, behavior.safety.HP_WAIT_S at most) and hunts nothing
     without it (behavior.safety.HpNotRead), and on a map whose monsters are too strong for her (behavior.safety.
     TooStrong: her safety stop's reserve at or over her pet's warning) is refused before it hunts; with `--low-hp`
@@ -1751,57 +1747,6 @@ def _shot_summary(path) -> int:
     for dy, (hit, miss, far) in sorted(bands.items()):
         print(f"  dy {dy:+4d}: {hit} hit, {miss} missed; farthest hit {far} units")
     return 0
-
-
-def cmd_probe(args) -> int:
-    """The in-game probes of what a star hits (behavior.probe): `list` them, `run` one in the game (the way
-    `hunt kill` runs: the hunter, the player, the Lie Detector alarm), `score` their log offline."""
-    from .behavior import probe
-    from .localization import mapdata
-    if args.action == "list":
-        print(probe.listing())
-        return 0
-    if args.action == "score":
-        path = Path(args.file) if args.file else paths.of().probe_log
-        rows = probe.load(path)
-        if not rows:
-            print(f"no probe throws logged yet ({path})")
-            return 0
-        if args.line:  # this command only: it sends nothing, and nothing else runs on it
-            from .attack import reach
-            reach.LINE = args.line
-        print(probe.score(rows, mapdata.load(args.map or rows[0]["map"])))
-        return 0
-    if args.name not in probe.PROBES:
-        print(f"no probe {args.name!r}; they are: {', '.join(probe.PROBES)} (`probe list` says what each settles)")
-        return 1
-    p = probe.adjust(probe.PROBES[args.name], x=args.x, dx=args.dx, style=args.style, throws=args.throws,
-                     walls=None if args.walls is None else args.walls == "on")
-    if trouble := probe.problems(mapdata.load(args.map), p):
-        print(f"probe {p.name} can't run like that: {'; '.join(trouble)}")
-        return 1
-    _record(f"probe-{p.name}", args.map)  # (before the hunter, whose start may set the client right: _fit_start)
-    hunter = _hunter(args, low_hp=args.low_hp, potion_hp=args.potion_hp)  # the regular attack: no --skill
-    nav = hunter.navigator()
-    if not _to_game():
-        return 1
-    from .behavior.retreat import on_alarm
-    with on_alarm(hunter):  # the Lie Detector seen: she retreats to a safe place, then the command stops
-        report = probe.run(hunter, nav, p, seconds=args.seconds, crowd=args.crowd)
-    print(f"done: {report}. Logged to {paths.of().probe_log}: `python -m gamelab probe score` reads it")
-    return 0
-
-
-def _span(text: str) -> tuple[float, float]:
-    """`--dx LO-HI`: a range of map units sideways."""
-    lo, sep, hi = text.partition("-")
-    try:
-        span = float(lo), float(hi)
-    except ValueError:
-        span = None
-    if not sep or span is None or not 0 <= span[0] <= span[1]:
-        raise argparse.ArgumentTypeError(f"{text!r} isn't LO-HI (map units, e.g. 110-200)")
-    return span
 
 
 def cmd_map(args) -> int:
@@ -2854,7 +2799,6 @@ def cmd_respawn(args) -> int:
     import json
     from .analysis import respawn
     from .attack import reach
-    from .behavior.probe import PROBES
     from .localization import mapdata
     from .localization.pose import Camera
     model = mapdata.load(args.map)
@@ -2867,8 +2811,8 @@ def cmd_respawn(args) -> int:
         session = next((r for r in records if r.get("topic") == "session"), {})
         if session.get("map", args.map) != args.map:
             continue
-        probe = PROBES.get(str(session.get("command", "")).removeprefix("probe-"))
-        runs.add(records, model, corner, band, probe_wide=probe is not None and probe.wide)
+        wide = str(session.get("command", "")).removeprefix("probe-") in respawn.WIDE_PROBES
+        runs.add(records, model, corner, band, probe_wide=wide)
     raw = json.loads((mapdata.CACHE / f"{args.map}.json").read_text(encoding="utf-8"))
     lines = respawn.report(runs, model, respawn.spawn_fields(raw["tree"]))
     print("\n".join(lines))
@@ -3030,7 +2974,7 @@ def attack_arg(s) -> None:
 def safety_arg(s) -> None:
     """`--low-hp`: the safety stop's threshold (behavior.safety: 1 or under a share of her max HP, over 1 HP; None: her
     reserve, which the command line doesn't import: the elevated player builds this parser). Until 2026-10-26 `tour`'s
-    stopped the fight and sent her to rest on the chair (30%), and `hunt`'s and `probe run`'s handed back at once (35%);
+    stopped the fight and sent her to rest on the chair (30%), and `hunt`'s handed back at once (35%);
     until 2026-10-28 it was a share always, 65% by default."""
     s.add_argument("--low-hp", type=float, default=None,
                    help="the safety stop's threshold: her HP under it on two looks 0.25 s apart by her HP number "
@@ -3173,37 +3117,6 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--potion-hp", type=float, default=0.5, help="drink an HP potion below this HP fraction")
     safety_arg(s)
     s.set_defaults(func=cmd_hunt)
-
-    s = sub.add_parser("probe", help="in-game probes of what a star hits: list them, run one, score their log")
-    probes = s.add_subparsers(dest="action", required=True)
-    probes.add_parser("list", help="the probes: where she stands, what she throws at, what each settles "
-                                   "(sends no keys)")
-    q = probes.add_parser("run", help="run a probe in the game: from her place, throw only at a lone monster in "
-                                      "range, and log every throw to lab/probe_geometry.jsonl")
-    q.add_argument("name", help="the probe (see `probe list`)")
-    q.add_argument("--x", type=float, help="stand at this map x on its platform instead")
-    q.add_argument("--dx", type=_span, help="throw at monsters this far off sideways by their middle instead, LO-HI "
-                                            "(map units, every kind)")
-    q.add_argument("--style", choices=["throw", "jump_throw", "jump_back"],
-                   help="throw from the ground, from a jump straight up, or jumping back (default: the probe's)")
-    q.add_argument("--throws", type=int, help="how many throws (default: the probe's)")
-    q.add_argument("--walls", choices=["on", "off"],
-                   help="whether her decisions keep to the wall rule during the run: who counts as in front, and "
-                        "fights (default: the probe's; off for those that measure it)")
-    q.add_argument("--crowd", type=int,
-                   help="also throw with this many other monsters in front (each is logged with what it showed; "
-                        "default: the probe's, 2 for claw-edge, else 0)")
-    q.add_argument("--seconds", type=float, default=900, help="stop after this long")
-    q.add_argument("--map", type=int, default=DEFAULT_MAP)
-    q.add_argument("--potion-hp", type=float, default=0.5, help="drink an HP potion below this HP fraction")
-    safety_arg(q)
-    q.set_defaults(game=True)
-    q = probes.add_parser("score", help="settle the probes' questions from their log (sends no keys)")
-    q.add_argument("file", nargs="?", help="the log (default: lab/probe_geometry.jsonl)")
-    q.add_argument("--map", type=int, help="the map's game data to score it with (default: the log's map)")
-    q.add_argument("--line", choices=["level", "v83"],
-                   help="score by this line where a question doesn't weigh it (default: reach.LINE, her decisions')")
-    s.set_defaults(func=cmd_probe)
 
     s = sub.add_parser("map", help="the map's platforms and where she is on them (sends no keys)")
     s.add_argument("--map", type=int, default=DEFAULT_MAP, help="map id (default: Thicket Around the Beach II)")
@@ -3546,7 +3459,7 @@ def main(argv=None) -> int:
     from maplehelper.win32 import enable_dpi_awareness
     enable_dpi_awareness()
     try:
-        if args.cmd in GAME_COMMANDS or getattr(args, "game", False):
+        if args.cmd in GAME_COMMANDS:
             client.check_alarm()
         code = args.func(args)
         _hunt_over()

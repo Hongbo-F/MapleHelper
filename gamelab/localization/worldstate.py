@@ -87,8 +87,8 @@ HP_DROP = 0.004       # HP lost from one frame to the next that counts as a hit 
 # frames); read in every frame, the bars were 74% of what the simulator's feed cost (loop_tree_lie_detector: 37.5 s of
 # its 41 in SyncFeed.tick), and live pays for them as much. One seen again after BAR_UNSEEN_S or more unseen (hidden under
 # her damage numbers, 1-3 s in game) has it read in the frame it's back in: its bar as last read is from before what hid
-# it, and carried over, the probes read a star that hit as a miss (test_probe's hidden target: 2 of 30 so, with every
-# star a hit). Times are compared half a frame short (a frame a little early still counts).
+# it, and carried over, the probes read a star that hit as a miss (tests/test_probe.py's hidden target, deleted in S0:
+# 2 of 30 so, with every star a hit). Times are compared half a frame short (a frame a little early still counts).
 BAR_EVERY_S = 0.2
 BAR_SHOWN_S = 0.25
 BAR_UNSEEN_S = 0.15

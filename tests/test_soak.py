@@ -53,3 +53,15 @@ def test_a_process_s_cpu_time_counts_its_threads_work():
     th.start()
     th.join()
     assert soak.cpu_seconds() - before >= 0.1
+
+
+def test_its_cpu_time_leaves_the_process_s_kernel32_as_it_was():
+    """cpu_seconds sets GetProcessTimes' argtypes on a kernel32 of its own. On ctypes.windll's they refused
+    client.started's buffers for the rest of the process: behavior.guard.claim raised in whatever ran after it
+    (tests/test_guard.py's claims, when a pytest worker ran this file first)."""
+    import os
+    import sys
+
+    from gamelab.control import client
+    soak.cpu_seconds()
+    assert sys.platform != "win32" or isinstance(client.started(os.getpid()), int)

@@ -38,8 +38,6 @@ HEADING = LAB / "heading.npz"    # her pictures that tell which way she faces, l
 HEADING_SHOTS = LAB / "heading"  # crops of her where the frame and her keys disagreed on her facing (behavior.hunter)
 SHOT_LOG = LAB / "shots2.jsonl"  # every throw: where she, the target and the rest in front were, and whether it hit
 OLD_SHOT_LOG = LAB / "shots.jsonl"  # ... as logged until 2026-10-20: a kill made every throw in flight a hit
-PROBE_LOG = LAB / "probe_geometry.jsonl"  # the in-game probes' throws (behavior.probe): every monster in front,
-                                           # where at the pick, and what each showed after the star was due
 HIT_LOG = LAB / "hits.jsonl"     # hits taken standing still: how far each pushed her
 TOUCHES = LAB / "touches.jsonl"  # her touches as her HP number measured them, exactly (behavior.safety: the safety
                                 # stop's touch sizes)
@@ -72,7 +70,7 @@ WINDOW_TRIES = LAB / "window_tries.json"  # when Alt+Enter was tried on the clie
 CHARACTERS = "characters"
 MINE = {"calibration": "CALIBRATION", "tag_template": "TAG_TEMPLATE", "tag_full": "TAG_FULL", "heading": "HEADING",
         "heading_seed": "HEADING_SEED", "heading_shots": "HEADING_SHOTS", "shot_log": "SHOT_LOG",
-        "probe_log": "PROBE_LOG", "hit_log": "HIT_LOG", "touches": "TOUCHES", "stats": "STATS", "pet": "PET",
+        "hit_log": "HIT_LOG", "touches": "TOUCHES", "stats": "STATS", "pet": "PET",
         "grounds": "GROUNDS", "damage": "DAMAGE"}
 
 

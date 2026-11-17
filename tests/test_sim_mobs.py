@@ -48,7 +48,7 @@ def test_a_walker_turns_20_along_its_end_footholds_from_its_platforms_ends():
 
 def test_the_stack_predicts_the_turns_where_the_simulator_and_the_game_make_them():
     """One rule for both (localization.monsters.walk_edges): the simulator's walkers turn by it, and the stack's
-    predictions of where a monster's middle turns (Monster.at, the tracker, attack.danger, motion.flow, behavior.probe)
+    predictions of where a monster's middle turns (Monster.at, the tracker, attack.danger, motion.flow)
     go by it; a kind that jumps reaches its platform's ends (attack.danger's threats that hop)."""
     from gamelab.localization import monsters
     flat = Platform(0, [Segment(0, 500, 400, 500)])

@@ -542,8 +542,8 @@ PUSH_BY_DAMAGE = True
 # of 78 jump throws at a snail on her platform, 6 of 29 under 46 units off hurt or killed it, 20 of 36 at 46-84
 # and 8 of 12 at 85-130 (and 6 of 8 throws from the ground at 85-130), where 'area' takes every one of them and
 # 'v83' none at 35-85. Noise.air_snail has the area's pick of a snail that close miss as often as that (preset
-# `game-air`), so the harness can weigh stance.JUMP_THROW_SNAILS. Which picture holds, `probe run air` asks: this
-# lets the probe's scorer be checked in a world of either. 'widening', the default since 2026-10-25: the nearest whose
+# `game-air`), so the harness can weigh stance.JUMP_THROW_SNAILS. Which picture holds is unsettled (no in-game
+# probe since S0): this keeps a world of either. 'widening', the default since 2026-10-25: the nearest whose
 # body reaches into the area (now to reach.AREA_UP, 44, over her feet) or into its band's window of the star's search
 # from her feet then (reach.air_takes, as her decisions have it): the windows widen with the distance, so a monster on
 # a platform above is picked from low in the jump far off and only near its top up close, as the user's play of
@@ -1161,11 +1161,11 @@ class Realism:
                                  # the stack read them at 1366x768 until 2026-10-25 (perception.hud.hp_bar: 83 of 87
                                  # bars seen in a run read 0; harness `--world bars-empty`)
     air_pick: str | None = None  # how an attack from a jump picks (AIR_PICK's names; None: AIR_PICK): a scenario of what
-                                 # an earlier picture had (probe_air: the area's) keeps to it
+                                 # an earlier picture had keeps to it (none since probe_air, the area's, went)
     damage_ms: int | None = None  # ms after an attack's key that its damage is applied (None: the server's,
                                   # actions.DAMAGE_SHOWS_MS; actions.STAR_DELAY_MS: at the star's release, as the
-                                  # world had it until 2026-10-26 and the probes' scenarios still do: their scorer,
-                                  # probe.BEFORE_HIT_S, is built on it)
+                                  # world had it until 2026-10-26 and the probes' scenarios did: their scorer,
+                                  # probe.BEFORE_HIT_S until S0, was built on it)
     dies_late: bool = True       # a monster her attack killed is drawn alive until her star lands (DIE_LANDS_S,
                                  # DIE_FLIGHT), then dying where it got to, and her frames lose it DIE_LOST_S on, as
                                  # live on 2026-10-26; False: drawn dying where it was at the kill (the server's time),

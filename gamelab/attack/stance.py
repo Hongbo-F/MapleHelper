@@ -104,8 +104,8 @@ ESCAPE_THROW = 0.03
 # the star's search), 5 hurt or killed it; at 46-84 off 18 of 33, at 85-130 6 of 10. RustMS's port of the v83
 # client, from as high as she is then (21-26 up), picks no snail 35-85 off. False: never; she steps back to where
 # a throw from the ground is a star, if her platform has the room, else stabs it from the ground (the claw, weak
-# but always hitting: 5 swipes kill one). `python -m gamelab probe run air` weighs the two pictures of the attack
-# from a jump.
+# but always hitting: 5 swipes kill one). Which of the two pictures of the attack from a jump holds is unsettled
+# (no in-game probe since S0).
 JUMP_THROW_SNAILS = False
 SMALL_STEP_REACT_S = 0.45  # s from the end of a step back to her next attack's pick (the slide, a look, the key's
                            # lag): a monster walking at her closes in that much more (a snail 43.75 units/s: 20)

@@ -136,8 +136,8 @@ def test_the_same_height_farther_off_is_hit_lower_in_the_jump_or_from_the_ground
 def test_the_ground_reaches_above_60_by_the_search_and_the_switch_caps_it(monkeypatch):
     # The user, 2026-10-25, "Turn it on now": their own play killed Green Mushrooms 69-100 above her from the ground,
     # where the client's top (44) has the search pick them. The search's windows alone, then: a pig 100 above her from
-    # 271 off, 120 from 351 (the last bands; 124 at most, at 385-400 ahead). Off (UP_BY_SEARCH False, should the
-    # top-60 probe find the logs' 21), SHOT_UP's cap: 60 above her at most.
+    # 271 off, 120 from 351 (the last bands; 124 at most, at 385-400 ahead). Off (UP_BY_SEARCH False,
+    # should throws in game (no probe since S0) find the logs' 21), SHOT_UP's cap: 60 above her at most.
     assert reach.UP_BY_SEARCH
     assert reach.can_shoot(290, -100) and not reach.can_shoot(260, -100) and reach.can_shoot(200, -60)
     assert reach.can_shoot(360, -120) and not reach.can_shoot(340, -120)

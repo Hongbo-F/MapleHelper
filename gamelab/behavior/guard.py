@@ -72,7 +72,7 @@ BACK_S = 5.0         # s after the game comes back in which input is what brough
                      # has come back to play to show it)
 BLIND_S = 300.0      # s with no usable state before it's said
 STALE_S = 60.0       # s after which a stop's request is left over from another hunt (a hunt's start: `claim`)
-HUNTS = ("hunt", "probe", "nav", "tour")  # the commands `_record` says hunt (`claim`)
+HUNTS = ("hunt", "nav", "tour")  # the commands `_record` says hunt (`claim`)
 KEY_SLACK_S = 1.5    # s past the player's log's last line (its stamps are whole s, written as a plan ends) that's not its keys
 LOG_TAIL = 2048      # bytes of the player's log read for it: only once something's set the guard off
 PARK_AGAIN_S = 120.0 # s between parks an episode, and ...

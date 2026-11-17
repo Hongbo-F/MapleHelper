@@ -39,7 +39,7 @@ live (the two the stretches had were wounded). On a map whose toughest monster t
 Mushroom, PRESSES that many times more (West Rocky Mountain II's Axe Stump: 22). Out of darts in the simulator
 (loop_tree_out_of_darts) it stops 18.7 s after her last star (on seeds 2 and 3, 19 and 27 s).
 
-Not watched: the regular attack's presses (`--attack regular`, and `probe run`, which throws the regular attack always):
+Not watched: the regular attack's presses (`--attack regular`):
 they take no MP with her darts too, so nothing tells (but at a rope's top, below). With the attack choice its regular
 presses (to finish a monster whose bar or her throws make low, or her MP under a cast) aren't counted: a stretch stands
 still while she throws them. And a read under LOW_STEPS starts it again at every look: out of darts with her MP that low

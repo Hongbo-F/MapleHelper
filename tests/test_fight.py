@@ -197,7 +197,7 @@ def test_a_fight_finishes_one_she_has_hurt_before_it_ends(monkeypatch):
     h.wounds.seen_within = lambda now, seconds, hurt_by=None: [far]
     r = h.clear(seconds=1.0, patience=0.3, approach=False)
     assert not walks and r.stop == "nothing left in reach"
-    # Without finish_wounds (a probe's fight off one close to her: the wounds are the probe's targets) it ends at
+    # Without finish_wounds (the escort's fights in transit: Escort.clear_way's `finish` False) it ends at
     # its kill count, and doesn't close in on one.
     h, throws = _fighter(monkeypatch, looks, on_look=kills)
     h.looter.sweep_after = lambda deaths: None

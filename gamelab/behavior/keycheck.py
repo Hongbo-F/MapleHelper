@@ -106,7 +106,7 @@ its checks: its clocks paused over it, the next pass from where she is. Every lo
 (the HP watch's due), as health_check would. A check **put off** (a monster near after the retreat, or not quiet in
 QUIET_S) holds her regular presses, and health_check raises its doubt again at the first look DEFER_GAP_S or more later
 that `unquiet` passes; after DEFERS_MAX of them, no more regular attacks this run (paged). Elsewhere (`hunt kill`,
-`hunt clear`, `nav`, a plain `tour`, `probe run`) her regular presses are held (Lucky Seven only) and whoever is at the
+`hunt clear`, `nav`, a plain `tour`) her regular presses are held (Lucky Seven only) and whoever is at the
 PC is paged to run `gamelab keys --read`, once a run for each kind of doubt.
 
 On the live data (gamelab README: The regular attack's key checked, Her keys followed; tests/test_keycheck.py replays the runs of

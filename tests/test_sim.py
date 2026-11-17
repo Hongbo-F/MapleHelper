@@ -622,7 +622,7 @@ def test_noise_can_have_a_jump_throw_miss_a_snail_close_by_as_in_game(model, mon
 
 
 def test_with_the_v83_air_pick_a_jump_throw_picks_as_from_the_ground_from_where_she_is(model, monkeypatch):
-    # world.AIR_PICK 'v83' (the other answer `probe run air` weighs): the attack 40 ms after the jump key starts
+    # world.AIR_PICK 'v83' (the other answer, unsettled in game): the attack 40 ms after the jump key starts
     # 21 up, and the claw and the search go from there as from the ground. A snail 30 off is under the
     # stabs' boxes and short of the search's first band, so the star hits nothing (by the area it dies); a pig
     # 120 off, its body reaching above the first window's floor, takes a star.
@@ -638,7 +638,7 @@ def test_with_the_v83_air_pick_a_jump_throw_picks_as_from_the_ground_from_where_
 
 def test_the_world_s_claw_is_reach_s_model(model, monkeypatch):
     # The world swipes by reach.CLAW: with the one box reach had until 2026-10-20 (90 ahead of her, on her level
-    # only: the other answer `probe run claw-edge` weighs), a pig 120 off is swiped, where the client's stabs
+    # only: the other answer, unsettled in game), a pig 120 off is swiped, where the client's stabs
     # (cut to 65) leave it to a star.
     c = plat(model, 500, 400)
     old = reach.Claw((("swing", ((-90, -62), (0, 17))),), 90, level=15)

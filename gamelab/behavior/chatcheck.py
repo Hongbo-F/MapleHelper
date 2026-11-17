@@ -10,7 +10,7 @@ perception service reads (Observation.chat, WorldState.chat), as each of the hun
 (the simulator's eyes): nothing is done, nothing said; None from a perception service (a service started from the code
 before this): said once ("restart it"), nothing sent.
 
-**When** (`ChatCheck.run`): at a hunt's start (`hunt`, `tour`, `probe run`: gamelab.__main__'s _hunter,
+**When** (`ChatCheck.run`): at a hunt's start (`hunt`, `tour`: gamelab.__main__'s _hunter,
 Hunter.collapse_chat, before her stat window's read: the box hides monsters its quiet moment looks for; `loop`: whether
 a hunt loop follows, `tour --loop`), once a run:
 1. looks until one tells, QUIET_S at most. Collapsed: said, nothing more. At another client size (or no frame): said at
@@ -28,7 +28,7 @@ a hunt loop follows, `tour --loop`), once a run:
    once (nothing moves her for it, and standing there it would come to her); no such look in QUIET_S, put off. Put off
    (or not told, or no look at all: LookLost) in the hunt loop (`tour --loop`, `--grind`), it's raised again (ChatDue,
    from Hunter.health_check) at the first quiet look DEFER_GAP_S or more later that tells the box, that look its
-   first, DEFERS_MAX times at the most, then left so this run; elsewhere (`hunt kill`, a plain `tour`, `probe run`:
+   first, DEFERS_MAX times at the most, then left so this run; elsewhere (`hunt kill`, a plain `tour`:
    `loop` False) left so at once, said. Every look asks the safety stop (her HP watch's due), as her stat window's do.
 3. her chat key (`chat_key`: CHAT+'s in her remembered key bindings, else ', CHAT+'s in her key bindings of
    2026-10-28; never one of her own keys, Esc, the backslash or the reserved keys) tapped once, through the player

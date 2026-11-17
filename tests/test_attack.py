@@ -275,7 +275,7 @@ def test_off_level_a_star_needs_more_room_the_smaller_the_monster():
 def test_between_her_level_and_60_below_her_decisions_keep_to_the_old_ramp(monkeypatch):
     # 42 below her (0 -> 1) the search picks a pig from 71, an Orange Mushroom from 33, a slime from 97, but the
     # only throws logged there missed pigs 124-125 off and an Orange Mushroom 91 off. Her decisions keep to the
-    # old ramp there (126) until a probe settles it; the search alone with the switch off. 60 below, and above
+    # old ramp there (126) while it's unsettled in game; the search alone with the switch off. 60 below, and above
     # her, the search alone either way: 42 above her a pig is picked from 31, its feet just under the first
     # window's top (44).
     assert reach.ramp_dx(42) == 126 and reach.ramp_dx(15) == reach.ramp_dx(60) == reach.ramp_dx(-42) == 0
@@ -289,7 +289,7 @@ def test_between_her_level_and_60_below_her_decisions_keep_to_the_old_ramp(monke
 
 def test_the_claw_is_a_model_of_stances_their_cut_and_a_level_gate():
     # reach.CLAW is the client's (the two stabs, cut to 65 ahead); another model is tried without changing it,
-    # as the probes' scorer does. The one box reach had until 2026-10-20 (90 ahead, 17 below to 62 above her
+    # as the probes' scorer did until S0. The one box reach had until 2026-10-20 (90 ahead, 17 below to 62 above her
     # feet, on her level only) swipes a pig out to 124 on her level and none 20 below; the throw's swings, cut
     # to 65, reach a pig 60 below in one stance of three (swingO2, down to 17 below her feet), the stabs never.
     old = reach.Claw((("swing", ((-90, -62), (0, 17))),), 90, level=reach.LEVEL)
@@ -643,7 +643,7 @@ def test_her_decisions_take_a_monster_on_its_own_platform_by_its_id():
     assert reach.wall_to(alone, -190, 500, pig) is None
 
 
-def test_walls_block_can_be_switched_off_for_probes(monkeypatch):
+def test_walls_block_can_be_switched_off(monkeypatch):
     model, a, b, c = step_map()
     monkeypatch.setattr(reach, "WALLS_BLOCK", False)
     assert reach.wall_in_way(a, 100, 500, 300) is None and reach.can_hit(a, 100, 500, target(300, 440, platform=b.id))
@@ -652,7 +652,7 @@ def test_walls_block_can_be_switched_off_for_probes(monkeypatch):
 
 
 def test_spots_are_worked_out_again_when_walls_are_switched(monkeypatch):
-    """spots keeps its answers per map, platform and wall switch (reach.WALLS_BLOCK): a probe that switches
+    """spots keeps its answers per map, platform and wall switch (reach.WALLS_BLOCK): a test that switches
     what stops a star gets the spots of its own rule, and switched back, the ones before."""
     model, a, b, c = step_map()
     on = spots.spots(model, b.id)
@@ -665,9 +665,9 @@ def test_spots_are_worked_out_again_when_walls_are_switched(monkeypatch):
 
 
 def test_spots_are_worked_out_again_when_reach_s_other_answers_are_switched(monkeypatch):
-    """The spots go by the line terrain stops (reach.LINE) and by what the attack picks (the search's window,
-    the claw, the old ramp) too, which the probes' tests switch for their worlds: switched, spots answers as
-    worked out afresh, and switched back, as before."""
+    """The spots go by the line terrain stops (reach.LINE) and by what the attack picks (the search's window, the claw,
+    the old ramp) too, which a test switches for its world (attack.magic.apply switches most of them for the magician;
+    the probes' tests did until S0): switched, spots answers as worked out afresh, and switched back, as before."""
     model, a, b, c = step_map()
     v83 = spots.spots(model, a.id)
     monkeypatch.setattr(reach, "LINE", "level")  # from C down at A, its own floor no longer stops the line close in
@@ -692,7 +692,7 @@ def test_she_doesnt_throw_at_or_walk_for_a_monster_behind_a_wall_of_her_group(mo
     # Where to shoot B from: nothing of it from A (by distance, from 111 sideways for a pig 60 above: 189 of
     # its 200 units).
     assert spots.coverage(b, 100, 500, a) == 0 and spots.coverage(b, 100, 500) == pytest.approx(0.945)
-    # With the rule off (an in-game probe), as before.
+    # With the rule off (reach.WALLS_BLOCK False), as before.
     monkeypatch.setattr(reach, "WALLS_BLOCK", False)
     assert decide(100, 500, a, up, []) == ("throw", RIGHT) and stance(100, 500, a, [up]) == ("throw", RIGHT)
 
@@ -876,7 +876,7 @@ def test_a_monster_the_attack_takes_first_whose_star_is_stopped_shields_those_be
     assert stance(10, 500, a, [under], around=[up, under]) == ("wait",)
     # In the same band they'd take the stars by turns: no shield.
     assert reach.shielded(a, 10, 500, target(180, 560, platform=low.id), [target(235, 440, platform=b.id)]) is None
-    # Off (an in-game probe), as before.
+    # Off (reach.WALLS_BLOCK False), as before.
     monkeypatch.setattr(reach, "WALLS_BLOCK", False)
     assert reach.can_hit(a, 10, 500, under, others=[up, under])
 

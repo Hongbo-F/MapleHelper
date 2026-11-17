@@ -436,7 +436,7 @@ def test_only_a_hunting_command_claims_the_entry(tmp_path, monkeypatch):
     for command in ("stats", "keys", "pet"):
         cli._record(command, 1)
         assert not paths.HUNT.exists()
-    for command in ("tour", "hunt-kill", "probe-x", "nav", "nav-park"):
+    for command in ("tour", "hunt-kill", "nav", "nav-park"):
         cli._record(command, 1)
         assert json.loads(paths.HUNT.read_text())["command"] == command
         paths.HUNT.unlink()

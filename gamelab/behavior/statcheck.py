@@ -3,7 +3,7 @@ window rather than a prior until her touches fit it. The user, 2026-10-28 ~18:20
 reserve at DEF 0, 453 HP of 840 on Tree Dungeon, until 8 touches are kept): "You can open character stats panel to
 check the defense".
 
-**When** (`StatCheck.due`): at a hunt's start (`hunt`, `tour`, `probe run`: gamelab.__main__'s _hunter, Hunter.read_stats,
+**When** (`StatCheck.due`): at a hunt's start (`hunt`, `tour`: gamelab.__main__'s _hunter, Hunter.read_stats,
 after her max HP is read), if her DEF isn't known from the window this session (bootstrap.HerStats.window_due: none read,
 read at another level, in another session of the perception service or over SESSION_S ago, her newest touches since
 not fitting it), and only
@@ -348,7 +348,7 @@ class StatCheck:
             loop: bool | None = None) -> Outcome:
         """A read (the module's doc), if it's due (else "skipped", said once). `at_start`: a hunt's start (put off
         there, it's tried again only in the hunt loop); `loop`: whether a hunt loop follows the start (False: `hunt
-        kill`, a plain `tour`, `probe run`, where a read put off is not this run; kept for the run; None: as before, a
+        kill`, a plain `tour`, where a read put off is not this run; kept for the run; None: as before, a
         start's or the hunter's doubts_raise); `quiet` False: no quiet moment waited for (`gamelab stats --read`,
         whoever is at the PC watching); `force`: read whatever her stats file says. Raises StatWindowStop (the window
         may be open), SafetyStop (the HP watch, at every look) and client.LieDetectorAlarm (the player refuses its keys

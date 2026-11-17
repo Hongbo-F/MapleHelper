@@ -173,6 +173,10 @@ class DropLife:
                        # (another kill's drops landed where it lay)
 
 
+# The in-game probes whose looks were whole-screen (`probe run top-120`; behavior.probe, deleted in S0): a run of
+# theirs in old telemetry (its session's command `probe-<name>`) is read as before.
+WIDE_PROBES = frozenset({"top-120"})
+
 # --- reading the records ---------------------------------------------------------------------------------
 
 def looks(records: list[dict], model, corner, band: tuple[float, float], probe_wide: bool = False) -> list[Look]:

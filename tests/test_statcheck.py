@@ -142,7 +142,7 @@ def test_put_off_near_a_monster_and_not_waited_there():
 
 
 def test_put_off_where_no_hunt_loop_follows_is_not_this_run(monkeypatch):
-    """`loop` False at a start (gamelab.__main__'s _hunter: `hunt kill`, a plain `tour`, `probe run`, not `tour
+    """`loop` False at a start (gamelab.__main__'s _hunter: `hunt kill`, a plain `tour`, not `tour
     --loop`): a read put off is not this run, said so, not pending (the review of 2026-10-30, of the chat box's check,
     which had it from here: "again at a quiet moment in the hunt" was said where nothing tried again). `loop` None: as
     before (a start's put-off pending)."""

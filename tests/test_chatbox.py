@@ -474,7 +474,7 @@ def test_a_watch_broken_by_a_marked_look_starts_again(made):
 
 
 def test_where_no_hunt_loop_follows_a_put_off_is_left_so(made):
-    """The review's: at a start `loop` came out true always, so `hunt kill`, a plain `tour` and `probe run` said
+    """The review's: at a start `loop` came out true always, so `hunt kill` and a plain `tour` said
     "again at a quiet moment in the hunt" and nothing tried again, nor said it was left. With `loop` False (gamelab.
     __main__'s _hunter: not `tour --loop`): left so this run, said, its event sent."""
     h, c = made.make(Box(EXPANDED), quiet=("green-mushroom within 250 of her",), near=True)

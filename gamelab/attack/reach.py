@@ -27,14 +27,14 @@ room sideways, the more the farther off her level and the smaller the monster (`
 `body_of`): 60 below her an Orange Mushroom is picked from 113 units, a pig from 151, a slime from 177, a
 snail from 246; 60 above, a pig from 111, an Orange Mushroom from 113, a slime from 117, a snail from 126.
 The shot log and the live tours' telemetry agree with the search's shape and fit its floor; they lean
-to a lower top (SEARCH_TOP0), suggestively, not decisively, which `probe run top-60` settles. From a jump
+to a lower top (SEARCH_TOP0), suggestively, not decisively: unsettled (no in-game probe since S0). From a jump
 it doesn't fit (40 ms after the jump, stars killed snails 36-66 units away, closer than a search starting
 65 ahead picks), so an attack from a jump keeps to the area that does: a box fixed to her feet, as high as
 she is then (`in_area`), from AREA_DOWN below them to AREA_UP above, STAR_RANGE ahead. A jump throw's attack
 keyed 100 ms after the jump started 42-49 units up, its area over a snail (24-26 tall): in 45 jump-throws
 at snails 3-77 units away on 2026-10-19, at most one hurt the snail, and the monsters on the platform 60
 above took the stars. RustMS's port of the v83 client has no case for the air: the claw and the search as
-from the ground, from as high as she is, which picks no snail 35-85 off from 21-26 up (`probe run air` weighs
+from the ground, from as high as she is, which picks no snail 35-85 off from 21-26 up (unsettled between
 the two; the simulator's world has either, sim.world.AIR_PICK). Since 2026-10-25 the area reaches to the first
 window's top over her feet (44), and past it the search's own windows from where her feet are then pick too
 (`air_takes`, AIR_SEARCH): they widen with the distance, so a monster on a platform above is hit from high in the
@@ -130,14 +130,14 @@ SEARCH_TOP0 = SHOT_H + SEARCH_START // SEARCH_SPREAD    # 44: ... to this far. R
                      # logs lean to a lower top: fitted to the shot log and the telemetry it came out 21 (a pig
                      # 60 above her picked from 191 units, not 111), but cleaned fairly the lean is 2-5
                      # log-likelihood. As independent throws that would rule 44 out (the probes' scorer's 95%
-                     # bound is 1.92), but its 10-14 throws (60 above her, 150-191 off) are four episodes (3 -> 1
+                     # bound was 1.92), but its 10-14 throws (60 above her, 150-191 off) are four episodes (3 -> 1
                      # twice, 13 -> 12, 22 -> 21), whose throws go together: all four leaning the same way is 1 in
                      # 16 by chance (p 0.06, one-sided), and in the shot log, without any one of them the lean is
                      # 1-3.5. Suggestive, not decisive; tops 17-28 fit alike. Too high a top has her throw at
                      # monsters above her that the star doesn't take; too low, skip them, and count on stars at
                      # monsters past them that they take.
-                     # Unmeasured in game: throws from 13 at 12 (60 above her), 110-200 units off, settle it
-                     # (`python -m gamelab probe run top-60`, then `probe score`); this is the one number to
+                     # Unmeasured in game: throws from 13 at 12 (60 above her), 110-200 units off, would settle it
+                     # (unsettled: no in-game probe since S0, its code in git before S0); this is the one number to
                      # change (to 21) if they find the lower top.
 BANDS = math.ceil((STAR_RANGE - SEARCH_START) / SEARCH_STEP)  # 17: the last one 15 wide
 LEVEL = 15           # within this of her height, a target counts as on her level
@@ -147,7 +147,7 @@ LEVEL = 15           # within this of her height, a target counts as on her leve
 # front wasn't logged then). Its
 # fit rests on the throws 60 off her level. So below her, between the two, her decisions keep at least to the
 # old ramp (ramp_dx: RAMP_NEAR on her level to RAMP_FAR 60 below, a pig 42 below from 126 instead of 71) until
-# a probe settles it (`python -m gamelab probe run below-42`, then `probe score`). False: the search alone.
+# throws there settle it (unsettled: no in-game probe since S0, its code in git before S0). False: the search alone.
 # Above her nothing goes against the search. On this map only 0 -> 1 is that far apart.
 RAMP_BELOW = True
 RAMP_NEAR = 90       # the old ramp's start, on her level (the claw's reach as it was taken then) ...
@@ -208,8 +208,8 @@ AIR_MODELS = ("search", "widening")
 # back from the kill misplaces where in a jump the attack came (6 of the 30 kills above her, all 61-133 above with
 # looks on the ground only, no model explains), the first was airborne 0.09 s on, the third's only look in the window
 # was airborne (as she lifted off), and the second has a single look; its shot logs' fit (the bands' floor and the
-# lean to 21) wasn't run again. What the probe (`python -m gamelab probe run top-60`, then `probe score`) would still
-# settle is that top: at 21 a pig 100 above her is picked from 357 off, not 271, and she'd throw from the ground at
+# lean to 21) wasn't run again. What a top-60 probe would still settle (unsettled: no in-game probe since S0)
+# is that top: at 21 a pig 100 above her is picked from 357 off, not 271, and she'd throw from the ground at
 # monsters above her that the star doesn't take, which the simulator, picking by the same windows, can't show (in a
 # world with 21, 34% of her throws from the ground hit nothing against 27% capped: README, Attacks from her jumps).
 # False: SHOT_UP's cap, 60 above her, as from the review until the user's choice.
@@ -231,7 +231,7 @@ AIR_MARGIN = 6       # how far into the area a body must reach for an attack fro
 # top is under 15 above them (walking, a pig more than 31 below her or an Orange Mushroom more than 40; flinching,
 # taller, more than 39 and 50). Before, the swings and stabO1 together (73-102 ahead, 17 below to 62 above her
 # feet, taken as 90 ahead on her level only) had a pig swiped out to 124. Unmeasured in game: how far off a pig
-# is still swiped (`python -m gamelab probe run claw-edge`, then `probe score`: a swipe takes 7-10% of a pig's or
+# is still swiped (unsettled: no in-game probe since S0; a swipe takes 7-10% of a pig's or
 # a slime's bar, a star 23-61%). Deciding by the body, not by the middle alone, cut the simulator's swipes by a
 # third (20 seeds, with the old swing).
 CLAW_FAR = 65
@@ -244,8 +244,8 @@ class Claw:
     """How the claw takes a monster up close: each attack takes one of its stances, each as likely, and the
     stance's box (`boxes`: (stance, (lt, rb)), as she faces left, lt.x its front) with its front cut to `far`
     ahead of her takes the nearest monster whose body reaches into it; with `level`, only one within that of
-    her height (the client has no such gate). CLAW is the client's; the probes' scorer (behavior.probe) keeps
-    the models it tells from it, and the simulator's world goes by whichever CLAW is."""
+    her height (the client has no such gate). CLAW is the client's; the probes' scorer (until S0) kept
+    the models it told from it, and the simulator's world goes by whichever CLAW is."""
     boxes: tuple
     far: float
     level: float | None = None
@@ -277,22 +277,22 @@ CLAW_MARGIN = 12     # kept past the claw's reach, for a monster walking at her 
 # how far below her feet the monster's top is (a walking pig 60 below, t 14: 1.5 e): from 2 at x 50 pigs on 4
 # under 254 off and slimes under 284 are out of reach, from 14 at x 690 pigs on 17 up to 238 off, and from 25 in
 # from either end every monster a star picks 60 below her. Unmeasured in game: where past her platform's end the
-# star gets through, which the user's report doesn't say (`python -m gamelab probe run step-down`, from 2 at x 50
-# at pigs on 4 200-310 off and slimes 230-340, and `hanging-wall`, from 14 at x 706 at pigs on 17 180-250 and
+# star gets through, which the user's report doesn't say (unsettled: no in-game probe since S0; throws from 2 at x 50
+# at pigs on 4 200-310 off and slimes 230-340, and from 14 at x 706 at pigs on 17 180-250 and
 # slimes 190-290: by the v83 line none under 254, 284, 215 and 241 off is hit, and beyond them as many as
-# anywhere; then `probe score`, which weighs the two lines on them, and shows the hits by how far off). SHOT_H is
+# anywhere, the two lines weighed on them by how far off the hits are, would settle it). SHOT_H is
 # the client's row, 28; the logs fit any height from 1 to 59 for the level line (on this map it matters only for
-# steps lower than 60, and there are none), and the step-up probe's jump throws and jump backs (the line 26 and 44
-# higher: `probe run step-up --style jump_throw`, `jump_back`) bracket it: from 4 at 2, a 60 step, stopped and
-# through put it at 16-34. Walls of group 0 stop a star from any group in RustMS's port alone (ShotPath.h:398; the
+# steps lower than 60, and there are none), and jump throws and jump backs from 4 at 2 (the line 26 and 44
+# higher; unsettled: no in-game probe since S0) would bracket it: a 60 step, the first stopped and the second
+# through would put it at 16-34. Walls of group 0 stop a star from any group in RustMS's port alone (ShotPath.h:398; the
 # v40 client's collisions have no such exception): left out, and on this map group 0 is the basin, where it would
 # change nothing. Ceilings (x2 < x1), which the walls' rule covers there too, aren't kept (none on this map).
 LINE = "v83"
 LINES = ("v83", "level")
 # Whether her decisions keep to what stops a star. Off, they throw at monsters behind such walls as before, so an
-# in-game probe can measure it (the shot log has the rule's verdict either way; the simulator's world keeps to the
-# rule regardless). The probes that measure it (behavior.probe: step-up, step-down, hanging-wall) switch it off
-# for their run.
+# in-game probe could measure it (the shot log has the rule's verdict either way; the simulator's world keeps to the
+# rule regardless). The probes made to measure it (step-up, step-down, hanging-wall: behavior.probe, deleted in S0)
+# switched it off for their run.
 WALLS_BLOCK = True
 # Where the line checked ends (the cornered study's R6, 2026-11-03): the client's own hit point as the stack takes it
 # (hit_point: the middle of where the shot's row crosses the monster's body, its frame's bounds about where it stands,
@@ -339,7 +339,7 @@ def spread(k: int) -> int:
 def window(k: int, top0: float | None = None, floor0: float | None = None) -> tuple[float, float]:
     """Band k's window: from how far above her feet (its floor) to how far (its top), SHOT_H - spread(k) to
     SHOT_H + spread(k) (12 - 5k to 44 + 5k). `top0`, `floor0`: the first window's edges, if not SEARCH_TOP0
-    and SEARCH_FLOOR0 (the probes' scorer tries others); the later windows open from them as the client's
+    and SEARCH_FLOOR0 (the probes' scorer tried others until S0); the later windows open from them as the client's
     do."""
     top0 = SEARCH_TOP0 if top0 is None else top0
     floor0 = SEARCH_FLOOR0 if floor0 is None else floor0
@@ -552,7 +552,7 @@ def attack_chances(bodies: list[tuple[float, float, float, float]], claw: Claw |
                    band: Band | None = None) -> list[tuple[float, float]]:
     """take_chances, each monster's chance of the claw's swipe and of the star apart: (swipe, star). `claw`:
     the claw's model (Claw), if not CLAW; `band`: the band of the star's search a body is picked in (None: not
-    picked), if not search_band's (the probes' scorer tries other windows)."""
+    picked), if not search_band's (the probes' scorer tried other windows until S0)."""
     claw = claw or CLAW
     bands = [search_band(*body_box(*b)) if band is None else band(b) for b in bodies]
     first = min((k for k in bands if k is not None), default=None)
@@ -750,8 +750,8 @@ def wall_between(platform: Platform | None, x: float, y: float, tx: float, rise:
     it goes down through. None if the star gets there. Her x is taken 1 unit inside her platform's ends, and
     `tx` inside the target's platform (`target`, if known): a monster is never past its platform's end, and
     one at the foot of a wall of her group that rises from its own platform's end (the basin's sides, from its
-    floor) isn't behind it. The level line runs SHOT_H above her feet (`shot_h`, if not: the probes' scorer
-    tries others) across to `tx`; the v83 line from there to the star's hit_point on the monster's body (inside
+    floor) isn't behind it. The level line runs SHOT_H above her feet (`shot_h`, if not: the old probes' scorer
+    tried others) across to `tx`; the v83 line from there to the star's hit_point on the monster's body (inside
     `target`, if known: _hit_on), and with `client` (CLIENT_HIT_POINT by default) where that one's clear, to the
     client's own hit point too where it isn't inside `target` (its body over the platform's end: past a wall rising
     from there, up close): its feet at map y `ty` (by default on `target` at tx, else at her height), `body` (how

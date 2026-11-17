@@ -403,7 +403,7 @@ def test_a_hunting_command_stopped_by_it_exits_with_its_own_code(monkeypatch, ca
     # `--low-hp` sets its threshold (None: her reserve), a share or HP, on every command that hunts; the rests' flags are
     # gone.
     p = cli.build_parser()
-    for argv in (["tour"], ["hunt", "clear"], ["probe", "run", "top-60"]):
+    for argv in (["tour"], ["hunt", "clear"]):
         assert p.parse_args(argv).low_hp is None and p.parse_args(argv + ["--low-hp", "0.5"]).low_hp == 0.5
         assert p.parse_args(argv + ["--low-hp", "300"]).low_hp == 300
     for gone in ("--rest-below", "--rest-avoid"):

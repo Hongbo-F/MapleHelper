@@ -102,7 +102,7 @@ FINISH_WALK = 150
 # bar's first drop 0.21-0.55 (control.actions.DAMAGE_SHOWS_MS, which the simulator now applies): the shot log, which
 # no decision reads, still goes by the release (to redo: README, Her throws at the dead).
 LANDS_FROM_S = (STAR_DELAY_MS - 50) / 1000
-SETTLED_S = 0.3    # (as probe.SETTLED_S) a target seen this long after its star was due, its bar as before: missed
+SETTLED_S = 0.3    # a target seen this long after its star was due, its bar as before: missed
 HURT = 0.02        # a bar this much lower than before is a hit
 KEYED_KEEP_S = 2.5  # s her throws are kept with their paths for the kills their gains tell of (FightState.keyed)
 # A monster her kill is bound to with no death seen yet (behavior.ledger.Ledger.unsure: drawn alive until her star
@@ -298,8 +298,8 @@ def clear(h: "Hunter", kinds=None, ground: set[int] | None = None, max_kills: in
     and before she waits on nothing (she used to leave monsters half hunted). Only those hurt by the
     look that saw the kill count reached: in the simulator's basin, where respawns never stop, there was
     always another, and the escort's fights in her way to drops ran out the trips. Not without
-    `finish_wounds`: a probe's fight off a monster close to her went on to finish the probe's own targets, its
-    throws outside the probe's log (behavior.probe._fight: its fights off one close and its clears of her platform).
+    `finish_wounds`: the escort's fights in transit (Escort.clear_way, clear_for: `finish` False) leave them, as
+    the in-game probes' fights off one close to her did until S0 (their throws outside the probe's log).
     Monsters of other kinds on her platform that come close are in her way, and fought too. With
     `far`, monsters (of `kinds`) on any platform in reach are fought too: her darts reach far, and
     their drops are left to the tour (looter.pending)."""

@@ -5,7 +5,7 @@ right (behavior.safety.HuntStop: the safety stop, her HP staying low, her pet's 
 darts, behavior.darts), the same way, from the stop; then whoever is at the PC is paged, and out of darts the rolling
 recording's last minutes are saved (`on_alarm`).
 
-Who does it: a running hunt (`hunt kill`, `hunt clear`, `nav`, `tour`, `tour --loop`, `probe run`: `on_alarm` around
+Who does it: a running hunt (`hunt kill`, `hunt clear`, `nav`, `tour`, `tour --loop`: `on_alarm` around
 it), which has the map, the danger model and the navigator. From the sighting the player refuses its plans, so its next
 key plan, or its next look (Hunter.look, a navigator's pass: client.check_alarm), raises client.LieDetectorAlarm; the
 retreat runs there, and the alarm goes on: the command stops (exit code 3) as before. With no hunt running nothing moves
