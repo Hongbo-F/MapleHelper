@@ -494,7 +494,7 @@ def check(a: Path, b: Path) -> int:
     ha, fa, ea = load(a)
     hb, fb, eb = load(b)
     if ha != hb:
-        print(f"heads differ: {[k for k in set(ha) | set(hb) if ha.get(k) != hb.get(k)]}")
+        print(f"heads differ: {sorted(k for k in set(ha) | set(hb) if ha.get(k) != hb.get(k))}")
     for x, y in zip(fa, fb):
         if x != y:
             keys = [k for k in set(x) | set(y) if x.get(k) != y.get(k)]
