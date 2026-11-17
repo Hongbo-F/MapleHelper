@@ -120,6 +120,16 @@ Topics (map units; producers build the records, ui.state folds them):
                                                                wide_age_ms, wide_age_drops_ms, busy, band_alone_*:
                                                                the searches' thread's. pass_hist, the passes
                                                                counted by the ms nearest each: from 2026-11-17)
+  plan      id, name, kind, n, at_ms, lead_ms, handoff_ms,     control.client.wait, each plan the key player
+            setup_ms, first_key_ms, key_overhead_ms, spliced,  played, as its result is read (from 2026-11-17;
+            problems                                           not the Lie Detector's), on time.perf_counter: ms
+                                                               from client.send called to the player taking it,
+                                                               from then to its clock's start less its lead, to
+                                                               its first key sent (None: none went), and that
+                                                               less the plan's own wait for it (lead_ms, at_ms:
+                                                               its first event's); spliced: handed over with
+                                                               client.splice (its clock the running plan's);
+                                                               problems: its result's
 """
 
 import atexit

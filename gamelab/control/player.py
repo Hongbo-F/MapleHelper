@@ -25,7 +25,8 @@ runs normally and talks to it through files. To keep that safe it only ever:
 - records the game's client area while a plan runs,
 - takes a plan that takes over from the running one (a splice: `{id}.splice` beside it, control.client.splice), checked
   as any plan and held to the alarm as any, at the moment it asks, the keys held then that it holds kept down,
-- writes results to gamelab/lab/outbox,
+- writes results to gamelab/lab/outbox, each played plan's with its times (from 2026-11-17, `clock`: when the plan was
+  taken, its clock started and its first key sent, on time.perf_counter, the client's `plan` record's: control.client),
 - writes its own telemetry (from 2026-11-17: gamelab/lab/telemetry/<time>-player.jsonl, its garbage collections and its
   process's CPU and memory once a minute, `_telemetry`) and, as every run's recorder does when its file is made (or goes
   on in a new part), deletes the oldest files there, any process's, until the rest take at most telemetry.KEEP_BYTES
@@ -746,7 +747,13 @@ class Player:
         window's), not stopped by the alarm it came in. A plan of a kind that goes with the alarm up (alarm.PLAN_KINDS)
         is held to the same with the alarm file up though this player hasn't seen the Lie Detector (`watch
         --lie-detector` raised it), its sighting the file's `at`: such a plan gets past the client's check of the file
-        (client.send), and had played as any, the game brought to the front while the test was being answered."""
+        (client.send), and had played as any, the game brought to the front while the test was being answered.
+        A plan played has its times in its result (`clock`, for the client's `plan` record): `asked` (the client's,
+        handed back), `taken` (the plan's `taken`, serve's claim of its file; else this call's start), `t0` (its clock's
+        start) and `first_key` (its first key sent; None if none was), all time.perf_counter's."""
+        taken = plan.get("taken")
+        if not isinstance(taken, (int, float)):  # (called directly, not by serve)
+            taken = time.perf_counter()
         during = self.alarm.is_set()
         kind = plan.get("kind")
         if during and kind not in PLAN_KINDS:
@@ -793,9 +800,15 @@ class Player:
         sent, held, problems = [], set(), []
         # The plan playing (a splice takes over from it: `{id}.splice`, control.client.splice), its clock's start, what it
         # sent and its problems; `pending`, a splice taken (its file claimed) to take over at its time; `answered`, the
-        # plans spliced away, answered as they're left.
-        cur = {"plan": plan, "t0": t0, "sent": sent, "problems": problems, "pending": None}
+        # plans spliced away, answered as they're left. `taken` and `first_key`: its times for its `clock`.
+        cur = {"plan": plan, "t0": t0, "sent": sent, "problems": problems, "pending": None, "taken": taken,
+               "first_key": None}
         halt = threading.Event() if during else self.alarm  # (let through with the alarm up: it plays on)
+
+        def clock() -> dict:
+            """The playing plan's times for its result (see `run`)."""
+            return {"asked": cur["plan"].get("asked"), "taken": cur["taken"], "t0": cur["t0"],
+                    "first_key": cur["first_key"]}
 
         def splice_taken():
             """A splice into the plan playing: the one taken already, or one waiting now, claimed and checked as any
@@ -808,6 +821,7 @@ class Player:
             claimed = path.with_suffix(".spliced")
             try:
                 path.replace(claimed)  # claimed: the client can't withdraw it any more (client.unsplice)
+                taken = time.perf_counter()  # (its `clock`'s)
                 new = _read_plan(claimed)
             except (OSError, ValueError):
                 return None
@@ -815,6 +829,7 @@ class Player:
                 claimed.unlink(missing_ok=True)
             new_id = "".join(ch for ch in str(new.get("id", "")) if ch.isalnum() or ch in "-_")[:64] or "spliced"
             new["id"] = new_id
+            new["taken"] = taken
             if (refused := self._splice_refusal(new, during)) is not None:
                 self.log(f"refused the splice {new_id} into {cur['plan']['id']}: {refused}")
                 _answer(INBOX / f"{new_id}.running", {"error": refused})
@@ -868,14 +883,14 @@ class Player:
             old = cur["plan"]["id"]
             late = round(max(0.0, now - at) * 1000, 1)
             result = {"sent": cur["sent"], "problems": cur["problems"] + [SPLICED],
-                      "spliced": {"to": new["id"], "at_ms": new.get("at_ms", 0), "late_ms": late}}
+                      "spliced": {"to": new["id"], "at_ms": new.get("at_ms", 0), "late_ms": late}, "clock": clock()}
             try:
                 _answer(INBOX / f"{old}.running", result)
             except OSError as e:
                 self.log(f"couldn't answer {old} (spliced): {e}")
             (INBOX / f"{old}.cancel").unlink(missing_ok=True)
             self.log(f"spliced {old} -> {new['id']} at {new.get('at_ms', 0)} ms ({late:.1f} ms late)")
-            cur.update(plan=new, t0=at, sent=[], problems=[], pending=None)
+            cur.update(plan=new, t0=at, sent=[], problems=[], pending=None, taken=new.get("taken"), first_key=None)
 
         def press_keys():
             i = 0
@@ -926,7 +941,10 @@ class Player:
                         if not (kind == "down" and name in held):  # (held already: a splice's held key, left down)
                             _press(self.allowed, name, kind == "down")
                             (held.add if kind == "down" else held.discard)(name)
-                    cur["sent"].append([round((time.perf_counter() - cur["t0"]) * 1000, 1), *event[1:]])
+                    now = time.perf_counter()
+                    cur["sent"].append([round((now - cur["t0"]) * 1000, 1), *event[1:]])
+                    if cur["first_key"] is None:  # (its `clock`'s: its SendInput, or its mouse move, done)
+                        cur["first_key"] = now
                     i += 1
                     continue
                 if cur["plan"].get("end_ms") is not None:  # the plan lasts this long (the next one follows on)
@@ -966,15 +984,17 @@ class Player:
                 _press(self.allowed, name, False)
             (INBOX / f"{cur['plan']['id']}.cancel").unlink(missing_ok=True)
             if cur["pending"] is not None:  # (taken, never reached: cut short first) answered, nothing pressed
-                new = cur["pending"][0]["id"]
+                pending, at = cur["pending"]
+                new = pending["id"]
+                never = {"asked": pending.get("asked"), "taken": pending.get("taken"), "t0": at, "first_key": None}
                 try:
-                    _answer(INBOX / f"{new}.running", {"sent": [], "problems": ["cancelled"]})
+                    _answer(INBOX / f"{new}.running", {"sent": [], "problems": ["cancelled"], "clock": never})
                 except OSError:
                     pass
                 (INBOX / f"{new}.cancel").unlink(missing_ok=True)
             (INBOX / f"{cur['plan']['id']}.splice").unlink(missing_ok=True)  # (one come too late: never taken)
         result = {"sent": cur["sent"], "problems": cur["problems"], "region": region, "scale": scale,
-                  "client": client_area}
+                  "client": client_area, "clock": clock()}
         if cur.get("trail"):
             result["trail"] = cur["trail"]
         if cur["plan"] is not plan:  # spliced: this is the last plan's result (serve answers it under its id)
@@ -1252,9 +1272,11 @@ def _serve(player: "Player", watchdog: "Watchdog", idle_since: float) -> None:
                 path.replace(running)  # claimed: from now on the client can't withdraw it, only cancel it
             except OSError:
                 continue  # withdrawn just now
+            taken = time.perf_counter()  # (its result's `clock`: Player.run)
             try:
                 plan = _read_plan(running)
                 plan["id"] = "".join(ch for ch in path.stem if ch.isalnum() or ch in "-_")[:64] or "plan"
+                plan["taken"] = taken
                 result = player.run(plan)
             except Exception as e:
                 result = {"error": f"{type(e).__name__}: {e}", "trace": traceback.format_exc()}

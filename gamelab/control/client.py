@@ -6,6 +6,11 @@ a moment of its own, the keys held then kept held (`splice`: the navigator's pla
 control.navigator.REPLAN). No plan goes out while the Lie Detector alarm is up (control.alarm), but the four kinds the
 player still takes then (alarm.PLAN_KINDS: her pet's food, her retreat's moves, the mini-game/Violetta cursor and the
 pass's OK click), sent with their `kind`.
+
+Every plan the player played is recorded as its result is read (from 2026-11-17: telemetry's `plan`, `wait`), from the
+time it was handed over (`asked`, written into the plan) to the player's own times in its result (`clock`: when it took
+the plan, started its clock and sent its first key), all on time.perf_counter, the PC's clock and not a process's own.
+The Lie Detector's plans (alarm.LIE_CURSOR, LIE_OK) go as they are, with no record.
 """
 
 import json
@@ -15,12 +20,14 @@ import uuid
 
 import numpy as np
 
+from .. import telemetry
 from ..paths import ALARM, INBOX, OUTBOX, PLAYER_INFO, PLAYER_LOG
 from .alarm import LIE_CURSOR, LIE_DETECTOR_ERROR, LIE_OK, PLAN_KINDS, RETREAT
 
 POLL_S = 0.01  # how often `wait` looks for the result
 LIE_CLICK_DOWN_AT, LIE_CLICK_HOLD = 1000, 80  # pressed (its pointer's trail done by then) and held, ms
 _KINDS: set[str] = set()  # plans sent with a kind, not answered yet: the alarm doesn't withdraw them (`wait`)
+_SENT: dict[str, dict] = {}  # plans handed over, not answered yet: what their `plan` record says of them (`_stamp`)
 SPLICED = "spliced"  # a plan's result's problem when another took over from it (`splice`)
 _SPLICES: dict[str, str] = {}  # a splice's plan id -> the plan it takes over from, until it's known taken or not (`taken`)
 _NEVER: set[str] = set()       # splices the player never took (withdrawn: `cancel`, `taken`)
@@ -76,6 +83,7 @@ def send(events=(), *, fps=0, duration_ms=0, crop=None, scale=1, focus=True, lea
     which goes out with the Lie Detector alarm up too, for the player to take or refuse by what the kind allows
     (player.alarm_refusal); any
     other plan is refused here then."""
+    asked = time.perf_counter()  # (its `plan` record's start: `_stamp`)
     if kind is None:
         check_alarm()
     elif kind not in PLAN_KINDS:
@@ -96,6 +104,7 @@ def send(events=(), *, fps=0, duration_ms=0, crop=None, scale=1, focus=True, lea
     if kind is not None:
         plan["kind"] = kind
         _KINDS.add(plan_id)
+    _stamp(plan_id, plan, asked, name, kind, spliced=False)
     tmp = INBOX / f"{plan_id}.tmp"
     tmp.write_text(json.dumps(plan), encoding="utf-8")
     tmp.replace(INBOX / f"{plan_id}.json")
@@ -183,6 +192,49 @@ def _plan_id(name: str) -> str:
     return f"{time.strftime('%H%M%S')}_{name}_{uuid.uuid4().hex[:4]}"[:64]
 
 
+def _stamp(plan_id: str, plan: dict, asked: float, name: str, kind: str | None, spliced: bool) -> None:
+    """When plan `plan_id` was handed over (`asked`: time.perf_counter() as `send` or `splice` was called), written into
+    it for the player to hand back (its result's `clock`), and kept here with what its `plan` record says of it until
+    its result is read (`wait`), or it's known never to come (withdrawn: `cancel`, `taken`, `splice`). The Lie
+    Detector's plans (alarm.LIE_CURSOR, LIE_OK) go as they are, with no record."""
+    if kind in (LIE_CURSOR, LIE_OK):
+        return
+    plan["asked"] = round(asked, 6)
+    events = plan["events"]
+    _SENT[plan_id] = {"asked": asked, "name": name, "kind": kind, "n": len(events),
+                      "at_ms": events[0][0] if events else None, "lead_ms": plan["capture"]["lead_ms"],
+                      "spliced": spliced}
+
+
+def _record(plan_id: str, sent: dict, result: dict) -> None:
+    """Plan `plan_id`'s `plan` telemetry record, its result read (`sent`: what `_stamp` kept of it). Only a plan the
+    player played has one: its result has the player's times (`clock`: control.player.Player.run), which a refusal and
+    a player started before 2026-11-17 don't. All are time.perf_counter readings, which subtract across processes (it's
+    the PC's clock, QueryPerformanceCounter's, with no origin of a process's own), in ms:
+    - handoff_ms: from `send` called to the player taking the plan's file (it looks at its inbox every 10 ms);
+    - setup_ms: from then to its clock's start less its lead (Player.run's checks before that: the alarm, the window);
+    - first_key_ms: from `send` called to its first key's SendInput (or mouse move) done; None if none went (cut short);
+    - key_overhead_ms: first_key_ms less the plan's own wait for it (its lead_ms, its first event's ms), what the
+      hand-off itself cost.
+    A splice's (`spliced`) clock starts at its time on the running plan's (`splice`'s at_ms), so its setup_ms and
+    key_overhead_ms aren't a hand-off's. A plan another took over from has `spliced` among its `problems`."""
+    clock = result.get("clock")
+    if not isinstance(clock, dict) or not telemetry.recording():
+        return
+
+    def ms(a, b) -> float | None:
+        number = (int, float)
+        return round((a - b) * 1000, 3) if isinstance(a, number) and isinstance(b, number) else None
+
+    asked, lead, at_ms = sent["asked"], sent["lead_ms"], sent["at_ms"]
+    setup, first_key = ms(clock.get("t0"), clock.get("taken")), ms(clock.get("first_key"), asked)
+    telemetry.emit("plan", id=plan_id, name=sent["name"], kind=sent["kind"], n=sent["n"], at_ms=at_ms, lead_ms=lead,
+                   handoff_ms=ms(clock.get("taken"), asked), setup_ms=None if setup is None else round(setup - lead, 3),
+                   first_key_ms=first_key,
+                   key_overhead_ms=None if first_key is None else round(first_key - lead - (at_ms or 0), 3),
+                   spliced=sent["spliced"], problems=result.get("problems", []))
+
+
 def can_splice() -> bool:
     """Whether the running player takes splices (`splice`): it says so in paths.PLAYER_INFO as it starts (control.
     player.serve; it removes the file as it stops), and its process is still there. A player started before that code
@@ -263,6 +315,7 @@ def splice(running_id: str, events=(), at_ms: int = 0, held=(), *, end_ms: int |
     yet. The player answers the running plan with the problem SPLICED (and `spliced`: the new id, at_ms, how late it
     took it) and the new one as any. A splice the player never took (the running plan was over first: its result has
     no SPLICED) is withdrawn with `unsplice`. Refused with the Lie Detector alarm up as `send` is (`kind` as its)."""
+    asked = time.perf_counter()  # (its `plan` record's start: `_stamp`)
     if kind is None:
         check_alarm()
     elif kind not in PLAN_KINDS:
@@ -276,6 +329,7 @@ def splice(running_id: str, events=(), at_ms: int = 0, held=(), *, end_ms: int |
     if kind is not None:
         plan["kind"] = kind
         _KINDS.add(plan_id)
+    _stamp(plan_id, plan, asked, name, kind, spliced=True)
     tmp = INBOX / f"{running_id}.splice.tmp"
     tmp.write_text(json.dumps(plan), encoding="utf-8")
     tmp.replace(INBOX / f"{running_id}.splice")
@@ -283,6 +337,7 @@ def splice(running_id: str, events=(), at_ms: int = 0, held=(), *, end_ms: int |
         if parent == running_id:
             del _SPLICES[child]
             _NEVER.add(child)
+            _SENT.pop(child, None)
     _SPLICES[plan_id] = running_id
     return plan_id
 
@@ -306,6 +361,7 @@ def taken(plan_id: str) -> bool | None:
         return True
     unsplice(parent)
     _NEVER.add(plan_id)
+    _SENT.pop(plan_id, None)
     return False
 
 
@@ -341,11 +397,13 @@ def cancel(plan_id: str) -> bool:
     parent = _SPLICES.get(plan_id)
     if parent is not None and unsplice(parent):
         _NEVER.add(plan_id)  # (`taken` reads the result of the plan it was to take over from, cut short now)
+        _SENT.pop(plan_id, None)
         cancel(parent)
         return True
     try:
         (INBOX / f"{plan_id}.json").unlink()  # the player renames plans it takes, so it's not started
         _KINDS.discard(plan_id)
+        _SENT.pop(plan_id, None)  # (withdrawn: no record)
         return True
     except FileNotFoundError:
         # It renames a plan to .running when it takes it, and deletes that only once its keys are let go
@@ -364,12 +422,14 @@ def cut_running() -> None:
 
 
 def wait(plan_id: str, timeout: float = 120) -> dict:
-    """The result of a plan sent with `send` (frames included if recorded)."""
+    """The result of a plan sent with `send` (frames included if recorded), recorded as it's read if the player played
+    it (telemetry's `plan`: `_record`)."""
     plan_path = INBOX / f"{plan_id}.json"
     result_path = OUTBOX / f"{plan_id}.json"
     frames_path = OUTBOX / f"{plan_id}.npz"
     kind = plan_id in _KINDS  # sent with a kind: the player decides, the alarm up or not
     _KINDS.discard(plan_id)
+    sent = _SENT.pop(plan_id, None)  # (what its record says of it; dropped here too if no result comes)
     end = time.monotonic() + timeout
     while not result_path.exists():
         if plan_path.exists() and ALARM.exists() and not kind:  # not taken yet, and it would only be refused (or
@@ -384,6 +444,8 @@ def wait(plan_id: str, timeout: float = 120) -> dict:
     result_path.unlink(missing_ok=True)
     # The plan is over: a cancel the player didn't use up (it came as the plan ended) would stay for good.
     (INBOX / f"{plan_id}.cancel").unlink(missing_ok=True)
+    if sent is not None:
+        _record(plan_id, sent, result)
     if "error" in result:
         frames_path.unlink(missing_ok=True)
         error = str(result["error"])
