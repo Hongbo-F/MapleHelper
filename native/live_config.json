@@ -1,0 +1,2964 @@
+{
+ "code": {
+  "code_id": null,
+  "commit": "0b5dc66cb83bcfc290514296b2784c7daaab45ac"
+ },
+ "config_toml": {
+  "capture.fence": true,
+  "capture.method": "dxgi",
+  "characters.default": null,
+  "perception.scene": true
+ },
+ "env": [
+  {
+   "default": "D:/MapleHelper-scratch/baselines",
+   "fate": "keep (offline)",
+   "kind": "path",
+   "live": {},
+   "means": "the harness's baseline cache (sim.baseline.ROOT)",
+   "name": "GAMELAB_BASELINES",
+   "read_at": [
+    "gamelab/sim/baseline.py:53"
+   ]
+  },
+  {
+   "default": null,
+   "fate": "keep (offline)",
+   "kind": "path",
+   "live": {},
+   "means": "the script that fills a base's missing seeds (sim.harness ab --fill)",
+   "name": "GAMELAB_BASE_FILL",
+   "read_at": [
+    "gamelab/sim/harness.py:1792",
+    "gamelab/sim/harness.py:1960"
+   ]
+  },
+  {
+   "default": null,
+   "fate": "setting (S1 [hunt] character)",
+   "kind": "run",
+   "live": {
+    "tour/magician": "magician",
+    "tour/thief": "thief"
+   },
+   "means": "who plays (--character sets it; child processes inherit it)",
+   "name": "GAMELAB_CHARACTER",
+   "read_at": [
+    "gamelab/character.py:293",
+    "gamelab/character.py:299",
+    "gamelab/character.py:315",
+    "gamelab/localization/service.py:220"
+   ]
+  },
+  {
+   "default": null,
+   "fate": "keep (internal)",
+   "kind": "internal",
+   "live": {},
+   "means": "a command line carried into a start through WMI (localization.service)",
+   "name": "GAMELAB_CMD",
+   "read_at": [
+    "gamelab/localization/service.py:244"
+   ]
+  },
+  {
+   "default": null,
+   "fate": "keep (internal)",
+   "kind": "internal",
+   "live": {},
+   "means": "the folder of a start through WMI (localization.service)",
+   "name": "GAMELAB_DIR",
+   "read_at": [
+    "gamelab/localization/service.py:245"
+   ]
+  },
+  {
+   "default": null,
+   "fate": "keep (offline)",
+   "kind": "offline",
+   "live": {},
+   "means": "her stats as measured, not config.toml's (the tests, goldens, harness, latency and soak set it)",
+   "name": "GAMELAB_FIXED_STATS",
+   "read_at": [
+    "gamelab/character.py:301",
+    "gamelab/character.py:317",
+    "gamelab/character.py:334",
+    "gamelab/character.py:369",
+    "gamelab/character.py:382",
+    "gamelab/sim/baseline.py:161"
+   ]
+  },
+  {
+   "default": "D:/MapleHelper-scratch/golden-clips",
+   "fate": "keep (offline)",
+   "kind": "path",
+   "live": {},
+   "means": "the replay goldens' clips (sim.replay)",
+   "name": "GAMELAB_GOLDEN_CLIPS",
+   "read_at": [
+    "gamelab/sim/replay.py:82"
+   ]
+  },
+  {
+   "default": "0",
+   "fate": "keep (live trial pending)",
+   "kind": "switch",
+   "live": {},
+   "means": "'1': her throws from the ground that take nothing go from a jump (attack.stance)",
+   "name": "GAMELAB_HOP_UP",
+   "read_at": [
+    "gamelab/attack/stance.py:1576"
+   ]
+  },
+  {
+   "default": "0",
+   "fate": "keep (live trial pending)",
+   "kind": "switch",
+   "live": {},
+   "means": "'1': her unsure attacks up close weigh a jump aside (attack.stance)",
+   "name": "GAMELAB_JUMP_ASIDE",
+   "read_at": [
+    "gamelab/attack/stance.py:1571"
+   ]
+  },
+  {
+   "default": "1",
+   "fate": "freeze",
+   "kind": "switch",
+   "live": {},
+   "means": "'0': her drops without the loot chain (behavior.lootchain)",
+   "name": "GAMELAB_LOOT_CHAIN",
+   "read_at": [
+    "gamelab/behavior/lootchain.py:34"
+   ]
+  },
+  {
+   "default": null,
+   "fate": "keep (offline)",
+   "kind": "tests",
+   "live": {},
+   "means": "no push or text from the lab's own files (tests/conftest.py sets it)",
+   "name": "GAMELAB_NO_PUSH",
+   "read_at": [
+    "gamelab/control/notify.py:61"
+   ]
+  },
+  {
+   "default": "",
+   "fate": "keep (offline)",
+   "kind": "tests",
+   "live": {},
+   "means": "a test whose saved data is missing skips, not fails (tests/testdata.py)",
+   "name": "GAMELAB_NO_TESTDATA",
+   "read_at": [
+    "tests/testdata.py:117"
+   ]
+  },
+  {
+   "default": "",
+   "fate": "keep (offline)",
+   "kind": "run",
+   "live": {},
+   "means": "'saved': a command reaches the perception service on saved frames (perceive --frames)",
+   "name": "GAMELAB_PERCEIVE",
+   "read_at": [
+    "gamelab/localization/service.py:149"
+   ]
+  },
+  {
+   "default": null,
+   "fate": "keep (offline)",
+   "kind": "path",
+   "live": {},
+   "means": "the replays' cache (sim.replay)",
+   "name": "GAMELAB_REPLAYS",
+   "read_at": [
+    "gamelab/sim/replay.py:266"
+   ]
+  },
+  {
+   "default": null,
+   "fate": "keep (offline)",
+   "kind": "path",
+   "live": {},
+   "means": "where the review pages go (ui.review, tools/review_pages)",
+   "name": "GAMELAB_REVIEW_ROOT",
+   "read_at": [
+    "gamelab/ui/review.py:35",
+    "tools/review_pages/common.py:19"
+   ]
+  },
+  {
+   "default": null,
+   "fate": "keep (offline)",
+   "kind": "path",
+   "live": {},
+   "means": "the review pages' work data (tools/review_pages)",
+   "name": "GAMELAB_REVIEW_WORK",
+   "read_at": [
+    "tools/review_pages/common.py:25"
+   ]
+  },
+  {
+   "default": "1",
+   "fate": "freeze",
+   "kind": "switch",
+   "live": {},
+   "means": "'0': the planner without the whole screen (behavior.targeting, behavior.ledger)",
+   "name": "GAMELAB_SCREEN",
+   "read_at": [
+    "gamelab/behavior/ledger.py:462",
+    "gamelab/behavior/targeting.py:82"
+   ]
+  },
+  {
+   "default": "0",
+   "fate": "keep (live trial pending)",
+   "kind": "switch",
+   "live": {},
+   "means": "stay or go: '0' neither, 'land' a trip's landings asked, 'go' her round weighed against the screen, '1' both (behavior.targeting)",
+   "name": "GAMELAB_STAY_OR_GO",
+   "read_at": [
+    "gamelab/behavior/targeting.py:89"
+   ]
+  },
+  {
+   "default": "0.5",
+   "fate": "keep (live trial pending)",
+   "kind": "number",
+   "live": {},
+   "means": "the weight of what she never got to, counted as taken (behavior.patrol)",
+   "name": "GAMELAB_TAKE_WEIGHT",
+   "read_at": [
+    "gamelab/behavior/patrol.py:241"
+   ]
+  },
+  {
+   "default": "1",
+   "fate": "freeze",
+   "kind": "switch",
+   "live": {},
+   "means": "'0': the grind's fights without the target-first planner (behavior.targeting, behavior.ledger)",
+   "name": "GAMELAB_TARGET",
+   "read_at": [
+    "gamelab/behavior/ledger.py:462",
+    "gamelab/behavior/targeting.py:76"
+   ]
+  },
+  {
+   "default": "1",
+   "fate": "keep (offline)",
+   "kind": "sim",
+   "live": {},
+   "means": "'0': the set-piece scenarios don't force the planner on (behavior.targeting)",
+   "name": "GAMELAB_TARGET_SETPIECE",
+   "read_at": [
+    "gamelab/behavior/targeting.py:97"
+   ]
+  },
+  {
+   "default": null,
+   "fate": "keep (offline)",
+   "kind": "tests",
+   "live": {},
+   "means": "the folders the tests' saved data is looked for in (tests/testdata.py)",
+   "name": "GAMELAB_TESTDATA",
+   "read_at": [
+    "tests/testdata.py:73"
+   ]
+  },
+  {
+   "default": null,
+   "fate": "keep (offline)",
+   "kind": "path",
+   "live": {},
+   "means": "the captures the web page's TLS view reads (ui.tls)",
+   "name": "GAMELAB_TLS_ROOT",
+   "read_at": [
+    "gamelab/ui/tls/__init__.py:34"
+   ]
+  }
+ ],
+ "flags": [
+  {
+   "at": "gamelab/attack/reach.py:179",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.attack.reach.AIR_SEARCH",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/attack/reach.py:322",
+   "category": "sim",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.attack.reach.CLIENT_HIT_POINT",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "sim": [
+     "gamelab/sim/harness.py:395 ((module, name, value) table entry: False)"
+    ],
+    "test": 8
+   }
+  },
+  {
+   "at": "gamelab/attack/reach.py:152",
+   "category": "runtime",
+   "default": true,
+   "freeze": "per character (S7a)",
+   "id": "gamelab.attack.reach.RAMP_BELOW",
+   "live": {
+    "magician": false,
+    "thief": true
+   },
+   "live_source": "magic.swaps",
+   "scope": "live",
+   "set_by": {
+    "runtime": [
+     "gamelab/attack/magic.py:61 ({(module, name): value} table entry: False)"
+    ],
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/attack/reach.py:216",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.attack.reach.UP_BY_SEARCH",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/attack/reach.py:296",
+   "category": "runtime",
+   "default": true,
+   "freeze": "per character (S7a)",
+   "id": "gamelab.attack.reach.WALLS_BLOCK",
+   "live": {
+    "magician": false,
+    "thief": true
+   },
+   "live_source": "magic.swaps",
+   "scope": "live",
+   "set_by": {
+    "runtime": [
+     "gamelab/attack/magic.py:61 ({(module, name): value} table entry: False)"
+    ],
+    "test": 5
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:382",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.attack.stance.BESIDE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:204",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.attack.stance.CLAWED_AIR",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:212",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.attack.stance.CLAWED_CLOSE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:353",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.attack.stance.ESCAPE_STEPS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:172",
+   "category": "runtime",
+   "default": true,
+   "freeze": "per character (S7a)",
+   "id": "gamelab.attack.stance.ESCAPE_UP",
+   "live": {
+    "magician": false,
+    "thief": true
+   },
+   "live_source": "magic.swaps",
+   "scope": "live",
+   "set_by": {
+    "runtime": [
+     "gamelab/attack/magic.py:66 ({(module, name): value} table entry: False)"
+    ]
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:344",
+   "category": "runtime",
+   "default": true,
+   "freeze": "per character (S7a)",
+   "id": "gamelab.attack.stance.FIGHT_CLEAR",
+   "live": {
+    "magician": false,
+    "thief": true
+   },
+   "live_source": "magic.swaps",
+   "scope": "live",
+   "set_by": {
+    "runtime": [
+     "gamelab/attack/magic.py:75 ({(module, name): value} table entry: False)"
+    ],
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:365",
+   "category": "sim",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.attack.stance.FIRST_TO_REACH",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "sim": [
+     "gamelab/sim/harness.py:396 ((module, name, value) table entry: False)",
+     "gamelab/sim/harness.py:397 ((module, name, value) table entry: False)"
+    ],
+    "test": 7
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:109",
+   "category": "runtime",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.attack.stance.JUMP_THROW_SNAILS",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "magic.swaps",
+   "scope": "live",
+   "set_by": {
+    "runtime": [
+     "gamelab/attack/magic.py:63 ({(module, name): value} table entry: False)"
+    ],
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:266",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.attack.stance.PACE_STOP",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:154",
+   "category": "runtime",
+   "default": true,
+   "freeze": "per character (S7a)",
+   "id": "gamelab.attack.stance.PASSING_JUMPS",
+   "live": {
+    "magician": false,
+    "thief": true
+   },
+   "live_source": "magic.swaps",
+   "scope": "live",
+   "set_by": {
+    "runtime": [
+     "gamelab/attack/magic.py:63 ({(module, name): value} table entry: False)"
+    ]
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:255",
+   "category": "runtime",
+   "default": true,
+   "freeze": "per character (S7a)",
+   "id": "gamelab.attack.stance.POINT_BLANK",
+   "live": {
+    "magician": false,
+    "thief": true
+   },
+   "live_source": "magic.swaps",
+   "scope": "live",
+   "set_by": {
+    "runtime": [
+     "gamelab/attack/magic.py:70 ({(module, name): value} table entry: c.policy.close_quarters == 'claw')"
+    ],
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:1427",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.attack.stance.ROOM_LINE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:123",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.attack.stance.SNAIL_FAR_END",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:176",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.attack.stance.TOUCHER_FIRST",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/attack/stance.py:271",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.attack.stance.WALK_AT",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/attack/stance.py:187",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.attack.stance.WOUNDS_FIRST",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/attacks.py:183",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.attacks.DEAD_CHOICE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/behavior/attacks.py:230",
+   "category": "never",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.behavior.attacks.WAIT_FIRST",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/damage.py:52",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.damage.THREADED",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/fight.py:1132",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.fight.AWAY_ONLY",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/fight.py:1006",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.fight.FLINCH",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/fight.py:533",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.fight.HIDDEN_WALKS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/fight.py:1007",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.fight.HOLD_HIT_SHOWN",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/fight.py:855",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.fight.JITTER_ALL",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/fight.py:69",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.fight.JUMP_SHOTS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/fight.py:83",
+   "category": "never",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.behavior.fight.MEET_JUMP_SHOTS",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/fight.py:679",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.fight.MID_MEETS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/fight.py:1138",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.fight.MOVE_LIMITS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/fight.py:690",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.fight.OWN_PRICES",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/grind.py:107",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.behavior.grind.BACK",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/grind.py:122",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.grind.HP_BY_TOUCHES",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/grind.py:132",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.grind.STAY_NET",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/behavior/hunt.py:272",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.hunt.BESIDE_GUARDS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/hunt.py:273",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.hunt.EXP_FIRST",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/hunt.py:282",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.hunt.FAR_DROPS_LOOK",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/hunt.py:331",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.behavior.hunt.PET_LOOT",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 3
+   }
+  },
+  {
+   "at": "gamelab/behavior/hunt.py:309",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.behavior.hunt.PLAYER_PILES",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/hunt.py:381",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.hunt.RESPAWN_GUARD",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/hunt.py:215",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.hunt.STUCK_CHECKS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/hunt.py:234",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.hunt.UNSEEN_ATTACK",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/hunt.py:221",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.hunt.UNSEEN_FIGHTS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/hunter.py:155",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.hunter.LAST_LOOK",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/hunter.py:160",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.hunter.STARS_CHECKED",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/hunter.py:109",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.hunter.STOP_ON_LOOK",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/hunter.py:131",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.hunter.TOP_RATE_ABOVE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/keycheck.py:153",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.keycheck.JUMPS_JUDGED",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/keycheck.py:177",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.keycheck.MISSES_READ",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/keycheck.py:159",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.keycheck.UNHURT_JUDGED",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/ledger.py:134",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.ledger.HELD_AGE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/ledger.py:157",
+   "category": "never",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.behavior.ledger.KIND_ANY",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/ledger.py:150",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.ledger.PLAYER_KILLS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/looting.py:166",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.behavior.looting.PLAYER_PILES",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/looting.py:94",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.behavior.looting.STANDING_ONLY",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/patrol.py:346",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.patrol.CENSUS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/behavior/presence.py:75",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.presence.EVIDENCE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/presence.py:72",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.presence.OVER_SEEN",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/retreat.py:122",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.retreat.DODGE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/retreat.py:131",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.retreat.OVERHEAD",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/behavior/retreat.py:92",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.retreat.ROPES",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/retreat.py:140",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.behavior.retreat.STOP_REFUGES",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/behavior/targeting.py:66",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.behavior.targeting.CASTS_TOO",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/actions.py:136",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.actions.AIR_TURN",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/control/mover.py:66",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.mover.DROP_AT_SPOT",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:490",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.AROUND_ALL",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:714",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.ARRIVE_STAND",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:734",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.BLOCK_MEMORY",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:736",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.BLOCK_NO_WAIT",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:489",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.BUDGET_FROM_BLOCK",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:539",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.CLIMB_LOOK",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:198",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.CLIMB_ON",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:502",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.CONTACT",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:232",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.DROP_RELOOK",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:473",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.EVADE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 3
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:655",
+   "category": "sim",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.HANG_LONGER",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "sim": [
+     "gamelab/sim/harness.py:480 ((module, name, value) table entry: False)",
+     "gamelab/sim/harness.py:482 ((module, name, value) table entry: True)"
+    ],
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:696",
+   "category": "sim",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.HANG_TAKE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "sim": [
+     "gamelab/sim/harness.py:481 ((module, name, value) table entry: False)",
+     "gamelab/sim/harness.py:483 ((module, name, value) table entry: True)"
+    ],
+    "test": 3
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:168",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.IMMUNE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:176",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.IMMUNE_RECHECK",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:392",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.KNOCK_REPLAN",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:405",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.KNOCK_STILL",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:429",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.LANDING_CLEAR",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:430",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.LANDING_WALK",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:109",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.LAST_SHOT",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:440",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.MEET_WALK",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:737",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.PASS_AVOID",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:723",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.PASS_WINDOW",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:187",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.POST_HIT",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:537",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.QUEUE_CHECK",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:447",
+   "category": "never",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.QUEUE_SPREAD",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:315",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.REACT",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:480",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.REFUGE_MOVES",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:741",
+   "category": "never",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.REFUGE_WORTH",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:350",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.REPLAN",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:218",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.ROPE_CUT",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:224",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.ROPE_DROP",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:568",
+   "category": "sim",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.ROPE_HANG",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "sim": [
+     "gamelab/sim/harness.py:484 ((module, name, value) table entry: False)"
+    ],
+    "test": 4
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:213",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.ROPE_TOP",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:488",
+   "category": "never",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.SAFE_PASS",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:384",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.SPLICE_PHYSICS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:501",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.STAND_WINDOW",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:748",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.TOUCHER_ALL",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:749",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.TOUCHER_STAND",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/navigator.py:163",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.TOUCH_CUTS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:513",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.UNSEEN_AVOID",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:286",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.UNSEEN_TRIPS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:521",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.WATCH_MOVES",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/control/navigator.py:487",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.navigator.WORTH_WAIT",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/control/player.py:87",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.control.player.AUTO_RESUME",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/localization/camreg.py:68",
+   "category": "latch",
+   "default": false,
+   "freeze": "no (state)",
+   "id": "gamelab.localization.camreg._tried",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "state latch",
+   "scope": "live",
+   "set_by": {
+    "runtime": [
+     "gamelab/localization/camreg.py:101 (global in lib())"
+    ]
+   }
+  },
+  {
+   "at": "gamelab/localization/gains.py:69",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.gains.NAME_KINDS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/localization/locate.py:71",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.locate.ON",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "config.toml [perception] scene",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/localization/locate.py:81",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.locate.PLATE_DOT",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/localization/monsters.py:84",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.localization.monsters.FACING_HEADING",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/localization/monsters.py:92",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.localization.monsters.WALK_MATCH",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 3
+   }
+  },
+  {
+   "at": "gamelab/localization/tracking.py:167",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.tracking.BAND_LET_GO_DEAD",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/localization/tracking.py:188",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.tracking.BOUND_LOST",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/localization/tracking.py:253",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.tracking.OTHERS_BY_PLAYER",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/localization/tracking.py:254",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.tracking.PLAYERS_LAST",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/localization/tracking.py:217",
+   "category": "never",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.localization.tracking.SHARES",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/localization/tracking.py:151",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.tracking.UNKNOWN_HURT_FIRST",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/localization/unseen.py:64",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.unseen.UNSEEN_LIVE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/localization/worldstate.py:140",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.worldstate.DEATHS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/localization/worldstate.py:164",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.worldstate.EXACT",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/localization/worldstate.py:126",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.worldstate.FIX_MISS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/localization/worldstate.py:81",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.worldstate.HALVES",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/localization/worldstate.py:158",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.worldstate.SPAWNS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/localization/worldstate.py:112",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.localization.worldstate.TOUCHES",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/motion/body.py:455",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.motion.body.JOINED_WALLS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 5
+   }
+  },
+  {
+   "at": "gamelab/motion/body.py:93",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.motion.body.LANDING_ENDS_STEP",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/motion/body.py:456",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.motion.body.ZERO_WALLS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/motion/flow.py:330",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.motion.flow.HOP_AT_HER",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/motion/flow.py:1168",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.motion.flow.PRICE_EVERY_MOVE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/motion/flow.py:327",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.motion.flow.RUNUP_SPANS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/motion/flow.py:1179",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.motion.flow.SPREAD_FROM_SPOT",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 3
+   }
+  },
+  {
+   "at": "gamelab/motion/physics.py:167",
+   "category": "tests",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.motion.physics.KICK_JUMPS",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/motion/route.py:116",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.motion.route.ROPE_HOPS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/motion/route.py:115",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.motion.route.ROPE_JUMPS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/native.py:39",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.native.USE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 6
+   }
+  },
+  {
+   "at": "gamelab/native.py:268",
+   "category": "latch",
+   "default": false,
+   "freeze": "no (state)",
+   "id": "gamelab.native._exact_tried",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "state latch",
+   "scope": "live",
+   "set_by": {
+    "runtime": [
+     "gamelab/native.py:292 (global in exact_lib())"
+    ]
+   }
+  },
+  {
+   "at": "gamelab/native.py:189",
+   "category": "latch",
+   "default": false,
+   "freeze": "no (state)",
+   "id": "gamelab.native._locate_tried",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "state latch",
+   "scope": "live",
+   "set_by": {
+    "runtime": [
+     "gamelab/native.py:217 (global in locate_lib())"
+    ]
+   }
+  },
+  {
+   "at": "gamelab/native.py:54",
+   "category": "latch",
+   "default": false,
+   "freeze": "no (state)",
+   "id": "gamelab.native._search_tried",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "state latch",
+   "scope": "live",
+   "set_by": {
+    "runtime": [
+     "gamelab/native.py:175 (global in search_lib())"
+    ]
+   }
+  },
+  {
+   "at": "gamelab/native.py:228",
+   "category": "latch",
+   "default": false,
+   "freeze": "no (state)",
+   "id": "gamelab.native._spawns_tried",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "state latch",
+   "scope": "live",
+   "set_by": {
+    "runtime": [
+     "gamelab/native.py:257 (global in spawns_lib())"
+    ]
+   }
+  },
+  {
+   "at": "gamelab/native.py:50",
+   "category": "latch",
+   "default": false,
+   "freeze": "no (state)",
+   "id": "gamelab.native._tried",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "state latch",
+   "scope": "live",
+   "set_by": {
+    "runtime": [
+     "gamelab/native.py:139 (global in lib())"
+    ],
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/perception/minimap.py:41",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.perception.minimap.DOT_UNCOVER",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/perception/mobs.py:111",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.perception.mobs.SEARCH_C",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 4
+   }
+  },
+  {
+   "at": "gamelab/perception/plate.py:106",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.perception.plate.USE_C",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 11
+   }
+  },
+  {
+   "at": "gamelab/perception/poses.py:83",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.perception.poses.USE_C",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/perception/spawns.py:124",
+   "category": "never",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.perception.spawns.ONSET_COVERED",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/perception/touches.py:103",
+   "category": "never",
+   "default": false,
+   "freeze": "yes",
+   "id": "gamelab.perception.touches.HOLD_UNREAD",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/perception/touches.py:98",
+   "category": "tests",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.perception.touches.NEAR_HELD",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/sim/fakes.py:385",
+   "category": "tests",
+   "default": true,
+   "freeze": "n/a",
+   "id": "gamelab.sim.fakes.TRUE_PLACE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "sim",
+   "set_by": {
+    "test": 2
+   }
+  },
+  {
+   "at": "gamelab/sim/world.py:566",
+   "category": "never",
+   "default": true,
+   "freeze": "n/a",
+   "id": "gamelab.sim.world.AIR_TURN_SAME_STEP",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "sim",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/sim/world.py:1736",
+   "category": "never",
+   "default": true,
+   "freeze": "n/a",
+   "id": "gamelab.sim.world.JUMPERS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "sim",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/sim/world.py:206",
+   "category": "tests",
+   "default": false,
+   "freeze": "n/a",
+   "id": "gamelab.sim.world.JUMP_TAKEN_LATE",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "sim",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/sim/world.py:364",
+   "category": "never",
+   "default": true,
+   "freeze": "n/a",
+   "id": "gamelab.sim.world.KNOCK_ADDS",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "sim",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/sim/world.py:365",
+   "category": "never",
+   "default": true,
+   "freeze": "n/a",
+   "id": "gamelab.sim.world.KNOCK_LANDS_WALKING",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "sim",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/sim/world.py:362",
+   "category": "tests",
+   "default": false,
+   "freeze": "n/a",
+   "id": "gamelab.sim.world.KNOCK_STEERS",
+   "live": {
+    "magician": false,
+    "thief": false
+   },
+   "live_source": "default",
+   "scope": "sim",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/sim/world.py:390",
+   "category": "tests",
+   "default": true,
+   "freeze": "n/a",
+   "id": "gamelab.sim.world.MOB_KNOCKBACK",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "sim",
+   "set_by": {
+    "test": 1
+   }
+  },
+  {
+   "at": "gamelab/sim/world.py:537",
+   "category": "never",
+   "default": true,
+   "freeze": "n/a",
+   "id": "gamelab.sim.world.PUSH_BY_DAMAGE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "sim",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/sim/world.py:170",
+   "category": "never",
+   "default": true,
+   "freeze": "n/a",
+   "id": "gamelab.sim.world.ROPE_JUMP_SHOE",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "sim",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/telemetry.py:156",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.telemetry.BACKGROUND",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  },
+  {
+   "at": "gamelab/window.py:26",
+   "category": "never",
+   "default": true,
+   "freeze": "yes",
+   "id": "gamelab.window.SWITCH_FALLBACK",
+   "live": {
+    "magician": true,
+    "thief": true
+   },
+   "live_source": "default",
+   "scope": "live",
+   "set_by": {}
+  }
+ ],
+ "format": 1,
+ "hooks": [
+  {
+   "at": "gamelab/attack/reach.py:357",
+   "fate": "dead (S2/S7b)",
+   "id": "gamelab.attack.reach.search_band(top0, floor0)",
+   "means": "the search's first window's top and floor other than the client's: the old probes' scorer's"
+  },
+  {
+   "at": "gamelab/attack/reach.py:743",
+   "fate": "dead (S2/S7b)",
+   "id": "gamelab.attack.reach.wall_between(shot_h, line)",
+   "means": "the level line's height other than SHOT_H, and a line other than LINE: the old probes' scorer's"
+  },
+  {
+   "at": "gamelab/attack/reach.py:964",
+   "fate": "dead (S2/S7b)",
+   "id": "gamelab.attack.reach.in_area(model)",
+   "means": "an air model other than AIR_MODEL: the old probes' scorer's"
+  },
+  {
+   "at": "gamelab/sim/world.py:1163",
+   "fate": "dead (S2/S7b)",
+   "id": "gamelab.sim.world.Realism.air_pick",
+   "means": "how an attack from a jump picks in the simulator, if not AIR_PICK"
+  },
+  {
+   "at": "gamelab/sim/world.py:1165",
+   "fate": "dead (S2/S7b)",
+   "id": "gamelab.sim.world.Realism.damage_ms",
+   "means": "ms from an attack's key to its damage in the simulator, if not DAMAGE_SHOWS_MS"
+  }
+ ],
+ "lab": {
+  "character.json": false,
+  "guard_mode.txt": "alert"
+ },
+ "processes": {
+  "nav-park": {
+   "argv": [
+    "nav",
+    "--park",
+    "--tell"
+   ],
+   "character": "lab default",
+   "env": {
+    "PYTHONUNBUFFERED": "1"
+   },
+   "started_by": "gamelab/__main__.py _guard_pass() (the guard, through WMI)"
+  },
+  "perceive": {
+   "argv": [
+    "perceive",
+    "--map",
+    "10002073"
+   ],
+   "character": "lab default",
+   "env": {
+    "OPENBLAS_NUM_THREADS": "1",
+    "PYTHONUNBUFFERED": "1"
+   },
+   "started_by": "D:/MapleHelper-scratch/live/babysit3.ps1:314"
+  },
+  "pet": {
+   "argv": [
+    "pet",
+    "--every",
+    "1",
+    "--map",
+    "10002073"
+   ],
+   "character": "lab default",
+   "env": {
+    "OPENBLAS_NUM_THREADS": "1",
+    "PYTHONUNBUFFERED": "1"
+   },
+   "started_by": "D:/MapleHelper-scratch/live/babysit3.ps1:320"
+  },
+  "player": {
+   "argv": [
+    "player",
+    "--elevate"
+   ],
+   "character": "-",
+   "env": {},
+   "started_by": "gamelab/__main__.py cmd_player() (the user, elevated by ShellExecute)"
+  },
+  "tour/magician": {
+   "argv": [
+    "tour",
+    "--character",
+    "magician",
+    "--loop",
+    "--minutes",
+    "<left>",
+    "--map",
+    "10002073"
+   ],
+   "character": "magician",
+   "env": {
+    "GAMELAB_CHARACTER": "magician"
+   },
+   "started_by": "D:/MapleHelper-scratch/mageq/empty/grind_loop.py:91"
+  },
+  "tour/thief": {
+   "argv": [
+    "tour",
+    "--character",
+    "thief",
+    "--loop",
+    "--minutes",
+    "<left>",
+    "--map",
+    "10002073"
+   ],
+   "character": "thief",
+   "env": {
+    "GAMELAB_CHARACTER": "thief"
+   },
+   "started_by": "D:/MapleHelper-scratch/mageq/empty/grind_loop_thief.py:91"
+  }
+ }
+}
