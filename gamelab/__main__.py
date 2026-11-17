@@ -1042,8 +1042,9 @@ def _hunter(args, viewer: bool = False, throws: bool = True, fit=None, restore: 
     looks later (Senses.window_fix), the game at its own 1366x768. `fit(perception)`: what else waits for the client
     before the eyes are made (the pet's: PetWait; `nav --park`'s: _not_minimized). `restore` False: a minimized game isn't
     brought back, but waited for (`pet --every`). A command that hunts has the OCR's models loaded at its start, on a
-    thread of their own (perception.messages.warm: the message bar's first read comes in a fight). A command that
-    hunts (one that takes `--low-hp`: `hunt`, `tour`) waits for her max HP off her HUD's HP number
+    thread of their own (perception.messages.warm: the message bar's first read comes in a fight), which the hunter
+    keeps (`ocr_warm`, None without one: _freeze waits for it). A command that hunts (one that takes `--low-hp`:
+    `hunt`, `tour`) waits for her max HP off her HUD's HP number
     (Hunter.wait_max_hp: the perception service's newest states, behavior.safety.HP_WAIT_S at most) and hunts nothing
     without it (behavior.safety.HpNotRead), and on a map whose monsters are too strong for her (behavior.safety.
     TooStrong: her safety stop's reserve at or over her pet's warning) is refused before it hunts; with `--low-hp`
@@ -1066,11 +1067,13 @@ def _hunter(args, viewer: bool = False, throws: bool = True, fit=None, restore: 
     if fit is not None:
         fit(perception)
     eyes = _eyes(model, title, perception, restore=restore and not viewer)
+    warming = None
     if throws and not viewer:  # (the OCR's models loaded now, not at the message bar's first read in a fight)
         from .perception.messages import warm
-        warm()
+        warming = warm()
     hunter = Hunter(eyes, keys, model, log=_log, feed=perception, **kw)
     hunter.config_keys = cfg.keys  # (the game's Attack on no key when last read: said, the regular attack tried again)
+    hunter.ocr_warm = warming  # (their load's thread, None without one: _freeze waits for it)
     if throws and not viewer and hasattr(hunter, "looter"):  # (her backpack full, on the phone: a regular push)
         from .behavior.vitals import Vitals
         from .control import notify
@@ -1393,6 +1396,8 @@ def cmd_pet(args) -> int:
     if waits:  # (from here on, the size the eyes are for; Alt+Enter sets the game's own, PetWait's `want`)
         waits[0].unfit = lambda: _pet_unfit(title, hunter.senses.feed, eyes)
     _record("pet", args.map)
+    if args.every:  # (a one-shot follow or read ends in seconds: nothing to freeze for)
+        _freeze("pet", hunter)
     if args.read and client.alarm_up():
         print("pet fullness: not read with the Lie Detector alarm up (the read double-clicks her)")
     elif args.read:
@@ -1609,6 +1614,18 @@ def _record(command: str, map_id: int) -> None:
     gcstats.report_every(telemetry.emit, when=telemetry.to_file)
     _log(f"telemetry: {path} (watch it with `python -m gamelab minimap`: a window, and a page for a phone)")
     _log(f"jump aside {'on' if aside_on() else 'off'}, hop up {'on' if hop_on() else 'off'}")
+
+
+def _freeze(what: str, hunter=None) -> None:
+    """Everything this command built (the map, the planner's tables, the models, the modules) left alone by the garbage
+    collector from here on (gcstats.freeze), as the perception service does (localization.service); the OCR's models
+    first, their load on a thread of its own (`_hunter`) waited for 3 s at most."""
+    from . import gcstats
+    warm = getattr(hunter, "ocr_warm", None)
+    if warm is not None:
+        warm.join(3.0)
+    frozen, took = gcstats.freeze()
+    _log(f"{what}: {frozen:,} objects frozen for the garbage collector in {1000 * took:.0f} ms")
 
 
 def cmd_hunt(args) -> int:
@@ -1861,6 +1878,7 @@ def cmd_nav(args) -> int:
         nav.weight = lambda m: weight(m) * (20.0 if m.kind in args.avoid else 1.0)
     if not _to_game():
         return 1
+    _freeze("nav", hunter)
     start = time.monotonic()
     from .behavior.retreat import on_alarm
     with on_alarm(hunter):  # the Lie Detector seen: she retreats to a safe place, then the command stops
@@ -1885,6 +1903,7 @@ def _nav_walk(args, hunter, nav) -> int:
     from .control import rolling
     if not _to_game():
         return 1
+    _freeze("walk", hunter)
 
     def save(name: str = "qa-walk") -> None:
         try:
@@ -1921,15 +1940,18 @@ def cmd_tour(args) -> int:
             tour.worth = kinds
         if args.ground_tie is not None:  # grounds about as good: the one she left longest ago (README: Route diversity)
             hunt.GROUND_TIE = args.ground_tie
+        if args.grind:  # going round the map as a player grinds (behavior.grind; README: Grinding; the default)
+            from .behavior.grind import Grind
+            runner = Grind(tour, log=_log)  # (made before the freeze, its patrol with it; making it sends no keys)
+        else:  # --camp: one ground at a time, waiting there for its respawns
+            runner = hunt.Hunt(tour, log=_log)
+        _freeze("tour", hunter)
         with on_alarm(hunter):  # the Lie Detector seen: she retreats to a safe place, then the command stops
-            if args.grind:  # going round the map as a player grinds (behavior.grind; README: Grinding; the default)
-                from .behavior.grind import Grind
-                report = Grind(tour, log=_log).run(minutes=args.minutes)
-            else:  # --camp: one ground at a time, waiting there for its respawns
-                report = hunt.Hunt(tour, log=_log).run(minutes=args.minutes)
+            report = runner.run(minutes=args.minutes)
             park(hunter, log=_log)  # (the time's up, and the grind loop ends here: she isn't left among them)
         print(f"hunt done: {report}")
         return 0
+    _freeze("tour", hunter)
     with on_alarm(hunter):
         report = tour.run(stops=args.stops, kinds=kinds, kills_per_stop=args.kills, seconds_per_stop=args.seconds)
     print(f"tour done: {report}")
