@@ -74,13 +74,15 @@ class LiveSource:
     platforms are sent once a run, her trail and the log lines go back further).
 
     What's on screen comes from the perception service's file (perceive_file: PERCEIVED, and its PERCEIVED_EVENTS) while
-    it grows (PERCEIVE_LIVE_S), and the rest from the newest command's; with no command's file, the service's is the
-    run."""
+    it grows (PERCEIVE_LIVE_S), and the rest from the newest command's (never the key player's, telemetry.player_file:
+    written to while a hunt's file isn't, it would take the page off the hunt and back, each time from the start); with
+    no command's file, the service's is the run."""
 
     def __init__(self, folder: Path = telemetry.FOLDER, rescan_s: float = 1.0,
                  clock: Callable[[], float] = time.monotonic):
         self.folder, self.rescan_s, self._clock = folder, rescan_s, clock
-        self._run = _Followed(folder, lambda name: not perceive_file(name), rescan_s, COMMANDS_RECENT_S)
+        self._run = _Followed(folder, lambda name: not perceive_file(name) and not telemetry.player_file(name),
+                              rescan_s, COMMANDS_RECENT_S)
         self._perceived = _Followed(folder, perceive_file, rescan_s)
         self._perceived_at: float | None = None  # when the service's file last gave records
         self._alone = False  # the service's file is the run (no command's yet)

@@ -101,6 +101,13 @@ def offline(monkeypatch, tmp_path):
     # Nor the real player's mutex: a served player in a test would refuse to start beside a live one, or beside
     # another test's (a parallel worker's, or one left hung by a test before) (control.player.only_one).
     monkeypatch.setattr(player, "MUTEX", f"Local\\gamelab-player-test-{os.getpid()}-{tmp_path.name}")
+    # Nor a served player's own telemetry file (control.player._telemetry, from 2026-11-17) in the lab's folder: the
+    # folder is the test's (telemetry.FOLDER). Nor the thread that would record its `gc` and `proc` once a minute for
+    # the rest of the worker's life, into the file of whichever later test records (gcstats.report_every): a test that
+    # wants those records fakes it.
+    from gamelab import gcstats, telemetry
+    monkeypatch.setattr(telemetry, "FOLDER", tmp_path / "telemetry")
+    monkeypatch.setattr(gcstats, "report_every", lambda *a, **k: None)
     monkeypatch.setattr(alarm, "page", refuse("gamelab.control.alarm.page"))
     # Nor `gamelab stop`'s request, the guard's notes and what the phone's been told: a suite in the main checkout read
     # them live, a hunt's stop among them.

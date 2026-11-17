@@ -16,7 +16,7 @@ of it otherwise, 'passing', a jump forward along her way on a trip; `jump` the j
   target's bar 0.46 0.8 s after the key in the service's), else the hunter's looks;
 - 'nothing seen': neither (a miss, a star stopped, the hit hidden under the damage numbers, or a monster dead by then).
 
-    python -m gamelab.analysis.jumps [FILES ...]     (default: the newest telemetry file)
+    python -m gamelab.analysis.jumps [FILES ...]     (default: the newest command's telemetry file)
 
 Read only; prints a table by why and kind of jump, with the attack key's median ms after the jump key and how far
 above her the targets were.
@@ -49,6 +49,7 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from .. import telemetry
 from ..motion import physics
 from ..paths import TELEMETRY
 
@@ -438,7 +439,10 @@ def jitter_report(paths: list[Path]) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
-    files = [Path(a) for a in args] or sorted((p for p in TELEMETRY.glob("*.jsonl") if "-perceive" not in p.name),
+    # (by default the command's file written to last: not the perception service's, nor the key player's, which
+    # outlives the hunts and is written to once a minute: telemetry.player_file)
+    files = [Path(a) for a in args] or sorted((p for p in TELEMETRY.glob("*.jsonl")
+                                               if "-perceive" not in p.name and not telemetry.player_file(p.name)),
                                               key=lambda p: p.stat().st_mtime)[-1:]
     for path in files:
         rows = _rows(path)

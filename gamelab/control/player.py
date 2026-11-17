@@ -25,7 +25,11 @@ runs normally and talks to it through files. To keep that safe it only ever:
 - records the game's client area while a plan runs,
 - takes a plan that takes over from the running one (a splice: `{id}.splice` beside it, control.client.splice), checked
   as any plan and held to the alarm as any, at the moment it asks, the keys held then that it holds kept down,
-- writes results to gamelab/lab/outbox.
+- writes results to gamelab/lab/outbox,
+- writes its own telemetry (from 2026-11-17: gamelab/lab/telemetry/<time>-player.jsonl, its garbage collections and its
+  process's CPU and memory once a minute, `_telemetry`) and, as every run's recorder does when its file is made (or goes
+  on in a new part), deletes the oldest files there, any process's, until the rest take at most telemetry.KEEP_BYTES
+  (telemetry.prune).
 
 One runs at a time on the PC (a named mutex, MUTEX, as the perception service's): a second refuses to start, before it
 touches the inbox, the log or the running one's plans (it would have taken the first one's plans, its claimed one's
@@ -35,8 +39,9 @@ only by a player started again, which takes the user's UAC click. Start it with 
 player --elevate`; stop it with `python -m gamelab stop-player`.
 
 Of gamelab, this module itself imports only paths, window and control.alarm (its constants: what goes with the alarm
-up), and control.lie_recorder, perception.lie_detector and perception.framecheck (its capture anchors; it imports
-paths, screen and window) when a Watchdog is created. Plans come from control.client.
+up), telemetry and gcstats (its telemetry file: gcstats imports the standard library alone, telemetry the standard
+library and paths), and control.lie_recorder, perception.lie_detector and perception.framecheck (its capture anchors;
+it imports paths, screen and window) when a Watchdog is created. Plans come from control.client.
 """
 
 import ctypes
@@ -58,7 +63,7 @@ from maplehelper.config import GameKeys
 from maplehelper.keys import KEY_CODES, Key
 from maplehelper.keys import parse as parse_key
 
-from .. import window
+from .. import gcstats, telemetry, window
 from ..paths import ALARM, ALARM_KEYS, CONFIG, INBOX, LAB, LIE_RECORDINGS, OUTBOX, PLAYER_INFO, PLAYER_LOG, STOP
 from .alarm import (ALARM_UNSAFE, LIE_ANSWER_BOXES, LIE_CLICK_DOWN_MS, LIE_CLICK_HOLD_MS, LIE_CURSOR, LIE_CURSOR_BOX,
                     LIE_DETECTOR_ERROR, LIE_OK, LIE_OK_BOX, PET_FOOD, PET_FOOD_PER_MIN, PLAN_KINDS,
@@ -1188,6 +1193,7 @@ def _serve_held() -> None:
          + ("critical alerts to the phone through Bark" if notify.load_bark() is not None else
             "no Bark alerts yet (no lab/bark.json: `python -m gamelab notify --setup-bark KEY`)")
          + ("; texts through the mail" if notify.load_mail() is not None else "; no texts"))
+    _telemetry()
     idle_since = time.monotonic()
     try:  # what it can do (control.client.can_splice), while it runs
         PLAYER_INFO.write_text(json.dumps({"splice": SPLICE, "pid": os.getpid(), "started": time.time()}),
@@ -1201,6 +1207,26 @@ def _serve_held() -> None:
             PLAYER_INFO.unlink(missing_ok=True)
         except Exception as e:
             _log(f"couldn't remove {PLAYER_INFO.name}: {e}")
+        telemetry.stop()  # (what's waiting written, its file closed)
+
+
+def _telemetry() -> None:
+    """The player's own telemetry file, from 2026-11-17 (<time>-player.jsonl in telemetry.FOLDER): its `session` record,
+    then once a minute its garbage collections and its process's CPU, memory, threads and handles (`gc` and `proc`:
+    gcstats.report_every), so the elevated process's share of the PC is in the same records as the other processes'.
+    Making the file first deletes the folder's oldest files past telemetry.KEEP_BYTES, any process's, as every run's
+    does (telemetry.record_to: prune). Telemetry never stops the player: a file that can't be made is said in its log,
+    and it plays all the same."""
+    try:
+        path = telemetry.record_to("player", telemetry.FOLDER)
+        if path is None:  # (record_to said why)
+            _log("no telemetry: its file couldn't be made")
+            return
+        telemetry.emit("session", command="player", mode="live")
+        gcstats.report_every(telemetry.emit, when=telemetry.to_file)
+        _log(f"telemetry: {path} (its garbage collections, CPU and memory once a minute)")
+    except Exception as e:
+        _log(f"no telemetry: {type(e).__name__}: {e}")
 
 
 def _serve(player: "Player", watchdog: "Watchdog", idle_since: float) -> None:

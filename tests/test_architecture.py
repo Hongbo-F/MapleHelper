@@ -76,7 +76,9 @@ def test_her_profiles_are_data_only():
 def test_the_elevated_player_loads_only_what_it_needs():
     """`python -m gamelab player` runs as administrator and loads its code once: it goes through the
     command line (gamelab.__main__), then the player, and nothing of the stack (fights, navigation,
-    planning, the simulator, the mini-map), the game data or gamelab's C pieces may come along."""
+    planning, the simulator, the mini-map), the game data or gamelab's C pieces may come along. (Its own
+    telemetry file, from 2026-11-17, takes telemetry and gcstats, both shared: gcstats imports the standard library
+    alone, telemetry the standard library and paths.)"""
     code = ("import sys, json; import gamelab.__main__ as m; m.build_parser(); "
             "import gamelab.control.player, gamelab.control.alarm, gamelab.perception.lie_detector; "
             "print(json.dumps(sorted(m for m in sys.modules if m.startswith(('gamelab', 'gamedata', 'tkinter')))))")

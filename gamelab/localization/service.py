@@ -895,13 +895,25 @@ def _ms(v: float | None) -> float | None:
     return None if v is None else round(1000 * v, 1)
 
 
+def _hist(values: list[float]) -> dict[str, int]:
+    """`values` (s) counted by the whole ms nearest each, only the ms that have any, in order: {"12": 87, "13": 40}
+    (strings, as JSON keeps a record's keys). A 'perf' record's `pass_hist`, from 2026-11-17: windows' counts add up,
+    so a pass's percentiles over hours come out to the ms, where its windows' medians and p99s don't add."""
+    counts: dict[int, int] = {}
+    for v in values:
+        ms = round(1000 * v)
+        counts[ms] = counts.get(ms, 0) + 1
+    return {str(ms): counts[ms] for ms in sorted(counts)}
+
+
 class Perf:
     """What the frame loop did over a window, for the console's 10 s line and the 'perf' telemetry record (the user,
     2026-10-28: the whole screen's search time on the line): gathered off each state as it goes out (Publisher.state: a
     few floats a state, nothing of its frame's), told and begun again at each line.
     - each frame's pass (its state's work 's': her look and the whole screen's search at once, worldstate.HALVES, then
       her place, the monsters matched, their bars and deaths, the drops), and of it her look's ('look s') and the
-      search's ('wide s', on the halves' thread);
+      search's ('wide s', on the halves' thread); the passes are also counted by the ms ('pass_hist', from 2026-11-17:
+      `_hist`), so percentiles over many windows are exact;
     - the whole screen's detections, the monsters followed (alive) and the strips of drops searched, a frame;
     - the spawn watch's time a frame ('spawns s': perception.spawns, after her look, beside the search), where it runs,
       and the newborns it found fading in (worldstate's 'newborns found': first found in the frame), a minute;
@@ -954,6 +966,7 @@ class Perf:
         out = {"s": round(dt, 2), "fps": None if fps is None else round(fps, 1),
                "cores": round((time.process_time() - self.cpu) / dt, 3),
                "pass_ms": [_ms(_q(p, 0.5)), _ms(_q(p, 0.9)), _ms(_q(p, 0.99)), _ms(max(p, default=None))],
+               "pass_hist": _hist(p),
                "look_ms": [_ms(_q(self.looks, 0.5)), _ms(_q(self.looks, 0.9))],
                "wide_ms": [_ms(_q(self.wides, 0.5)), _ms(_q(self.wides, 0.9)), _ms(max(self.wides, default=None))],
                "detections_a_frame": round(self.detections / n, 2), "tracks_a_frame": round(self.followed / n, 2),

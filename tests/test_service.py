@@ -608,6 +608,7 @@ def test_the_service_says_its_passes_time_and_publishes_it():
         assert "; 3.0 monsters found and 0.0 followed a frame, 2.0 strips of drops; a state 13 ms old" in line
         perf = [r for r in records if r["topic"] == "perf"]
         assert len(perf) == 1 and perf[0]["s"] == 10.0 and perf[0]["fps"] == 15.0
+        assert perf[0]["pass_hist"] == {"12": 150}  # (its passes by the ms)
         other = drawn_runner()
         pub.started(other, 1)  # (a new run: its step counts from 0)
         assert "a pass" not in pub.status(120.0) and [r for r in records if r["topic"] == "perf"] == perf
@@ -618,11 +619,12 @@ def test_the_service_says_its_passes_time_and_publishes_it():
 
 
 def test_perf():
-    """service.Perf, the 10 s line's and the 'perf' record's numbers: each frame's pass (median, p90, p99, the most),
-    her look's and the whole screen's in it, the detections, the monsters followed and the strips of drops a frame, each
-    state's age as it goes out (a frame not on screen not counted), the tracks made and flickers a minute; the window
-    begun again at each record. (Until 2026-10-30 the searches' thread's: each whole screen there, its result's age,
-    her band's own searches, the thread's busy share.)"""
+    """service.Perf, the 10 s line's and the 'perf' record's numbers: each frame's pass (median, p90, p99, the most; and
+    from 2026-11-17 the passes counted by the ms nearest each, `pass_hist`), her look's and the whole screen's in it,
+    the detections, the monsters followed and the strips of drops a frame, each state's age as it goes out (a frame not
+    on screen not counted), the tracks made and flickers a minute; the window begun again at each record. (Until
+    2026-10-30 the searches' thread's: each whole screen there, its result's age, her band's own searches, the thread's
+    busy share.)"""
     from gamelab.localization.tracking import Track
     from gamelab.localization.worldstate import WorldState
     from gamelab.perception.mobs import Mob
@@ -639,6 +641,7 @@ def test_perf():
     r = perf.record(110.0, {"tracks": 65, "flickers": 11}, fps=15.0)
     assert (r["s"], r["fps"]) == (10.0, 15.0)
     assert r["pass_ms"] == [12.0, 30.0, 30.0, 30.0] and r["look_ms"] == [8.0, 8.0] and r["wide_ms"] == [8.0, 10.0, 10.0]
+    assert r["pass_hist"] == {"12": 120, "30": 30} and list(r).index("pass_hist") == list(r).index("pass_ms") + 1
     assert (r["detections_a_frame"], r["tracks_a_frame"], r["strips_a_frame"]) == (4.0, 1.0, 2.5)
     assert r["age_ms"] == [12.0, 20.0] and (r["tracks_a_min"], r["flickers_a_min"]) == (360.0, 60.0)
     said = service.perf_line(r)
@@ -649,9 +652,10 @@ def test_perf():
     perf.state(WorldState(1000, 110.5, True, work={"s": 0.01, "exact s": 0.004, "exact": 3, "bars shared": 1}), 111.0)
     r2 = perf.record(120.0, {"tracks": 65, "flickers": 11}, fps=15.0)
     assert r2["exact_ms"] == [4.0, 4.0, 4.0] and r2["exact_finds_a_min"] == 18.0 and r2["bars_shared_a_min"] == 6.0
+    assert r2["pass_hist"] == {"10": 1}  # (the window's own)
     assert "the exact finder 4.0 ms (p90 4.0, max 4.0), 18 added a minute" in service.perf_line(r2)
     empty = perf.record(120.0, {"tracks": 65, "flickers": 11})  # (a window with no frame: none said)
-    assert empty["pass_ms"] == [None, None, None, None] and empty["tracks_a_min"] == 0
+    assert empty["pass_ms"] == [None, None, None, None] and empty["pass_hist"] == {} and empty["tracks_a_min"] == 0
     assert service.perf_line(empty).startswith("; 0.0 monsters found and 0.0 followed a frame, 0.0 strips of drops; ")
 
 

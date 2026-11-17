@@ -14,7 +14,8 @@ the latest (`flush` waits for those emitted so far). Past QUEUE_LINES waiting, r
 (`Recorder.dropped`). The perception service's console goes the same way (`console_in_background`).
 
 Files are named for the time a run started and what it is (`<%Y%m%d-%H%M%S>-<name>.jsonl`); the newest
-run is the file written to last (`newest`). A run goes on in a new part past MAX_BYTES: a file of its own,
+run is the file written to last (`newest`), but for the key player's own (from 2026-11-17), which is no
+run's (`player_file`). A run goes on in a new part past MAX_BYTES: a file of its own,
 named for the time the part starts (`...-<name>-part2.jsonl`, always later than the part before), that
 starts with the run's session record marked `continues` (the part before's file name) and `part`; being
 written to, it's the newest. When a run starts, and each time one goes on in a new part, the oldest files
@@ -105,15 +106,20 @@ Topics (map units; producers build the records, ui.state folds them):
                                                                dying'; from 2026-10-27; seen: its death seen)
   log       text                                               every log line
   gc        collections [gen 0, 1, 2], pause_ms, longest_ms,   once a minute (the perception service, the commands
-            frozen, seconds                                    that record telemetry: gcstats)
-  perf      s, fps, cores, pass_ms [median, p90, p99,      the perception service, with its 10 s console line
-            max], look_ms [median, p90], wide_ms [median,      (service.Perf: each frame's pass, her look and the
-            p90, max], detections_a_frame, tracks_a_frame,     whole screen's search in it, the monsters found and
-            strips_a_frame, age_ms [median, p90],              followed and the strips of drops a frame, a state's
-            tracks_a_min, flickers_a_min                       age as it went out; from 2026-10-30. From 2026-10-28
+            frozen, seconds                                    that record telemetry, the key player: gcstats)
+  proc      cores, cpu_s, seconds, rss_mb, private_mb,         with each gc record, of the same minute (from
+            threads, handles                                   2026-11-17: gcstats.Usage): the process's CPU (all
+                                                               its threads), its working set and private bytes
+                                                               (MB), Python's threads alive and its handles
+  perf      s, fps, cores, pass_ms [median, p90, p99, max],    the perception service, with its 10 s console line
+            pass_hist {ms: passes}, look_ms [median, p90],     (service.Perf: each frame's pass, her look and the
+            wide_ms [median, p90, max], detections_a_frame,    whole screen's search in it, the monsters found and
+            tracks_a_frame, strips_a_frame, age_ms [median,    followed and the strips of drops a frame, a state's
+            p90], tracks_a_min, flickers_a_min                 age as it went out; from 2026-10-30. From 2026-10-28
                                                                until then wide_a_s, wide_asked_a_s, wide_ms,
                                                                wide_age_ms, wide_age_drops_ms, busy, band_alone_*:
-                                                               the searches' thread's)
+                                                               the searches' thread's. pass_hist, the passes
+                                                               counted by the ms nearest each: from 2026-11-17)
 """
 
 import atexit
@@ -530,6 +536,16 @@ class Follower:
         if not text.endswith("\n"):
             self._partial = lines.pop()  # still being written
         return _records(lines)
+
+
+def player_file(name: str) -> bool:
+    """Whether a telemetry file is the key player's (<time>-player.jsonl, or a part of it). From 2026-11-17 the elevated
+    player writes its `gc` and `proc` there once a minute for as long as it runs (control.player._telemetry), and it
+    outlives every hunt (only STOP, 24 idle hours or a cleared Lie Detector end it): within a minute of a hunt's end,
+    its file is the one written to last. It's no run's, and its session record names no map, so what takes the newest
+    run or reads a map's runs leaves it out: the mini-map's and the web page's run (ui.sources.LiveSource),
+    analysis.jumps with no file, and `coverage --live`, `respawn` and `jitter` (gamelab.__main__)."""
+    return re.fullmatch(r"\d{8}-\d{6}-player(-part\d+)?\.jsonl", name) is not None
 
 
 def newest(folder: Path = FOLDER, now: float | None = None, match: Callable[[str], bool] | None = None,

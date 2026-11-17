@@ -132,6 +132,43 @@ def test_live_source_shows_the_perception_services_scenes_and_the_commands_plans
     assert not fresh and [r["topic"] for r in records] == ["scene", "log"]
 
 
+def test_live_source_never_takes_the_key_players_file_for_the_run(tmp_path):
+    """The key player's own file (control.player._telemetry, from 2026-11-17: its `gc` and `proc` once a minute) is
+    never the run, nor are its parts: written to after the hunt's, it would take the page off the hunt and back, each
+    time from the start. With no command's file but it, the perception service's is the run. (telemetry.player_file
+    tells its files apart.)"""
+    import os
+    import time
+
+    from gamelab.ui.sources import LiveSource
+    player_file = telemetry.player_file
+    assert player_file("20261117-090000-player.jsonl") and player_file("20261117-190000-player-part2.jsonl")
+    assert not any(player_file(n) for n in ("20261117-090000-tour.jsonl", "20261117-090000-sim-player.jsonl",
+                                            "20261117-090000-perceive.jsonl", "20261117-090000-player.json"))
+    t = time.time()
+    tour, player = tmp_path / "20261117-090500-tour.jsonl", tmp_path / "20261117-090000-player.jsonl"
+    tour.write_text('{"topic": "log", "t": 1.0, "text": "a"}\n', encoding="utf-8")
+    player.write_text('{"topic": "session", "t": 0.5, "command": "player"}\n{"topic": "gc", "t": 2.0}\n',
+                      encoding="utf-8")
+    os.utime(tour, (t - 60, t - 60))
+    os.utime(player, (t - 1, t - 1))  # (written to since the hunt's last record)
+    now = [100.0]
+    src = LiveSource(tmp_path, clock=lambda: now[0])
+    fresh, records = src.poll()
+    assert fresh and src.path == tour and [r["text"] for r in records] == ["a"]
+    (tmp_path / "20261117-190000-player-part2.jsonl").write_text('{"topic": "proc", "t": 3.0}\n', encoding="utf-8")
+    now[0] = 101.1  # (the folder looked through again)
+    assert src.poll() == (False, []) and src.path == tour
+    alone = tmp_path / "alone"
+    alone.mkdir()
+    service = alone / "20261117-085000-perceive.jsonl"
+    service.write_text('{"topic": "scene", "t": 1.0, "her": {"x": 1}}\n', encoding="utf-8")
+    (alone / player.name).write_text('{"topic": "gc", "t": 2.0}\n', encoding="utf-8")
+    src = LiveSource(alone, clock=lambda: now[0])
+    fresh, records = src.poll()
+    assert fresh and src.path == service and [r["topic"] for r in records] == ["scene"]
+
+
 def test_the_state_keeps_the_latest_of_each_topic_and_her_trail():
     s = State()
     s.apply({"topic": "session", "map": 1, "t": 10.0})

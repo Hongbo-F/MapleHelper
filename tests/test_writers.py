@@ -1,7 +1,8 @@
 """What the perception service and the hunts write, written off their loops (from 2026-10-26): telemetry by its
 recorder's thread (a write held up by the disk holds up no emit; past the queue's bound records are dropped and counted;
 nothing lost or reordered otherwise; a full disk stops it, said once), the service's console by a thread of its own, and
-Python's garbage collections timed (gcstats). Temp folders only."""
+Python's garbage collections timed (gcstats), with the process's CPU and memory beside them (its `proc` records). Temp
+folders only."""
 
 import gc
 import io
@@ -180,6 +181,34 @@ def test_the_collections_are_counted_and_timed_for_each_reader():
     assert gcstats.STATS.callback in gc.callbacks and gc.callbacks.count(gcstats.STATS.callback) == 1
     gcstats.install()
     assert gc.callbacks.count(gcstats.STATS.callback) == 1 and sys.modules["gamelab.gcstats"] is gcstats
+
+
+def test_each_gc_record_has_a_proc_record_of_the_same_window_beside_it():
+    """gcstats.report (report_every's, once a minute): the `gc` record, then a `proc` record of the same window, from
+    2026-11-17: the process's CPU over it (time.process_time, all its threads) and its share of a core, its working set
+    and private bytes (GetProcessMemoryInfo), Python's threads and its handles (GetProcessHandleCount); nothing while
+    `when()` says no (telemetry.to_file), each window begun again all the same."""
+    got = []
+    usage = gcstats.Usage()
+    gcstats.STATS.take("test-proc")
+    began = time.process_time()
+    while time.process_time() - began < 0.05:  # (CPU of its own to count)
+        sum(range(1000))
+    gcstats.report(lambda topic, **r: got.append((topic, r)), "test-proc", usage)
+    assert [topic for topic, _ in got] == ["gc", "proc"]
+    assert set(got[0][1]) == {"collections", "pause_ms", "longest_ms", "seconds", "frozen"}
+    proc = got[1][1]
+    assert list(proc) == ["cores", "cpu_s", "seconds", "rss_mb", "private_mb", "threads", "handles"]
+    assert proc["cpu_s"] >= 0.05 and proc["cores"] > 0 and proc["threads"] >= 1
+    if sys.platform == "win32":
+        assert 1 < proc["rss_mb"] < 100_000 and 1 < proc["private_mb"] < 100_000 and proc["handles"] > 10
+    else:
+        assert (proc["rss_mb"], proc["private_mb"], proc["handles"]) == (None, None, None)
+    time.sleep(0.3)
+    gcstats.report(lambda topic, **r: got.append((topic, r)), "test-proc", usage, when=lambda: False)
+    assert len(got) == 2  # (nothing said, both windows begun again all the same: the next ones are of no time at all)
+    gcstats.report(lambda topic, **r: got.append((topic, r)), "test-proc", usage)
+    assert [topic for topic, _ in got[2:]] == ["gc", "proc"] and max(r["seconds"] for _, r in got[2:]) < 0.2
 
 
 GC_ANYWHERE = """
