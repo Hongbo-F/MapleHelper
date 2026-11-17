@@ -25,7 +25,9 @@ The traces hold map-derived data, so they stay in gamelab/lab (git-ignored), lik
 Runs are made with PYTHONHASHSEED=0 (the command restarts itself with it, its arguments as given; with
 `--hashseed N`, N), so nothing depends on the order Python happens to keep a set of strings in, and with her stats as
 measured (physics.FIXED_STATS), so nothing depends on what config.toml's [character] says. A pool's workers inherit
-both. The recorded traces are seed 0's: `record --hashseed N` with N not 0 writes only to a `--folder`.
+both. The recorded traces are seed 0's: `record --hashseed N` with N not 0 writes only to a `--folder`. The scenarios
+run at below-normal priority (idle if the command was started there) with OpenCV on one thread (feed.quiet), each of a
+pool's workers too, so the game and the perception service keep their pace beside them.
 
 `sweep` checks that no scenario depends on the seed: `check` once per seed of `--hashseeds` (SEEDS, 0 to 5, by
 default), each in a process of its own started under it, what it prints prefixed `seed N:`; then a line for each
@@ -91,7 +93,10 @@ def _run_in_worker(name: str) -> Ran:
 
 
 def _ready(map_ids: tuple[int, ...]) -> None:
-    """A worker made ready as main() makes the command: the scenarios imported and every map they're on loaded."""
+    """A worker made ready as main() makes the command: quiet first (feed.quiet: it inherits the priority class, but
+    OpenCV's thread count is each process's own), then the scenarios imported and every map they're on loaded."""
+    from ..localization.feed import quiet
+    quiet()
     from . import scenarios
     for map_id in map_ids:
         scenarios.real_map(map_id)
@@ -299,6 +304,11 @@ def main(argv: list[str] | None = None) -> int:
         env = dict(os.environ, PYTHONHASHSEED=str(hashseed), **{FIXED_STATS: "1"})
         return subprocess.call([sys.executable, "-X", "utf8", "-m", "gamelab.sim.golden", *argv], env=env,
                                cwd=str(REPO))
+    # The run that runs the scenarios (or sweep's, which starts a check for each seed) at below-normal priority, or idle
+    # if started there, and OpenCV on one thread (feed.quiet), before a map loads: the game and the perception service
+    # keep their pace beside it. A command that restarted itself above only waits, and pays for none of it.
+    from ..localization.feed import quiet
+    quiet()
     from . import scenarios
     names = rest[1:] or list(scenarios.SCENARIOS)
     unknown = [n for n in names if n not in scenarios.SCENARIOS]

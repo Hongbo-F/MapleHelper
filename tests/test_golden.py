@@ -52,6 +52,28 @@ def test_golden_restarts_itself_under_the_hash_seed_it_is_given(tmp_path, monkey
     assert restarts[-1][1]["PYTHONHASHSEED"] == "0"
 
 
+def test_golden_main_runs_quiet(monkeypatch, capsys):
+    """The run that runs the scenarios is quiet (feed.quiet: below normal, or idle if started there, and OpenCV on one
+    thread) before a map loads, and so is each of a pool's workers before its own (_ready: OpenCV's thread count isn't
+    inherited); a command that restarts itself under the hash seed only waits, and isn't."""
+    from gamelab.localization import feed
+    done = []
+    monkeypatch.setattr(feed, "quiet", lambda: done.append("quiet"))
+    monkeypatch.setattr(scenarios, "real_map", lambda map_id=scenarios.MAP_ID: done.append(map_id))
+    monkeypatch.setattr(golden.subprocess, "call", lambda *a, **k: done.append("restarted") or 0)
+    monkeypatch.setenv("PYTHONHASHSEED", "1")
+    assert golden.main(["list"]) == 0 and done == ["restarted"]
+    done.clear()
+    monkeypatch.setenv("PYTHONHASHSEED", "0")  # the restarted run's
+    assert golden.main(["list"]) == 0
+    assert done[0] == "quiet" and sorted(done[1:]) == sorted({sc.map_id for sc in scenarios.SCENARIOS.values()})
+    listed = capsys.readouterr().out
+    assert all(name in listed for name in scenarios.SCENARIOS)
+    done.clear()
+    golden._ready((scenarios.TREE,))
+    assert done == ["quiet", scenarios.TREE]
+
+
 def test_golden_records_under_another_hash_seed_only_into_a_folder(monkeypatch, capsys):
     """The traces in gamelab/lab/golden are seed 0's, the ones `check` compares with: `record --hashseed 1` without a
     --folder is refused before anything restarts or runs. So is `sweep --hashseed 1`: its seeds are --hashseeds'."""

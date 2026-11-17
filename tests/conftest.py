@@ -30,6 +30,14 @@ def pytest_addoption(parser):
                      help="also run the tests marked slow: minutes more of simulation, for before a commit")
 
 
+def pytest_configure(config):
+    """The suite at below-normal priority (idle if started there) and OpenCV on one thread (feed.quiet), in the
+    controller and in every xdist worker: the game and the perception service keep their pace beside it. gamelab's
+    first import in the process, so the environment above is set before it."""
+    from gamelab.localization.feed import quiet
+    quiet()
+
+
 def pytest_xdist_auto_num_workers(config):
     """-n auto (pyproject.toml's addopts): 8 workers for the suite or a folder of it, which take 10 minutes on one;
     one process when the run names its files or tests, as a worker takes about 4 s to start. 8, not one a core: each

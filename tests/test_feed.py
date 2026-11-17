@@ -303,6 +303,19 @@ def test_a_worker_started_at_idle_priority_stays_there_and_one_at_normal_goes_be
     assert classes == [feed.IDLE_CLASS, feed.BELOW_NORMAL]
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' priority classes")
+def test_the_suite_itself_runs_quiet():
+    """tests/conftest.py's pytest_configure: the process running this test (an xdist worker, or pytest's own) is below
+    normal, or idle if the suite was started there, and OpenCV runs on one thread in it (feed.quiet)."""
+    import ctypes
+    import cv2
+    k = ctypes.windll.kernel32
+    k.GetCurrentProcess.restype = ctypes.c_void_p
+    k.GetPriorityClass.argtypes = (ctypes.c_void_p,)
+    assert k.GetPriorityClass(k.GetCurrentProcess()) in (feed.BELOW_NORMAL, feed.IDLE_CLASS)
+    assert cv2.getNumThreads() == 1
+
+
 def test_frames_the_game_isnt_showing_say_so_and_are_not_read():
     model = small_map()
     step = WorldStep(Senses(Drawn(model), model, band=(100, 100)))
