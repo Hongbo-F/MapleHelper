@@ -284,12 +284,27 @@ RETREAT_SPLICE = "her retreat takes over only from a retreat of hers, whose wind
 # ... and so is one of the Lie Detector cursor's or OK's holding a key as it takes over (`held`, which `switch` presses):
 # their plans are a mouse move or a click alone, and their own checks look at their events only.
 LIE_SPLICE = "the Lie Detector cursor's and OK's splices hold no key"
+# `python -m gamelab stop-player` (paths.STOP) is read inside a plan too, not only between plans (_serve): the plan
+# playing stops at once as at a cancel, every key it holds let go, with this among its problems; and a splice handed
+# over after it is refused with this as its error, so the chain ends with the plan playing (client.taken: False). Each
+# splice taking over had kept the same plan's play going, and the navigator's replans, three a second, played on past
+# the stop (the safety re-review of C17, 2026-11-17: two splices handed over 0.05 and 0.45 s after it, their keys down
+# 0.5-1 s after it).
+STOPPED = "stopped (lab/STOP)"
+# A splice whose id a plan here has already (the plan playing's, or one with a file in the inbox or an answer in the
+# outbox) is dropped, logged, not answered: its answer and its own .running would have been that plan's. The client's
+# ids had 16 random bits, so the navigator's chain and its splice, both "flow", came alike once in 65,536 in the same
+# second: taken, the chain's cut and `gamelab stop` found nothing to cut; refused, the plan playing lost its .running
+# and its answer was the refusal (the review of C18S, 2026-11-18).
+SPLICE_ID_TAKEN = "its id is a plan's the player has already (not answered: the answer would be that plan's)"
 
-# The key thread waits for a key's time in 15 ms steps (the cancel file and a retreat's window looked at between), each
-# slept on the alarm (`halt.wait`: it ends at once when the alarm goes off), and the last FINAL_S before the key as ever
-# (_sleep_until: time.sleep's precise steps, the last 4 ms spun). Every step was _sleep_until's, spun at its end: 0.12
-# cores while plans ran back to back, about 0.02 so (D:/MapleHelper-scratch/cpu/apply/keywait.py). FINAL_S is more
-# than an alarm wait's lateness (1-2 ms with the 1 ms timer serve asks for, up to a tick of 15.6 ms without).
+# The key thread waits for a key's time in 15 ms steps (the cancel files, lab/STOP, a retreat's window and, with a key
+# held or the pointer moving, the game in front looked at between: Player.run's `wait`, and `hold_on` while a plan that
+# records holds keys past its last event), each slept on the alarm (`halt.wait`: it ends at once when the alarm goes
+# off), and the last FINAL_S before the key as ever (_sleep_until: time.sleep's precise steps, the last 4 ms spun).
+# Every step was _sleep_until's, spun at its end: 0.12 cores while plans ran back to back, about 0.02 so
+# (D:/MapleHelper-scratch/cpu/apply/keywait.py). FINAL_S is more than an alarm wait's lateness (1-2 ms with the 1 ms
+# timer serve asks for, up to a tick of 15.6 ms without).
 WAIT_STEP_S = 0.015
 FINAL_S = 0.02
 
@@ -979,7 +994,9 @@ class Watchdog(threading.Thread):
 
 class Player:
     """Plays one plan at a time: presses its keys on time (on a thread of their own) while recording
-    the game's client area, and stops at once when the alarm goes off or the plan is cancelled. With the alarm up it
+    the game's client area, and stops at once when the alarm goes off, the plan is cancelled or the player is stopped
+    (lab/STOP), every key it holds let go then and there (a plan that records too, not at its recording's end), as when
+    the game leaves the foreground with a key held or the pointer moving. With the alarm up it
     plays only what alarm_refusal lets through, for her retreat's window (Alarm.retreat_left), by `keys` (her bindings:
     config.toml's at its start), or with `keys_file` by those keys with the file's over her moves (alarm.AlarmKeys,
     read again whenever it changes, none of `unsafe`: where the running commands follow them to, control.keymap), and
@@ -1084,9 +1101,15 @@ class Player:
         sent, held, problems = [], set(), []
         # The plan playing (a splice takes over from it: `{id}.splice`, control.client.splice), its clock's start, what it
         # sent and its problems; `pending`, a splice taken (its file claimed) to take over at its time; `answered`, the
-        # plans spliced away, answered as they're left. `taken` and `first_key`: its times for its `clock`.
+        # plans spliced away, answered as they're left. `taken` and `first_key`: its times for its `clock`. `moving`:
+        # the pointer on its way (window.move_cursor's trail, the game in front looked at every step: `stopping`).
         cur = {"plan": plan, "t0": t0, "sent": sent, "problems": problems, "pending": None, "taken": taken,
-               "first_key": None, "closed": False}
+               "first_key": None, "closed": False, "moving": False}
+        # Set once its recording is over (none: at once): keys it holds past its last event are held until then, as
+        # ever, and let go at a stop meanwhile (`hold_on`).
+        recorded = threading.Event()
+        if not (fps and duration):
+            recorded.set()
         # Let through with the alarm up, it plays on, but not once a test is on screen (Alarm.closed; a plain Event
         # alarm has none: a private one nothing sets), whatever its kind, the Lie Detector cursor's and OK's too: at
         # the countdown's end every input stops (decision 1, owner question 34). Else the alarm stops it.
@@ -1109,7 +1132,11 @@ class Player:
 
         def splice_taken():
             """A splice into the plan playing: the one taken already, or one waiting now, claimed and checked as any
-            plan (a refusal is answered under its id and it's dropped); None if none."""
+            plan, and refused once the player is stopping (lab/STOP: STOPPED) (a refusal is answered under its id and
+            it's dropped), or one whose id a plan here has already dropped unanswered (SPLICE_ID_TAKEN); None if none.
+            Its claim (`{id}.spliced`) stays until its own .running is written or it's answered, so client.cancel tells
+            it from a splice never taken (deleted at the plan's end): gone once read, a cancel of one never taken had
+            left a cancel file never read and said to wait for a result that never came (the review of C18S)."""
             if cur["pending"] is not None:
                 return cur["pending"]
             path = INBOX / f"{cur['plan']['id']}.splice"
@@ -1118,23 +1145,48 @@ class Player:
             claimed = path.with_suffix(".spliced")
             try:
                 path.replace(claimed)  # claimed: the client can't withdraw it any more (client.unsplice)
+            except OSError:
+                return None  # (withdrawn just now)
+            try:
                 taken = time.perf_counter()  # (its `clock`'s)
-                new = _read_plan(claimed)
-            except (OSError, ValueError):
-                return None
+                try:
+                    new = _read_plan(claimed)
+                except (OSError, ValueError):
+                    return None
+                new_id = "".join(ch for ch in str(new.get("id", "")) if ch.isalnum() or ch in "-_")[:64] or "spliced"
+                new["id"] = new_id
+                new["taken"] = taken
+                if new_id == cur["plan"]["id"] or any(
+                        p.exists() for p in (INBOX / f"{new_id}.running", INBOX / f"{new_id}.json",
+                                             OUTBOX / f"{new_id}.json")):
+                    self.log(f"refused the splice {new_id} into {cur['plan']['id']}: {SPLICE_ID_TAKEN}")
+                    return None
+                # (none after `stop-player`, STOPPED, come as it was claimed and read: the chain ends with the plan
+                # playing)
+                refused = STOPPED if STOP.exists() else self._splice_refusal(new, during, windowed=windowed)
+                if refused is not None:
+                    self.log(f"refused the splice {new_id} into {cur['plan']['id']}: {refused}")
+                    _answer(INBOX / f"{new_id}.running", self._refused(refused))
+                    return None
+                (INBOX / f"{new_id}.running").write_text("", encoding="utf-8")  # its own (client.cancel)
+                at = cur["t0"] + max(0, new.get("at_ms", 0)) / 1000
+                cur["pending"] = (new, at)
+                return cur["pending"]
             finally:
-                claimed.unlink(missing_ok=True)
-            new_id = "".join(ch for ch in str(new.get("id", "")) if ch.isalnum() or ch in "-_")[:64] or "spliced"
-            new["id"] = new_id
-            new["taken"] = taken
-            if (refused := self._splice_refusal(new, during, windowed=windowed)) is not None:
-                self.log(f"refused the splice {new_id} into {cur['plan']['id']}: {refused}")
-                _answer(INBOX / f"{new_id}.running", self._refused(refused))
-                return None
-            (INBOX / f"{new_id}.running").write_text("", encoding="utf-8")  # its own (client.cancel)
-            at = cur["t0"] + max(0, new.get("at_ms", 0)) / 1000
-            cur["pending"] = (new, at)
-            return cur["pending"]
+                _remove(claimed)  # (only once it's taken or answered: client.cancel)
+
+        def cut() -> bool:
+            """Whether the plan playing is cut short now, and why among its problems: cancelled (its cancel file, or the
+            splice taken's: client.cancel, client.cut_running) or the player stopping (lab/STOP: STOPPED)."""
+            pending = cur["pending"]
+            ids = [cur["plan"]["id"]] + ([pending[0]["id"]] if pending is not None else [])
+            if any((INBOX / f"{i}.cancel").exists() for i in ids):  # (the splice taken too: cut short now)
+                cur["problems"].append("cancelled")
+                return True
+            if STOP.exists():  # (`stop-player`: every key let go now, not only after the plan's last)
+                cur["problems"].append(STOPPED)
+                return True
+            return False
 
         def window_over(now: float | None = None) -> bool:
             """Whether her window has ended (`cutoff`; by `now`, perf_counter, else now), the plan playing stopped then
@@ -1148,19 +1200,29 @@ class Player:
                 stopped_by(LIE_DETECTOR_ERROR)
             return True
 
+        def stopping() -> bool:
+            """Whether the plan playing stops now, why among its problems: cancelled or the player stopped (`cut`), her
+            window over, or the game out of the foreground while a key is held or the pointer moves, as press_keys
+            looks before each key: a walk's arrow had stayed down 1.4 s in the window brought forward, until the walk's
+            next key (the safety re-review of C17, 2026-11-17), and a pointer's trail had gone on over it to its end
+            (the review of C18S, 2026-11-18)."""
+            if cut() or window_over():
+                return True
+            if (held or cur["moving"]) and win32.foreground_title() != self.title:  # (let go, or not moved on, now)
+                cur["problems"].append("game left the foreground; stopped pressing keys")
+                return True
+            return False
+
         def wait(due: float):
-            """Until `due` (True), unless the plan is cancelled, the alarm goes off, her window ends or closes (False),
-            or a splice taken comes before it ("splice", at its time). Her window's end and its closing are looked at
-            again right before either is said: a splice's check (its file read, its log line, a refusal's answer) may
-            have taken past them (the second review of C18: a log line of 0.6 s, her key down 0.3 s past her window's
-            end)."""
+            """Until `due` (True), unless the plan stops (`stopping`, every step: a cancel, the player stopped, her
+            window's end, the game out of the foreground with a key held or the pointer moving; or the alarm going off,
+            or her window closing) (False), or a splice taken comes before it ("splice", at its time). Her window's end
+            and its closing, and a cancel or the stop, are looked at again right before either is said: a splice's
+            check (its file read, its log line, a refusal's answer) may have taken past them (the second review of C18:
+            a log line of 0.6 s, her key down 0.3 s past her window's end), and a cancel or the stop come meanwhile, or
+            in the last spin, stops the plan before its key, not after it."""
             while True:
-                pending = cur["pending"]
-                ids = [cur["plan"]["id"]] + ([pending[0]["id"]] if pending is not None else [])
-                if any((INBOX / f"{i}.cancel").exists() for i in ids):  # (the splice taken too: cut short now)
-                    cur["problems"].append("cancelled")
-                    return False
-                if window_over():
+                if stopping():
                     return False
                 pending = splice_taken()
                 to = min(due, pending[1]) if pending is not None else due
@@ -1180,6 +1242,8 @@ class Player:
                         return False
                     if halt.is_set():
                         stopped_by(LIE_DETECTOR_ERROR)
+                        return False
+                    if cut():
                         return False
                     return "splice" if spliced else True
 
@@ -1207,7 +1271,14 @@ class Player:
             down in the window brought forward (the review of C17, 2026-11-17). The answer and its log line come
             before the keys go down, and `blocked` is asked again after them (then of the new plan, which stops with
             why): no file is written between a key pressed and the next look at her window (the second review of C18:
-            its held arrow down 0.3 s past her window's end, and held there 0.6 s more)."""
+            its held arrow down 0.3 s past her window's end, and held there 0.6 s more). A cancel is acted on, never
+            deleted unread: one come as the splice was claimed and read, or in the last spin before its time, has
+            stopped the plan playing already, the splice answered as one never reached (`wait` looks again right
+            before it says "splice"); one of the plan left come while that's answered cuts the new plan, nothing of it
+            pressed (False), as does one of the new plan's or the stop (lab/STOP) come by the time its held keys would
+            go down (`cut`). A cancel made as a splice already due was claimed (client.cut_running: the splice's own
+            .running not written yet) had been deleted here, and the splice played whole (the safety re-review of C17,
+            2026-11-17)."""
             new, at = cur["pending"]
             now = time.perf_counter()
             want = {k for k in new.get("held", []) if k in self.allowed}
@@ -1224,10 +1295,20 @@ class Player:
                 _answer(INBOX / f"{old}.running", result)
             except OSError as e:
                 self.log(f"couldn't answer {old} (spliced): {e}")
-            (INBOX / f"{old}.cancel").unlink(missing_ok=True)
+            try:  # (a cancel of the plan left, come as it was answered: the new plan's, below, never deleted unread)
+                (INBOX / f"{old}.cancel").unlink()
+                carried = True
+            except FileNotFoundError:
+                carried = False
+            except OSError:  # (there, Windows not letting it go as it's made: a cancel all the same)
+                carried = True
             self.log(f"spliced {old} -> {new['id']} at {new.get('at_ms', 0)} ms ({late:.1f} ms late)")
             cur.update(plan=new, t0=at, sent=[], problems=[], pending=None, taken=new.get("taken"), first_key=None)
-            if press and blocked():  # (the answer and its line may have taken past her window's end, or its closing)
+            if carried:
+                cur["problems"].append("cancelled")
+                return False
+            # (the answer and its line may have taken past her window's end, or its closing, a cancel or the stop)
+            if press and (cut() or blocked()):
                 return False
             for name in press:
                 _press(self.allowed, name, True)
@@ -1258,6 +1339,7 @@ class Player:
                             i += 1
                             continue
                         played = []
+                        cur["moving"] = True  # (the game in front looked at every step of its trail: `stopping`)
                         try:
                             moved = window.move_cursor(client_area["left"] + x, client_area["top"] + y, wait=wait,
                                                        played=played)
@@ -1265,6 +1347,7 @@ class Player:
                             cur["problems"].append(f"cursor movement failed ({type(e).__name__}: {e})")
                             return
                         finally:  # where the pointer went, in client px (its result's `trail`)
+                            cur["moving"] = False
                             cur.setdefault("trail", []).extend(
                                 [t, px - client_area["left"], py - client_area["top"]] for t, px, py in played)
                         if moved == "splice":
@@ -1309,9 +1392,51 @@ class Player:
                             return
                         i = 0
                         continue
-                return
+                    return  # (stopped before it)
+                return True  # (played to its end: `play`)
 
-        presser = threading.Thread(target=press_keys, name="key-player")
+        def hold_on() -> bool:
+            """Played to its end with keys held while it records: they stay down until its recording is over
+            (`recorded`; `run` lets go of them then, as ever: `gamelab act right+ 1500` holds her arrow so), but not
+            past a stop come meanwhile, looked at as `wait` looks (`stopping`; the alarm, or her window's closing:
+            `halt`): False then, why among its problems."""
+            while held and not recorded.is_set():
+                if stopping():
+                    return False
+                if halt.wait(WAIT_STEP_S):
+                    stopped_by(LIE_DETECTOR_ERROR)
+                    return False
+            return True
+
+        def let_go() -> None:
+            """Every key and button held let go, each on its own: one SendInput refuses (win32.send_key raises) is
+            logged and said among the plan's problems, and the rest are let go all the same. One refused had left every
+            later one down, and the rest of `run`'s cleanup undone (the review of C18S, 2026-11-18)."""
+            for name in sorted(held):
+                held.discard(name)
+                try:
+                    _press(self.allowed, name, False)
+                except Exception as e:
+                    self.log(f"couldn't let go of {name} ({cur['plan']['id']}): {type(e).__name__}: {e}")
+                    cur["problems"].append(f"couldn't let go of {name} ({type(e).__name__}: {e})")
+
+        def play() -> None:
+            """The key thread: press_keys, then hold_on. Stopped short (a cancel, the player stopped, her window's end
+            or closing, the alarm, the game leaving the foreground, a key that couldn't be sent), it lets go of every
+            key held here and now: they had been let go only by `run`, once the plan's recording was over, up to 20 s
+            on (a walk's arrow held 1.3 s past `stop-player`, a cancel or another window brought forward: the review
+            of C18S, 2026-11-18). Played to its end, what it holds still is `run`'s to let go of, as ever."""
+            over = False
+            try:
+                over = press_keys() is True and hold_on()
+            except Exception as e:  # (a key SendInput refused, ...: the plan stops there, and says so)
+                self.log(f"stopped pressing the keys of {cur['plan']['id']}: {type(e).__name__}: {e}")
+                cur["problems"].append(f"key sending failed ({type(e).__name__}: {e}); stopped pressing keys")
+            finally:
+                if not over:
+                    let_go()
+
+        presser = threading.Thread(target=play, name="key-player")
         frames, times = [], []
         presser.start()
         try:
@@ -1325,10 +1450,11 @@ class Player:
                         times.append(round((time.perf_counter() - t0) * 1000, 1))
                         frames.append(shot.copy())
         finally:
+            recorded.set()  # (its keys held past its last event let go now: `hold_on`)
             presser.join()
-            for name in held:
-                _press(self.allowed, name, False)
-            (INBOX / f"{cur['plan']['id']}.cancel").unlink(missing_ok=True)
+            let_go()  # (what it holds still: played to its end. Stopped short, the key thread let go of them)
+            # (whatever happens to one of these, the rest are done: each on its own)
+            _remove(INBOX / f"{cur['plan']['id']}.cancel")
             if cur["pending"] is not None:  # (taken, never reached: cut short first) answered, nothing pressed
                 pending, at = cur["pending"]
                 new = pending["id"]
@@ -1337,8 +1463,8 @@ class Player:
                     _answer(INBOX / f"{new}.running", {"sent": [], "problems": ["cancelled"], "clock": never})
                 except OSError:
                     pass
-                (INBOX / f"{new}.cancel").unlink(missing_ok=True)
-            (INBOX / f"{cur['plan']['id']}.splice").unlink(missing_ok=True)  # (one come too late: never taken)
+                _remove(INBOX / f"{new}.cancel")
+            _remove(INBOX / f"{cur['plan']['id']}.splice")  # (one come too late: never taken)
         result = {"sent": cur["sent"], "problems": cur["problems"], "region": region, "scale": scale,
                   "client": client_area, "clock": clock()}
         if cur.get("trail"):
@@ -1356,20 +1482,26 @@ class Player:
 
     def _splice_refusal(self, new: dict, during: bool, windowed: bool = False) -> str | None:
         """Why a splice isn't taken (None: it is): checked as any plan (`validate`; no window resize nor recording, it
-        takes over in the middle), and with the alarm up (this player's or the file's, or the plan playing let through
-        with it: `during`) only a kind that goes then (alarm_refusal), as `run` holds any plan to it (her window as
-        `run` takes it: `retreat_left`, or the file's), the keys it holds as it takes over (`held`: kept down or pressed
-        then, `switch`) among the keys it presses, let go by its end as those (her retreat's; the Lie Detector cursor's
-        and OK's hold none, LIE_SPLICE: their own checks look at their events only). Her retreat goes only where `run`
-        holds the plans to her retreat's window (`windowed`: it took her retreat first, let through with the alarm up;
-        not said, it doesn't), whose end stops the splice's keys too: into another (the Lie Detector cursor's, a plan
-        from before an alarm file another program raised) it's refused (RETREAT_SPLICE)."""
+        takes over in the middle; its at_ms a number within 0-MAX_PLAN_MS), and with the alarm up (this player's or the
+        file's, or the plan playing let through with it: `during`) only a kind that goes then (alarm_refusal), as `run`
+        holds any plan to it (her window as `run` takes it: `retreat_left`, or the file's), the keys it holds as it
+        takes over (`held`: kept down or pressed then, `switch`) among the keys it presses, let go by its end as those
+        (her retreat's; the Lie Detector cursor's and OK's hold none, LIE_SPLICE: their own checks look at their events
+        only). Her retreat goes only where `run` holds the plans to her retreat's window (`windowed`: it took her
+        retreat first, let through with the alarm up; not said, it doesn't), whose end stops the splice's keys too: into
+        another (the Lie Detector cursor's, a plan from before an alarm file another program raised) it's refused
+        (RETREAT_SPLICE)."""
         try:
             validate(new, self.allowed)
         except ValueError as e:
             return str(e)
         if new.get("window_client") is not None or new.get("capture", {}).get("fps", 0):
             return "a splice neither resizes the window nor records"
+        # Its time bounded as a plan's events are (`validate`): one far off had the plan playing wait for it, its keys
+        # held all the while, and one not a number stopped the key thread (the safety re-review of C17, 2026-11-17).
+        at_ms = new.get("at_ms", 0)
+        if not (isinstance(at_ms, (int, float)) and 0 <= at_ms <= MAX_PLAN_MS):
+            return f"a splice takes over within 0-{MAX_PLAN_MS} ms of the plan playing's clock (its at_ms: {at_ms!r})"
         if during or self.alarm.is_set() or alarm_up():
             kind = new.get("kind")
             if kind not in PLAN_KINDS:
@@ -1506,6 +1638,16 @@ def _read_plan(path) -> dict:
             if time.monotonic() >= deadline:
                 raise
             time.sleep(0.005)
+
+
+def _remove(path) -> None:
+    """A file of the inbox deleted if it's there; one Windows won't let go of now (another program has it open) is
+    left, and what Player.run does after it is done all the same (client.wait deletes a cancel file left over, the
+    player's next start any other)."""
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 def _answer(path, result: dict) -> str:

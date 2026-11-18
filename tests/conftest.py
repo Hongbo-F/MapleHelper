@@ -113,6 +113,9 @@ def offline(monkeypatch, tmp_path):
     from gamelab.control import player
     for mod in (paths, alarm, client, player):
         monkeypatch.setattr(mod, "ALARM", tmp_path / "ALARM.json")
+    # ... nor its STOP (`stop-player`'s, left in the lab when no player was running to take it): the player reads it
+    # inside a plan too, and every plan a test played would stop at its first key.
+    monkeypatch.setattr(player, "STOP", tmp_path / "STOP")
     # Nor the real player's mutex: a served player in a test would refuse to start beside a live one, or beside
     # another test's (a parallel worker's, or one left hung by a test before) (control.player.only_one).
     monkeypatch.setattr(player, "MUTEX", f"Local\\gamelab-player-test-{os.getpid()}-{tmp_path.name}")

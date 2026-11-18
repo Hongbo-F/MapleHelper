@@ -217,10 +217,11 @@ def click_lie_answer(x: int, y: int, active, timeout: float = 10.0) -> bool:
 
 
 def _plan_id(name: str) -> str:
-    """A new plan's id: the time, its name (only what the player keeps of a file's name: player._answer) and a random
-    tail."""
-    name = "".join(ch for ch in name if ch.isalnum() or ch in "-_") or "plan"
-    return f"{time.strftime('%H%M%S')}_{name}_{uuid.uuid4().hex[:4]}"[:64]
+    """A new plan's id: the time, its name (only what the player keeps of a file's name: player._answer; cut so the id
+    keeps its tail within the player's 64 characters) and a random tail of 32 bits. With 16, two plans of one name in
+    one second came alike once in 65,536: the navigator's chain and its splice, both "flow" (the review of C18S)."""
+    name = ("".join(ch for ch in name if ch.isalnum() or ch in "-_") or "plan")[:48]
+    return f"{time.strftime('%H%M%S')}_{name}_{uuid.uuid4().hex[:8]}"
 
 
 def _stamp(plan_id: str, plan: dict, asked: float, name: str, kind: str | None, spliced: bool) -> None:
@@ -353,6 +354,8 @@ def splice(running_id: str, events=(), at_ms: int = 0, held=(), *, end_ms: int |
         raise ValueError(f"no plan kind {kind!r}; the kinds are {', '.join(PLAN_KINDS)}")
     INBOX.mkdir(parents=True, exist_ok=True)
     plan_id = _plan_id(name)
+    if plan_id == running_id:  # (not the id of the plan it takes over from: the player drops such a splice)
+        plan_id = _plan_id(name)
     plan = {"id": plan_id, "events": [list(e) for e in events], "at_ms": int(at_ms), "held": [str(k) for k in held],
             "capture": {"fps": 0, "duration_ms": 0, "scale": 1, "lead_ms": 0}, "focus": False}
     if end_ms is not None:
@@ -422,7 +425,8 @@ def cancel(plan_id: str) -> bool:
     will come), else the player stops pressing and lets go of every key it holds (wait for its
     result as usual). A plan that is over already is left as it is: no cancel file is made for it. A splice the player
     hasn't taken yet is withdrawn and the plan it was to take over from, still running, is cut short (its result read by
-    `taken`)."""
+    `taken`); one it has claimed is cut as a plan it took, and one it never took (the plan it was for over first) is
+    withdrawn (`_cancel_claimed`)."""
     if plan_id in _NEVER:
         return True
     parent = _SPLICES.get(plan_id)
@@ -437,6 +441,8 @@ def cancel(plan_id: str) -> bool:
         _SENT.pop(plan_id, None)  # (withdrawn: no record)
         return True
     except FileNotFoundError:
+        if parent is not None:  # (a splice `unsplice` was too late for)
+            return _cancel_claimed(plan_id, parent)
         # It renames a plan to .running when it takes it, and deletes that only once its keys are let go
         # of: without it, the plan is over (a cancel made then was never read, and stayed in the inbox).
         if (INBOX / f"{plan_id}.running").exists():
@@ -444,12 +450,56 @@ def cancel(plan_id: str) -> bool:
         return False
 
 
+# The player answers a plan by deleting its .running and then writing its result (player._answer): a splice seen in
+# neither is looked at again for this long before it's taken for one never taken (`_cancel_claimed`).
+ANSWER_GAP_S = 0.1
+
+
+def _cancel_claimed(plan_id: str, parent: str) -> bool:
+    """`cancel` of splice `plan_id` (into plan `parent`) that `unsplice` was too late for: the player claimed it, or it
+    deleted it never taken (the plan it was for over first: control.player's Player.run). Claimed, it's
+    `{parent}.spliced` while the player reads and checks it, then its own .running until it's answered: its cancel file
+    is made, which the player reads as the splice taken's or the plan playing's, unless it's answered already (False:
+    wait for its result). Seen in none of these (for ANSWER_GAP_S), it was never taken and never will be: withdrawn, as
+    `taken` withdraws one (True). Its cancel file had been made all the same, never read, and its False had the
+    navigator's cut wait 120 s for a result that never came (the review of C18S, 2026-11-18); and made only once its
+    .running was there, a cancel of one claimed had been lost, and the replanned chain played whole (the safety
+    re-review of C17, 2026-11-17)."""
+    end = time.monotonic() + ANSWER_GAP_S
+    while True:
+        # (in the player's order: its claim, then its .running written before the claim goes, then its answer)
+        if (INBOX / f"{parent}.spliced").exists() or (INBOX / f"{plan_id}.running").exists():
+            (INBOX / f"{plan_id}.cancel").touch()
+            return False
+        if done(plan_id):
+            return False
+        if time.monotonic() >= end:
+            break
+        time.sleep(POLL_S)
+    _NEVER.add(plan_id)
+    _SENT.pop(plan_id, None)
+    return True
+
+
+CUT_ROUNDS = 10  # cut_running's listings of the inbox at most (each but the last finding a plan not cut yet)
+
+
 def cut_running() -> None:
     """Cut short whatever the player is playing or is yet to take, whoever sent it (`gamelab stop`, from its own process:
     a throw's key not pressed yet isn't pressed): each one's cancel file, read before its next key, its first's too (and
-    what's spliced in with it). Never a plan withdrawn from here: its sender's `wait` would get no result for `timeout`."""
-    for path in [*INBOX.glob("*.running"), *INBOX.glob("*.json")]:
-        (INBOX / f"{path.stem}.cancel").touch()
+    what's spliced in with it). Never a plan withdrawn from here: its sender's `wait` would get no result for `timeout`.
+    The plans waiting are listed before those playing, and the inbox again once their cancel files are made, until it
+    shows none not cut yet: a plan the player took between the two listings (its .json, then its .running) had been in
+    neither, and a splice that took over as the cancel files were made (its own .running new, the plan it took over
+    from answered, that one's cancel file never read) had played whole (the review of C18S, 2026-11-18)."""
+    cut: set[str] = set()
+    for _ in range(CUT_ROUNDS):
+        found = {path.stem for path in [*INBOX.glob("*.json"), *INBOX.glob("*.running")]} - cut
+        if not found:
+            return
+        for stem in sorted(found):
+            (INBOX / f"{stem}.cancel").touch()
+        cut |= found
 
 
 def wait(plan_id: str, timeout: float = 120) -> dict:
