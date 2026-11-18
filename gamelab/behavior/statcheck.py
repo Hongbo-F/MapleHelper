@@ -376,7 +376,7 @@ class StatCheck:
                            seconds=round(time.monotonic() - start, 2),
                            **({"reading": reading.record()} if reading is not None else {}))
             stop = StatWindowStop(text, at=time.monotonic(), at_start=at_start)
-            if at_start:  # (in a hunt her retreat pages it: behavior.retreat.on_alarm)
+            if at_start:  # (in a hunt her retreat pages it: gamelab.agent's Supervisor.run_once)
                 self.log(f"{stop.label}: {stop}")
                 alarm.page(*stop.page())
             raise stop

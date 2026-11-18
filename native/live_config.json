@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "4adcba077d295a71023db408c33c8af71bb23411"
+  "commit": "d0cb67df7b19f241858851d8ec32883ee96b459d"
  },
  "config_toml": {
   "capture.fence": true,
@@ -29,8 +29,8 @@
    "means": "the script that fills a base's missing seeds (sim.harness ab --fill)",
    "name": "GAMELAB_BASE_FILL",
    "read_at": [
-    "gamelab/sim/harness.py:1792",
-    "gamelab/sim/harness.py:1960"
+    "gamelab/sim/harness.py:1793",
+    "gamelab/sim/harness.py:1961"
    ]
   },
   {
@@ -1233,7 +1233,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/retreat.py:139",
+   "at": "gamelab/behavior/retreat.py:138",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1247,7 +1247,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/retreat.py:148",
+   "at": "gamelab/behavior/retreat.py:147",
    "category": "tests",
    "default": true,
    "freeze": "yes",
@@ -1263,7 +1263,7 @@
    }
   },
   {
-   "at": "gamelab/behavior/retreat.py:109",
+   "at": "gamelab/behavior/retreat.py:108",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1277,7 +1277,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/retreat.py:157",
+   "at": "gamelab/behavior/retreat.py:156",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -2663,7 +2663,7 @@
    }
   },
   {
-   "at": "gamelab/sim/fakes.py:396",
+   "at": "gamelab/sim/fakes.py:399",
    "category": "tests",
    "default": true,
    "freeze": "n/a",

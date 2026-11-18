@@ -330,9 +330,9 @@ def page(title: str, text: str) -> None:
 
 def keep_recent(seconds: float, name: str) -> str:
     """Have the rolling recorder save its last `seconds` (control.rolling.ask: lab/recent/<time>-<name>/), as
-    `save-recent` does, for a stop whose screen nobody has seen yet (behavior.retreat.on_alarm): what came of it, said
-    for the log (its folder, or why nothing was saved). Never raises. (Imported only when it's asked: the player loads
-    this module.)"""
+    `save-recent` does, for a stop whose screen nobody has seen yet (gamelab.agent's Supervisor.run_once): what came of
+    it, said for the log (its folder, or why nothing was saved). Never raises. (Imported only when it's asked: the
+    player loads this module.)"""
     try:
         from . import rolling
         out = rolling.ask(seconds, name)

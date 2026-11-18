@@ -1,11 +1,11 @@
 """The safety stop (behavior.safety): her HP, in HP, under her reserve (her profile's hits of the map's largest touch:
 the thief 3 for now, the magician 3) on LOOKS looks DEBOUNCE_S apart, or under one touch FLOOR_LOOKS looks in a row,
-ends the hunt; she goes to a safe place as on the Lie Detector (behavior.retreat.on_alarm), the log says so in capitals
-with the numbers, whoever is at the PC is paged, and the command exits with its own code. No sitting and no waiting for
-HP (the rests went on 2026-10-26). Until 2026-10-28 it was 65% of her HP for 2 s over 3 looks, or 25% two looks in a
-row (the tests of that rule went with it: what replaced each is below). Her max HP, level and DEF are perception's
-(tests/test_bootstrap.py: the reserve made again whenever one changes); here they're given. In the simulator, end to
-end: loop_tree_safety_stop (tests/test_sim.py runs every scenario)."""
+ends the hunt; she goes to a safe place as on the Lie Detector (behavior.retreat, from gamelab.agent's
+Supervisor.run_once), the log says so in capitals with the numbers, whoever is at the PC is paged, and the command exits
+with its own code. No sitting and no waiting for HP (the rests went on 2026-10-26). Until 2026-10-28 it was 65% of her
+HP for 2 s over 3 looks, or 25% two looks in a row (the tests of that rule went with it: what replaced each is below).
+Her max HP, level and DEF are perception's (tests/test_bootstrap.py: the reserve made again whenever one changes); here
+they're given. In the simulator, end to end: loop_tree_safety_stop (tests/test_sim.py runs every scenario)."""
 
 import json
 import math
@@ -14,6 +14,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from gamelab.agent.ports import LivePorts
+from gamelab.agent.supervisor import FnActivity, Supervisor
 from gamelab.attack import danger
 from gamelab.behavior import bootstrap, retreat, safety
 from gamelab.behavior.darts import DartWatch
@@ -353,6 +355,10 @@ def test_her_health_check_drinks_and_raises_the_stop_once():
     assert h._strong is None and h.health_check(looks[4]) is None
 
 
+def _raise(stop):
+    raise stop
+
+
 def test_at_the_stop_she_retreats_from_it_its_said_in_capitals_she_is_paged_and_it_goes_on(monkeypatch):
     said, paged, went = [], [], []
     h = SimpleNamespace(log=said.append)
@@ -363,10 +369,10 @@ def test_at_the_stop_she_retreats_from_it_its_said_in_capitals_she_is_paged_and_
     monkeypatch.setattr(retreat, "away", away)
     monkeypatch.setattr(retreat.alarm, "page", lambda title, text: paged.append(title))
     stop = SafetyStop(250, 0.7, 4, 3 * HORNY, max_hp=840, why=f"3 Horny Mushroom touches of {HORNY}")
+    sup = Supervisor(LivePorts("MapleStory"))  # (a hunting command's end: gamelab.agent's)
     with pytest.raises(SafetyStop):
-        with retreat.on_alarm(h) as watch:
-            raise stop
-    assert went == [(h, retreat.SAFETY)] and watch.retreat.result == "arrived"
+        sup.run_once(FnActivity("tour", h, lambda: _raise(stop)))
+    assert went == [(h, retreat.SAFETY)] and sup.done.retreat.result == "arrived"
     assert said[0].startswith(f"SAFETY STOP: HP 250 of 840, under 3 Horny Mushroom touches of {HORNY} ({3 * HORNY}) "
                               "for 0.7 s") and "no sitting" in said[0]
     assert paged == ["MapleStory: her HP stayed low"]
@@ -376,8 +382,7 @@ def test_at_the_stop_she_retreats_from_it_its_said_in_capitals_she_is_paged_and_
         raise RuntimeError("no dot")
     monkeypatch.setattr(retreat, "away", broken)
     with pytest.raises(SafetyStop):
-        with retreat.on_alarm(h):
-            raise stop
+        sup.run_once(FnActivity("tour", h, lambda: _raise(stop)))
     assert said[-1] == "retreat: failed (RuntimeError: no dot)" and len(paged) == 2
     # The Lie Detector's retreat is as it was: its own words, from its sighting.
     assert (retreat.LIE_DETECTOR.label, retreat.LIE_DETECTOR.after) == ("LIE DETECTOR", "after it was seen")

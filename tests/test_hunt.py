@@ -115,8 +115,7 @@ def test_the_hunt_loop_grinds_by_default_and_camps_with_camp(monkeypatch):
     assert not p.parse_args(["tour", "--loop", "--camp"]).grind
     with pytest.raises(SystemExit):
         p.parse_args(["tour", "--loop", "--grind", "--camp"])
-    from contextlib import nullcontext
-
+    from gamelab.agent import supervisor
     from gamelab.behavior import grind, retreat, tour as tour_mod
     ran = []
 
@@ -129,11 +128,13 @@ def test_the_hunt_loop_grinds_by_default_and_camps_with_camp(monkeypatch):
             return "ok"
     monkeypatch.setattr(grind, "Grind", type("Grind", (Ran,), {}))
     monkeypatch.setattr(hunt, "Hunt", type("Hunt", (Ran,), {}))
-    monkeypatch.setattr(retreat, "on_alarm", lambda hunter: nullcontext())
+    # (the activity runner: its run and nothing else)
+    monkeypatch.setattr(supervisor.Supervisor, "run_once", lambda self, activity: supervisor.Done(end=activity.run()))
     monkeypatch.setattr(retreat, "park", lambda hunter, log=None: ran.append("park"))  # (the time up: she isn't left there)
     monkeypatch.setattr(tour_mod, "Tour", lambda hunter, nav, log, rng: SimpleNamespace())
     monkeypatch.setattr(cli, "_record", lambda *a: None)
     monkeypatch.setattr(cli, "_to_game", lambda: True)
+    monkeypatch.setattr(cli, "_game_title", lambda: "game")  # (the activity runner's ports: no config.toml read)
     monkeypatch.setattr(cli, "_hunter", lambda args, **kw: SimpleNamespace(navigator=lambda **kw: None))
     for argv in (["tour", "--loop"], ["tour", "--loop", "--camp"]):
         assert cli.cmd_tour(p.parse_args(argv)) == 0

@@ -7,9 +7,9 @@ Violetta countdown's box, 27 from the image quiz's warning, none from a test see
 hunt for whoever is at the PC to put
 right (behavior.safety.HuntStop: the safety stop, her HP staying low, her pet's potions not keeping her up; out of
 darts, behavior.darts), the same way, from the stop; then whoever is at the PC is paged, and out of darts the rolling
-recording's last minutes are saved (`on_alarm`).
+recording's last minutes are saved (the end handler of gamelab.agent's Supervisor: `run_once`).
 
-Who does it: a running hunt (`hunt kill`, `hunt clear`, `nav`, `tour`, `tour --loop`: `on_alarm` around
+Who does it: a running hunt (`hunt kill`, `hunt clear`, `nav`, `tour`, `tour --loop`: agent.supervisor's run_once around
 it), which has the map, the danger model and the navigator. From the sighting the player refuses its plans, so its next
 key plan, or its next look (Hunter.look, a navigator's pass: client.check_alarm), raises client.LieDetectorAlarm; the
 retreat runs there, and the alarm goes on: the command stops (exit code 3) as before. With no hunt running nothing moves
@@ -75,7 +75,6 @@ import random
 import threading
 import time
 from collections.abc import Callable
-from contextlib import contextmanager
 from dataclasses import dataclass
 
 from .. import paths, telemetry
@@ -276,13 +275,6 @@ class Cancel:
         return self._event.wait(timeout)
 
 
-class Watch:
-    """What `on_alarm` saw: the retreat, if the alarm or a stop came (None: neither did, or the retreat failed), and
-    what came of saving the recording after a stop that keeps it (`kept`: what the log said of it; None: none)."""
-    kept: str | None = None
-    retreat: Retreat | None = None
-
-
 @dataclass(frozen=True)
 class Why:
     """What a retreat is for, as its log lines and telemetry events say it (the Lie Detector's, or the safety stop's),
@@ -357,46 +349,6 @@ def why_of(stop: HuntStop) -> Why:
     if stop.parks:
         return Why(stop.label, stop.title, "after the stop", PARK_S, PARK_S, PARK_TRIES, park=True, kind="park")
     return Why(stop.label, stop.title, "after the stop", STOP_S, STOP_S, STOP_TRIES, kind="stop")
-
-
-@contextmanager
-def on_alarm(h, log: Callable[[str], None] | None = None, rng: random.Random | None = None):
-    """Run a hunt (the `with` block); on the Lie Detector alarm (client.LieDetectorAlarm), her retreat, then the alarm
-    goes on (the command stops as before). Nothing that goes wrong in the retreat hides the alarm: it's logged. On a
-    stop (behavior.safety.HuntStop: the safety stop, her HP staying low; out of darts, behavior.darts), the same retreat
-    from the stop, said in capitals, and whoever is at the PC paged (control.alarm.page, once her retreat is over: her
-    moves come first); a stop that keeps the recording (`keep_s`) has its last minutes saved then
-    (control.alarm.keep_recent), and the log says where; then the stop goes on (the command stops). A stop asked for
-    (behavior.safety.StopAsked) pages nobody. Either way how it came out is told (`told`)."""
-    watch = Watch()
-    h.stoppable = True  # (`gamelab stop`: Hunter._stop_now)
-    try:
-        yield watch
-    except client.LieDetectorAlarm as e:
-        try:  # (her window from the refusal's payload, if it carried one: the alarm file may not be written yet)
-            watch.retreat = retreat(h, log, rng, alarm=getattr(e, "alarm", None))
-        except Exception as e:  # the alarm is what the command stops on
-            (log or h.log)(f"retreat: failed ({type(e).__name__}: {e})")
-        finally:
-            told(watch.retreat, "the Lie Detector")
-        raise
-    except HuntStop as stop:
-        say = log or h.log
-        say(f"{stop.label}: {stop}. The hunt ends: {stop.ends}")
-        telemetry.emit("event", kind=stop.event, text=str(stop))
-        try:
-            if not stop.later:
-                watch.retreat = away(h, time.monotonic(), why_of(stop), log, rng)
-        except Exception as e:  # the stop is what the command stops on
-            say(f"retreat: failed ({type(e).__name__}: {e})")
-        finally:
-            told(watch.retreat, str(stop))
-            if (page := stop.page()) is not None:
-                alarm.page(*page)
-            if stop.keep_s:
-                watch.kept = alarm.keep_recent(stop.keep_s, stop.event.replace("_", "-"))
-                say(f"{stop.label}: {watch.kept}")
-        raise
 
 
 def retreat(h, log: Callable[[str], None] | None = None, rng: random.Random | None = None,

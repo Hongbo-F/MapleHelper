@@ -25,6 +25,9 @@
   her to the Truth Booth; or after its first form went, a test the spotter doesn't know maybe still up); from then on
   every plan plays again, until the next cycle. A splice the player never reaches (the plan it's for stopped first)
   or refuses is never taken, and that plan's keys are let go at its end as ever.
+- `SimPorts`: the agent's ports over the player (gamelab.agent.ports: its alarm, the game's window there and in front,
+  the player up, the fake clock, a page kept as FakePlayer.page keeps one), for the Supervisor a scenario's hunt runs
+  by (gamelab.agent.supervisor.Supervisor.run_once).
 - `patched`: puts them in place (and points every gamelab path under gamelab/lab at a temporary folder),
   restoring everything afterwards. Anything that would touch the real game, or write anywhere under the
   real gamelab/lab, raises SimViolation.
@@ -1227,12 +1230,13 @@ class FakePlayer:
         return info
 
     def page(self, title: str, text: str) -> None:
-        """control.alarm.page in a simulated run (the safety stop's: behavior.retreat.on_alarm): kept, nobody paged."""
+        """control.alarm.page in a simulated run (the safety stop's, through SimPorts' notifier: gamelab.agent's
+        Supervisor.run_once): kept, nobody paged."""
         self.pages.append([self.trace.at(self.clock.now), title, text])
 
     def keep_recent(self, seconds: float, name: str) -> str:
-        """control.alarm.keep_recent in a simulated run (out of darts': behavior.retreat.on_alarm): kept, nothing
-        saved."""
+        """control.alarm.keep_recent in a simulated run (out of darts': gamelab.agent's Supervisor.run_once): kept,
+        nothing saved."""
         self.kept.append([self.trace.at(self.clock.now), seconds, name])
         return f"the recording's last {seconds:g} s saved (simulated: nothing written)"
 
@@ -1543,6 +1547,25 @@ class FakePlayer:
             if abs(start - q.start) > 1e-9:
                 self.world.withdraw(q.id)
                 self._schedule(q, start)
+
+
+class SimPorts:
+    """The agent's ports (gamelab.agent.ports.Ports) in a simulated run, for the Supervisor that runs a scenario's hunt
+    and the parker it may run (behavior.retreat.retreat_to_safety): the game's window there, not minimized and in front;
+    the Lie Detector alarm the fake player's (FakePlayer.alarm_info); the player up; the fake clock; and a page kept as
+    control.alarm.page's is in a simulated run (FakePlayer.page), at once: no thread, so `flush` has nothing to wait
+    for. Duck-typed: the simulator imports nothing of gamelab.agent for them."""
+
+    def __init__(self, player: FakePlayer):
+        self.player = player
+        self.window = types.SimpleNamespace(present=lambda: True, minimized=lambda: False, in_front=lambda: True)
+        self.alarm = types.SimpleNamespace(info=player.alarm_info)
+        self.input = types.SimpleNamespace(up=lambda: True)
+        self.clock = player.clock
+        self.notifier = types.SimpleNamespace(page=self._page, flush=lambda timeout=None: True)
+
+    def _page(self, title: str, text: str, critical: bool = True, kind: str = "hunt_stop") -> None:
+        self.player.page(title, text)
 
 
 # --- putting the fakes in place ----------------------------------------------------------------------

@@ -23,7 +23,8 @@ ALLOWED = {
     "behavior": {"perception", "localization", "motion", "attack", "control"},
     "ui": {"localization", "motion", "attack"},
     "analysis": {"perception", "motion", "control"},
-    "sim": {"perception", "localization", "motion", "attack", "control", "behavior", "analysis"},
+    "agent": {"perception", "localization", "motion", "attack", "control", "behavior"},
+    "sim": {"perception", "localization", "motion", "attack", "control", "behavior", "analysis", "agent"},
 }
 
 

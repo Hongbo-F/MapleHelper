@@ -41,7 +41,7 @@ from ..localization.mapdata import MapModel
 from ..control.navigator import Navigator
 from ..control.timeline import SIM_KEYS, SIM_KEYS_MAGE, SIM_KEYS_PET
 from ..behavior.tour import Tour
-from .fakes import (EPOCH, Clock, FakeDetector, FakeEyes, FakeLoot, FakePetCare, FakePlayer, SimTimeout,
+from .fakes import (EPOCH, Clock, FakeDetector, FakeEyes, FakeLoot, FakePetCare, FakePlayer, SimPorts, SimTimeout,
                     SimViolation, Trace, detector_kinds, patched)
 from . import harness
 from .world import (LEVEL_19, LEVEL_23, LEVEL_25, LUCKY_SEVEN, MAGE_32, NEAR_SEEN, NEAR_SPELL, OFF_SEEN, OFF_SPELL,
@@ -1149,18 +1149,18 @@ PLAYED_ROUND_S = 1e-4  # (lie_detector) what fakes.FakePlayer rounds the times i
 
 
 def lie_detector(after: float, minutes: float = 5, grind: bool = False, form: str = "mini-game notice"):
-    """The hunt loop as `tour --loop` runs it (in behavior.retreat.on_alarm; with `grind`, grinding, behavior.grind, as
-    `tour --loop --grind` does), the player seeing the Lie Detector `after` s into the run, `form` the form seen first
-    (by default the mini-game's notice: the commonest, 18 of the 33 alarm clips, and the shortest window, 9 s; owner
-    question 38). The result: how the hunt stopped (`stopped`: the alarm's message), the retreat (Retreat.record),
-    where the world has her at her window's end and whether that's a safe place (`then`: at that very moment,
-    World.call_at, whatever the retreat was doing), every key and mouse event played from the sighting on (`after`: [s
-    after it, the plan's kind, the event]), what became of a retreat's plan sent past the player's window
+    """The hunt loop as `tour --loop` runs it (by gamelab.agent's Supervisor.run_once; with `grind`, grinding,
+    behavior.grind, as `tour --loop --grind` does), the player seeing the Lie Detector `after` s into the run, `form`
+    the form seen first (by default the mini-game's notice: the commonest, 18 of the 33 alarm clips, and the shortest
+    window, 9 s; owner question 38). The result: how the hunt stopped (`stopped`: the alarm's message), the retreat
+    (Retreat.record), where the world has her at her window's end and whether that's a safe place (`then`: at that very
+    moment, World.call_at, whatever the retreat was doing), every key and mouse event played from the sighting on
+    (`after`: [s after it, the plan's kind, the event]), what became of a retreat's plan sent past the player's window
     (`late_retreat`), the form and her window (`form`, `window`: alarm.retreat_window_s)."""
     def run(sim):
+        from ..agent.supervisor import FnActivity, Supervisor
         from ..behavior.grind import Grind
         from ..behavior.hunt import Hunt
-        from ..behavior.retreat import on_alarm
         from ..control.alarm import RETREAT, retreat_window_s
         tour = sim.tour_stack()
         seen = sim.clock.now + after
@@ -1172,10 +1172,10 @@ def lie_detector(after: float, minutes: float = 5, grind: bool = False, form: st
             then.update({"t": round(w.origin + w.ms / 1000 - seen, 3), "x": round(w.x, 1), "y": round(w.y, 1),
                          "platform": None if w.plat is None else w.plat.id, "mode": w.mode, "safe": safe_there(sim)})
         sim.world.call_at(seen + window, look)
-        watch, stopped = None, None
+        sup, stopped = Supervisor(SimPorts(sim.player)), None
         try:
-            with on_alarm(tour.h, rng=random.Random(sim.scenario.seed)) as watch:
-                (Grind if grind else Hunt)(tour, log=sim.log).run(minutes=minutes)
+            sup.run_once(FnActivity("tour", tour.h, lambda: (Grind if grind else Hunt)(tour, log=sim.log).run(
+                minutes=minutes), rng=random.Random(sim.scenario.seed)))
         except client.LieDetectorAlarm as e:
             stopped = str(e)
         sim.clock.sleep(max(0.0, seen + window + 0.1 - sim.clock.now))  # (past the tick `look` is called at)
@@ -1193,7 +1193,7 @@ def lie_detector(after: float, minutes: float = 5, grind: bool = False, form: st
             late = "played"
         except client.LieDetectorAlarm as e:
             late = str(e)
-        retreat = None if watch is None or watch.retreat is None else watch.retreat.record()
+        retreat = None if sup.done is None or sup.done.retreat is None else sup.done.retreat.record()
         return {"stopped": stopped, "retreat": retreat, "then": then, "after": played, "late_retreat": late,
                 "form": form, "window": window}
     return run
@@ -1322,28 +1322,28 @@ def loop_tree_lie_detector_grind(sim):
 # the game's formula at the world's own DEF and level, not against any number written here.
 
 def safety_stop(minutes: float = 5, grind: bool = False):
-    """The hunt loop as `tour --loop` runs it (in behavior.retreat.on_alarm; with `grind`, grinding, as `tour --loop
-    --grind` does). The result: how the hunt stopped (`stopped`: the safety stop's message, her HP, how long and over
-    how many looks it was under), when (`at`: s into the run, the look that stopped it), her retreat (Retreat.record),
-    whether the world has her on a safe place once it's over (`safe`, as retreat counts one: safe_there), what was
-    paged (`pages`: [s, title, text]), every key and mouse event played from the stop on (`after`: [s after it, the
-    plan's kind, the event]) and her HP at the end."""
+    """The hunt loop as `tour --loop` runs it (by gamelab.agent's Supervisor.run_once; with `grind`, grinding, as `tour
+    --loop --grind` does). The result: how the hunt stopped (`stopped`: the safety stop's message, her HP, how long and
+    over how many looks it was under), when (`at`: s into the run, the look that stopped it), her retreat
+    (Retreat.record), whether the world has her on a safe place once it's over (`safe`, as retreat counts one:
+    safe_there), what was paged (`pages`: [s, title, text]), every key and mouse event played from the stop on
+    (`after`: [s after it, the plan's kind, the event]) and her HP at the end."""
     def run(sim):
+        from ..agent.supervisor import FnActivity, Supervisor
         from ..behavior.grind import Grind
         from ..behavior.hunt import Hunt
-        from ..behavior.retreat import on_alarm
         tour = sim.tour_stack()
-        watch, stopped, at = None, None, None
+        sup, stopped, at = Supervisor(SimPorts(sim.player)), None, None
         try:
-            with on_alarm(tour.h, rng=random.Random(sim.scenario.seed)) as watch:
-                (Grind if grind else Hunt)(tour, log=sim.log).run(minutes=minutes)
+            sup.run_once(FnActivity("tour", tour.h, lambda: (Grind if grind else Hunt)(tour, log=sim.log).run(
+                minutes=minutes), rng=random.Random(sim.scenario.seed)))
         except SafetyStop as e:
             stopped = {"text": str(e), "hp": e.hp, "seconds": e.seconds, "looks": e.looks}
             at = e.at
         sim.world.advance(sim.clock.now)
         played = [] if at is None else sorted([round(t - at, 3), kind, *event] for kind, events
                                               in sim.player.played.values() for t, *event in events if t >= at)
-        retreat = None if watch is None or watch.retreat is None else watch.retreat.record()
+        retreat = None if sup.done is None or sup.done.retreat is None else sup.done.retreat.record()
         return {"stopped": stopped, "at": None if at is None else sim.trace.at(at), "retreat": retreat,
                 "safe": safe_there(sim), "pages": sim.player.pages, "after": played, "hp": round(sim.world.hp, 3)}
     return run
@@ -1430,22 +1430,22 @@ def loop_tree_safety_stop(sim):
 # for nothing. Realism.darts runs her out: the Lucky Seven key does nothing then (no MP), the attack key only swipes.
 
 def darts_stop(minutes: float = 5, grind: bool = False):
-    """The hunt loop as `tour --loop` runs it (in behavior.retreat.on_alarm; with `grind`, grinding), her throwing stars
-    running out (Realism.darts). The result: how it stopped (`stopped`: the stop's message, its presses and seconds,
-    whether the game's pickup log said so), when (`at`, s into the run), when she ran out (`out_at`: the world's first
-    press with too few stars), her presses the stop's count needs (`needs`: behavior.darts.presses_for), her retreat,
-    whether she's on a safe place after it, what was paged, the recording's saves asked (`kept`: [s, seconds, name]),
-    every key and mouse event played from the stop on (`after`), and her stars left."""
+    """The hunt loop as `tour --loop` runs it (by gamelab.agent's Supervisor.run_once; with `grind`, grinding), her
+    throwing stars running out (Realism.darts). The result: how it stopped (`stopped`: the stop's message, its presses
+    and seconds, whether the game's pickup log said so), when (`at`, s into the run), when she ran out (`out_at`: the
+    world's first press with too few stars), her presses the stop's count needs (`needs`: behavior.darts.presses_for),
+    her retreat, whether she's on a safe place after it, what was paged, the recording's saves asked (`kept`: [s,
+    seconds, name]), every key and mouse event played from the stop on (`after`), and her stars left."""
     def run(sim):
+        from ..agent.supervisor import FnActivity, Supervisor
         from ..behavior.darts import OutOfDarts, presses_for
         from ..behavior.grind import Grind
         from ..behavior.hunt import Hunt
-        from ..behavior.retreat import on_alarm
         tour = sim.tour_stack()
-        watch, stopped, at = None, None, None
+        sup, stopped, at = Supervisor(SimPorts(sim.player)), None, None
         try:
-            with on_alarm(tour.h, rng=random.Random(sim.scenario.seed)) as watch:
-                (Grind if grind else Hunt)(tour, log=sim.log).run(minutes=minutes)
+            sup.run_once(FnActivity("tour", tour.h, lambda: (Grind if grind else Hunt)(tour, log=sim.log).run(
+                minutes=minutes), rng=random.Random(sim.scenario.seed)))
         except OutOfDarts as e:
             stopped = {"text": str(e), "presses": e.presses, "seconds": round(e.seconds, 3), "told": e.told}
             at = e.at
@@ -1453,7 +1453,7 @@ def darts_stop(minutes: float = 5, grind: bool = False):
         played = [] if at is None else sorted([round(t - at, 3), kind, *event] for kind, events
                                               in sim.player.played.values() for t, *event in events if t >= at)
         out = next((line for line in sim.world.log if "no throwing stars left" in line), None)
-        retreat = None if watch is None or watch.retreat is None else watch.retreat.record()
+        retreat = None if sup.done is None or sup.done.retreat is None else sup.done.retreat.record()
         return {"stopped": stopped, "at": None if at is None else sim.trace.at(at),
                 "out_at": None if out is None else float(out.split()[0]),
                 "needs": presses_for(sim.model.mob_hp, sim.model.mob_pdd), "retreat": retreat, "safe": safe_there(sim),
@@ -1517,21 +1517,22 @@ def loop_tree_out_of_darts(sim):
 # pictures with the world's keys (sim.fakes.FakeEyes._capture) and read as in game.
 
 def key_check_run(minutes: float = 4, grind: bool = True):
-    """The hunt loop as `tour --loop` runs it (in behavior.retreat.on_alarm; `grind`, grinding, the default), the game's
-    key bindings as the scenario's Realism.game_keys has them. The result: the doubts and the check's lines said in
-    capitals (`said`: [s, line]), the window's key plans ([s, name, keys]), what was paged, how the hunt ended
-    (`stopped`: a HuntStop's text, else None), the kills of hers after the check's outcome (`kills_after`), her regular
-    attack's keys pressed after it (`attack_keys_after`: key -> presses), and the world's window counts."""
+    """The hunt loop as `tour --loop` runs it (by gamelab.agent's Supervisor.run_once; `grind`, grinding, the
+    default), the game's key bindings as the scenario's Realism.game_keys has them. The result: the doubts and the
+    check's lines said in capitals (`said`: [s, line]), the window's key plans ([s, name, keys]), what was paged, how
+    the hunt ended (`stopped`: a HuntStop's text, else None), the kills of hers after the check's outcome
+    (`kills_after`), her regular attack's keys pressed after it (`attack_keys_after`: key -> presses), and the world's
+    window counts."""
     def run(sim):
+        from ..agent.supervisor import FnActivity, Supervisor
         from ..behavior.grind import Grind
         from ..behavior.hunt import Hunt
-        from ..behavior.retreat import on_alarm
         from ..behavior.safety import HuntStop
         tour = sim.tour_stack()
         stopped = None
         try:
-            with on_alarm(tour.h, rng=random.Random(sim.scenario.seed)):
-                (Grind if grind else Hunt)(tour, log=sim.log).run(minutes=minutes)
+            Supervisor(SimPorts(sim.player)).run_once(FnActivity("tour", tour.h, lambda: (Grind if grind else Hunt)(
+                tour, log=sim.log).run(minutes=minutes), rng=random.Random(sim.scenario.seed)))
         except HuntStop as e:
             stopped = f"{e.label}: {e}"
         sim.world.advance(sim.clock.now)
@@ -1970,14 +1971,15 @@ def _stat_calibrated(sim) -> None:
 
 def stat_run(minutes: float = 1.5, grind: bool = True, calibrated: bool = True):
     """A hunt's start as gamelab.__main__'s _hunter has it (her stat window read if it's due: Hunter.read_stats), then
-    the hunt loop as `tour --loop --grind` runs it (in behavior.retreat.on_alarm; `grind` False, the hunt loop alone).
-    The result: the start's outcome (`start`: what, and what was sent), the lines that speak of her stat window
-    (`said`: [s, line]), its plans ([s, name, keys and buttons down]), how the hunt ended (`stopped`: a HuntStop's text,
-    else None), what was paged, her DEF at the end (`defence`: where from, its low end) and her reserve then."""
+    the hunt loop as `tour --loop --grind` runs it (by gamelab.agent's Supervisor.run_once; `grind` False, the hunt
+    loop alone). The result: the start's outcome (`start`: what, and what was sent), the lines that speak of her stat
+    window (`said`: [s, line]), its plans ([s, name, keys and buttons down]), how the hunt ended (`stopped`: a
+    HuntStop's text, else None), what was paged, her DEF at the end (`defence`: where from, its low end) and her
+    reserve then."""
     def run(sim):
+        from ..agent.supervisor import FnActivity, Supervisor
         from ..behavior.grind import Grind
         from ..behavior.hunt import Hunt
-        from ..behavior.retreat import on_alarm
         from ..behavior.safety import HuntStop
         if calibrated:
             _stat_calibrated(sim)
@@ -1986,8 +1988,9 @@ def stat_run(minutes: float = 1.5, grind: bool = True, calibrated: bool = True):
         try:
             start = tour.h.read_stats(at_start=True)
             if minutes > 0:
-                with on_alarm(tour.h, rng=random.Random(sim.scenario.seed)):
-                    (Grind if grind else Hunt)(tour, log=sim.log).run(minutes=minutes)
+                Supervisor(SimPorts(sim.player)).run_once(FnActivity("tour", tour.h, lambda: (
+                    Grind if grind else Hunt)(tour, log=sim.log).run(minutes=minutes),
+                    rng=random.Random(sim.scenario.seed)))
         except HuntStop as e:
             stopped = f"{e.label}: {e}"
         sim.world.advance(sim.clock.now)

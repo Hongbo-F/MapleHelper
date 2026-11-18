@@ -1,6 +1,6 @@
 """On the Lie Detector, away to a safe place within her window (behavior.retreat; the user, 2026-10-24, and decision 1
-of 2026-11-16: while the countdown runs, by the form seen first): where she goes
-(`choose`, `nearest_safe_place`), that the hunt stops and the retreat runs there (`on_alarm`), with her moves alone
+of 2026-11-16: while the countdown runs, by the form seen first): where she goes (`choose`, `nearest_safe_place`), that
+the hunt stops and the retreat runs there (gamelab.agent's Supervisor.run_once), with her moves alone
 (Actions.moves_only), the parker the agent runs (`retreat_to_safety`: nothing sent when blocked, ended by its cancel),
 and in the simulator the player seeing it (sim.fakes.FakePlayer.lie_detector: its cycles, which clear once answered)
 and the retreat on Tree Dungeon. The real-map tests are skipped without the game data."""
@@ -14,9 +14,11 @@ from types import SimpleNamespace
 import pytest
 
 from gamelab import paths
+from gamelab.agent.ports import LivePorts
+from gamelab.agent.supervisor import FnActivity, Supervisor
 from gamelab.attack import danger
 from gamelab.behavior import retreat
-from gamelab.behavior.retreat import Place, choose, on_alarm, trip_s
+from gamelab.behavior.retreat import Place, choose, trip_s
 from gamelab.behavior.safety import SafetyStop, StopAsked
 from gamelab.control import alarm, client
 from gamelab.control.actions import Actions
@@ -196,35 +198,41 @@ def test_nearest_safe_place_is_pure_and_matches_choose_and_park_place(monkeypatc
 
 # --- the hunt stops, and the retreat runs there --------------------------------------------------------------------
 
+def _raises(error: BaseException):
+    """An activity's body that ends by raising `error`."""
+    def fn():
+        raise error
+    return fn
+
+
 def test_on_the_alarm_the_retreat_runs_and_the_alarm_goes_on(monkeypatch):
+    """A hunting command's end (gamelab.agent's Supervisor.run_once, the live ports): on the Lie Detector alarm her
+    retreat runs (from the refusal's payload, if it carried one), then the alarm goes on; anything else, no retreat."""
     ran, said = [], []
     h = SimpleNamespace(log=said.append)
     went = retreat.Retreat(0.0)
     monkeypatch.setattr(retreat, "retreat", lambda hunter, log=None, rng=None, alarm=None: ran.append((hunter, alarm))
                         or went)
-    with on_alarm(h) as watch:
-        pass  # no alarm: nothing
-    assert ran == [] and watch.retreat is None
+    sup = Supervisor(LivePorts("MapleStory"))
+    sup.run_once(FnActivity("tour", h, lambda: None))  # no alarm: nothing
+    assert ran == [] and sup.done.retreat is None
     with pytest.raises(client.LieDetectorAlarm):
-        with on_alarm(h) as watch:
-            raise client.LieDetectorAlarm("Lie Detector seen at 21:02:00")
-    assert ran == [(h, None)] and watch.retreat is went
+        sup.run_once(FnActivity("tour", h, _raises(client.LieDetectorAlarm("Lie Detector seen at 21:02:00"))))
+    assert ran == [(h, None)] and sup.done.retreat is went
     window = {"age": 0.3, "retreat_s": 9.0, "seen_first": "mini-game notice", "closed": False}
     with pytest.raises(client.LieDetectorAlarm):  # (a refusal's: her window, the player's, handed to her retreat)
-        with on_alarm(h):
-            raise client.LieDetectorAlarm("Lie Detector on screen: all input stopped", alarm=window)
+        sup.run_once(FnActivity("tour", h, _raises(client.LieDetectorAlarm("Lie Detector on screen: all input stopped",
+                                                                           alarm=window))))
     assert ran[-1] == (h, window)
     with pytest.raises(client.PlayerError):  # any other error: no retreat
-        with on_alarm(h):
-            raise client.PlayerError("game not in front")
+        sup.run_once(FnActivity("tour", h, _raises(client.PlayerError("game not in front"))))
     assert len(ran) == 2
 
     def broken(hunter, log=None, rng=None, alarm=None):
         raise ValueError("rope out of reach")
     monkeypatch.setattr(retreat, "retreat", broken)
     with pytest.raises(client.LieDetectorAlarm):  # what goes wrong in the retreat doesn't hide the alarm
-        with on_alarm(h):
-            raise client.LieDetectorAlarm("x")
+        sup.run_once(FnActivity("tour", h, _raises(client.LieDetectorAlarm("x"))))
     assert said == ["retreat: failed (ValueError: rope out of reach)"]
 
 

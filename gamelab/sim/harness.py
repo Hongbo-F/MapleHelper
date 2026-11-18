@@ -516,14 +516,15 @@ COSTS["measured-1366"] = {**COSTS["measured"], "feed": "COSTS_1366"}
 
 # --- policies ------------------------------------------------------------------------------------------
 
-def _safely(h, hunt: Callable[[], None]) -> None:
-    """`hunt()` as the command line runs it, in behavior.retreat.on_alarm: at the safety stop (behavior.safety) she goes
-    to a safe place, and the run's hunt ends there, as live (nothing hunts after it)."""
-    from ..behavior.retreat import on_alarm
+def _safely(sim, h, hunt: Callable[[], None]) -> None:
+    """`hunt()` as the command line runs it, by gamelab.agent's Supervisor.run_once (its ports the simulator's,
+    fakes.SimPorts): at the safety stop (behavior.safety) she goes to a safe place, and the run's hunt ends there, as
+    live (nothing hunts after it)."""
+    from ..agent.supervisor import FnActivity, Supervisor
     from ..behavior.safety import HuntStop
+    from .fakes import SimPorts
     try:
-        with on_alarm(h, rng=random.Random(POLICY_SEED)):
-            hunt()
+        Supervisor(SimPorts(sim.player)).run_once(FnActivity("tour", h, hunt, rng=random.Random(POLICY_SEED)))
     except HuntStop:  # (the safety stop, out of darts)
         pass
 
@@ -536,7 +537,7 @@ def _tour(sim) -> None:
     def hunt():
         while True:
             tour.run()
-    _safely(h, hunt)
+    _safely(sim, h, hunt)
 
 
 def _loop(sim) -> None:
@@ -548,7 +549,7 @@ def _loop(sim) -> None:
     def hunt():
         while True:
             Hunt(tour, log=tour.log).run(minutes=600)
-    _safely(h, hunt)
+    _safely(sim, h, hunt)
 
 
 def _loop_grind(sim) -> None:
@@ -561,7 +562,7 @@ def _loop_grind(sim) -> None:
     def hunt():
         while True:
             Grind(tour, log=tour.log).run(minutes=600)
-    _safely(h, hunt)
+    _safely(sim, h, hunt)
 
 
 # The live QA walk's platforms on Tree Dungeon (D:/MapleHelper-scratch/qa/walk.py's PLATFORMS: 7 to 33) and its trips' time
@@ -581,7 +582,7 @@ def _walk(sim) -> None:
     h = sim.hunter(potion_hp=0.45)
     nav = sim.navigator(h, fight=False, seed=POLICY_SEED)
     rng = random.Random(POLICY_SEED * 1000 + sim.scenario.seed)
-    _safely(h, lambda: walk.walk(nav, sim.model, rng, trip_s=WALK_TRIP_S))
+    _safely(sim, h, lambda: walk.walk(nav, sim.model, rng, trip_s=WALK_TRIP_S))
 
 
 # (`loop-avoid`, the trips to rest keeping clear of monsters, and `loop-hp50`, resting under half her HP, went with the

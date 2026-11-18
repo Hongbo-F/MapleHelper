@@ -12,6 +12,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from gamelab.agent.ports import LivePorts
+from gamelab.agent.supervisor import FnActivity, Supervisor
 from gamelab.attack.choice import MP_STEPS
 from gamelab.behavior import darts, retreat
 from gamelab.behavior.darts import EXIT, PRESSES, READ_EVERY, DartWatch, OutOfDarts, presses_for, swipes
@@ -285,14 +287,17 @@ def test_at_the_stop_she_retreats_she_is_paged_and_the_recording_is_kept(monkeyp
     monkeypatch.setattr(retreat, "away", away)
     monkeypatch.setattr(retreat.alarm, "page", lambda title, text: paged.append(title))
     monkeypatch.setattr(retreat.alarm, "keep_recent", lambda s, name: kept.append((s, name)) or "kept: lab/recent/x")
+
+    def out_of_darts():
+        raise OutOfDarts(32, 28.4, 0.35, said="")
+    sup = Supervisor(LivePorts("MapleStory"))  # (a hunting command's end: gamelab.agent's)
     with pytest.raises(OutOfDarts):
-        with retreat.on_alarm(h) as watch:
-            raise OutOfDarts(32, 28.4, 0.35, said="")
+        sup.run_once(FnActivity("tour", h, out_of_darts))
     assert [(w.label, w.event, w.after) for w in went] == [("OUT OF DARTS", "Out of darts", "after the stop")]
     assert said[0].startswith("OUT OF DARTS: 32 Lucky Seven presses over 28 s took no MP and killed nothing")
     assert said[0].endswith("The hunt ends: to a safe place (no more throws)")
     assert paged == ["MapleStory: out of darts"] and kept == [(darts.KEEP_S, "out-of-darts")]
-    assert said[-1] == "OUT OF DARTS: kept: lab/recent/x" and watch.kept == "kept: lab/recent/x"
+    assert said[-1] == "OUT OF DARTS: kept: lab/recent/x" and sup.done.kept == "kept: lab/recent/x"
 
 
 def test_keeping_the_recording_never_raises(monkeypatch):

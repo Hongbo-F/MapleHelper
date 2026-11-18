@@ -632,7 +632,8 @@ def test_a_window_opening_late_is_seen_at_the_last_frame_read_and_closed(quiet):
 ])
 def test_a_window_the_check_can_t_tell_is_closed_stops_the_hunt(quiet, game, why):
     """The backslash sent and the window not seen closed: it may be open, so the hunt stops (KeyCheckStop, paged by
-    retreat.on_alarm as every stop: "close it with Esc or CANCEL"); no Esc sent unseen (the MENU)."""
+    gamelab.agent's Supervisor.run_once as every stop: "close it with Esc or CANCEL"); no Esc sent unseen (the
+    MENU)."""
     g = Game(**game)
     h = Hunter(g, mp_shown_at=1001.0)
     with pytest.raises(KeyCheckStop) as e:

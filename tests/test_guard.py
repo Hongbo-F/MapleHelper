@@ -10,6 +10,8 @@ from types import SimpleNamespace
 import pytest
 
 from gamelab import paths
+from gamelab.agent.ports import LivePorts
+from gamelab.agent.supervisor import FnActivity, Supervisor
 from gamelab.attack import danger
 from gamelab.behavior import guard as g
 from gamelab.behavior import retreat, vitals as v
@@ -21,7 +23,7 @@ from gamelab.behavior.vitals import AGAIN_S, DEAD_S, MP_OUT_S, Vitals
 from gamelab.control import client
 from gamelab.localization import mapdata
 from gamelab.motion.route import Planner
-from gamelab.sim import scenarios
+from gamelab.sim import fakes, scenarios
 
 from gamelab.control.actions import Actions
 from gamelab.control.timeline import SIM_KEYS_PET
@@ -629,22 +631,31 @@ def test_a_stop_asked_goes_to_the_parks_place_pages_nobody_and_says_how_it_came_
     monkeypatch.setattr(retreat.alarm, "page", lambda title, text: paged.append(title))
     paths.STOP_HUNT.write_text("{}")
     paths.PARK_NOTE.write_text("{}")
-    with pytest.raises(StopAsked):
-        with retreat.on_alarm(h):
-            assert h.stoppable
-            raise StopAsked()
+
+    def asked():
+        assert h.stoppable
+        raise StopAsked()
+    with pytest.raises(StopAsked):  # (a hunting command's end: gamelab.agent's)
+        Supervisor(LivePorts("MapleStory")).run_once(FnActivity("tour", h, asked))
     assert went[0].park and went[0].seconds == retreat.PARK_S and went[0].event == "Stop asked" and not paged
     row = json.loads(paths.PARKED.read_text())
     assert row["there"] and row["said"] == "parked on platform 27 (a safe platform), 4.0 s on"
     assert not paths.STOP_HUNT.exists() and not paths.PARK_NOTE.exists()
 
 
+def _raises(error: BaseException):
+    """An activity's body that ends by raising `error`."""
+    def fn():
+        raise error
+    return fn
+
+
 def test_a_stop_asked_with_the_game_away_ends_with_a_note_and_no_retreat(monkeypatch):
     went = []
     monkeypatch.setattr(retreat, "away", lambda *a, **k: went.append(a))
     with pytest.raises(StopAsked):
-        with retreat.on_alarm(SimpleNamespace(log=lambda m: None)):
-            raise StopAsked(later=True)
+        Supervisor(LivePorts("MapleStory")).run_once(FnActivity("tour", SimpleNamespace(log=lambda m: None),
+                                                                _raises(StopAsked(later=True))))
     assert not went and paths.PARK_NOTE.exists() and not json.loads(paths.PARKED.read_text())["there"]
 
 
@@ -978,13 +989,12 @@ def test_any_stops_retreat_and_the_lie_detectors_are_told(monkeypatch):
     monkeypatch.setattr(retreat.alarm, "page", lambda *a: None)
     from gamelab.behavior.safety import SafetyStop
     h = SimpleNamespace(log=lambda m: None)
+    sup = Supervisor(LivePorts("MapleStory"))  # (a hunting command's end: gamelab.agent's)
     with pytest.raises(SafetyStop):
-        with retreat.on_alarm(h):
-            raise SafetyStop(300.0, 2.0, 5, 378.0)
+        sup.run_once(FnActivity("tour", h, _raises(SafetyStop(300.0, 2.0, 5, 378.0))))
     assert json.loads(paths.PARKED.read_text())["there"] and not paths.PARK_NOTE.exists()
     with pytest.raises(client.LieDetectorAlarm):
-        with retreat.on_alarm(h):
-            raise client.LieDetectorAlarm("seen")
+        sup.run_once(FnActivity("tour", h, _raises(client.LieDetectorAlarm("seen"))))
     assert not json.loads(paths.PARKED.read_text())["there"] and paths.PARK_NOTE.exists()  # (none went: the guard, once it's over)
 
 
@@ -1013,11 +1023,12 @@ def _stop_in_a_grind(run_after: float, frames=None):
             sim.fail_frames(sim.clock.elapsed + run_after - 2.0, sim.clock.elapsed + 900.0, frames)
         sim.world.call_at(asked, lambda w: paths.STOP_HUNT.write_text("{}"))
         out = {}
+        sup = Supervisor(fakes.SimPorts(sim.player))  # (the grind as `tour --loop` runs it: gamelab.agent's)
         try:
-            with retreat.on_alarm(tour.h) as watch:
-                Grind(tour, log=sim.log).run(minutes=5)
+            sup.run_once(FnActivity("tour", tour.h, lambda: Grind(tour, log=sim.log).run(minutes=5)))
         except StopAsked as e:
-            out.update(later=e.later, after=sim.clock.now - asked, retreat=watch.retreat and watch.retreat.record())
+            out.update(later=e.later, after=sim.clock.now - asked,
+                       retreat=sup.done.retreat and sup.done.retreat.record())
         ends = {q.id: q.end for q in sim.player.plans.values()}
         k = sim.keys
         moves = {k.left.name, k.right.name, k.up.name, k.down.name, k.jump.name}

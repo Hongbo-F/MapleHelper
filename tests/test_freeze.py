@@ -5,12 +5,12 @@ hunt's, the trip's or the follow's first key). `nav --park`, which lives seconds
 every `gc` record of `tour` (1,501 in 25 h), `pet` and `nav` said `frozen: 0`, with pauses of up to 164 ms. One test a
 command, so a command that goes takes its test with it. The freeze is faked: the tests' own process isn't frozen."""
 
-from contextlib import contextmanager
 from types import SimpleNamespace
 
 import pytest
 
 from gamelab import __main__ as cli
+from gamelab.agent import supervisor
 from gamelab.behavior import retreat
 
 
@@ -28,18 +28,18 @@ class OcrLoad:
 @pytest.fixture
 def seen(monkeypatch):
     """What a command did, in order: its telemetry (`_record`), the game brought forward (`_to_game`), the freeze
-    (gcstats.freeze, faked), the Lie Detector's watch (retreat.on_alarm), and what each test's fakes add."""
+    (gcstats.freeze, faked), its activity's run by the Supervisor, with the Lie Detector's watch (gamelab.agent's
+    Supervisor.run_once: its run alone), and what each test's fakes add."""
     seen = []
     monkeypatch.setattr("gamelab.gcstats.freeze", lambda: seen.append("freeze") or (123456, 0.05))
     monkeypatch.setattr(cli, "_record", lambda command, map_id: seen.append(("record", command)))
     monkeypatch.setattr(cli, "_to_game", lambda: seen.append("to game") or True)
     monkeypatch.setattr(cli, "_game_title", lambda: "MapleStory")
 
-    @contextmanager
-    def on_alarm(hunter, log=None, rng=None):
-        seen.append("on alarm")
-        yield SimpleNamespace()
-    monkeypatch.setattr(retreat, "on_alarm", on_alarm)
+    def run_once(self, activity):
+        seen.append("run once")
+        return supervisor.Done(end=activity.run())
+    monkeypatch.setattr(supervisor.Supervisor, "run_once", run_once)
     return seen
 
 
@@ -71,7 +71,7 @@ def test_tour_loop_freezes_once_after_its_runner_is_built(seen, monkeypatch, cap
         seen.clear()
         assert cli.cmd_tour(cli.build_parser().parse_args(argv)) == 0
         assert seen == [("record", "tour"), "hunter", "to game", "tour", runner, ("ocr joined", 3.0), "freeze",
-                        "on alarm", "run", "park"], argv
+                        "run once", "run", "park"], argv
     assert "tour: 123,456 objects frozen for the garbage collector in 50 ms" in capsys.readouterr().out
 
 
@@ -89,7 +89,7 @@ def test_a_tour_freezes_once_after_its_tour_is_built(seen, monkeypatch):
     _hunter(monkeypatch, seen)
     monkeypatch.setattr(tour, "Tour", Tour)
     assert cli.cmd_tour(cli.build_parser().parse_args(["tour"])) == 0
-    assert seen == [("record", "tour"), "hunter", "to game", "tour", ("ocr joined", 3.0), "freeze", "on alarm", "run"]
+    assert seen == [("record", "tour"), "hunter", "to game", "tour", ("ocr joined", 3.0), "freeze", "run once", "run"]
 
 
 def test_pet_every_freezes_once_after_its_record(seen, monkeypatch):
@@ -126,7 +126,7 @@ def test_nav_freezes_once_after_to_game(seen, monkeypatch):
                           tracker=SimpleNamespace(speeds={}))
     _hunter(monkeypatch, seen, nav=nav)
     assert cli.cmd_nav(cli.build_parser().parse_args(["nav", "3"])) == 0
-    assert seen == [("record", "nav"), "hunter", "to game", ("ocr joined", 3.0), "freeze", "on alarm", "go"]
+    assert seen == [("record", "nav"), "hunter", "to game", ("ocr joined", 3.0), "freeze", "run once", "go"]
 
 
 def test_nav_walk_freezes_once_after_to_game(seen, monkeypatch):
@@ -139,7 +139,7 @@ def test_nav_walk_freezes_once_after_to_game(seen, monkeypatch):
         said=lambda: "parked"))
     monkeypatch.setattr(rolling, "ask", lambda seconds, name: {"folder": name})
     assert cli.cmd_nav(cli.build_parser().parse_args(["nav", "--walk", "1"])) == 0
-    assert seen == [("record", "nav"), "hunter", "to game", ("ocr joined", 3.0), "freeze", "on alarm", "walk", "park"]
+    assert seen == [("record", "nav"), "hunter", "to game", ("ocr joined", 3.0), "freeze", "run once", "walk", "park"]
 
 
 def test_nav_park_never_freezes(seen, monkeypatch):
@@ -151,7 +151,7 @@ def test_nav_park_never_freezes(seen, monkeypatch):
                           result="there")
     monkeypatch.setattr(retreat, "park", lambda hunter, log=None: seen.append("park") or out)
     assert cli.cmd_nav(cli.build_parser().parse_args(["nav", "--park"])) == 0
-    assert seen == [("record", "nav-park"), "hunter", "on alarm", "park"]
+    assert seen == [("record", "nav-park"), "hunter", "run once", "park"]
 
 
 def test_a_hunting_commands_hunter_keeps_its_ocr_load_for_the_freeze(monkeypatch):

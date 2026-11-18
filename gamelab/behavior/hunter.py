@@ -204,7 +204,7 @@ def feed_reads(events, meter: ExpMeter) -> list[tuple]:
 
 class Hunter:
     """The agent: her senses, her keys and her looter, and what she did (`report`); runs the fights."""
-    stoppable = False  # a hunting command (behavior.retreat.on_alarm): `gamelab stop` is for it
+    stoppable = False  # a hunting command (gamelab.agent's Supervisor.run_once): `gamelab stop` is for it
     vitals = None      # her potions and her death on the phone (behavior.vitals: the command line's; None: not told)
 
     def __init__(self, eyes: Eyes, keys: GameKeys, model: MapModel, *, log: Callable[[str], None] = print,

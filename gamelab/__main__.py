@@ -1644,14 +1644,14 @@ def cmd_hunt(args) -> int:
     kinds = set(args.kinds.split(",")) if args.kinds else None
     if not _to_game():
         return 1
-    from .behavior.retreat import on_alarm
-    with on_alarm(hunter):  # the Lie Detector seen: she retreats to a safe place, then the command stops
+
+    def hunt():  # (her last look; None: nothing to hunt)
         if args.mode == "kill":
             s = hunter.look()
             targets = [t for t in s.monsters if kinds is None or t.kind in kinds]
             if s.where is None or not targets:
                 print("no target in sight" if s.where else "can't find her")
-                return 1
+                return None
             near = args.near if args.near is not None else 0
             target = min(targets, key=lambda t: abs(t.x - s.where.x - near))
             hunter.report.stop = hunter.kill(target, seconds=args.seconds)
@@ -1659,7 +1659,13 @@ def cmd_hunt(args) -> int:
             ground = {int(v) for v in args.ground.split(",")} if args.ground else None
             hunter.clear(kinds, ground=ground, max_kills=args.kills, seconds=args.seconds)
             hunter.looter.mop_up()  # drops still on her platform: kills the fight couldn't place, or left before
-        final = hunter.look(loot=True)
+        return hunter.look(loot=True)
+    from .agent.ports import LivePorts
+    from .agent.supervisor import FnActivity, Supervisor
+    # the Lie Detector seen: she retreats to a safe place, then the command stops
+    final = Supervisor(LivePorts(_game_title())).run_once(FnActivity(f"hunt-{args.mode}", hunter, hunt)).end
+    if final is None:
+        return 1
     _annotate(final, _shot("hunt_end.png"))
     left = ", ".join(f"{d.item.kind} at {d.x - final.where.x:+.0f}" for d in final.loot) or "none"
     print(f"done: {hunter.report}; now HP {final.hp:.0%}, MP {final.mp:.0%}; drops left on her platform: {left}"
@@ -1851,9 +1857,10 @@ def _nav_park(args) -> int:
         if args.tell:
             notify.phone("She can't park", said, True, log=_log)
         return 1
-    from .behavior.retreat import on_alarm
-    with on_alarm(hunter):
-        out = retreat.park(hunter, log=_log)
+    from .agent.ports import LivePorts
+    from .agent.supervisor import FnActivity, Supervisor
+    out = Supervisor(LivePorts(title)).run_once(FnActivity("nav-park", hunter,
+                                                           lambda: retreat.park(hunter, log=_log))).end
     said, safe = out.said(), out.there() and "no safe place" not in out.place.why
     if args.tell and not safe and "took over" in out.result:
         return 0  # (the hunt's now: nothing for the phone)
@@ -1881,10 +1888,13 @@ def cmd_nav(args) -> int:
     if not _to_game():
         return 1
     _freeze("nav", hunter)
+    from .agent.ports import LivePorts
+    from .agent.supervisor import FnActivity, Supervisor
+    supervisor = Supervisor(LivePorts(_game_title()))
     start = time.monotonic()
-    from .behavior.retreat import on_alarm
-    with on_alarm(hunter):  # the Lie Detector seen: she retreats to a safe place, then the command stops
-        trip = nav.go(args.platform, x=args.x, seconds=args.seconds)
+    # the Lie Detector seen: she retreats to a safe place, then the command stops
+    trip = supervisor.run_once(FnActivity("nav", hunter,
+                                          lambda: nav.go(args.platform, x=args.x, seconds=args.seconds))).end
     print(f"{trip.result} in {time.monotonic() - start:.1f} s: {len(trip.moves)} moves in {trip.chains} chains, "
           f"{trip.misses} landed somewhere else, {trip.hits} touched on the way, {trip.waits} waits for monsters, "
           f"{trip.kills} monsters shot dead on the way; time looking {trip.time['look']:.1f} s, "
@@ -1900,8 +1910,10 @@ def _nav_walk(args, hunter, nav) -> int:
     in one process), the rolling recording saved every walk.SAVE_S (save-recent's, named qa-walk; none if the recorder
     isn't running), the Lie Detector's or the safety stop's retreat ending it as any hunt's; then she parks
     (behavior.retreat.park) and the recording is saved once more."""
+    from .agent.ports import LivePorts
+    from .agent.supervisor import FnActivity, Supervisor
     from .behavior import walk
-    from .behavior.retreat import on_alarm, park
+    from .behavior.retreat import park
     from .control import rolling
     if not _to_game():
         return 1
@@ -1914,10 +1926,15 @@ def _nav_walk(args, hunter, nav) -> int:
         except rolling.NotRunning as e:
             _log(f"walk: the recording not saved: {e}")
     rng = random.Random(args.seed)
-    start = time.monotonic()
-    with on_alarm(hunter):  # the Lie Detector or a stop: she retreats to a safe place, then the command stops
+
+    def walk_then_park():
         trips = walk.walk(nav, hunter.model, rng, minutes=args.walk, log=_log, save=save)
         _log(f"walk: {park(hunter, log=_log).said()}")
+        return trips
+    supervisor = Supervisor(LivePorts(_game_title()))
+    start = time.monotonic()
+    # the Lie Detector or a stop: she retreats to a safe place, then the command stops
+    trips = supervisor.run_once(FnActivity("nav-walk", hunter, walk_then_park)).end
     save("qa-walk-end")
     arrived = sum(1 for t in trips if t.result in ("arrived", "in position"))
     print(f"walk done in {time.monotonic() - start:.0f} s: {len(trips)} trips, {arrived} arrived, "
@@ -1935,7 +1952,9 @@ def cmd_tour(args) -> int:
         return 1
     tour = Tour(hunter, nav, log=_log, rng=random.Random(args.seed))
     kinds = set(args.kinds.split(",")) if args.kinds else None
-    from .behavior.retreat import on_alarm, park
+    from .agent.ports import LivePorts
+    from .agent.supervisor import FnActivity, Supervisor
+    from .behavior.retreat import park
     if args.loop:  # the hunt loop (gamelab/docs/hunt-modes.md): one decision per look, for --minutes
         from .behavior import hunt
         if kinds is not None:
@@ -1948,14 +1967,18 @@ def cmd_tour(args) -> int:
         else:  # --camp: one ground at a time, waiting there for its respawns
             runner = hunt.Hunt(tour, log=_log)
         _freeze("tour", hunter)
-        with on_alarm(hunter):  # the Lie Detector seen: she retreats to a safe place, then the command stops
+
+        def loop():
             report = runner.run(minutes=args.minutes)
             park(hunter, log=_log)  # (the time's up, and the grind loop ends here: she isn't left among them)
+            return report
+        # the Lie Detector seen: she retreats to a safe place, then the command stops
+        report = Supervisor(LivePorts(_game_title())).run_once(FnActivity("tour", hunter, loop)).end
         print(f"hunt done: {report}")
         return 0
     _freeze("tour", hunter)
-    with on_alarm(hunter):
-        report = tour.run(stops=args.stops, kinds=kinds, kills_per_stop=args.kills, seconds_per_stop=args.seconds)
+    report = Supervisor(LivePorts(_game_title())).run_once(FnActivity("tour", hunter, lambda: tour.run(
+        stops=args.stops, kinds=kinds, kills_per_stop=args.kills, seconds_per_stop=args.seconds))).end
     print(f"tour done: {report}")
     return 0
 

@@ -665,14 +665,15 @@ def test_in_the_simulator_put_off_at_the_start_collapsed_in_the_hunt_loop():
     hunt's looks before it watched: its field unmarked on them; with its own look taken anew a Green Mushroom had come
     within 250, put off again till 67 s). The monsters walk as with nobody there, hit or not (Realism.chase off): with
     their chase of her on, the collapse was still put off at the 0.4 minutes' end."""
+    from gamelab.agent.supervisor import FnActivity, Supervisor
     from gamelab.behavior.grind import Grind
-    from gamelab.behavior.retreat import on_alarm
+    from gamelab.sim.fakes import SimPorts
 
     def fn(sim):
         tour = sim.tour_stack()
         start = tour.h.collapse_chat(at_start=True, loop=True).what
-        with on_alarm(tour.h):
-            Grind(tour, log=sim.log).run(minutes=0.4)
+        Supervisor(SimPorts(sim.player)).run_once(FnActivity("tour", tour.h,
+                                                             lambda: Grind(tour, log=sim.log).run(minutes=0.4)))
         return {"start": start, "last": tour.h.chat_check.last.what}
     got = _sim(fn, monsters="all", chat=EXPANDED, chase=False)
     assert got["start"] == "put off" and got["last"] == "collapsed" and got["keys"] == ["'"]

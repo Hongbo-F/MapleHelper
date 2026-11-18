@@ -1,11 +1,11 @@
 """The safety stop: her HP, in HP, under a reserve of touches (`Reserve`: her profile's hits times the largest touch
 the map's monsters can deal her) for a moment (two looks DEBOUNCE_EXACT_S apart by her HP number, DEBOUNCE_S by her
 bar), or under one touch (the floor) on FLOOR_LOOKS looks in a row, ends the hunt, raised at the look or glance it's
-due at. She goes to a safe place as she does on the Lie Detector (behavior.retreat: `on_alarm` around every hunting
-command), the log says why in capitals with the numbers, and whoever is at the PC is paged as the Lie Detector pages
-them (control.alarm.page: alert sounds and a Windows notification that doesn't take focus from the game). No sitting
-and no waiting for HP: the user, 2026-10-26, "Just remove the sit recover hp functionality, it's no longer needed". Her
-pet drinks her potions.
+due at. She goes to a safe place as she does on the Lie Detector (behavior.retreat, from the end handler of
+gamelab.agent's Supervisor, which runs every hunting command), the log says why in capitals with the numbers, and
+whoever is at the PC is paged as the Lie Detector pages them (control.alarm.page: alert sounds and a Windows
+notification that doesn't take focus from the game). No sitting and no waiting for HP: the user, 2026-10-26, "Just
+remove the sit recover hp functionality, it's no longer needed". Her pet drinks her potions.
 
 The rule is the user's, 2026-10-28 ~12:10: "The safety stop should be tuned, it should be HP under the amount of taking
 3 hits from the monsters on the map", and at once after: "Well for thief with high evasion this should be 2 hits, 3 for
@@ -88,8 +88,8 @@ at or over her pet's warning at her max HP would stop her at once: a command tha
 (TooStrong: "too strong for her here"; before it hunts if her max HP is read by then, else at the look that reads it),
 unless `--low-hp` is given.
 
-Out of darts (behavior.darts) ends a hunt the same way: both are a HuntStop, which retreat.on_alarm, the command line
-and the simulator take as one."""
+Out of darts (behavior.darts) ends a hunt the same way: both are a HuntStop, which the Supervisor's end handler
+(gamelab.agent.supervisor), the command line and the simulator take as one."""
 
 import json
 import math
@@ -370,7 +370,7 @@ class Touches:
 
 class HuntStop(Exception):
     """What ends a hunt for whoever is at the PC to put right, raised by Hunter.health_check: the safety stop, and out
-    of darts (behavior.darts.OutOfDarts). Around every hunting command (behavior.retreat.on_alarm) she goes to a safe
+    of darts (behavior.darts.OutOfDarts). Around every hunting command (agent's Supervisor.run_once) she goes to a safe
     place as on the Lie Detector, the log says why in capitals (`label`: "<label>: <the stop>. The hunt ends: <ends>"),
     a telemetry event says so (`event`), whoever is at the PC is paged (`page`: a title and a line), the rolling
     recording's last `keep_s` s are saved (0: none), and the command exits with `exit_code`, printing `after` and
