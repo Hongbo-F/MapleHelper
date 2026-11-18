@@ -151,15 +151,19 @@ class Sim:
                            drops=list(sc.drops), hanging=sc.hanging, noise=sc.noise, realism=sc.realism,
                            character=sc.her or her)
         self.world.on_attack = self._attack_told
-        self.eyes = FakeEyes(self.world, self.clock, model, guard=self.guard)
         self.trace = Trace(self.clock.now)
         self.player = FakePlayer(self.world, self.clock, self.trace, self.keys)
+        self.eyes = FakeEyes(self.world, self.clock, model, guard=self.guard, cycles=self._cycles)
         self.active = False
         self.files: dict[str, list[str]] = {}  # what the run wrote (under its stand-in for gamelab/lab)
         self.senses = []  # every hunter's (for the feed's record)
         self.books = []   # ... and their damage books (behavior.damage: none saved past the run, below)
         self.pushes = []  # the phone's pushes her backpack full would have sent (control.notify.BackpackPush: a stub here)
         self.feed = self._feed()
+
+    def _cycles(self) -> tuple:
+        """The Lie Detector's cycles as the fake player has them now (FakePlayer.sightings): what both eyes show."""
+        return self.player.sightings
 
     def _attack_told(self, row: tuple) -> None:
         """One of her attacks as the world resolved it (a World.attack_log row) as a telemetry 'sim_attack' record:
@@ -179,7 +183,7 @@ class Sim:
         from ..localization.feed import GAME_HZ, SyncFeed
         from ..localization.senses import Senses
         from ..localization.worldstate import WorldStep
-        self.frames = FakeEyes(self.world, self.clock, self.model, guard=self.guard)
+        self.frames = FakeEyes(self.world, self.clock, self.model, guard=self.guard, cycles=self._cycles)
         self.frames.detector, self.frames._loot = FakeDetector(detector_kinds(self.model)), FakeLoot()
         from .. import character
         shape = character.active().shape  # (her Shape, as the live service's: localization.service.screen_world)
@@ -1118,8 +1122,9 @@ def loop_tree_mp_runs_out(sim):
 
 # --- the Lie Detector during a hunt: she stops, and retreats to a safe place within 10 s (behavior.retreat) ---------
 # The user, 2026-10-24: "just stop any in-progress hunt when this happens", "On a lie detector you should move to a safe
-# place, within 10s". The player sees it at FakePlayer.alarm_at, as the real one's watchdog would: the plan running
-# stops then, and after it only her retreat's moves (for alarm.RETREAT_WINDOW_S) and her pet's food play.
+# place, within 10s". The player sees it at its sighting (FakePlayer.lie_detector), as the real one's watchdog would:
+# the plan running stops then, and after it only her retreat's moves (for alarm.RETREAT_WINDOW_S) and her pet's food
+# play.
 
 MOUSE_EVENTS = ("mouse", "lbutton", "rbutton")
 
@@ -1155,7 +1160,8 @@ def lie_detector(after: float, minutes: float = 5, grind: bool = False):
         from ..behavior.retreat import on_alarm
         from ..control.alarm import RETREAT, RETREAT_S, RETREAT_WINDOW_S
         tour = sim.tour_stack()
-        seen = sim.player.alarm_at = sim.clock.now + after
+        seen = sim.clock.now + after
+        sim.player.lie_detector(seen)
         then = {}
 
         def look(w):

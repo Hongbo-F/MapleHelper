@@ -1,8 +1,8 @@
 """On the Lie Detector, away to a safe place within 10 s (behavior.retreat; the user, 2026-10-24): where she goes
 (`choose`, `nearest_safe_place`), that the hunt stops and the retreat runs there (`on_alarm`), with her moves alone
 (Actions.moves_only), the parker the agent runs (`retreat_to_safety`: nothing sent when blocked, ended by its cancel),
-and in the simulator the player seeing it (sim.fakes.FakePlayer.alarm_at) and the retreat on Tree Dungeon. The real-map
-tests are skipped without the game data."""
+and in the simulator the player seeing it (sim.fakes.FakePlayer.lie_detector: its cycles, which clear once answered)
+and the retreat on Tree Dungeon. The real-map tests are skipped without the game data."""
 
 import dataclasses
 import math
@@ -17,15 +17,17 @@ from gamelab.attack import danger
 from gamelab.behavior import retreat
 from gamelab.behavior.retreat import Place, choose, on_alarm, trip_s
 from gamelab.behavior.safety import SafetyStop, StopAsked
-from gamelab.control import client
+from gamelab.control import alarm, client
 from gamelab.control.actions import Actions
 from gamelab.control.alarm import PET_FOOD, RETREAT, RETREAT_S
+from gamelab.control.lie_recorder import END_S
 from gamelab.control.timeline import SIM_KEYS_PET
 from gamelab.localization import mapdata
 from gamelab.motion.route import Planner
-from gamelab.sim import scenarios
+from gamelab.sim import fakes, scenarios
+from gamelab.sim.world import World
 
-from test_sim import plat, tree
+from test_sim import plat, still, tree
 
 TREE = scenarios.TREE
 
@@ -290,7 +292,8 @@ def test_in_the_simulator_the_player_stops_the_plan_running_at_the_sighting_then
 
     def run(sim):
         keys, out = sim.keys, {}
-        seen = sim.player.alarm_at = sim.clock.now + 0.2  # (the throw's arrow before, its attack key after)
+        seen = sim.clock.now + 0.2  # (the throw's arrow before, its attack key after)
+        sim.player.lie_detector(seen)
         throw = [[0, keys.right.name, "down"], [400, keys.attack.name, "down"], [440, keys.attack.name, "up"],
                  [900, keys.right.name, "up"]]
         try:
@@ -326,13 +329,332 @@ def test_in_the_simulator_the_player_stops_the_plan_running_at_the_sighting_then
     assert all(e[2] == "right" for e in out["played"] if e[0] < 0)  # the throw's arrow went down; its attack never
 
 
+# (the Lie Detector's cycles in the simulator, sim.fakes.Sighting: on test_sim's map, no game data needed)
+
+WALK = [[0, SIM_KEYS_PET.right.name, "down"], [1500, SIM_KEYS_PET.right.name, "up"]]
+
+
+def _test_map() -> mapdata.MapModel:
+    return mapdata.parse(1, tree(), "Test Map", {}, {"2": "Snail"}, {"2": 2})
+
+
+def _cycles(m: mapdata.MapModel | None = None, x: float = 100.0, **kw):
+    """The test map (test_sim's), a fake clock, a world with her on its floor at `x`, and the fake player on it."""
+    m = m or _test_map()
+    clock = fakes.Clock()
+    kw.setdefault("monsters", None)
+    w = World(m, SIM_KEYS_PET, (plat(m, 500, 400).id, x), origin=clock.now, **kw)
+    return clock, w, fakes.FakePlayer(w, clock, fakes.Trace(clock.now), SIM_KEYS_PET)
+
+
+def test_in_the_simulator_a_second_lie_detector_after_a_clear_cuts_the_plan_running_again():
+    """The fake player's Lie Detector cycles (FakePlayer.lie_detector): the first, its notice's board answered, clears
+    END_S after the board went, and plans play again; the next cuts the plan running at its sighting as the first did,
+    and refuses what's sent after it. A cycle can't begin while another's alarm is up (it would be part of that one),
+    and `alarm_at` is read only."""
+    clock, w, player = _cycles()
+    first = player.lie_detector(clock.now + 1.0, "mini-game notice", answered_s=5.0)
+    assert (first.test_at - first.at, first.gone_at - first.at, first.clear_at - first.at) == (10.0, 15.0, 15.0 + END_S)
+    second = player.lie_detector(first.clear_at + 4.0)  # (its form not known: it never clears)
+    with pytest.raises(ValueError, match="is up"):
+        player.lie_detector(first.clear_at - 1.0)
+    with pytest.raises(ValueError, match="is up"):
+        player.lie_detector(second.at + 600.0)
+    assert fakes.FakePlayer.alarm_at.fset is None and fakes.FakePlayer.alarm_form.fset is None  # (read only)
+    for sighting in (first, second):
+        clock.advance_to(sighting.at - 0.5)
+        assert not player.alarm_up() and player.alarm_at is None and player.alarm_age() is None
+        walk = player.send(WALK, lead_ms=0, name="walk")  # (running when it's seen: cut there)
+        with pytest.raises(client.LieDetectorAlarm, match="all input stopped"):
+            player.wait(walk)
+        played = player.played[walk][1]
+        assert played and all(t < sighting.at for t, *_ in played)
+        assert sighting.at == player.alarm_at and player.alarm_age() > 0
+        with pytest.raises(client.LieDetectorAlarm, match=f"seen at {player.trace.at(sighting.at):.3f} s"):
+            player.send(WALK, lead_ms=0, name="refused")  # (client.send's check)
+    w.advance(clock.now)
+    assert w.held == {}
+
+
+def test_in_the_simulator_a_lie_detector_cycle_s_alarm_info_names_its_forms(tmp_path):
+    """control.alarm.alarm_info in a simulated run is the fake player's (fakes.patched): while a cycle's alarm is up,
+    its record as raise_alarm writes it, with the forms seen in the cycle so far, by the spotter's names: its first, its
+    test's once that has shown, the Truth Booth's once she's there; None once it has cleared. The countdown's box and
+    its window are both "countdown" to the spotter. A cycle that sends her to the Truth Booth never clears."""
+    clock, w, player = _cycles()
+    quiz = player.lie_detector(clock.now + 2.0, "quiz warning", answered_s=4.0)
+    box = player.lie_detector(quiz.clear_at + 20.0, "countdown box", answered_s=5.0)
+    booth = player.lie_detector(box.clear_at + 60.0, "mini-game notice", answered_s=8.0, booth=True)
+    assert quiz.test_at == quiz.at + 30.0 and box.test_at == box.at + 15.0 and booth.clear_at is None
+
+    def info(t):
+        clock.advance_to(t)
+        return player.alarm_info()
+    assert info(quiz.at - 0.1) is None
+    first = info(quiz.at + 1.0)
+    assert first == {"reason": "lie_detector", "time": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(first["at"])),
+                     "at": round(fakes.EPOCH + 2.0, 3), "form": "quiz warning", "forms": ["quiz warning"]}
+    real = alarm.alarm_info
+    with fakes.patched(clock, player, tmp_path):
+        assert alarm.alarm_info() == first
+    assert alarm.alarm_info is real
+    assert info(quiz.test_at)["forms"] == info(quiz.clear_at - 0.01)["forms"] == ["quiz", "quiz warning"]
+    assert info(quiz.clear_at) is None
+    assert info(box.at)["form"] == "countdown" and player.alarm_form == "countdown box"
+    assert info(box.at)["forms"] == info(box.test_at)["forms"] == ["countdown"] and info(box.clear_at) is None
+    assert info(booth.gone_at - 0.01)["forms"] == ["mini-game", "mini-game notice"]
+    assert info(booth.gone_at)["forms"] == info(booth.gone_at + 3600.0)["forms"] == ["mini-game", "mini-game notice",
+                                                                                      "truth booth"]
+    assert player.alarm_form == "mini-game notice" and booth.at == player.alarm_at
+
+
+def test_in_the_simulator_a_plan_after_a_lie_detector_s_clear_plays():
+    """Once a cycle has cleared (its board seen first and answered), a plan plays whole, as before it; while its alarm
+    is up, one is refused as it's sent."""
+    clock, w, player = _cycles()
+    s = player.lie_detector(clock.now + 0.5, "mini-game", answered_s=3.0)  # (its board seen first: its test at once)
+    assert s.test_at == s.at and s.clear_at == s.at + 3.0 + END_S
+    clock.advance_to(s.clear_at - 0.01)
+    with pytest.raises(client.LieDetectorAlarm):
+        player.send(WALK, lead_ms=0, name="refused")
+    clock.advance_to(s.clear_at)
+    assert not player.alarm_up() and player.alarm_info() is None and player.alarm_age() is None
+    walk = player.send(WALK, lead_ms=0, name="walk")
+    assert player.wait(walk)["problems"] == []
+    assert [e[1:] for e in player.played[walk][1]] == [e[1:] for e in WALK]
+
+
+def test_in_the_simulator_a_lie_detector_test_hides_what_its_window_covers_and_the_truth_booth_every_look():
+    """sim.fakes.FakeEyes over the player's cycles (as sim.scenarios.Sim hands them over): while a test is on screen,
+    what lies under its window (fakes.lie_window) isn't seen, her name tag, monsters, drops and ropes; her minimap dot
+    and the HUD are. The quiz's box covers the Snail above her and leaves her, her mesos and the rope at the right; the
+    board covers all four. Once the test is off the screen all is seen again, and in the Truth Booth every look fails
+    as another map."""
+    m = _test_map()
+    clock, w, player = _cycles(m, 300.0, monsters=[("Snail", plat(m, 360, 300).id, 300.0)],
+                               drops=[("mesos", plat(m, 500, 400).id, 330.0)])
+    still(w)
+    eyes = fakes.FakeEyes(w, clock, m, cycles=lambda: player.sightings)
+    eyes.want_ropes = True
+    quiz = player.lie_detector(clock.now + 1.0, "quiz warning", answered_s=3.0)
+    board = player.lie_detector(quiz.clear_at + 5.0, "mini-game notice", answered_s=2.0, booth=True)
+
+    def look(t):
+        clock.advance_to(t)
+        return eyes.observe()
+
+    def seen(o):
+        return {"tag": o.located.how == "tag", "snail": bool(o.frame.screen.mobs), "mesos": bool(o.frame.screen.items),
+                "rope": bool(o.ropes), "dot": o.dot is not None,
+                "hud": all(box is not None for box in (o.hp_box, o.lv_box, o.exp_box)), "bad": o.bad}
+    every = {"tag": True, "snail": True, "mesos": True, "rope": True, "dot": True, "hud": True, "bad": None}
+    assert seen(look(quiz.at + 1.0)) == every  # (its warning: nothing over the play area)
+    assert seen(look(quiz.test_at + 1.0)) == dict(every, snail=False)
+    assert seen(look(quiz.gone_at)) == every
+    assert eyes.frame_counts["tag hidden"] == 0
+    assert seen(look(board.test_at + 1.0)) == dict(every, tag=False, snail=False, mesos=False, rope=False)
+    assert eyes.frame_counts["tag hidden"] == 1
+    o = look(board.gone_at)
+    assert o.bad == fakes.IN_THE_BOOTH and o.bad.kind == "picture"
+    assert o.tag is None and o.dot is None and o.others == [] and o.ropes == []
+
+
+def test_a_simulated_run_hands_the_player_s_cycles_to_its_eyes_and_its_alarm():
+    """sim.scenarios.Sim: both its eyes (the stack's and the feed's) see the fake player's cycles as it has them at each
+    look, one added after they were made too, and control.client's and control.alarm's alarm calls are the player's."""
+    m = _test_map()
+    sc = scenarios.Scenario("ld_cycles", lambda sim: None, (plat(m, 500, 400).id, 100.0), limit=50)
+    with scenarios.Sim(m, sc) as sim:
+        assert sim.eyes.sightings == sim.frames.sightings == sim.player.sightings == ()
+        s = sim.player.lie_detector(sim.clock.now + 0.5, "mini-game")
+        assert sim.eyes.sightings == sim.frames.sightings == sim.player.sightings == (s,)
+        assert not client.alarm_up() and alarm.alarm_info() is None
+        sim.clock.sleep(1.0)
+        assert client.alarm_up() and alarm.alarm_info()["forms"] == ["mini-game"]
+
+
+def test_in_the_simulator_a_lie_detector_that_cant_be_is_refused_and_its_cycles_stay_as_they_were_made():
+    """FakePlayer.lie_detector refuses a cycle that can't be (Sighting): its time not one on the clock, an answer or a
+    test's lead under 0 or not finite, a lead for a test seen first, a test unseen that was its first form or sent her to
+    the Truth Booth (a negative answer had cleared the alarm before its sighting: never up, a walk through it played
+    whole); one seen before now, or while a plan handed over already plays, whose cut was decided without it. A cycle
+    can't be changed once added, nor the player's list of them (its `sightings`, a tuple: one put in out of order had
+    let a plan play through the earlier)."""
+    clock, w, player = _cycles()
+    for bad in (dict(at=math.nan), dict(at=math.inf), dict(at=clock.now - 1.0),
+                dict(at=clock.now + 1.0, form="mini-game notice", answered_s=-25.0),
+                dict(at=clock.now + 1.0, form="mini-game notice", answered_s=math.inf),
+                dict(at=clock.now + 1.0, form="mini-game notice", test_s=-1.0),
+                dict(at=clock.now + 1.0, form="mini-game", test_s=3.0),
+                dict(at=clock.now + 1.0, test_s=3.0),
+                dict(at=clock.now + 1.0, form="mini-game", unseen=True),
+                dict(at=clock.now + 1.0, form="quiz warning", unseen=True, answered_s=5.0, booth=True),
+                dict(at=clock.now + 1.0, form="the quiz")):
+        with pytest.raises(ValueError):
+            player.lie_detector(**bad)
+    assert player.sightings == ()
+    walk = player.send(WALK, lead_ms=0, name="walk")
+    with pytest.raises(ValueError, match="decided already"):
+        player.lie_detector(clock.now + 0.5)  # (while the walk handed over plays)
+    s = player.lie_detector(player.plans[walk].end)  # (from its end on: fine)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        s.answered_s = 3.0
+    with pytest.raises(AttributeError):
+        player.sightings = []
+    assert player.sightings == (s,) and isinstance(player.sightings, tuple)
+
+
+def test_in_the_simulator_a_test_the_spotter_doesnt_know_lets_the_alarm_clear_while_it_is_on_screen():
+    """A cycle whose test the spotter doesn't know (`unseen`: the 2026-11-05 "Click all bats" quiz, after a warning seen
+    late) shows nothing to the watchdog once the warning went: its alarm clears END_S after that, its forms the
+    warning's alone, while the test is still on screen over the play area. A plan sent then plays whole, what a
+    session's resume must hold back (owner question 36: not before the warning's lead and 10 s more, unless a test was
+    among the forms). Its test seen, the same cycle never clears unanswered."""
+    m = _test_map()
+    clock, w, player = _cycles(m)
+    eyes = fakes.FakeEyes(w, clock, m, cycles=lambda: player.sightings)
+    s = player.lie_detector(clock.now + 1.0, "quiz warning", test_s=28.5, unseen=True)
+    assert (s.test_at - s.at, s.gone_at, s.clear_at - s.test_at) == (28.5, None, END_S)
+    assert fakes.Sighting(s.at, "quiz warning", test_s=28.5).clear_at is None
+    clock.advance_to(s.test_at + 1.0)
+    assert player.alarm_info()["forms"] == ["quiz warning"] and eyes._cover(clock.now) == fakes.lie_window("quiz")
+    clock.advance_to(s.clear_at)
+    assert not player.alarm_up() and player.alarm_info() is None and player.alarm_age() is None
+    assert s.shown(clock.now) == "quiz" and eyes._cover(clock.now) == fakes.lie_window("quiz")  # (still up)
+    walk = player.send(WALK, lead_ms=0, name="walk")
+    assert player.wait(walk)["problems"] == []
+    assert [e[1:] for e in player.played[walk][1]] == [e[1:] for e in WALK]
+
+
+def test_in_the_simulator_a_splice_the_player_never_reaches_before_a_sighting_is_never_taken_and_nothing_stays_held():
+    """A splice (client.splice: the navigator's, `held` the arrow her new start holds) handed over before a Lie
+    Detector's sighting, its time after it: the real player halts the running plan at the sighting, lets go of every key
+    and answers the splice it took 'cancelled', nothing pressed. So the fake player never takes it (`taken` False): the
+    running plan is answered with the alarm and nothing is held after the sighting, nor pressed, an arrow the running
+    plan would have pressed only past it neither (the review of C17: the arrow was held for good, `played` showing
+    nothing). One taken over before the sighting answers the plan it took over from SPLICED, and is cut at it."""
+    R, L = SIM_KEYS_PET.right.name, SIM_KEYS_PET.left.name
+    for events, at_ms in (([[0, R, "down"], [3000, R, "up"]], 800),
+                          ([[0, L, "down"], [300, L, "up"], [600, R, "down"], [3000, R, "up"]], 900)):
+        clock, w, player = _cycles()
+        s = player.lie_detector(clock.now + 0.5)
+        walk = player.send(events, lead_ms=0, name="walk")
+        clock.advance_to(s.at - 0.1)  # (the client's check passes: not up yet)
+        flow = player.splice(walk, [[0, R, "down"], [800, R, "up"]], at_ms=at_ms, held=[R], name="flow")
+        assert player.taken(flow) is False and player.trace.splices[-1][4] is False
+        with pytest.raises(client.LieDetectorAlarm, match="all input stopped"):
+            player.wait(walk)
+        clock.advance_to(s.at + 30.0)
+        w.advance(clock.now)
+        assert w.held == {}
+        assert all(t < s.at for _, played in player.played.values() for t, *_ in played)
+    clock, w, player = _cycles()
+    s = player.lie_detector(clock.now + 0.5)
+    walk = player.send([[0, R, "down"], [3000, R, "up"]], lead_ms=0, name="walk")
+    clock.advance_to(s.at - 0.3)
+    flow = player.splice(walk, [[0, R, "down"], [800, R, "up"]], held=[R], name="flow")  # (at once)
+    assert player.wait(walk)["problems"] == [client.SPLICED]
+    with pytest.raises(client.LieDetectorAlarm, match="all input stopped"):
+        player.wait(flow)
+    clock.advance_to(s.at + 30.0)
+    w.advance(clock.now)
+    assert player.taken(flow) is True and w.held == {}
+
+
+def test_in_the_simulator_her_retreat_spliced_past_its_window_is_never_taken_and_nothing_stays_held():
+    """Her retreat (kind `retreat`, let through with the alarm up) spliced by the navigator near her window's end
+    (alarm.RETREAT_WINDOW_S), the splice's time past it: the real player stops the running retreat there and lets go of
+    every key, so the fake never takes the splice and nothing is held past the window (it was, 48 s on). One taken
+    within the window is stopped at its end, as the retreat it took over from would have been."""
+    from gamelab.control.alarm import RETREAT_WINDOW_S
+    R, L = SIM_KEYS_PET.right.name, SIM_KEYS_PET.left.name
+    clock, w, player = _cycles()
+    s = player.lie_detector(clock.now + 0.1)
+    clock.advance_to(s.at + RETREAT_WINDOW_S - 1.0)
+    away = player.send([[0, R, "down"], [3000, R, "up"]], lead_ms=0, name="flow", kind=RETREAT)
+    clock.advance_to(s.at + RETREAT_WINDOW_S - 0.2)
+    flow = player.splice(away, [[0, R, "down"], [500, R, "up"]], at_ms=1100, held=[R], name="flow", kind=RETREAT)
+    assert player.taken(flow) is False
+    clock.advance_to(s.at + 60.0)
+    w.advance(clock.now)
+    assert w.held == {}
+    assert all(t < s.at + RETREAT_WINDOW_S for _, played in player.played.values() for t, *_ in played)
+    clock, w, player = _cycles()
+    s = player.lie_detector(clock.now + 0.1)
+    clock.advance_to(s.at + 5.0)
+    away = player.send([[0, R, "down"], [3000, R, "up"]], lead_ms=0, name="flow", kind=RETREAT)
+    clock.advance_to(s.at + 5.5)
+    flow = player.splice(away, [[0, R, "down"], [3000, R, "up"], [3100, L, "down"], [9000, L, "up"]], at_ms=1000,
+                         held=[R], name="flow", kind=RETREAT)
+    clock.advance_to(s.at + 60.0)
+    w.advance(clock.now)
+    assert player.taken(flow) is True and w.held == {}
+    played = player.played[flow][1]
+    assert [e[1:] for e in played] == [[R, "up"], [L, "down"]] and all(t < s.at + RETREAT_WINDOW_S for t, *_ in played)
+
+
+def test_in_the_simulator_with_the_alarm_up_a_splice_holds_only_what_its_kind_presses():
+    """As the real player has it (control.player's Player._splice_refusal): with the alarm up, the keys a splice holds as
+    it takes over are among its presses, so her retreat's are her moves, let go by its end, or it's never taken and
+    nothing of it is pressed; the Lie Detector cursor's and OK's hold none (player.LIE_SPLICE: a move or a click alone);
+    and her retreat isn't taken over from her pet's food, which no window of hers stops."""
+    from gamelab.control.alarm import LIE_CURSOR, LIE_OK
+    R, L, J = SIM_KEYS_PET.right.name, SIM_KEYS_PET.left.name, SIM_KEYS_PET.jump.name
+    attack, pet = SIM_KEYS_PET.attack.name, SIM_KEYS_PET.pet_food.name
+    clock, w, player = _cycles()
+    s = player.lie_detector(clock.now + 0.1)
+    clock.advance_to(s.at + 1.0)
+    away = player.send([[0, R, "down"], [600, R, "up"]], lead_ms=0, name="flow", kind=RETREAT)
+    for held in ([attack], [L]):  # (not one of her moves; her arrow, its events never letting go of it)
+        flow = player.splice(away, [[0, R, "down"], [300, R, "up"]], at_ms=100, held=held, name="flow", kind=RETREAT)
+        assert player.taken(flow) is False
+    for kind, events, held in ((LIE_CURSOR, [[0, "mouse", 309, 182]], [attack]),
+                               (LIE_OK, [[0, "mouse", 784, 430], [1000, "lbutton", "down"], [1080, "lbutton", "up"]],
+                                [J])):  # (each a form its kind's own check lets through)
+        flow = player.splice(away, events, at_ms=100, held=held, name=kind, kind=kind)
+        assert player.taken(flow) is False
+        assert player._refused_at(player.plans[flow], s.at + 1.1).endswith(f"{held[0]} held)")
+    flow = player.splice(away, [[0, R, "down"], [300, R, "up"]], at_ms=100, held=[R], name="flow", kind=RETREAT)
+    clock.advance_to(s.at + 30.0)
+    w.advance(clock.now)
+    assert player.taken(flow) is True and w.held == {}
+    assert {k for _, played in player.played.values() for t, k, *_ in played if t >= s.at} == {R}
+    clock, w, player = _cycles()
+    s = player.lie_detector(clock.now + 0.1)
+    clock.advance_to(s.at + 1.0)
+    food = player.send([[0, pet, "down"], [40, pet, "up"]], lead_ms=0, name="pet_food", kind=PET_FOOD)
+    flow = player.splice(food, [[0, R, "down"], [1500, R, "up"]], at_ms=20, name="flow", kind=RETREAT)
+    assert player.taken(flow) is False
+    clock.advance_to(s.at + 30.0)
+    w.advance(clock.now)
+    assert w.held == {} and [e[1:] for e in player.played[food][1]] == [[pet, "down"], [pet, "up"]]
+    assert flow not in player.played
+
+
+def test_in_the_simulator_a_splice_refused_only_as_it_is_scheduled_lets_go_of_the_keys_it_held():
+    """The fake player's backstop (FakePlayer._schedule): a plan refused for the Lie Detector as it's scheduled with keys
+    held as it takes over (a splice's, which `splice` refuses before that) lets go of them there."""
+    R, attack = SIM_KEYS_PET.right.name, SIM_KEYS_PET.attack.name
+    clock, w, player = _cycles()
+    s = player.lie_detector(clock.now + 0.1)
+    clock.advance_to(s.at + 1.0)
+    p = player.plans[player.send([[0, attack, "down"], [40, attack, "up"]], lead_ms=0, name="flow", kind=RETREAT)]
+    w.key(clock.now + 0.05, R, True, "before")
+    player._schedule(p, clock.now + 0.05, held={R})
+    assert p.end == p.start and p.alarm.startswith(alarm.LIE_DETECTOR_ERROR)
+    clock.advance_to(s.at + 5.0)
+    w.advance(clock.now)
+    assert w.held == {}
+
+
 def _hanging_at(y: float) -> dict:
     """Her retreat (retreat.retreat) as she hangs on Tree Dungeon's rope at 146 (between 30 above and 32 below), her feet
     at map y, the Lie Detector seen as it starts: how it went, what played from the sighting on, where she is 10 s after
     it (`then`), and the log."""
     def run(sim):
         tour = sim.tour_stack()
-        seen = sim.player.alarm_at = sim.clock.now
+        seen = sim.clock.now
+        sim.player.lie_detector(seen)
         then = {}
         sim.world.call_at(seen + RETREAT_S, lambda w: then.update(mode=w.mode, x=round(w.x), y=round(w.y),
                                                                   safe=scenarios.safe_there(sim)))

@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "abb233f879d2b0652a9cbbe258eb4b7d566ded2a"
+  "commit": "be8f1b31b3f52bf706952dfea258f02f51fc4f2d"
  },
  "config_toml": {
   "capture.fence": true,
@@ -2663,7 +2663,7 @@
    }
   },
   {
-   "at": "gamelab/sim/fakes.py:385",
+   "at": "gamelab/sim/fakes.py:394",
    "category": "tests",
    "default": true,
    "freeze": "n/a",

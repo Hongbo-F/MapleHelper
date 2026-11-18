@@ -76,9 +76,10 @@ def _own_lab(build, live: Path, own: Path):
 
 @pytest.fixture(autouse=True)
 def offline(monkeypatch, tmp_path):
-    """No test may press a key, touch the game window, capture the screen (DXGI desktop duplication or mss),
-    send a plan to the player, page anyone, or write under the real gamelab/lab (learned stats, logs, the Lie
-    Detector alarm). A test that needs one of these replaces it with its own fake, which takes precedence."""
+    """No test may press a key, click or move the mouse, touch the game window, capture the screen (DXGI desktop
+    duplication or mss), send a plan to the player, page anyone, or write under the real gamelab/lab (learned stats,
+    logs, the Lie Detector alarm). A test that needs one of these replaces it with its own fake, which takes
+    precedence."""
     from maplehelper import win32
 
     from gamelab import capture, paths, window
@@ -92,9 +93,15 @@ def offline(monkeypatch, tmp_path):
         return fn
 
     monkeypatch.setattr(win32, "send_key", refuse("maplehelper.win32.send_key"))
+    # ... nor click or move the pointer: the player's buttons (control.player._press) and the pointer's moves (window's
+    # move_cursor sends them by its own name for send_mouse_move) had been the real SendInput calls (the review of C17,
+    # 2026-11-17)
+    for name in ("send_mouse_button", "send_mouse_move"):
+        monkeypatch.setattr(win32, name, refuse(f"maplehelper.win32.{name}"))
     monkeypatch.setattr(win32, "foreground_title", refuse("maplehelper.win32.foreground_title"))
-    for name in ("bring_to_front", "move_cursor", "find_game", "client_rect", "foreground_title", "shows",
-                 "minimized", "on_screen", "over", "overs", "describe", "window_rect", "inset", "monitor_of", "full_screen"):
+    for name in ("bring_to_front", "move_cursor", "send_mouse_move", "find_game", "client_rect", "foreground_title",
+                 "shows", "minimized", "on_screen", "over", "overs", "describe", "window_rect", "inset", "monitor_of",
+                 "full_screen"):
         monkeypatch.setattr(window, name, refuse(f"gamelab.window.{name}"))
     monkeypatch.setattr(capture, "Dxgi", refuse("gamelab.capture.Dxgi (desktop duplication)"))
     monkeypatch.setattr(capture, "_open_mss", refuse("gamelab.capture's mss"))

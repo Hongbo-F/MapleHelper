@@ -205,6 +205,141 @@ def test_the_alarm_stops_a_spliced_plan_and_with_it_up_no_splice_but_its_kinds_i
     assert refused == LIE_DETECTOR_ERROR and sent2 == []
 
 
+def test_with_the_alarm_up_a_splice_holds_only_keys_its_kind_presses_and_lets_go(monkeypatch, tmp_path):
+    """With the Lie Detector alarm up, the keys a splice holds as it takes over (`held`: kept down or pressed then) are
+    among its own presses: her retreat's are her moves, let go by its end, or the splice is refused (answered with why
+    under its id) and nothing of it is pressed. A retreat's splice holding her attack key had pressed it with the alarm
+    up, its `sent` saying nothing of it (the review of C17, 2026-11-17)."""
+    from gamelab.control.alarm import RETREAT
+    from gamelab.control.timeline import SIM_KEYS_PET as keys
+    flag = Alarm()
+    flag.set()  # (seen just now: her retreat's window open)
+    p, sent, inbox, outbox = _player(monkeypatch, tmp_path, flag, keys=keys)
+    right, left, attack = keys.right.name, keys.left.name, keys.attack.name
+    old = {"id": "old", "kind": RETREAT, "events": [[0, right, "down"], [600, right, "up"]], "capture": {"lead_ms": 0}}
+    new = {"id": "new", "kind": RETREAT, "at_ms": 100, "held": [attack],
+           "events": [[0, right, "down"], [300, right, "up"]], "capture": {"lead_ms": 0}}
+    (inbox / "old.running").write_text("")
+    _splice_later(inbox, "old", 0.03, new)
+    result = p.run(old)
+    assert "id" not in result and result["problems"] == []
+    assert sent == [(right, True), (right, False)]  # (the running retreat's keys alone)
+    assert "isn't one of her moves' keys" in json.loads((outbox / "new.json").read_text())["error"]
+    assert p._splice_refusal(dict(new, held=[right]), during=True, windowed=True) is None  # (her arrow, let go)
+    assert "held at its end" in p._splice_refusal(dict(new, held=[left]), during=True, windowed=True)
+
+
+def test_with_the_alarm_up_her_retreat_is_spliced_only_into_her_retreat(monkeypatch, tmp_path):
+    """Her retreat's window (alarm.RETREAT_WINDOW_S) stops the plan `run` took first, her retreat let through with the
+    alarm up, and every splice taken into it. A splice of her retreat into another plan let through then (her pet's
+    food) would have no window: it's refused (player.RETREAT_SPLICE), nothing of it pressed. It had played 1.3 s past
+    her window (the review of C17, 2026-11-17)."""
+    from gamelab.control.alarm import PET_FOOD, RETREAT
+    from gamelab.control.timeline import SIM_KEYS_PET as keys
+    flag = Alarm()
+    flag.set()
+    flag.at = time.monotonic() - 1.0  # (her window open)
+    p, sent, inbox, outbox = _player(monkeypatch, tmp_path, flag, keys=keys)
+    pet, right = keys.pet_food.name, keys.right.name
+    food = {"id": "food", "kind": PET_FOOD, "events": [[0, pet, "down"], [150, pet, "up"]], "capture": {"lead_ms": 0}}
+    away = {"id": "away", "kind": RETREAT, "at_ms": 100, "held": [], "events": [[0, right, "down"], [1500, right, "up"]],
+            "capture": {"lead_ms": 0}}
+    (inbox / "food.running").write_text("")
+    (inbox / "food.splice").write_text(json.dumps(away), encoding="utf-8")  # (there as it starts)
+    result = p.run(food)
+    assert "id" not in result and sent == [(pet, True), (pet, False)]
+    assert player_mod.RETREAT_SPLICE in json.loads((outbox / "away.json").read_text())["error"]
+    assert p._splice_refusal(away, during=True, windowed=True) is None  # (into her retreat, held to its window)
+    assert player_mod.RETREAT_SPLICE in p._splice_refusal(away, during=True)  # (not said: refused)
+
+
+def test_with_only_the_alarm_file_up_her_retreat_is_spliced_only_into_her_retreat(monkeypatch, tmp_path):
+    """The alarm file up (raised by another program: `watch --lie-detector`, the window fix), this player not having
+    seen the Lie Detector: a plan of no kind of the alarm's plays on (the file isn't held against it), and her retreat
+    spliced into it is refused (player.RETREAT_SPLICE), nothing of it pressed, as with this player's own alarm: no window
+    of hers would stop it, nor the player's alarm. It had played past her window, its arrow let go 13.45 s after the
+    file's sighting (the review of C17, 2026-11-17; older than C17)."""
+    from gamelab.control.alarm import RETREAT
+    from gamelab.control.timeline import SIM_KEYS_PET as keys
+    p, sent, inbox, outbox = _player(monkeypatch, tmp_path, keys=keys)
+    right = keys.right.name
+    (tmp_path / "ALARM.json").write_text(json.dumps({"reason": "lie_detector", "at": round(time.time() - 1.0, 3)}))
+    walk = {"id": "walk", "events": [[0, right, "down"], [200, right, "up"]], "end_ms": 400, "capture": {"lead_ms": 0}}
+    away = {"id": "away", "kind": RETREAT, "at_ms": 250, "held": [], "events": [[0, right, "down"], [1500, right, "up"]],
+            "capture": {"lead_ms": 0}}
+    (inbox / "walk.running").write_text("")
+    (inbox / "walk.splice").write_text(json.dumps(away), encoding="utf-8")  # (there as it starts)
+    result = p.run(walk)
+    assert not p.alarm.is_set() and "id" not in result and result["problems"] == []
+    assert sent == [(right, True), (right, False)]  # (the walk's keys alone)
+    assert player_mod.RETREAT_SPLICE in json.loads((outbox / "away.json").read_text())["error"]
+    assert player_mod.RETREAT_SPLICE in p._splice_refusal(away, during=False)
+    (tmp_path / "ALARM.json").unlink()
+    assert p._splice_refusal(away, during=False) is None  # (no alarm: a plan as any)
+
+
+def test_with_the_alarm_up_a_splice_of_the_lie_detectors_cursor_or_ok_holds_no_key(monkeypatch, tmp_path):
+    """The Lie Detector cursor's and OK's plans (alarm.LIE_CURSOR, LIE_OK) are a mouse move or a click alone, and their
+    own checks (lie_cursor_refusal, lie_ok_refusal) look at their events: with the alarm up, a splice of theirs holding a
+    key as it takes over (`held`, which `switch` presses) is refused (player.LIE_SPLICE), nothing of it pressed and the
+    pointer not moved; holding none, it's taken as before. Taken, the cursor's had pressed her attack key and the OK's
+    her jump with the Lie Detector on screen (the review of C17, 2026-11-17; older than C17)."""
+    from gamelab.control.alarm import RETREAT
+    from gamelab.control.timeline import SIM_KEYS_PET as keys
+    right, attack, jump = keys.right.name, keys.attack.name, keys.jump.name
+    cursor = {"id": "cursor", "kind": LIE_CURSOR, "at_ms": 60, "held": [attack], "events": [[0, "mouse", 309, 182]],
+              "capture": {"lead_ms": 0}}
+    ok = {"id": "ok", "kind": LIE_OK, "at_ms": 60, "held": [jump],
+          "events": [[0, "mouse", 784, 430], [1000, "lbutton", "down"], [1080, "lbutton", "up"]],
+          "capture": {"lead_ms": 0}}
+    for splice in (cursor, ok):
+        flag = Alarm()
+        flag.set()
+        flag.at = time.monotonic() - 1.0  # (her window open)
+        p, sent, inbox, outbox = _player(monkeypatch, tmp_path / splice["id"], flag, keys=keys)
+        mouse = []
+        monkeypatch.setattr(player_mod.window, "move_cursor",
+                            lambda x, y, wait, played: mouse.append(("move", x, y)) or True)
+        monkeypatch.setattr(player_mod.window, "pointer_on", lambda hwnd: True)
+        monkeypatch.setattr(player_mod.win32, "send_mouse_button", lambda name, down: mouse.append((name, down)))
+        away = {"id": "away", "kind": RETREAT, "events": [[0, right, "down"], [300, right, "up"]],
+                "capture": {"lead_ms": 0}}
+        (inbox / "away.running").write_text("")
+        (inbox / "away.splice").write_text(json.dumps(splice), encoding="utf-8")  # (there as it starts)
+        result = p.run(away)
+        assert "id" not in result and result["problems"] == []
+        assert sent == [(right, True), (right, False)] and mouse == []  # (her retreat's keys alone)
+        error = json.loads((outbox / f"{splice['id']}.json").read_text())["error"]
+        assert error.startswith(LIE_DETECTOR_ERROR) and player_mod.LIE_SPLICE in error
+        assert p._splice_refusal(dict(splice, held=[]), during=True, windowed=True) is None
+
+
+def test_a_splice_presses_no_key_it_holds_with_the_game_behind(monkeypatch, tmp_path):
+    """The keys a splice holds (`held`) that aren't down yet go down as it takes over only as any plan's keys do, with
+    the game in front: another window brought forward after the running plan's first key, the splice taking over lets
+    go of what it doesn't hold, presses nothing, and the running plan stops with why (as at its own next key); the
+    splice is answered as one never reached. Its held arrow had gone down in the other window, let go only at its first
+    key, 300 ms later (the review of C17, 2026-11-17; older than C17)."""
+    p, sent, inbox, outbox = _player(monkeypatch, tmp_path)
+    front, keys = {"title": "Game"}, []
+
+    def press(key, down):  # (the person brings another window forward once the first key is down)
+        keys.append((key.name, down, front["title"]))
+        front["title"] = "Notepad"
+    monkeypatch.setattr(player_mod.win32, "foreground_title", lambda: front["title"])
+    monkeypatch.setattr(player_mod.win32, "send_key", press)
+    walk = {"id": "walk", "events": [[0, "right", "down"], [600, "right", "up"]], "capture": {"lead_ms": 0}}
+    flow = {"id": "flow", "at_ms": 150, "held": ["left"], "events": [[300, "left", "up"]], "capture": {"lead_ms": 0}}
+    (inbox / "walk.running").write_text("")
+    (inbox / "walk.splice").write_text(json.dumps(flow), encoding="utf-8")  # (there as it starts)
+    result = p.run(walk)
+    assert keys == [("right", True, "Game"), ("right", False, "Notepad")]  # (once it's behind, a release alone)
+    assert "id" not in result and result["problems"] == ["game left the foreground; stopped pressing keys"]
+    answered = json.loads((outbox / "flow.json").read_text())
+    assert answered["sent"] == [] and answered["problems"] == ["cancelled"]
+    assert not (outbox / "walk.json").exists()  # (not answered SPLICED: its result is run's, for serve)
+
+
 def test_the_client_hands_a_splice_over_and_withdraws_one_not_taken(monkeypatch, tmp_path):
     """client.splice writes `{running}.splice` (no *.json: never a plan of its own), refused with the alarm up as `send`
     is; cancelling a splice the player hasn't taken withdraws it and cuts the plan it was to take over from short;

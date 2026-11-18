@@ -28,6 +28,18 @@ def test_every_key_is_allowed():
     assert {"ctrl", "shift", "u", "\\", "esc", "enter"} <= set(ALLOWED)
 
 
+def test_no_test_can_send_a_key_a_click_or_a_pointer_move():
+    """The suite's `offline` fixture (tests/conftest.py) stands a refusal in for every SendInput call: the player's keys
+    and buttons (control.player._press) and the pointer's moves (window.move_cursor, window's own name for
+    send_mouse_move too). Looked at here, never called: the buttons and the moves had been the real ones (the review of
+    C17, 2026-11-17)."""
+    from maplehelper import win32
+    from gamelab import window
+    for fn in (win32.send_key, win32.send_mouse_button, win32.send_mouse_move, window.send_mouse_move,
+               window.move_cursor):
+        assert fn.__module__ not in ("maplehelper.win32", "gamelab.window"), fn
+
+
 def test_valid_plan_passes():
     validate(plan([[0, "left", "down"], [40, "alt", "down"], [80, "alt", "up"], [80, "left", "up"],
                    [100, "mouse", 960, 540], [100, "lbutton", "down"], [140, "lbutton", "up"],

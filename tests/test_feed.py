@@ -196,6 +196,14 @@ def test_every_event_is_drained_once(sync):
     assert f.drain_events() == []
 
 
+def test_the_sync_feed_keeps_as_many_events_undrained_as_the_others(sync):
+    """EVENTS_KEPT at most, the oldest going (a stack that never drains: the simulator's Lie Detector halts), as the
+    in-process and the service's feeds."""
+    f, clock, eyes = sync
+    f.events.extend(range(feed.EVENTS_KEPT + 3))
+    assert len(f.events) == feed.EVENTS_KEPT and f.events[0] == 3
+
+
 def test_what_a_look_asks_is_searched_on_the_next_frame(sync):
     f, clock, eyes = sync
     clock.sleep(0.3)

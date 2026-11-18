@@ -12,12 +12,18 @@
   her level's digits after "LV." (perception.lv_number, the level her EXP has reached), read as in game: what the
   hunter knows of her max HP and level is what it reads there (behavior.bootstrap), as live.
   world.Noise can round the dot to whole pixels and hide her tag, her dot or her EXP number for a while.
+  While a Lie Detector test is on screen, what its window covers isn't seen (her name tag, monsters, drops, ropes;
+  not her minimap dot, the other players' or the HUD), and in the Truth Booth every look fails as another map.
 - `FakePlayer`: what gamelab.control.client offers (submit, send, done, wait, cancel), running each plan's keys
   on the world: plans run one after another, `end_ms` makes one last longer, every key still held is let
-  go at a plan's end, and cancel withdraws a plan not started yet or cuts a running one short. With `alarm_at` set
-  the player sees the Lie Detector then, as the real one's watchdog would (client's check_alarm, alarm_up and
-  alarm_age too): a plan running stops at it, and after it only what control.player.alarm_refusal lets through plays
-  (her pet's food; her retreat's moves, cut at alarm.RETREAT_WINDOW_S).
+  go at a plan's end, and cancel withdraws a plan not started yet or cuts a running one short. Each Lie Detector cycle
+  (`lie_detector`: a Sighting) the player sees at its time, as the real one's watchdog would (client's check_alarm,
+  alarm_up and alarm_age too, and control.alarm.alarm_info): a plan running stops at it, and after it only what
+  control.player.alarm_refusal lets through plays (her pet's food; her retreat's moves, cut at
+  alarm.RETREAT_WINDOW_S), until the cycle clears (lie_recorder.END_S after its test was answered, unless it sent her
+  to the Truth Booth; or after its first form went, a test the spotter doesn't know maybe still up); from then on
+  every plan plays again, until the next cycle. A splice the player never reaches (the plan it's for stopped first)
+  or refuses is never taken, and that plan's keys are let go at its end as ever.
 - `patched`: puts them in place (and points every gamelab path under gamelab/lab at a temporary folder),
   restoring everything afterwards. Anything that would touch the real game, or write anywhere under the
   real gamelab/lab, raises SimViolation.
@@ -44,6 +50,7 @@ from maplehelper.ocr.exp_table import EXP_TO_NEXT
 from ..attack.choice import MP_STEPS
 from ..behavior.pet import PetCare
 from ..control import client
+from ..control.lie_recorder import END_S, TRUTH_BOOTH
 from ..localization.locate import Located
 from ..localization.mapdata import MapModel
 from ..localization.monsters import FLINCH_S
@@ -58,6 +65,8 @@ from ..perception.hud import bar_box, draw_hp_bar
 from ..perception.loot import Item
 from ..perception.messages import ChatLine
 from ..perception.deaths import MEASURED
+from ..perception.framecheck import Problem
+from ..perception.lie_detector import OVER_PLAY, TEMPLATE_FRAME
 from ..perception.match import suppress_overlaps
 from ..perception.minimap import OTHER_SHIFT, PICTURE_BASE, Marker
 from ..perception.mobs import Mob
@@ -65,7 +74,7 @@ from ..perception.terrain import ScreenRope
 from ..perception.touches import DAMAGE, MISS, Touch
 from ..screen import SCALE
 from ..screen import UNITS_PER_HALF_PX
-from ..screen import SCREEN_SCALE, STRETCHED
+from ..screen import SCREEN_SCALE, STRETCHED, Geometry
 from ..perception.kinds import kind_of
 from .world import DEATH_SEEN, DIE_LOST_S, HEADING_SPELL_S, LEVEL_19, POPUP_S, POSE_SPELL_S, Noise, World, exp_pixels
 
@@ -386,9 +395,14 @@ TRUE_PLACE = True
 
 
 class FakeEyes(Eyes):
-    def __init__(self, world: World, clock: Clock, model: MapModel, guard: Callable[[], None] | None = None):
-        """`guard`: called before every look; it raises when the fakes aren't in place (sim.scenarios.Sim)."""
+    def __init__(self, world: World, clock: Clock, model: MapModel, guard: Callable[[], None] | None = None,
+                 cycles: Callable[[], tuple] | None = None):
+        """`guard`: called before every look; it raises when the fakes aren't in place (sim.scenarios.Sim).
+        `cycles`: the Lie Detector's cycles as the player has them at a look (FakePlayer.sightings: sim.scenarios.Sim
+        hands its player's over), whose tests' windows and Truth Booth the looks show (`_cover`, `_in_booth`); None:
+        none."""
         self.world, self.clock, self.model = world, clock, model
+        self.cycles = cycles if cycles is not None else (lambda: ())
         # the game's camera: the default offset, or where it was seen keeping her on this map (CAMERA_DOWN)
         self.camera = Camera(model.bounds, (CAMERA_OFFSET[0], CAMERA_DOWN.get(model.id, CAMERA_OFFSET[1])))
         world.screen = self._screen
@@ -410,6 +424,11 @@ class FakeEyes(Eyes):
     @property
     def noise(self) -> Noise:
         return self.world.noise
+
+    @property
+    def sightings(self) -> tuple:
+        """The Lie Detector's cycles as the player has them now (`cycles`: FakePlayer.sightings, in their order)."""
+        return self.cycles()
 
     def _now(self) -> None:
         if self.guard is not None:
@@ -584,14 +603,17 @@ class FakeEyes(Eyes):
         return self._observation(self.clock.now, self.want_ropes if ropes is None else ropes, self.frame_counts)
 
     def _observation(self, t: float, ropes: bool, counts: dict) -> Observation:
-        """What the screen shows now (the world advanced to the clock), as taken at `t`."""
+        """What the screen shows now (the world advanced to the clock), as taken at `t`: what a Lie Detector test's
+        window covers left out while it's on screen (`_cover`), and every look failing as another map in the Truth
+        Booth (`_in_booth`), as Sim.fail_frames fails them."""
         w, (x, y) = self.world, self.world.her()
         her = self.her_on_screen()
+        cover = self._cover(self.clock.now)
         frame = _BLANK.copy().view(Frame)  # 0.3 ms, against 2.5 to fill a new one with SKY: the same pixels
-        frame.screen = self._draw(frame, her, x, y)
-        found = self._ropes(her, x, y) if ropes else []
+        frame.screen = self._draw(frame, her, x, y, cover)
+        found = self._ropes(her, x, y, cover) if ropes else []
         unfound = Noise.during(self.noise.unfound, w.t)
-        seen = not (unfound or Noise.during(self.noise.tag_hidden, w.t))
+        seen = not (unfound or Noise.during(self.noise.tag_hidden, w.t) or _inside(her, cover))
         counts["tag hidden"] += not seen
         s = Observation(t=t, frame=frame, tag=her if seen else None, hp=self._hp(), mp=self._mp(),
                         ground=self._ground(her) if seen else None, dot=self._dot(counts), others=self._others(),
@@ -605,7 +627,21 @@ class FakeEyes(Eyes):
         if Noise.during(self.noise.exp_hidden, w.t):  # the cursor over the number changes its pixels as it comes
             s.exp = s.exp.copy()                       # and goes, as in game (and a kill under it the rest)
             s.exp[:, 20:50] = True
+        if self._in_booth(self.clock.now):
+            s.bad, s.tag, s.dot, s.others, s.ropes = IN_THE_BOOTH, None, None, [], []
         return s
+
+    def _cover(self, t: float) -> tuple[float, float, float, float] | None:
+        """The window of the Lie Detector's test on screen at clock time t (a cycle's: Sighting.shown), in look-frame px
+        (lie_window); None: none is."""
+        for s in self.sightings:
+            if (test := s.shown(t)) is not None:
+                return lie_window(test)
+        return None
+
+    def _in_booth(self, t: float) -> bool:
+        """Whether she's in the Truth Booth at clock time t (a cycle's: Sighting.booth_at), another map."""
+        return any(s.booth_at is not None and t >= s.booth_at for s in self.sightings)
 
     def _located(self, her: tuple[int, int], seen: bool) -> Located:
         """Her place as the world has it, as localization.locate's Located (TRUE_PLACE): her feet's map place, the
@@ -705,7 +741,10 @@ class FakeEyes(Eyes):
 
     # --- drawing ------------------------------------------------------------------------------------
 
-    def _draw(self, frame: np.ndarray, her: tuple[int, int], x: float, y: float) -> Screen:
+    def _draw(self, frame: np.ndarray, her: tuple[int, int], x: float, y: float, cover=None) -> Screen:
+        """The monsters (their HP bars drawn into `frame`) and the drops on screen, none whose middle is under `cover`
+        (a Lie Detector test's window: `_cover`, look-frame px), nor a hidden monster's bar; and her popups (never
+        covered)."""
         u, floor = UNITS_PER_HALF_PX, her[1] - 8
         screen = Screen(heading=self._heading())
         for m, mx, my, alive in self.world.visible_monsters():
@@ -724,7 +763,7 @@ class FakeEyes(Eyes):
             mob = Mob(m.kind, cx, feet - h // 2, w, h, 0.9, float(cx), float(feet), way, pose,
                       fading=None if fading is None else round(fading, 3))
             if not (0 <= cx - w // 2 and cx + w // 2 <= FRAME[1]
-                    and 0 <= mob.y - h // 2 and mob.y + h // 2 <= PLAY_BOTTOM):
+                    and 0 <= mob.y - h // 2 and mob.y + h // 2 <= PLAY_BOTTOM) or _inside((cx, mob.y), cover):
                 continue
             screen.mobs.append(mob)
             if alive and (bar := self.world.drawn_bar(m)) is not None:  # (read empty with Realism.bars_empty: `bar`)
@@ -734,7 +773,8 @@ class FakeEyes(Eyes):
             iw, ih = ITEM_SIZE.get(d.kind, (18, 18))
             cx, bottom = round(her[0] + (d.x - x) / u), round(floor + (d.y - y) / u)
             item = Item(d.kind, cx, bottom - ih // 2, iw, ih, 0.9)
-            if 0 <= cx - iw // 2 and cx + iw // 2 <= FRAME[1] and 0 <= item.y - ih // 2 and bottom <= PLAY_BOTTOM:
+            if 0 <= cx - iw // 2 and cx + iw // 2 <= FRAME[1] and 0 <= item.y - ih // 2 and bottom <= PLAY_BOTTOM \
+                    and not _inside((cx, item.y), cover):
                 screen.items.append(item)
         return screen
 
@@ -847,17 +887,35 @@ class FakeEyes(Eyes):
         dx = abs(mx - w.x)
         return next((seen for upto, seen in self.noise.near_seen if dx < upto), None)
 
-    def _ropes(self, her: tuple[int, int], x: float, y: float) -> list[ScreenRope]:
-        """Ropes in view as terrain.find_ropes reports them: full-size px, at least 90 px of them showing."""
+    def _ropes(self, her: tuple[int, int], x: float, y: float, cover=None) -> list[ScreenRope]:
+        """Ropes in view as terrain.find_ropes reports them: full-size px, at least 90 px of them showing (under
+        `cover`, a Lie Detector test's window in look-frame px, none: the longer part of a rope out from under it)."""
         out = []
         hx, floor = SCALE * her[0], SCALE * (her[1] - 8)
         for r in self.model.ropes:
             rx = round(hx + (r.x - x) * SCREEN_SCALE)
             top = max(0, round(floor + (r.top - y) * SCREEN_SCALE))
             bottom = min(int(1080 * 0.9), round(floor + (r.bottom - y) * SCREEN_SCALE))
+            if cover is not None:
+                top, bottom = _uncovered(rx, top, bottom, cover)
             if 0 <= rx < 1920 and bottom - top >= 90:
                 out.append(ScreenRope(rx, top, bottom))
         return sorted(out, key=lambda r: (r.x, r.top))
+
+
+def _inside(point: tuple[float, float], box) -> bool:
+    """Whether `point` is in `box` ((x0, y0, x1, y1), the right and bottom ends left out; None: nowhere)."""
+    return box is not None and box[0] <= point[0] < box[2] and box[1] <= point[1] < box[3]
+
+
+def _uncovered(x: int, top: int, bottom: int, box) -> tuple[int, int]:
+    """The longer part of a rope's on-screen span (full-size px: at x, from `top` to `bottom`) out from under `box`
+    (look-frame px), as (top, bottom): the whole span where the box doesn't cover any of it."""
+    x0, y0, x1, y1 = (v * SCALE for v in box)
+    if not x0 <= x < x1 or bottom <= y0 or top >= y1:
+        return top, bottom
+    above, below = (top, min(bottom, math.floor(y0))), (max(top, math.ceil(y1)), bottom)
+    return max(above, below, key=lambda part: part[1] - part[0])
 
 
 _BLANK = np.full(FRAME + (3,), SKY, np.uint8)
@@ -881,6 +939,12 @@ class Plan:
     error: str | None = None
     kind: str | None = None   # client.send's: what it is to the player with the Lie Detector alarm up
     alarm: str | None = None  # the Lie Detector error it's answered with: refused at its start, or stopped by the alarm
+    seen: float | None = None  # ... the sighting whose alarm that is (its Sighting.at)
+    stops: float = math.inf    # when the Lie Detector stops it whatever its own end (_cutoff: a cycle seen while it
+                               # runs, her retreat's window over); a splice taking over then or later is never taken
+    window: float | None = None  # the end of her retreat's window its keys stop at (the real player's `cutoff`: the
+                                 # plan it took first her retreat let through with the alarm up; a splice's, that
+                                 # one's); None: none
     parent: str | None = None  # a splice's: the plan it takes over from (client.splice)
     spliced: dict | None = None  # ... and that plan's: what took over from it, at what ms, how late (its result's)
     held: tuple = ()           # a splice's keys held at its start (client.splice's `held`)
@@ -898,6 +962,137 @@ class Trace:
         return round(t - self.t0, 3)
 
 
+# --- the Lie Detector as the player's watchdog sees it (FakePlayer.lie_detector) ---------------------
+
+# Each first form of a cycle and the test it comes before, by perception.lie_detector's names and the simulator's own
+# "countdown box": the mouse mini-game's notice its board, the image quiz's warning its quiz, the countdown's box (the
+# spotter's "countdown" at the second of its PLACES, at the right) the Violetta window with the yellow title. A test
+# seen first is its own; the Truth Booth (lie_recorder.TRUTH_BOOTH) seen first comes after none.
+TEST_OF = {"mini-game notice": "mini-game", "quiz warning": "quiz", "countdown box": "countdown",
+           "mini-game": "mini-game", "quiz": "quiz", "countdown": "countdown"}
+# ... and the spotter's name for one the simulator alone tells apart, for now: the countdown's box is "countdown", as
+# its window is, and the watchdog names a form by the spotter's best score (Watchdog.tick), not by where it shows. The
+# alarm's record names the form so (raise_alarm's `form`), and so do the cycle's forms (the watchdog's cycle_forms).
+SPOTTED_AS = {"countdown box": "countdown"}
+# How long after the first sight of a form its test shows, on the alarm clips of 2026-10-26 to 11-05 (lab/alarm_clips,
+# from the first frame the spotter sees the form to the first its test shows over the play area): about 10 s from the
+# notice (18 clips), 15 from the countdown's box (13), 30 from the quiz's warning (the one clip that ran to its quiz).
+# A test seen first: 0.
+TEST_LEAD_S = {"mini-game notice": 10.0, "countdown box": 15.0, "quiz warning": 30.0}
+# Each test's window over the play area (perception.lie_detector.OVER_PLAY's forms), about its place there (its
+# template's top-left, TEMPLATE_FRAME px): (left, top, right, bottom) px from that place, the right and bottom ends
+# left out, as the fixtures in tests/fixtures/lie_detector show them: the Violetta window about its yellow title
+# (2026-10-19 00:47:20, at 1920x1080), the board about its header (2026-10-24 21:02:00) and the quiz's box about its
+# title (2026-10-25 00:28:28), these two at 1366x768 brought to 1920x1080. The simulator's own table: the answering
+# code's boxes (control.alarm.LIE_CURSOR_BOX and the like) are left alone.
+TEST_WINDOWS = {"countdown": (-257, -6, 360, 439), "mini-game": (-6, -6, 1062, 838), "quiz": (-80, -21, 398, 274)}
+# What a look fails as in the Truth Booth: another map, as perception.eyes fails one whose minimap shows another's
+IN_THE_BOOTH = Problem("picture", "the minimap doesn't show this map's picture: another map (the Truth Booth)")
+
+
+def lie_window(test: str, geo: Geometry = STRETCHED) -> tuple[float, float, float, float]:
+    """Test `test`'s window over the play area (TEST_WINDOWS, about its place in OVER_PLAY) in the look frames of a
+    client of geometry `geo` (the simulator's: the 1920x1080 window, half size): (x0, y0, x1, y1), the right and
+    bottom ends left out."""
+    (px, py), (left, top, right, bottom) = OVER_PLAY[test], TEST_WINDOWS[test]
+    sx = geo.client[0] / TEMPLATE_FRAME[0] / geo.look_scale
+    sy = geo.client[1] / TEMPLATE_FRAME[1] / geo.look_scale
+    return (px + left) * sx, (py + top) * sy, (px + right) * sx, (py + bottom) * sy
+
+
+@dataclass(frozen=True)
+class Sighting:
+    """One Lie Detector cycle as the player's watchdog has it (FakePlayer.lie_detector): its first form seen `at`, its
+    test on screen from `test_at` until `gone_at`, its alarm up from `at` until `clear_at`. The watchdog ends a cycle
+    once nothing of it has shown for lie_recorder.END_S and clears an answered one's alarm itself (control.player's
+    AUTO_RESUME), but never one that sent her to the Truth Booth. A test the spotter doesn't know (`unseen`: the
+    2026-11-05 "Click all bats" quiz) is nothing of the cycle to it: the cycle ends, and its alarm clears, END_S after
+    its first form went as the test took its place, the test maybe still on screen. Its times are the fake clock's;
+    one that can't be is refused as it's made (ValueError)."""
+    at: float                        # the first form seen (raise_alarm's `at`)
+    form: str | None                 # its name (TEST_OF's, or lie_recorder.TRUTH_BOOTH); None: not known, nor its test
+    test_s: float | None = None      # s from `at` to its test on screen; None: TEST_LEAD_S[form] (0 for a test form)
+    answered_s: float | None = None  # s from its test's start until it's off the screen; None: never answered
+    booth: bool = False              # its test sends her to the Truth Booth: the alarm never clears by itself
+    unseen: bool = False             # its test isn't one the spotter knows: never among its forms, no sign of the cycle
+
+    def __post_init__(self):
+        if not isinstance(self.at, (int, float)) or not math.isfinite(self.at):
+            raise ValueError(f"a Lie Detector seen at {self.at!r}: a time on the fake clock")
+        if self.form is not None and self.form not in TEST_OF and self.form != TRUTH_BOOTH:
+            raise ValueError(f"{self.form!r} isn't a form of the Lie Detector's (TEST_OF's: perception.lie_detector's "
+                             "names and the countdown's box; or the Truth Booth)")
+        for name in ("test_s", "answered_s"):
+            s = getattr(self, name)
+            if s is not None and not (isinstance(s, (int, float)) and math.isfinite(s) and s >= 0):
+                raise ValueError(f"{name} {s!r}: seconds, 0 or more")
+        if self.test is None and (self.test_s is not None or self.answered_s is not None or self.booth or self.unseen):
+            raise ValueError("a test's time, its answer, the Truth Booth after it or its going unseen needs a form that "
+                             "has a test")
+        first = self.test is not None and self.form == self.test  # (its test seen first)
+        if first and self.test_s not in (None, 0):
+            raise ValueError(f"a test seen first ({self.form}) is on screen from its sighting: test_s 0")
+        if self.unseen and (first or self.booth):
+            raise ValueError("a test unseen comes after a form the spotter knows, its warning, and its Truth Booth "
+                             "would be a cycle of its own (lie_detector(at, TRUTH_BOOTH))")
+
+    @property
+    def test(self) -> str | None:
+        """Its test's form (TEST_OF); None: not known."""
+        return TEST_OF.get(self.form)
+
+    @property
+    def test_at(self) -> float | None:
+        """When its test shows; None: not known (no form, or the Truth Booth seen first)."""
+        if self.test_s is not None:
+            return self.at + self.test_s
+        return None if self.test is None else self.at + TEST_LEAD_S.get(self.form, 0.0)
+
+    @property
+    def gone_at(self) -> float | None:
+        """When its test is off the screen; None: never (not answered)."""
+        test_at = self.test_at
+        return None if test_at is None or self.answered_s is None else test_at + self.answered_s
+
+    @property
+    def clear_at(self) -> float | None:
+        """When its alarm clears, END_S after its test went, without the Truth Booth; with its test unseen, END_S after
+        its first form went (as its test showed); None: never."""
+        if self.unseen:
+            return self.test_at + END_S
+        gone_at = self.gone_at
+        return None if gone_at is None or self.booth else gone_at + END_S
+
+    @property
+    def booth_at(self) -> float | None:
+        """From when she's in the Truth Booth (another map): from the first sight if that was of the booth, else once
+        her test is over with `booth`; None: never."""
+        return self.at if self.form == TRUTH_BOOTH else self.gone_at if self.booth else None
+
+    def up(self, t: float) -> bool:
+        """Whether its alarm is up at t."""
+        clear_at = self.clear_at
+        return self.at <= t and (clear_at is None or t < clear_at)
+
+    def shown(self, t: float) -> str | None:
+        """Its test on screen at t, by its form; None: none is (or its form isn't known)."""
+        test_at, gone_at = self.test_at, self.gone_at
+        if self.test is None or test_at is None or t < test_at or (gone_at is not None and t >= gone_at):
+            return None
+        return self.test
+
+    def forms(self, t: float) -> list[str]:
+        """The forms seen in the cycle by t, by the spotter's names (SPOTTED_AS; the watchdog's cycle_forms, sorted: a
+        set): its first form, its test's once it has shown (not an unseen one's), the Truth Booth's once she's there."""
+        seen = {SPOTTED_AS.get(self.form, self.form)} if self.form is not None and t >= self.at else set()
+        test_at, booth_at = self.test_at, self.booth_at
+        if self.test is not None and test_at is not None and t >= test_at and not self.unseen:
+            seen.add(self.test)
+        if booth_at is not None and t >= booth_at:
+            seen.add(TRUTH_BOOTH)
+        return sorted(seen)
+
+
 class FakePlayer:
     """gamelab.control.client's submit/send/done/wait/cancel, playing the keys on the world."""
 
@@ -909,7 +1104,7 @@ class FakePlayer:
         self.plans: dict[str, Plan] = {}
         self.order: list[Plan] = []
         self.free_from = clock.now  # after a cancel: the player takes a moment to notice it and stop
-        self.alarm_at: float | None = None  # when the player sees the Lie Detector (the fake clock), if it does
+        self._sightings: tuple[Sighting, ...] = ()  # the Lie Detector cycles it sees (`lie_detector`), in time order
         self.fed: dict[str, float] = {}     # pet food plans it took with the alarm up -> when they started
         self.played: dict[str, tuple] = {}  # plan id -> (its kind, its key and mouse events at clock times) as played
         self.pages: list[list] = []          # whoever is at the PC paged (control.alarm.page): [s, title, text]
@@ -919,17 +1114,83 @@ class FakePlayer:
         # `--world no-splices`)
         self.splices = bool(getattr(getattr(world, "realism", None), "splices", True))
 
-    # --- the Lie Detector (client.check_alarm, alarm_up, alarm_age) -------------------------------------------------
+    # --- the Lie Detector (client.check_alarm, alarm_up, alarm_age; control.alarm.alarm_info) ------------------------
+
+    def lie_detector(self, at: float, form: str | None = None, *, test_s: float | None = None,
+                     answered_s: float | None = None, booth: bool = False, unseen: bool = False) -> Sighting:
+        """The player sees the Lie Detector at clock time `at`: a cycle (Sighting) whose first form is `form` (None: not
+        known, nor its test), its test on screen `test_s` s after it (None: as measured, TEST_LEAD_S) and answered
+        `answered_s` s after it shows (None: never), with `booth` sending her to the Truth Booth, and with `unseen` its
+        test one the spotter doesn't know. A run may see several, each once the one before has cleared: one while
+        another's alarm is up would be part of that one (ValueError). Added before the plans it is to stop are handed
+        over, as a plan's cut is decided when it's handed over (_schedule): one seen before now, or while a plan handed
+        over already plays (or is still to), is refused (ValueError), as is a cycle that can't be (Sighting)."""
+        s = Sighting(at, form, test_s=test_s, answered_s=answered_s, booth=booth, unseen=unseen)
+        if at < self.clock.now:
+            raise ValueError(f"a Lie Detector seen at {self.trace.at(at):.3f} s, before now "
+                             f"({self.trace.at(self.clock.now):.3f} s)")
+        late = [q.id for q in self.order if q.state not in ("withdrawn", "untaken") and q.end > at]
+        if late:
+            raise ValueError(f"a Lie Detector seen at {self.trace.at(at):.3f} s while {', '.join(late)}, handed over "
+                             "before it, plays or is still to: their cuts are decided already")
+        end = math.inf if s.clear_at is None else s.clear_at
+        for q in self._sightings:
+            if s.at < (math.inf if q.clear_at is None else q.clear_at) and q.at < end:
+                raise ValueError(f"a Lie Detector seen at {self.trace.at(at):.3f} s while the one seen at "
+                                 f"{self.trace.at(q.at):.3f} s is up")
+        self._sightings = tuple(sorted(self._sightings + (s,), key=lambda q: q.at))
+        return s
+
+    @property
+    def sightings(self) -> tuple[Sighting, ...]:
+        """The Lie Detector cycles it sees, in time order (added with `lie_detector` alone)."""
+        return self._sightings
+
+    def _current(self, t: float) -> Sighting | None:
+        """The cycle whose alarm is up at clock time t, if any."""
+        return next((s for s in self._sightings if s.up(t)), None)
+
+    @property
+    def alarm_at(self) -> float | None:
+        """When the player saw the Lie Detector whose alarm is up now (the fake clock); None: none is. Read only: a
+        cycle is added with `lie_detector`."""
+        s = self._current(self.clock.now)
+        return None if s is None else s.at
+
+    @property
+    def alarm_form(self) -> str | None:
+        """The first form of the Lie Detector whose alarm is up now, as the simulator tells it apart (Sighting.form: the
+        countdown's box "countdown box", which the watchdog and alarm_info name "countdown", SPOTTED_AS); None: none
+        is, or its form isn't known."""
+        s = self._current(self.clock.now)
+        return None if s is None else s.form
 
     def alarm_up(self) -> bool:
-        return self.alarm_at is not None and self.clock.now >= self.alarm_at
+        return self._current(self.clock.now) is not None
 
     def check_alarm(self) -> None:
-        if self.alarm_up():
-            raise client.LieDetectorAlarm(f"Lie Detector seen at {self.trace.at(self.alarm_at):.3f} s")
+        if (s := self._current(self.clock.now)) is not None:
+            raise client.LieDetectorAlarm(f"Lie Detector seen at {self.trace.at(s.at):.3f} s")
 
     def alarm_age(self) -> float | None:
-        return self.clock.now - self.alarm_at if self.alarm_up() else None
+        s = self._current(self.clock.now)
+        return None if s is None else self.clock.now - s.at
+
+    def alarm_info(self) -> dict | None:
+        """control.alarm.alarm_info in a simulated run: while a cycle's alarm is up, its record as the player's
+        raise_alarm writes it (`reason`, `time`, `at` on time.time()'s clock, `form` when it's known, by the spotter's
+        name: SPOTTED_AS), with `forms`, the forms seen in the cycle so far (Sighting.forms); None while none is up."""
+        now = self.clock.now
+        s = self._current(now)
+        if s is None:
+            return None
+        at = EPOCH + (s.at - self.clock.start)  # (what time.time() read then: Clock.time)
+        info = {"reason": "lie_detector", "time": self.clock.strftime("%Y-%m-%d %H:%M:%S", _REAL["gmtime"](at)),
+                "at": round(at, 3)}
+        if s.form is not None:
+            info["form"] = SPOTTED_AS.get(s.form, s.form)
+        info["forms"] = s.forms(now)
+        return info
 
     def page(self, title: str, text: str) -> None:
         """control.alarm.page in a simulated run (the safety stop's: behavior.retreat.on_alarm): kept, nobody paged."""
@@ -986,9 +1247,12 @@ class FakePlayer:
                name: str = "plan", kind: str | None = None) -> str:
         """client.splice: plan `running_id`'s keys from `at_ms` of its clock on withdrawn, and this plan's from then (or
         from when the player sees it, SPLICE_SEEN_S after it's handed over, if that's later), the keys held then that
-        `held` doesn't have let go, those it has pressed, a 'down' of a key held then left out; never taken if the
-        plan it's for is over (or withdrawn) by the time the player sees it. A plan queued after that one would start
-        after it, as the real player's inbox has it: there mustn't be one (the navigator withdraws it first)."""
+        `held` doesn't have let go, those it has pressed, a 'down' of a key held then left out. Never taken if the plan
+        it's for is over (or withdrawn) by the time the player sees it, or stopped by its time (Plan.stops: a Lie
+        Detector seen while it runs, her retreat's window over), or if the player refuses it then (`_refusal`, the alarm
+        up): that plan ends as it would have, every key let go at its end, as the real player's does, the splice it
+        never reached answered 'cancelled' with nothing pressed. A plan queued after that one would start after it, as
+        the real player's inbox has it: there mustn't be one (the navigator withdraws it first)."""
         from ..control.player import validate
         if kind is None:
             self.check_alarm()
@@ -1014,16 +1278,19 @@ class FakePlayer:
         if later:
             raise RuntimeError(f"splice into {old.id} with {', '.join(later)} queued after it")
         seen = max(now + SPLICE_SEEN_S, old.start)
-        if old.state in ("withdrawn", "untaken", "spliced") or seen >= old.end - 1e-9 or p.error:
-            # (over before the player sees it, or refused: the plan it's for ends as it was, this never starts)
+        at = old.start + old.lead + at_ms / 1000
+        take = max(at, seen)
+        # Its fate decided before the world is touched: over before the player sees it, stopped before its time (the
+        # player's halt or her retreat's window: it lets go of every key and answers this 'cancelled'), or refused
+        # then: the plan it's for ends as it was, its keys let go there, and this never starts.
+        if (old.state in ("withdrawn", "untaken", "spliced") or seen >= old.end - 1e-9 or p.error
+                or take >= old.stops - 1e-9 or self._refused_at(p, take) is not None):
             p.state, p.start, p.end = "untaken", math.inf, math.inf
             self.trace.splices[-1][4] = False
             if p.error is None:
                 self.trace.log.append(f"{self.trace.at(now):9.3f} (splice {p.id} into {old.id} never taken)")
             self.clock.mark()
             return p.id
-        at = old.start + old.lead + at_ms / 1000
-        take = max(at, seen)
         held_then = self._held_at(old, take)
         self.world.withdraw_from(old.id, take)  # (its keys from then on, and its end's release, don't come)
         want = set(p.held)
@@ -1032,6 +1299,7 @@ class FakePlayer:
         for k in sorted(want - held_then):
             self.world.key(take, k, True, p.id)
         old.end, old.state = take, "spliced"
+        self._cut_alarm(old)  # (taken over before a sighting it would have run into: answered SPLICED, as the player's)
         old.spliced = {"to": p.id, "at_ms": at_ms, "late_ms": round(max(0.0, take - at) * 1000, 1)}
         self._schedule(p, take, held=want)
         self.clock.mark()
@@ -1120,9 +1388,10 @@ class FakePlayer:
         return withdrawn
 
     def _cut_alarm(self, p: Plan) -> None:
-        """Plan `p` cut short (cancel): no Lie Detector answer if it ended before the sighting."""
-        if p.alarm and self.alarm_at is not None and p.end < self.alarm_at:
-            p.alarm = None
+        """Plan `p` cut short (cancel) or taken over from (splice): no Lie Detector answer if it ended before the
+        sighting that answered it."""
+        if p.alarm and p.seen is not None and p.end < p.seen:
+            p.alarm = p.seen = None
 
     def _after(self, p: Plan) -> float:
         """When plan `p` starts: once handed over, and after the plans before it."""
@@ -1131,16 +1400,20 @@ class FakePlayer:
 
     def _schedule(self, p: Plan, start: float, held=()) -> None:
         """Plan `p`'s keys on the world from `start` (`held`: the keys held then, a splice's: a 'down' of one held is
-        left out)."""
-        p.start, p.end = start, start + p.length
+        left out, and all let go at once if it's refused, as at any plan's end; `splice` refuses one first)."""
+        p.start, p.end, p.stops = start, start + p.length, math.inf
         self.played.pop(p.id, None)
         self.fed.pop(p.id, None)
         if p.error:  # the real player refuses it without pressing anything
             p.end = start
+            if held:
+                self.world.release_all(start, p.id)
             return
-        cutoff = self._cutoff(p, start)
+        cutoff = p.stops = self._cutoff(p, start)
         if cutoff <= start:  # refused for the Lie Detector, nothing pressed
             p.end = start
+            if held:
+                self.world.release_all(start, p.id)
             return
         played, down = [], set(held)
         for e in p.events:
@@ -1164,29 +1437,57 @@ class FakePlayer:
 
     def _cutoff(self, p: Plan, start: float) -> float:
         """When plan `p`, starting at `start`, stops for the Lie Detector (math.inf: it doesn't), as the real player
-        has it: one running when it's seen stops then, whatever its kind; one starting after plays only if
-        player.alarm_refusal lets it through, a retreat until alarm.RETREAT_WINDOW_S after the sighting. Sets
-        `p.alarm` to the error it's answered with."""
-        from ..control.alarm import LIE_DETECTOR_ERROR, PET_FOOD, PLAN_KINDS, RETREAT, RETREAT_WINDOW_S
-        from ..control.player import alarm_refusal
-        p.alarm, seen = None, self.alarm_at
-        if seen is None:
-            return math.inf
-        if start < seen:
-            if p.end > seen:
-                p.alarm = LIE_DETECTOR_ERROR
-            return seen
+        has it, cycle by cycle (`sightings`): one running when a cycle is seen stops then, whatever its kind; one
+        starting while a cycle's alarm is up plays only if `_refusal` lets it through, a retreat until
+        alarm.RETREAT_WINDOW_S after that sighting, and so does every splice taking over from it (`window`); one
+        starting once it has cleared plays as any. Sets `p.alarm` to the error it's answered with, `p.seen` to the
+        sighting that answered it, and `p.window`."""
+        from ..control.alarm import LIE_DETECTOR_ERROR, PET_FOOD, RETREAT, RETREAT_WINDOW_S
+        p.alarm = p.seen = None
+        p.window = None if p.parent is None else self.plans[p.parent].window
+        s = self._current(start)
+        if s is not None:  # (started with the alarm up)
+            if (why := self._refusal(p, start, s)) is not None:
+                p.alarm, p.seen = why, s.at
+                return start
+            if p.kind == PET_FOOD:
+                self.fed[p.id] = start
+            if p.kind == RETREAT and p.parent is None:
+                p.window = s.at + RETREAT_WINDOW_S
+        cutoff = math.inf if p.window is None else p.window
+        later = min((q.at for q in self._sightings if q.at > start), default=math.inf)  # (the next cycle: it stops it)
+        if later < cutoff:
+            if p.end > later:
+                p.alarm, p.seen = LIE_DETECTOR_ERROR, later
+            cutoff = later
+        return cutoff
+
+    def _refusal(self, p: Plan, start: float, s: Sighting) -> str | None:
+        """Why the player refuses plan `p` at `start`, cycle `s`'s alarm up then (the error it's answered with; None: it
+        plays), as control.player has it (Player.run, Player._splice_refusal): any but the kinds that go then
+        (alarm.PLAN_KINDS), and those as player.alarm_refusal lets them through, with a splice's keys held as it takes
+        over (`held`) among its presses (her pet's food's and her retreat's; the Lie Detector cursor's and OK's hold
+        none, player.LIE_SPLICE); and her retreat taking over from a plan held to no window of hers
+        (player.RETREAT_SPLICE)."""
+        from ..control.alarm import LIE_CURSOR, LIE_DETECTOR_ERROR, LIE_OK, PLAN_KINDS, RETREAT
+        from ..control.player import LIE_SPLICE, RETREAT_SPLICE, alarm_refusal
         if p.kind not in PLAN_KINDS:
-            p.alarm = LIE_DETECTOR_ERROR
-            return start
+            return LIE_DETECTOR_ERROR
+        if p.parent is not None and p.kind == RETREAT and self.plans[p.parent].window is None:
+            return f"{LIE_DETECTOR_ERROR}: {RETREAT_SPLICE}"
+        held = sorted({k for k in p.held if k in self.allowed})
+        if held and p.kind in (LIE_CURSOR, LIE_OK):
+            return f"{LIE_DETECTOR_ERROR}: {LIE_SPLICE} ({', '.join(held)} held)"
         fed = [t for pid, t in self.fed.items() if pid != p.id]
-        plan = {"kind": p.kind, "events": p.events, "capture": {"lead_ms": round(p.lead * 1000)}}
-        if why := alarm_refusal(plan, self.keys, start - seen, fed, start):
-            p.alarm = f"{LIE_DETECTOR_ERROR}: {why}"
-            return start
-        if p.kind == PET_FOOD:
-            self.fed[p.id] = start
-        return seen + RETREAT_WINDOW_S if p.kind == RETREAT else math.inf
+        plan = {"kind": p.kind, "events": [[0, k, "down"] for k in held] + p.events,
+                "capture": {"lead_ms": round(p.lead * 1000)}}
+        why = alarm_refusal(plan, self.keys, start - s.at, fed, start)
+        return None if why is None else f"{LIE_DETECTOR_ERROR}: {why}"
+
+    def _refused_at(self, p: Plan, t: float) -> str | None:
+        """`_refusal` of plan `p` at clock time t, by the cycle whose alarm is up then (None: none is, or it plays)."""
+        s = self._current(t)
+        return None if s is None else self._refusal(p, t, s)
 
     def _requeue(self, index: int) -> None:
         """Plans queued after `index` start as soon as the ones before them are done."""
@@ -1230,6 +1531,7 @@ def patched(clock: Clock, player: FakePlayer, folder: Path) -> Iterator[None]:
                      "taken", "can_splice"):
             put(client, name, getattr(player, name))
         from ..control import alarm
+        put(alarm, "alarm_info", player.alarm_info)
         put(alarm, "page", player.page)
         put(alarm, "keep_recent", player.keep_recent)
         put(alarm, "keep_recent_after", player.keep_recent_after)
@@ -1251,11 +1553,11 @@ def patched(clock: Clock, player: FakePlayer, folder: Path) -> Iterator[None]:
             put(obj, name, value)
         from maplehelper import win32
         from .. import window
-        for name in ("send_key", "foreground_title"):
+        for name in ("send_key", "send_mouse_button", "send_mouse_move", "foreground_title"):
             if hasattr(win32, name):
                 put(win32, name, refuse(f"maplehelper.win32.{name}"))
-        for name in ("bring_to_front", "find_game", "client_rect", "foreground_title", "move_cursor", "shows",
-                     "minimized"):
+        for name in ("bring_to_front", "find_game", "client_rect", "foreground_title", "move_cursor", "send_mouse_move",
+                     "shows", "minimized"):
             if hasattr(window, name):
                 put(window, name, refuse(f"gamelab.window.{name}"))
         from ..analysis import recordings

@@ -443,7 +443,7 @@ class SyncFeed(Feed):
         costs = COSTS if costs is None else costs
         self.step, self._look, self.costs, self.hz, self.guard = step, look, costs, hz, guard
         self.states: deque[tuple[float, WorldState]] = deque(maxlen=KEEP)  # (ready at, state)
-        self.events: deque[Event] = deque()
+        self.events: deque[Event] = deque(maxlen=EVENTS_KEPT)
         self.asks: Asks | None = None
         self.busy_until = -1e18
         self.next_due = -1e18

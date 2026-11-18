@@ -176,7 +176,7 @@ def test_the_lie_detector_halfway_says_it_may_be_open():
     """The Lie Detector seen just after her stats key went out: the player refuses the rest (client.LieDetectorAlarm,
     as every plan's), and a window that may be open then is said and paged before the alarm goes on."""
     def alarm_soon(sim, h):
-        sim.player.alarm_at = sim.clock.now + 0.9
+        sim.player.lie_detector(sim.clock.now + 0.9)
     got = _start(before=alarm_soon)
     assert isinstance(got["raised"], client.LieDetectorAlarm)
     assert any("STAT WINDOW: her stat window may still be open in the game: close it with S or Esc" in line

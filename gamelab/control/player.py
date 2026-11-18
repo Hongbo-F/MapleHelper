@@ -270,6 +270,13 @@ def alarm_refusal(plan: dict, keys: GameKeys | None, since: float | None, fed: l
 # player started before this code writes none, and the navigator cuts and sends at once instead.
 SPLICE = 1
 SPLICED = "spliced"  # a plan's result's problem once another took over from it (control.client.SPLICED)
+# With the alarm up, this player's or the file's alone, a splice of her retreat is refused unless `run` took her retreat
+# first, let through then (Player._splice_refusal): that plan's window alone stops a splice's keys, and another has none
+# (her pet's food; a plan from before an alarm file another program raised, which nothing halts either).
+RETREAT_SPLICE = "her retreat takes over only from a retreat of hers, whose window's end stops it too"
+# ... and so is one of the Lie Detector cursor's or OK's holding a key as it takes over (`held`, which `switch` presses):
+# their plans are a mouse move or a click alone, and their own checks look at their events only.
+LIE_SPLICE = "the Lie Detector cursor's and OK's splices hold no key"
 
 # The key thread waits for a key's time in 15 ms steps (the cancel file and a retreat's window looked at between), each
 # slept on the alarm (`halt.wait`: it ends at once when the alarm goes off), and the last FINAL_S before the key as ever
@@ -830,7 +837,7 @@ class Player:
             new_id = "".join(ch for ch in str(new.get("id", "")) if ch.isalnum() or ch in "-_")[:64] or "spliced"
             new["id"] = new_id
             new["taken"] = taken
-            if (refused := self._splice_refusal(new, during)) is not None:
+            if (refused := self._splice_refusal(new, during, windowed=cutoff is not None)) is not None:
                 self.log(f"refused the splice {new_id} into {cur['plan']['id']}: {refused}")
                 _answer(INBOX / f"{new_id}.running", {"error": refused})
                 return None
@@ -867,17 +874,28 @@ class Player:
                 if time.perf_counter() >= due:
                     return True
 
-        def switch():
+        def switch() -> bool:
             """The splice taken takes over now: the keys held that it doesn't hold let go, those it holds that aren't
             pressed, the plan left answered (SPLICED: the new id, its at_ms, how late it took over), and the new one
-            plays from its time (its clock's start: the splice's time, so a key due already goes at once)."""
+            plays from its time (its clock's start: the splice's time, so a key due already goes at once). A key it
+            holds goes down only as any plan's key does, with the game in front and nothing halting the plan: else
+            nothing more is pressed, the plan playing stops with why (as at its own next key) and the splice is left
+            to be answered as one never reached (False). Its held arrow had gone down in the window brought forward
+            (the review of C17, 2026-11-17)."""
             new, at = cur["pending"]
             now = time.perf_counter()
             want = {k for k in new.get("held", []) if k in self.allowed}
             for name in sorted(held - want):
                 _press(self.allowed, name, False)
                 held.discard(name)
-            for name in sorted(want - held):
+            if press := sorted(want - held):
+                if halt.is_set():
+                    cur["problems"].append(LIE_DETECTOR_ERROR)
+                    return False
+                if win32.foreground_title() != self.title:
+                    cur["problems"].append("game left the foreground; stopped pressing keys")
+                    return False
+            for name in press:
                 _press(self.allowed, name, True)
                 held.add(name)
             old = cur["plan"]["id"]
@@ -891,6 +909,7 @@ class Player:
             (INBOX / f"{old}.cancel").unlink(missing_ok=True)
             self.log(f"spliced {old} -> {new['id']} at {new.get('at_ms', 0)} ms ({late:.1f} ms late)")
             cur.update(plan=new, t0=at, sent=[], problems=[], pending=None, taken=new.get("taken"), first_key=None)
+            return True
 
         def press_keys():
             i = 0
@@ -900,7 +919,8 @@ class Player:
                     event = events[i]
                     got = wait(cur["t0"] + event[0] / 1000)
                     if got == "splice":
-                        switch()
+                        if not switch():
+                            return
                         i = 0
                         continue
                     if not got:
@@ -925,7 +945,8 @@ class Player:
                             cur.setdefault("trail", []).extend(
                                 [t, px - client_area["left"], py - client_area["top"]] for t, px, py in played)
                         if moved == "splice":
-                            switch()
+                            if not switch():
+                                return
                             i = 0
                             continue
                         if not moved:
@@ -950,7 +971,8 @@ class Player:
                 if cur["plan"].get("end_ms") is not None:  # the plan lasts this long (the next one follows on)
                     got = wait(cur["t0"] + cur["plan"]["end_ms"] / 1000)
                     if got == "splice":
-                        switch()
+                        if not switch():
+                            return
                         i = 0
                         continue
                     if not got:
@@ -960,7 +982,8 @@ class Player:
                 if (pending := splice_taken()) is not None:
                     got = wait(pending[1])
                     if got == "splice":
-                        switch()
+                        if not switch():
+                            return
                         i = 0
                         continue
                 return
@@ -1006,10 +1029,16 @@ class Player:
             result["frames"] = len(frames)
         return result
 
-    def _splice_refusal(self, new: dict, during: bool) -> str | None:
+    def _splice_refusal(self, new: dict, during: bool, windowed: bool = False) -> str | None:
         """Why a splice isn't taken (None: it is): checked as any plan (`validate`; no window resize nor recording, it
-        takes over in the middle), and with the alarm up (this player's, or the file's) only a kind that goes then
-        (alarm_refusal), as `run` holds any plan to it."""
+        takes over in the middle), and with the alarm up (this player's or the file's, or the plan playing let through
+        with it: `during`) only a kind that goes then (alarm_refusal), as `run` holds any plan to it, the keys it holds
+        as it takes over (`held`: kept down or pressed then, `switch`) among the keys it presses, let go by its end as
+        those (her pet's food's and her retreat's; the Lie Detector cursor's and OK's hold none, LIE_SPLICE: their own
+        checks look at their events only). Her retreat goes only where `run` holds the plans to her retreat's window
+        (`windowed`: it took her retreat first, let through with the alarm up; not said, it doesn't), whose end stops
+        the splice's keys too: into another (her pet's food; a plan from before an alarm file another program raised)
+        it would have none (RETREAT_SPLICE)."""
         try:
             validate(new, self.allowed)
         except ValueError as e:
@@ -1017,8 +1046,16 @@ class Player:
         if new.get("window_client") is not None or new.get("capture", {}).get("fps", 0):
             return "a splice neither resizes the window nor records"
         if during or self.alarm.is_set() or alarm_up():
-            if new.get("kind") not in PLAN_KINDS:
+            kind = new.get("kind")
+            if kind not in PLAN_KINDS:
                 return LIE_DETECTOR_ERROR
+            if kind == RETREAT and not windowed:
+                return f"{LIE_DETECTOR_ERROR}: {RETREAT_SPLICE}"
+            held = sorted({k for k in new.get("held", []) if k in self.allowed})  # (what `switch` holds)
+            if held and kind in (LIE_CURSOR, LIE_OK):
+                return f"{LIE_DETECTOR_ERROR}: {LIE_SPLICE} ({', '.join(held)} held)"
+            if held:
+                new = dict(new, events=[[0, k, "down"] for k in held] + list(new.get("events", [])))
             at = getattr(self.alarm, "at", None)
             since = time.monotonic() - at if self.alarm.is_set() and at is not None else _alarm_age()
             if (refused := self._with_alarm(new, since, filed=not self.alarm.is_set())) is not None:

@@ -1258,10 +1258,14 @@ def test_a_plan_the_real_player_would_refuse_fails_the_same_way(model):
         player.submit([[100, "right", "down"], [0, "right", "up"]], lead_ms=0, name="unsorted")
 
 
-def test_the_fakes_go_in_and_come_out_again(model, tmp_path):
+def test_the_fakes_go_in_and_come_out_again(model, tmp_path, monkeypatch):
     clock, w, player, _ = _player(model)
     real = (time.monotonic, time.sleep, client.send, paths.SHOT_LOG)
     from maplehelper import win32
+    from gamelab import window
+    clicked = []  # (the pointer's calls kept here outside the run, never the machine's)
+    for obj, name in ((win32, "send_mouse_button"), (win32, "send_mouse_move"), (window, "send_mouse_move")):
+        monkeypatch.setattr(obj, name, lambda *a, _name=name: clicked.append((_name, a)))
     with patched(clock, player, tmp_path):
         t0 = time.monotonic()
         time.sleep(1.5)
@@ -1270,8 +1274,12 @@ def test_the_fakes_go_in_and_come_out_again(model, tmp_path):
         assert tmp_path in paths.SHOT_LOG.parents and tmp_path in client.INBOX.parents
         with pytest.raises(SimViolation):
             win32.send_key(K("left"), True)
+        for click in (lambda: win32.send_mouse_button("lbutton", True), lambda: win32.send_mouse_move(5, 5),
+                      lambda: window.send_mouse_move(5, 5)):  # (a click or a pointer move: the review of C17)
+            with pytest.raises(SimViolation):
+                click()
         assert time.strftime("%Y") == time.strftime("%Y", time.gmtime(fakes.EPOCH + clock.elapsed))
-    assert (time.monotonic, time.sleep, client.send, paths.SHOT_LOG) == real
+    assert (time.monotonic, time.sleep, client.send, paths.SHOT_LOG) == real and clicked == []
 
 
 def test_nothing_may_be_written_under_gamelab_lab_during_a_run(model, tmp_path):
