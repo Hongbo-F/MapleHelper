@@ -1,0 +1,387 @@
+"""A hunt as the agent runs it (the plan's S1: HuntSession), by the user's decisions of 2026-11-16 (2: a hunt resumes
+after the user answered a Lie Detector; 4: a safety stop has no resume). Its hunter, navigator and tour are built once
+(`start`: the build it's given, gamelab.agent.build.hunt_stack live, the simulator's stack in a scenario), then it's
+hunted in segments, each a Grind for the time left (a Hunt with `grind` off: --camp), each ended by what escaped it,
+typed (Segment.end_of: SegmentEnd, so no log is ever grepped for how it ended, as the grind loops did), and resumed
+after an answered Lie Detector with the same stack, until its minutes are over (wall clock: the time halted counts)
+or something ends it for good (Over). The Supervisor drives it (agent.supervisor.Supervisor.run_session): each
+segment's end through its one end handler (a failure aside, raised again, and a hard stop, which has none), the wait
+while the Lie Detector's alarm is up, the resume.
+
+Carried across a resume: the hunter (its memory of the monsters, her drops and kills: memory, drops, ledger, the
+meter, the spawn clock), the navigator, the tour (and its rng, which a Hunt falls back on) and the patrol belief (each
+segment's Grind is given the one before's: `patrol`). Each segment has a Grind of its own, whose making re-points the
+hooks it sets on the shared hunter and navigator, and whose run puts back what it set for its run (Hunt.run's
+`finally`). Time does the rest across a wait of 60 to 600 s: a monster remembered from before it no longer counts as
+there (its p by its age, under SURE in about half a minute), and the memory's first update after it forgets it
+(MEMORY_S after it was seen, whatever its p says) unless that look's sighting of its kind on its platform is matched
+to it first (localization.memory: Memory.update matches before it ages); her piles' chances fall to 0 by EXPIRE_S +
+EXPIRE_PASS_S (behavior.ledger). The simulator's loop_tree_lie_detector_age_out shows it rather than assumes it.
+
+Its stop is in memory (Stop: in place of lab/stop_hunt.json and the grind loops' STOP file): the hunter reads it as its
+`stop_asked`, StopAsked at its next look; asked `now` (a hard stop), it ends the session with no park and no resume, and
+the session's `cancel` ends a retreat or park of its driver's at her next look. With the game minimized or behind she
+stands still as before (Senses.regain); with no game window at all for GAME_GONE_S the session is over (GameWatch,
+GameGone: no park, after a relaunch she's at login or in town, and a hunt standing still would go on there).
+"""
+
+import enum
+import math
+import random
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from ..behavior.retreat import Cancel
+from ..behavior.safety import HuntStop, StopAsked
+from ..control import client
+
+GAME_GONE_S = 60.0  # s with no game window while she hunts before the segment ends (GameGone: no park)
+SEGMENT = "tour"    # a segment's telemetry command (its own file, as `tour --loop`'s: analysis.walkfit picks it)
+GONE = "gone"       # the kind of fault that's no game window (perception.framecheck.Problem.kind)
+UNSURE = "perception"  # ... and the kind that says nothing of the window (the perception service not reached, no state)
+
+
+@dataclass(frozen=True)
+class HuntPolicy:
+    """How a session hunts (`ctl hunt`'s, as `tour --loop`'s flags had it): on map `map_id` for `minutes` (wall clock,
+    the time halted on a Lie Detector counted; None: until stopped); after an answered Lie Detector it resumes
+    (`resume`, decision 2) if `shortest_segment_s` are left at least (the grind loop's MIN_LEFT, a minute), waiting
+    `alarm_wait_s` for the answer at most (the grind loop's ALARM_WAIT_S); `grind` (False: --camp, a Hunt); her attack
+    (behavior.attacks.MODES), the safety stop's `low_hp` (None: her reserve), her potion key's `potion_hp`; the seed of
+    its navigator's and tour's choices (None: random), the route ways (`--ways`), the grounds' tie (`--ground-tie`) and
+    the kinds worth hunting (None: the tour's)."""
+    map_id: int
+    minutes: float | None = None
+    resume: bool = True
+    shortest_segment_s: float = 60.0
+    alarm_wait_s: float = 600.0
+    grind: bool = True
+    attack: str = "regular"
+    low_hp: float | None = None
+    potion_hp: float = 0.45
+    seed: int | None = None
+    ways: int | None = None
+    ground_tie: float | None = None
+    kinds: frozenset | None = None
+
+
+class Over(enum.Enum):
+    """Why a session is over (one reason, once: HuntSession.end)."""
+    TIME_UP = "time up"                # its minutes over (or under the shortest segment left after a Lie Detector)
+    STOPPED = "stopped"                # asked to (StopAsked: `ctl stop`), or while halted
+    STOP = "stop"                      # a stop for whoever is at the PC: out of darts or MP, a key check's, the stat
+                                       # window's
+    SAFETY_STOP = "safety stop"        # her HP stayed low: never resumed (decision 4)
+    LIE_DETECTOR = "lie detector"      # answered, with resume off
+    TRUTH_BOOTH = "truth booth"        # the Truth Booth seen in the cycle: the map to confirm
+    UNANSWERED = "unanswered"          # the alarm still up `alarm_wait_s` into the wait
+    ERROR = "error"                    # anything else a segment raised
+    GAME_GONE = "game gone"            # no game window for GAME_GONE_S (no park: after a relaunch she's elsewhere)
+    BUILD_FAILED = "build failed"      # its stack couldn't be built (too strong, her HP number not read, ...)
+
+
+class GameGone(Exception):
+    """The game's window gone for GAME_GONE_S while she hunts: the segment ends (Failed, where "game"), with no park."""
+
+
+class GameWatch:
+    """The game window gone while she hunts (the session's hunter's Senses: a `waits` hook and a listener, from its
+    start): looks with nothing to act on for no game window (GONE) for GAME_GONE_S in a row while a segment runs
+    (`armed`: Segment.run) raise GameGone out of the look; Senses.regain and Hunt.run let it through, so the segment
+    ends (Failed, where "game") and the session with it, with no park. A fault of another kind or a look that passes
+    starts it afresh (the window there: minimized, behind, another size, stood still for as before), but not one that
+    says nothing of the window (UNSURE: the perception service not reached); nor do her retreats and parks, which it
+    doesn't watch. `clock`: the session's (monotonic)."""
+
+    def __init__(self, clock=time):
+        self.clock = clock
+        self.armed = False
+        self.since: float | None = None  # when the looks first had no game window, in a row (the clock's monotonic)
+
+    def watch(self, senses) -> None:
+        """Its hooks on `senses` (a hunter's: localization.senses.Senses): told of every look with nothing to act on
+        (`waits`) and of every look that passed (`listeners`)."""
+        senses.waits.append(self.wait)
+        senses.listeners.append(self.passed)
+
+    def arm(self, on: bool) -> None:
+        """A segment's run starts (`on`) or ends: counted afresh either way."""
+        self.armed, self.since = on, None
+
+    def wait(self, problem) -> None:
+        """A look with nothing to act on, for `problem` (perception.framecheck.Problem; Senses.waits): GameGone once
+        there has been no game window GAME_GONE_S in a row."""
+        kind = getattr(problem, "kind", None)
+        if not self.armed or kind not in (GONE, UNSURE):
+            self.since = None
+            return
+        if kind != GONE:
+            return
+        now = self.clock.monotonic()
+        if self.since is None:
+            self.since = now
+        elif now - self.since >= GAME_GONE_S:
+            raise GameGone(f"no game window for {now - self.since:.0f} s ({problem.why}): the hunt is over")
+
+    def passed(self, scene) -> None:
+        """A look passed its checks (Senses.listeners): the game is there."""
+        self.since = None
+
+
+class SegmentEnd:
+    """How a segment ended, typed (Segment.end_of): its time up, or what escaped its run. `raised`: what it raised
+    (None: nothing, its time up)."""
+    raised: BaseException | None = None
+    what = "ended"  # in words, for its record
+
+
+@dataclass(frozen=True)
+class TimeUp(SegmentEnd):
+    """It ran its time (or its hunt gave up, "stuck") and stood by: its report (behavior.hunt.HuntReport)."""
+    report: object = None
+    what = "time up"
+
+
+@dataclass(frozen=True)
+class LieDetected(SegmentEnd):
+    """The Lie Detector alarm stopped it (client.LieDetectorAlarm, `alarm`: the refusal's payload with it, when it
+    carried one)."""
+    alarm: client.LieDetectorAlarm
+    what = "the Lie Detector"
+
+    @property
+    def raised(self) -> BaseException:
+        return self.alarm
+
+
+@dataclass(frozen=True)
+class Stopped(SegmentEnd):
+    """A stop asked for (behavior.safety.StopAsked: `ctl stop`, the session's Stop; `later`: the game away)."""
+    stop: StopAsked
+    what = "stopped"
+
+    @property
+    def raised(self) -> BaseException:
+        return self.stop
+
+
+@dataclass(frozen=True)
+class HuntStopped(SegmentEnd):
+    """A stop for whoever is at the PC to put right (behavior.safety.HuntStop: the safety stop, out of darts or MP, a
+    key check's, the stat window's)."""
+    stop: HuntStop
+    what = "a stop"
+
+    @property
+    def raised(self) -> BaseException:
+        return self.stop
+
+
+@dataclass(frozen=True)
+class Failed(SegmentEnd):
+    """Anything else it raised (`exc`), and where (`where`): "game" (GameGone), "player" (client.PlayerError),
+    "perception" (raised in gamelab.localization or gamelab.perception), "navigator" (in gamelab.control.navigator or
+    mover), else "other"."""
+    exc: BaseException
+    where: str = "other"
+    what = "failed"
+
+    @property
+    def raised(self) -> BaseException:
+        return self.exc
+
+
+def where_raised(exc: BaseException) -> str:
+    """Where an exception that isn't the game gone or the player's was raised, by the innermost of gamelab's frames it
+    went through: "perception" (gamelab.localization, gamelab.perception), "navigator" (gamelab.control.navigator,
+    gamelab.control.mover), else "other"."""
+    module, tb = "", exc.__traceback__
+    while tb is not None:
+        name = tb.tb_frame.f_globals.get("__name__", "")
+        if name.startswith("gamelab."):
+            module = name
+        tb = tb.tb_next
+    if module.startswith(("gamelab.localization", "gamelab.perception")):
+        return "perception"
+    if module.startswith(("gamelab.control.navigator", "gamelab.control.mover")):
+        return "navigator"
+    return "other"
+
+
+class Stop:
+    """A hunt's stop asked, in memory (in place of lab/stop_hunt.json and the grind loops' STOP file): `ask(by)` from
+    any thread (`ctl stop`), `asked()` (the session's hunter's stop_asked: StopAsked at its next look), `clear()`; when
+    it was asked (`at`, the clock's wall time) and by whom (`by`); None until it is. `ask(by, now=True)`: a hard stop
+    (`ctl stop --now`), every input stopped: the session over with no park and no resume (Supervisor.run_session), and
+    `cancel` set (the session's: her retreat or park running ends at her next look); `now` says so, False until then."""
+
+    def __init__(self, clock=time, cancel: Cancel | None = None):
+        self._clock, self._cancel = clock, cancel
+        self._event = threading.Event()
+        self.at: float | None = None
+        self.by: str | None = None
+        self.now = False
+
+    def ask(self, by: str = "ctl stop", now: bool = False) -> None:
+        self.at, self.by = self._clock.time(), by
+        if now:  # (before the stop shows as asked: whoever sees it asked sees it's now)
+            self.now = True
+            if self._cancel is not None:
+                self._cancel.set()
+        self._event.set()
+
+    def asked(self) -> bool:
+        return self._event.is_set()
+
+    def clear(self) -> None:
+        self._event.clear()
+        self.at = self.by = None
+        self.now = False
+
+
+@dataclass
+class SegmentRecord:
+    """One segment of a session: when it started (the clock's monotonic), the minutes it was given, when it ended and
+    how (None: running)."""
+    started: float
+    minutes: float
+    ended: float | None = None
+    end: SegmentEnd | None = None
+
+
+@dataclass
+class SessionReport:
+    """What a session did: its segments, its resumes and Lie Detectors, why it's over (None: not yet), and her
+    retreats' and parks' records in turn (behavior.retreat.Retreat.record, each with whom it was for: "for"). `str()`:
+    `hunt done: <report>` a segment that ran its time (as `tour --loop` printed it), then a line for the whole."""
+    segments: list[SegmentRecord]
+    resumes: int
+    lie_detectors: int
+    over: Over | None
+    retreats: list[dict]
+
+    def __str__(self) -> str:
+        lines = [f"hunt done: {s.end.report}" for s in self.segments if isinstance(s.end, TimeUp)]
+        lines.append(f"session: {len(self.segments)} segment(s), {self.resumes} resume(s) after "
+                     f"{self.lie_detectors} Lie Detector(s); over: {self.over.value if self.over else 'not yet'}")
+        return "\n".join(lines)
+
+
+class HuntSession:
+    """One hunt by policy `policy` (see the top). `build(policy) -> (hunter, nav, tour)` builds its stack at its start;
+    `clock` (monotonic, time, sleep: the ports') its budget goes by; `log` says its lines; `rng` (None: the navigator's
+    own) is what her retreats' and park's trips go by; `telemetry(name, map_id)` starts each segment's own telemetry
+    (`tour`, as `tour --loop` recorded; None: none, the simulator's); `freeze`: its start is followed by a gc freeze
+    (gcstats.freeze, by the Supervisor's run_session: the agent's process), not in the simulator, whose process isn't
+    the session's alone and whose trace would carry a count that depends on what ran before it."""
+
+    def __init__(self, policy: HuntPolicy, build: Callable, *, clock=time, log: Callable[[str], None] = print,
+                 rng: random.Random | None = None, telemetry: Callable[[str, int], None] | None = None,
+                 freeze: bool = True):
+        self.policy, self.build, self.clock, self.log = policy, build, clock, log
+        self.rng, self.telemetry, self.freeze = rng, telemetry, freeze
+        self.hunter = self.nav = self.tour = None
+        self.patrol = None  # the grind's loop and belief (behavior.patrol.Patrol), carried from segment to segment
+        # Set from any thread (a hard stop: Stop.ask(now=True)), her retreat or park its driver runs (Supervisor:
+        # the Lie Detector's, a stop's, the time-up park) ends at her next look (behavior.retreat.retreat_to_safety)
+        self.cancel = Cancel()
+        self.stop = Stop(clock, self.cancel)
+        self.game = GameWatch(clock)  # the game window gone while she hunts (GameGone), on its hunter from its start
+        self.segments: list[SegmentRecord] = []
+        self.over: Over | None = None
+        self.resumes = 0
+        self.lie_detectors = 0
+        self.retreats: list[dict] = []  # her retreats' and parks' records (Retreat.record), each with its "for"
+        self.started: float | None = None   # the clock's monotonic at its start
+        self.deadline: float | None = None  # ... and when its minutes are over (None: until stopped)
+
+    def start(self) -> None:
+        """Its stack built, once (`build`), its budget counted from now, its hunter's stop this session's (the hunter
+        reads `stop.asked` at its looks), and its hunter's looks watched for the game gone (`game`: GameWatch)."""
+        if self.started is not None:
+            raise RuntimeError("a hunt session starts once")
+        self.started = self.clock.monotonic()
+        minutes = self.policy.minutes
+        self.deadline = None if minutes is None else self.started + minutes * 60.0
+        self.hunter, self.nav, self.tour = self.build(self.policy)
+        self.hunter.stop_asked = self.stop.asked
+        self.game.watch(self.hunter.senses)
+
+    def left_s(self, now: float) -> float:
+        """The s of its budget left at `now` (the clock's monotonic): math.inf with no minutes."""
+        return math.inf if self.deadline is None else max(0.0, self.deadline - now)
+
+    def can_resume(self, now: float) -> bool:
+        """Whether it resumes at `now`: resume on, not over, the shortest segment's time left at least."""
+        return (self.policy.resume and self.over is None
+                and self.left_s(now) >= self.policy.shortest_segment_s)
+
+    def segment(self) -> "Segment":
+        """Its next segment (an Activity: agent.supervisor)."""
+        return Segment(self)
+
+    def end(self, over: Over) -> bool:
+        """It's over, for `over`: once (True); a later end keeps the first reason (False)."""
+        if self.over is not None:
+            return False
+        self.over = over
+        return True
+
+    def report(self) -> SessionReport:
+        return SessionReport(list(self.segments), self.resumes, self.lie_detectors, self.over, list(self.retreats))
+
+
+class Segment:
+    """A session's next stretch of hunting, as an Activity of the Supervisor's (agent.supervisor): its run is a Grind
+    for the session's time left, given the patrol the one before had (a Hunt with grind off), its own telemetry first
+    (the session's `telemetry`), recorded in the session's `segments`, the game gone watched for while it runs (the
+    session's GameWatch); it returns a TimeUp with its report and catches nothing. `parks_at_end`: the Supervisor's end
+    handler parks her at its time up (Supervisor._after)."""
+    name = SEGMENT
+    parks_at_end = True
+
+    def __init__(self, session: HuntSession):
+        self.session = session
+        self.hunter = session.hunter
+        self.rng = session.rng
+        self.runner = None  # its Grind (or Hunt), once made
+        self.record: SegmentRecord | None = None
+
+    def run(self) -> TimeUp:
+        from ..behavior.grind import Grind
+        from ..behavior.hunt import Hunt
+        s = self.session
+        if s.telemetry is not None:
+            s.telemetry(self.name, s.policy.map_id)
+        now = s.clock.monotonic()
+        left = s.left_s(now)
+        self.record = SegmentRecord(now, left / 60.0)
+        s.segments.append(self.record)
+        if s.policy.grind:
+            self.runner = Grind(s.tour, log=s.log, patrol=s.patrol)
+            s.patrol = self.runner.patrol  # (made now: carried even if this segment ends by an exception)
+        else:
+            self.runner = Hunt(s.tour, log=s.log)
+        s.game.arm(True)
+        try:
+            return TimeUp(self.runner.run(minutes=left / 60.0))
+        finally:
+            s.game.arm(False)
+
+    @staticmethod
+    def end_of(exc: BaseException) -> SegmentEnd:
+        """What escaped a segment's run, typed: the Lie Detector alarm (before client.PlayerError, its base), a stop
+        asked for, any other stop, the game gone, the player's error, anything else by where it was raised."""
+        if isinstance(exc, client.LieDetectorAlarm):
+            return LieDetected(exc)
+        if isinstance(exc, StopAsked):
+            return Stopped(exc)
+        if isinstance(exc, HuntStop):
+            return HuntStopped(exc)
+        if isinstance(exc, GameGone):
+            return Failed(exc, "game")
+        if isinstance(exc, client.PlayerError):
+            return Failed(exc, "player")
+        return Failed(exc, where_raised(exc))

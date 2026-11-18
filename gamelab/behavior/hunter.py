@@ -202,10 +202,20 @@ def feed_reads(events, meter: ExpMeter) -> list[tuple]:
     return reads
 
 
+def stop_file_asked() -> bool:
+    """`gamelab stop`'s request there (paths.STOP_HUNT, behavior.guard.stop's): a hunt's stop asked, as a hunter reads
+    it by default (Hunter.stop_asked) while the pet host's guard and `gamelab stop` write it; an agent's hunt session
+    gives its hunter its own, in memory (gamelab.agent.session.Stop)."""
+    return paths.STOP_HUNT.exists()
+
+
 class Hunter:
     """The agent: her senses, her keys and her looter, and what she did (`report`); runs the fights."""
     stoppable = False  # a hunting command (gamelab.agent's Supervisor.run_once): `gamelab stop` is for it
     vitals = None      # her potions and her death on the phone (behavior.vitals: the command line's; None: not told)
+    # Whether her hunt's stop is asked (StopAsked at the next look: `_stop_asked`, `_stop_waiting`; and no game brought
+    # forward meanwhile: Senses.hands_off): `gamelab stop`'s file by default; a hunt session's Stop's `asked`, its own.
+    stop_asked: Callable[[], bool] = staticmethod(stop_file_asked)
 
     def __init__(self, eyes: Eyes, keys: GameKeys, model: MapModel, *, log: Callable[[str], None] = print,
                  low_hp: float | None = None, potion_hp: float = 0.5, skill: bool = False, feed=None,
@@ -274,7 +284,7 @@ class Hunter:
         self.senses = Senses(eyes, model, band=(LOOK_UP, LOOK_DOWN), feed=feed, shape=profile.shape)
         self.senses.log = eyes.log = log  # looks that failed their checks, said in her log (localization.senses)
         self.senses.waits.append(self._stop_waiting)  # (`gamelab stop` with no look to read it at)
-        self.senses.hands_off = lambda: self.retreating or (self.stoppable and paths.STOP_HUNT.exists())
+        self.senses.hands_off = lambda: self.retreating or (self.stoppable and self.stop_asked())
         self.senses.checks.append(self._stop_now)  # (the safety stop at the look it's due at: STOP_ON_LOOK) ...
         self.senses.glance_checks.append(self._glanced)  # ... and at a glance (a chain's watch: no look for seconds)
         mode = attack or ("skill" if skill else "regular")
@@ -1038,15 +1048,16 @@ class Hunter:
         """A look with nothing to act on while `gamelab stop` asks (the game not in front): it goes on waiting, and past
         STOP_WAIT_S the hunt ends for the guard to park her at the game's return (the babysitter holds the
         pet feeder while a hunt runs: waiting must not starve the pet)."""
-        if not self.stoppable or self.retreating or not paths.STOP_HUNT.exists():
+        if not self.stoppable or self.retreating or not self.stop_asked():
             return
         self._stop_wait = self._stop_wait or time.monotonic()
         if time.monotonic() - self._stop_wait >= STOP_WAIT_S:
             raise StopAsked(later=True)
 
     def _stop_asked(self) -> None:
-        """`gamelab stop` asking (a hunting command's: `stoppable`), not while she retreats (`retreating`)."""
-        if self.stoppable and not self.retreating and paths.STOP_HUNT.exists():
+        """Her hunt's stop asked (`stop_asked`: `gamelab stop`, a session's Stop), for a hunting command's or a
+        session's hunter (`stoppable`), not while she retreats (`retreating`)."""
+        if self.stoppable and not self.retreating and self.stop_asked():
             raise StopAsked()
 
     def _stop_now(self, s: Scene) -> None:

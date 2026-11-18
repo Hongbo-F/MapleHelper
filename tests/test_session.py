@@ -1,0 +1,850 @@
+"""A hunt session (gamelab.agent.session.HuntSession) and the Supervisor's driver of it (Supervisor.run_session): its
+stack built once and carried across a resume after an answered Lie Detector (decision 2), each segment's Grind
+re-pointing what it sets on the shared hunter and navigator, each segment's end typed from what escaped it (no log
+grepped) and through the one end handler (its time up's park too), its stop in memory (and a hard stop: no park, her
+retreat or park cancelled), each segment's own telemetry, one gc freeze after its start; the wait on the Lie Detector's
+alarm (its clear, its settle, a test never seen, the Truth Booth, ten minutes unanswered, a stop), the alarm over a
+failure, no resume after a safety stop (decision 4) nor without the time for a segment, no park wanted after the Truth
+Booth, the alarm unanswered or the game gone, the game window gone for a minute ending it (on the real Senses), one
+reason for its end whatever escapes it, and what she knew aging out across the wait (slow, on the simulator). Fakes for
+the ports, the clock and the segments' Grind; the simulator where it's the real stack that's carried
+(sim.scenarios.Sim.session; the golden traces loop_tree_lie_detector_resume, loop_tree_safety_stop_session and
+loop_tree_lie_detector_age_out)."""
+
+import dataclasses
+import functools
+import math
+from types import SimpleNamespace
+
+import pytest
+
+from gamelab import paths
+from gamelab.agent import session as sessions
+from gamelab.agent.session import (GAME_GONE_S, Failed, GameGone, GameWatch, HuntPolicy, HuntSession, HuntStopped,
+                                   LieDetected, Over, Segment, Stop, Stopped, TimeUp)
+from gamelab.agent.supervisor import RESUME_SETTLE_S, TICK_S, UNSEEN_TEST_S, Supervisor, WantedPark
+from gamelab.behavior import retreat
+from gamelab.behavior.darts import OutOfDarts, OutOfMp
+from gamelab.behavior.grind import Grind as REAL_GRIND  # (the real one, before any test fakes it: _carried's)
+from gamelab.behavior.retreat import Place, Retreat
+from gamelab.behavior.safety import SafetyStop, StopAsked
+from gamelab.control import client
+
+EPOCH = 1_700_000_000.0  # the fake clock's wall time at its monotonic 0
+NOTICE = {"age": 0.2, "retreat_s": 9.0, "seen_first": "mini-game notice", "closed": False}  # a refusal's payload
+WENT = Retreat(0.0, Place(27, None, "a safe platform", 3.0), "arrived", 4.0, (27, 80.0))
+REAL_AWAY = retreat.away  # (her real retreat, before any test fakes it: _carried's)
+
+
+class Clock:
+    """A fake clock (the ports' and the session's: monotonic, time, sleep): its time moves by sleep alone."""
+
+    def __init__(self, t: float = 1000.0):
+        self.t = t
+
+    def monotonic(self) -> float:
+        return self.t
+
+    def time(self) -> float:
+        return EPOCH + self.t
+
+    def sleep(self, seconds: float) -> None:
+        self.t += max(0.0, seconds)
+
+
+class Ports:
+    """The Supervisor's ports, faked: the game window there, in front, the player up, the clock `clock`; the Lie
+    Detector's alarm as `alarm(t)` says at the clock's time (None: not up); pages kept."""
+
+    def __init__(self, clock: Clock, alarm=lambda t: None):
+        self.clock, self._alarm, self.pages = clock, alarm, []
+        self.window = SimpleNamespace(present=lambda: True, minimized=lambda: False, in_front=lambda: True)
+        self.alarm = SimpleNamespace(info=lambda: self._alarm(self.clock.t))
+        self.input = SimpleNamespace(up=lambda: True)
+        self.notifier = SimpleNamespace(page=lambda title, text, critical=True, kind="hunt_stop": self.pages.append(
+            (round(self.clock.t, 2), title, text, kind)), flush=lambda timeout=None: True)
+
+
+def _cycle(at: float, clear: float, forms=("mini-game notice", "mini-game"), seen_first="mini-game notice"):
+    """A Lie Detector's alarm up from `at` until `clear` (the fake clock's), its record as the player writes it."""
+    def info(t):
+        if not at <= t < clear:
+            return None
+        return {"reason": "lie_detector", "at": EPOCH + at, "form": forms[0], "seen_first": seen_first,
+                "retreat_s": 9.0, "forms": list(forms)}
+    return info
+
+
+def _runners(monkeypatch, ends: list, seen: list | None = None):
+    """The segments' Grind faked (gamelab.behavior.grind.Grind, as Segment.run makes it): each made with the session's
+    tour, log and patrol (a patrol of its own if none), its making said in `seen`, its run ending as `ends` says in
+    turn (an exception raised, else returned as its report; a callable called first, then what it returns is) after
+    `run_s` s of the clock its tour's hunter has (`clock`), its minutes kept, and what that hunter held as it ran
+    (`held`: its memory, drops and ledger). The ones made."""
+    from gamelab.behavior import grind
+    made = []
+
+    class Runner:
+        def __init__(self, tour, log=print, rng=None, patrol=None):
+            self.tour, self.log = tour, log
+            self.patrol = patrol if patrol is not None else SimpleNamespace(belief=object())
+            made.append(self)
+            if seen is not None:
+                seen.append("grind")
+
+        def run(self, minutes):
+            self.minutes = minutes
+            self.held = {name: getattr(self.tour.h, name, None) for name in ("memory", "drops", "ledger")}
+            if seen is not None:
+                seen.append("run")
+            end = ends.pop(0)
+            if callable(end) and not isinstance(end, BaseException):
+                end = end()
+            clock = getattr(self.tour.h, "clock", None)
+            if clock is not None:
+                clock.sleep(getattr(end, "run_s", 30.0))
+            if isinstance(end, BaseException):
+                raise end
+            return end
+    monkeypatch.setattr(grind, "Grind", Runner)
+    return made
+
+
+def _ran(error: BaseException, run_s: float) -> BaseException:
+    """`error`, raised `run_s` s into a segment's run (_runners)."""
+    error.run_s = run_s
+    return error
+
+
+def _senses() -> SimpleNamespace:
+    """A fake hunter's senses: what a session hooks on them (GameWatch: `waits`, `listeners`) and what her retreats
+    and parks do (the session's cancel, behavior.retreat.retreat_to_safety: `checks`, `glance_checks`)."""
+    return SimpleNamespace(waits=[], listeners=[], checks=[], glance_checks=[])
+
+
+def _session(clock: Clock, policy: HuntPolicy | None = None, built: list | None = None, **kw) -> HuntSession:
+    """A session on `clock` with a fake stack (a hunter that says into `said`, its memory, drops and ledger, its senses,
+    a navigator and a tour), built when it starts (each build in `built`); no gc freeze unless asked."""
+    said = []
+
+    def build(policy):
+        h = SimpleNamespace(log=said.append, clock=clock, memory=object(), drops=object(), ledger=object(),
+                            ocr_warm=None, senses=_senses())
+        stack = h, SimpleNamespace(), SimpleNamespace(h=h)
+        if built is not None:
+            built.append(stack)
+        return stack
+    kw.setdefault("freeze", False)
+    s = HuntSession(policy or HuntPolicy(10002073, 10.0), build, clock=clock, log=said.append, **kw)
+    s.said = said
+    return s
+
+
+@pytest.fixture
+def went(monkeypatch):
+    """Her retreats and parks faked (behavior.retreat.away, as retreat_to_safety calls it): each one's terms kept
+    (label, kind, its seconds), and `WENT` how each went (there)."""
+    terms = []
+
+    def away(h, seen, why, log=None, rng=None, *, before_play=None):
+        terms.append((why.label, why.kind, why.seconds))
+        return WENT
+    monkeypatch.setattr(retreat, "away", away)
+    return terms
+
+
+def test_the_hunter_nav_and_tour_are_built_once(monkeypatch, went):
+    """A session's stack is built at its start, once: the segment after an answered Lie Detector has the same hunter,
+    navigator and tour; a second start is refused; the hunter's stop is the session's."""
+    clock, built = Clock(), []
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"])
+    session = _session(clock, built=built)
+    ports = Ports(clock, _cycle(1030.0, 1060.0))
+    assert Supervisor(ports).run_session(session) is Over.TIME_UP
+    assert len(built) == 1 and (session.hunter, session.nav, session.tour) == built[0]
+    assert len(session.segments) == 2 and session.resumes == 1
+    assert session.hunter.stop_asked == session.stop.asked and session.hunter.stoppable
+    with pytest.raises(RuntimeError):
+        session.start()
+
+
+def test_the_patrol_belief_memory_drops_and_ledger_carry_into_the_next_segment(monkeypatch, went):
+    """Across a resume the next segment's Grind is given the patrol (its loop and belief) the one before made, on the
+    same tour, whose hunter holds the same memory, drops and ledger as it ran (the fakes'; the simulator's real ones:
+    the test after this one)."""
+    clock = Clock()
+    made = _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"])
+    session = _session(clock)
+    Supervisor(Ports(clock, _cycle(1030.0, 1060.0))).run_session(session)
+    first, second = made
+    assert second.patrol is first.patrol and session.patrol is first.patrol and second.tour is first.tour
+    assert second.tour.h is first.tour.h is session.hunter
+    assert all(first.held[name] is not None and second.held[name] is first.held[name]
+               for name in ("memory", "drops", "ledger")), (first.held, second.held)
+
+
+def test_on_the_simulator_the_patrol_belief_memory_drops_and_ledger_carry_into_the_next_segment():
+    """On the simulator's stack (_carried: the real Grind, retreat and park), the resumed segment's Grind has the
+    patrol and its belief, the hunter, navigator and tour the first's had, and at its first pass her hunter holds the
+    memory, drops and ledger it held at the first's first pass, the same objects."""
+    out = _carried()
+    assert out["resumes"] == 1
+    assert out["patrol"] and out["belief"] and out["hunter"] and out["nav"] and out["tour"]
+    assert out["memory"] and out["drops"] and out["ledger"]
+
+
+def test_a_resumed_segment_rebinds_every_hook_grind_set():
+    """On the simulator's stack: each segment's Grind points what it sets on the shared hunter and navigator at itself
+    (or at its target-first planner) as its hunt runs: grind.Grind's making, the attack lock's watch and the escort's
+    set-aside; Hunt.run, the looter's yield and the monsters a look missed, her attacks' unseen. The resumed segment's
+    are the resumed Grind's, never the segment's before; and once the session is over, what Hunt.run and Grind.run put
+    back is as it was before it."""
+    out = _carried()
+    assert len(out["bound"]) == 2
+    for i, owners in enumerate(out["bound"]):
+        assert owners and all(owner == i for owner in owners.values()), (i, owners)
+    assert out["restored"]
+
+
+@functools.lru_cache(maxsize=1)
+def _carried() -> dict:
+    """A session on the simulator (Tree Dungeon, loop_tree_lie_detector_resume's world), the Lie Detector seen 15 s
+    in and answered at once: at each segment's Grind's first pass, which segment's Grind (0, 1), itself or its
+    target-first planner, each hook of the shared hunter and navigator that's a callable is bound to (the landing asks
+    are a flag), and the memory, drops and ledger her hunter holds then; whether the second segment's Grind has the
+    same patrol, belief, hunter, navigator and tour as the first's, and its first pass the same memory, drops and
+    ledger as the first's first pass; whether, after the session, the hooks Hunt.run and Grind.run put back are as
+    before it. Its tests take no fixture that fakes what it runs (her retreat: `went`; the Grind: `_runners`), so
+    whichever runs it first, it runs the same (a worker that runs both runs it once)."""
+    from gamelab.behavior import grind
+    from gamelab.sim import scenarios
+    if not scenarios.available(scenarios.TREE):
+        pytest.skip("needs Tree Dungeon's game data (gamedata/data)")
+    assert retreat.away is REAL_AWAY and grind.Grind is REAL_GRIND, "_carried runs on the real retreat and Grind"
+    base = scenarios.SCENARIOS["loop_tree_lie_detector_resume"]
+
+    def owner(fn, made):
+        me = getattr(fn, "__self__", None)
+        cells = [c.cell_contents for c in (getattr(fn, "__closure__", None) or ())]
+        for i, g in enumerate(made):
+            if me is g or me is getattr(g, "tp", None) or any(c is g for c in cells):
+                return i
+        return None
+
+    def fn(sim):
+        made, bound, held, before = [], [], [], {}
+
+        class Seen(REAL_GRIND):
+            def __init__(self, *a, **k):
+                if not made:
+                    h = a[0].h
+                    before.update(unseen=h.looter.unseen, yields=h.looter.yield_to, lock=h.actions.lock_watch)
+                super().__init__(*a, **k)
+                made.append(self)
+
+            def _pass(self):
+                if len(bound) < len(made) and made[-1] is self:
+                    h, nav = self.h, self.nav
+                    hooks = {"looter.unseen": h.looter.unseen, "looter.yield_to": h.looter.yield_to,
+                             "attacks.unseen": getattr(h.attacks, "unseen", None),
+                             "landing_asks": nav.landing_asks, "lock_watch": h.actions.lock_watch,
+                             "set_aside": getattr(nav.escort, "set_aside", None)}
+                    bound.append({k: owner(v, made) for k, v in hooks.items() if callable(v)})
+                    held.append({"memory": h.memory, "drops": h.drops, "ledger": h.ledger})
+                return super()._pass()
+        grind_was = grind.Grind
+        grind.Grind = Seen
+        try:
+            session = sim.session(HuntPolicy(sim.model.id, 1.8))
+            sim.player.lie_detector(sim.clock.now + 15.0, "mini-game notice", answered_s=1.0)
+            _, over, _ = scenarios._run_session(sim, session)
+        finally:
+            grind.Grind = grind_was
+        h, (a, b) = session.hunter, made
+        same = {name: len(held) == 2 and held[1][name] is held[0][name] for name in ("memory", "drops", "ledger")}
+        return {"bound": bound, "resumes": session.resumes, "over": over.value,
+                "patrol": b.patrol is a.patrol, "belief": b.patrol.belief is a.patrol.belief, "hunter": b.h is a.h,
+                "nav": b.nav is a.nav, "tour": b.tour is a.tour, **same,
+                "restored": (h.looter.unseen, h.looter.yield_to) == (before["unseen"], before["yields"])
+                and h.actions.lock_watch is before["lock"]}
+    return scenarios.run_scenario(dataclasses.replace(base, fn=fn, limit=300.0, expects=()))["result"]
+
+
+def _raised_in(module: str, error: BaseException) -> BaseException:
+    """`error` as raised by code of module `module` (its frame's __name__)."""
+    try:
+        exec("raise error", {"__name__": module, "error": error})
+    except BaseException as e:
+        return e
+    raise AssertionError("not raised")
+
+
+def test_each_escaped_exception_is_its_typed_end():
+    """What escapes a segment, typed (Segment.end_of), so no log is grepped: the Lie Detector alarm (before
+    client.PlayerError, its base), a stop asked for, every other stop, the game gone, the player's error, and anything
+    else by the innermost of gamelab's modules it was raised in; nothing escaped: its time up."""
+    seen = client.LieDetectorAlarm("Lie Detector on screen: all input stopped", alarm=NOTICE)
+    assert Segment.end_of(seen) == LieDetected(seen) and Segment.end_of(seen).raised is seen
+    stop = StopAsked()
+    assert Segment.end_of(stop) == Stopped(stop) and Segment.end_of(stop).raised is stop
+    for stop in (SafetyStop(300.0, 2.0, 5, 378.0), OutOfDarts(32, 28.4, 0.35, said=""), OutOfMp(30.0, 40.0, 12.5)):
+        assert Segment.end_of(stop) == HuntStopped(stop)
+    from gamelab.behavior.keycheck import KeyCheckStop
+    from gamelab.behavior.statcheck import StatWindowStop
+    for kind in (KeyCheckStop, StatWindowStop):
+        assert isinstance(Segment.end_of(kind.__new__(kind)), HuntStopped)
+    gone = GameGone("no game window for 60 s")
+    assert Segment.end_of(gone) == Failed(gone, "game")
+    refused = client.PlayerError("the player refused it")
+    assert Segment.end_of(refused) == Failed(refused, "player")
+    for module, where in (("gamelab.localization.senses", "perception"), ("gamelab.perception.eyes", "perception"),
+                          ("gamelab.control.navigator", "navigator"), ("gamelab.control.mover", "navigator"),
+                          ("gamelab.behavior.hunt", "other"), ("numpy.core", "other")):
+        error = _raised_in(module, ValueError("no dot"))
+        assert Segment.end_of(error) == Failed(error, where), module
+    assert TimeUp("report").raised is None and TimeUp("report").report == "report"
+
+
+def test_stop_is_in_memory_and_the_hunter_reads_it(monkeypatch, went):
+    """A session's stop (Stop: in place of lab/stop_hunt.json): asked from anywhere, by whom and when, and cleared; its
+    hunter reads it (Hunter.stop_asked, set at the session's start): StopAsked at its next look, and the file alone
+    stops it no more; a hunter with none reads `gamelab stop`'s file, as before. A stop asked while the session waits
+    on the Lie Detector ends it there, with no resume."""
+    from gamelab.behavior.hunter import Hunter
+    clock = Clock()
+    stop = Stop(clock)
+    assert not stop.asked() and stop.at is None
+    stop.ask("ctl stop")
+    assert stop.asked() and (stop.by, stop.at) == ("ctl stop", EPOCH + 1000.0)
+    stop.clear()
+    assert not stop.asked() and stop.by is None
+
+    h = Hunter.__new__(Hunter)
+    h.stoppable, h.retreating, h.asked, h._stop_wait, h.senses = True, False, False, 0.0, _senses()
+    paths.STOP_HUNT.write_text("{}")
+    with pytest.raises(StopAsked):
+        h._stop_now(None)  # (no session: `gamelab stop`'s file, as before)
+    session = HuntSession(HuntPolicy(10002073, 10.0), lambda p: (h, SimpleNamespace(), SimpleNamespace(h=h)),
+                          clock=clock, freeze=False)
+    session.start()
+    assert h.stop_asked == session.stop.asked
+    h._stop_now(None)  # (the session's hunter: the file isn't its stop)
+    paths.STOP_HUNT.unlink()
+    session.stop.ask("ctl stop")
+    with pytest.raises(StopAsked):
+        h._stop_now(None)
+    assert not paths.STOP_HUNT.exists()
+
+    # Asked while it waits on the Lie Detector (`ctl stop` from the control pipe's thread): over, no resume.
+    clock = Clock()
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "never"])
+    session = _session(clock)
+
+    def ask():  # (between the looks at the alarm, 10 s into the wait)
+        if clock.t >= 1040.0:
+            session.stop.ask("ctl stop")
+    assert Supervisor(Ports(clock, _cycle(1030.0, 1e9))).run_session(session, between=ask) is Over.STOPPED
+    assert len(session.segments) == 1 and session.resumes == 0 and clock.t < 1041.0
+    assert "session: stopped while halted (ctl stop): no resume" in session.said
+
+
+def test_each_segment_records_its_own_tour_telemetry(monkeypatch, went):
+    """Each segment starts its own telemetry (the session's `telemetry`, as `tour --loop` recorded "tour" for its
+    map: gamelab.agent's loop gives it its file) before its Grind is made, and is recorded in the session (its start,
+    the minutes it was given: the time left, the wait counted; its end and how)."""
+    clock, seen = Clock(), []
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"], seen)
+    session = _session(clock, HuntPolicy(10002073, 10.0),
+                       telemetry=lambda name, map_id: seen.append(("telemetry", name, map_id)))
+    Supervisor(Ports(clock, _cycle(1030.0, 1060.0))).run_session(session)
+    assert seen == [("telemetry", "tour", 10002073), "grind", "run"] * 2
+    first, second = session.segments
+    assert (first.started, first.minutes, first.ended, first.end.what) == (1000.0, 10.0, 1030.0, "the Lie Detector")
+    assert second.started == pytest.approx(1060.0 + RESUME_SETTLE_S, abs=TICK_S)
+    assert second.minutes == pytest.approx((1600.0 - second.started) / 60.0) and second.end == TimeUp("report")
+    assert "hunt done: report" in str(session.report())
+
+
+def test_a_session_freezes_once_after_its_start(monkeypatch, went):
+    """The session's own gc freeze (gcstats.freeze), once, after its stack is built (its OCR's load waited for first,
+    3 s at most) and before its first segment, never at a resume; none with `freeze` off (the simulator's)."""
+    clock, seen = Clock(), []
+    monkeypatch.setattr("gamelab.gcstats.freeze", lambda: seen.append("freeze") or (123456, 0.05))
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"], seen)
+    load = SimpleNamespace(join=lambda timeout=None: seen.append(("ocr joined", timeout)))
+
+    def build(policy):
+        seen.append("build")
+        h = SimpleNamespace(log=seen.append, clock=clock, ocr_warm=load, senses=_senses())
+        return h, SimpleNamespace(), SimpleNamespace(h=h)
+    session = HuntSession(HuntPolicy(10002073, 10.0), build, clock=clock, log=seen.append)
+    Supervisor(Ports(clock, _cycle(1030.0, 1060.0))).run_session(session)
+    assert seen.count("freeze") == 1
+    assert seen.index("build") < seen.index(("ocr joined", 3.0)) < seen.index("freeze") < seen.index("grind")
+    assert "session: 123,456 objects frozen for the garbage collector in 50 ms" in seen
+    seen.clear()
+    _runners(monkeypatch, ["report"], seen)
+    Supervisor(Ports(clock)).run_session(HuntSession(HuntPolicy(10002073, 10.0), build, clock=clock,
+                                                     log=seen.append, freeze=False))
+    assert "freeze" not in seen and ("ocr joined", 3.0) not in seen
+
+
+def test_an_answered_lie_detector_resumes_the_same_session_after_its_settle(monkeypatch, went):
+    """The Lie Detector: her retreat within her window, then the wait, the alarm looked at every TICK_S; cleared, the
+    session resumes RESUME_SETTLE_S later for its time left (the wait counted), once; a cycle whose test was never
+    seen (its forms the warning's alone: owner question 36) not before its warning's lead and UNSEEN_TEST_S more from
+    its sighting; ten minutes' budget, the second segment given what's left of it."""
+    clock = Clock()
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"])
+    session = _session(clock)
+    sup = Supervisor(Ports(clock, _cycle(1030.0, 1050.0)))
+    assert sup.run_session(session) is Over.TIME_UP and session.resumes == 1 and session.lie_detectors == 1
+    assert went == [("LIE DETECTOR", "lie_detector", 9.0), ("PARK", "park", retreat.PARK_S)]
+    resumed = session.segments[1].started
+    assert 1050.0 + RESUME_SETTLE_S <= resumed <= 1050.0 + RESUME_SETTLE_S + TICK_S
+    assert session.segments[1].minutes == pytest.approx((1600.0 - resumed) / 60.0)
+    assert [r["for"] for r in session.retreats] == ["the Lie Detector", "the hunt's time up"]
+    assert sup.last_outcome.there and sup.wanted_park is None
+    assert any(line.startswith("session: resumed (1)") for line in session.said)
+
+    # Its test never seen (the forms its warning's alone), cleared 5 s on: not before 10 + 10 s from its sighting.
+    clock, went[:] = Clock(), []
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"])
+    session = _session(clock)
+    Supervisor(Ports(clock, _cycle(1030.0, 1035.0, forms=("mini-game notice",)))).run_session(session)
+    assert session.segments[1].started >= 1030.0 + 10.0 + UNSEEN_TEST_S
+    # ... its sighting as the countdown's box (its window named the same: never taken for the test).
+    clock = Clock()
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"])
+    session = _session(clock)
+    Supervisor(Ports(clock, _cycle(1030.0, 1035.0, forms=("countdown",), seen_first="countdown box"))).run_session(
+        session)
+    assert session.segments[1].started >= 1030.0 + 15.0 + UNSEEN_TEST_S
+
+
+def test_no_resume_without_the_time_for_a_segment_or_with_resume_off(monkeypatch, went):
+    """Cleared with the session not resumable, it's over with no park of the Supervisor's own: under the shortest
+    segment left (Over.TIME_UP), or with resume off (Over.LIE_DETECTOR); a park wanted (by "lie detector", for the
+    guard, by hand or not) unless her retreat got her there."""
+    for policy, clear, over in ((HuntPolicy(10002073, 1.5), 1040.0, Over.TIME_UP),
+                                (HuntPolicy(10002073, 10.0, resume=False), 1040.0, Over.LIE_DETECTOR)):
+        clock = Clock()
+        _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0)])
+        session, went[:] = _session(clock, policy), []
+        sup = Supervisor(Ports(clock, _cycle(1030.0, clear)))
+        assert sup.run_session(session) is over and session.resumes == 0 and len(session.segments) == 1
+        assert went == [("LIE DETECTOR", "lie_detector", 9.0)]  # (no park after it)
+        assert sup.last_outcome.there and sup.wanted_park is None  # (her retreat got her there)
+    monkeypatch.setattr(retreat, "away", lambda *a, **k: Retreat(0.0, None, "too late"))
+    clock = Clock()
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0)])
+    sup = Supervisor(Ports(clock, _cycle(1030.0, 1040.0)))
+    assert sup.run_session(_session(clock, HuntPolicy(10002073, 10.0, resume=False))) is Over.LIE_DETECTOR
+    assert sup.wanted_park == WantedPark("after the Lie Detector", False, EPOCH + clock.t, "lie detector")
+
+
+def test_the_truth_booth_and_an_alarm_left_unanswered_end_the_session_with_a_page(monkeypatch, went):
+    """The Truth Booth seen in the cycle (its alarm's forms) ends the session at once, paged: the map to confirm; an
+    alarm still up `alarm_wait_s` into the wait ends it too, paged; neither resumes, nor parks her."""
+    clock = Clock()
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0)])
+    session = _session(clock)
+    ports = Ports(clock, _cycle(1030.0, 1e9, forms=("mini-game notice", "mini-game", "truth booth")))
+    assert Supervisor(ports).run_session(session) is Over.TRUTH_BOOTH and session.resumes == 0
+    assert ports.pages == [(1030.0, "MapleStory: Truth Booth", "Truth Booth: the hunt is over; clear the alarm and "
+                            "confirm the map", "truth_booth")]
+    clock = Clock()
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0)])
+    session, went[:] = _session(clock, HuntPolicy(10002073, 30.0)), []
+    ports = Ports(clock, _cycle(1030.0, 1e9))
+    assert Supervisor(ports).run_session(session) is Over.UNANSWERED
+    assert ports.pages == [(pytest.approx(1630.0, abs=TICK_S), "MapleStory: the Lie Detector unanswered",
+                            "The Lie Detector wasn't answered in 10 minutes: the hunt is over", "lie_detector")]
+    assert went == [("LIE DETECTOR", "lie_detector", 9.0)]
+
+    # Her retreat came out short ("too late": a test seen first), which wants a park: after either end no park is
+    # wanted all the same, said ([SUP] 4.1 (4), 4.2: she may not be where she was; the guard's note from C24).
+    monkeypatch.setattr(retreat, "away", lambda *a, **k: Retreat(0.0, None, "too late"))
+    for forms, policy, over, why in ((("mini-game notice", "mini-game", "truth booth"), HuntPolicy(10002073, 30.0),
+                                      Over.TRUTH_BOOTH, "she may be on another map"),
+                                     (("mini-game notice", "mini-game"), HuntPolicy(10002073, 30.0), Over.UNANSWERED,
+                                      "she may not be where she was")):
+        clock = Clock()
+        _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0)])
+        session = _session(clock, policy)
+        sup = Supervisor(Ports(clock, _cycle(1030.0, 1e9, forms=forms)))
+        assert sup.run_session(session) is over and sup.last_outcome.outcome == "too late"
+        assert sup.wanted_park is None, sup.wanted_park
+        assert (f"session: no park wanted after it ({why}), not the one her retreat left (not parked: too late)"
+                in session.said)
+
+
+def test_a_stop_ends_the_session_and_a_safety_stop_never_resumes(monkeypatch, went):
+    """A stop ends the session by its end handler (paged first, her retreat by its terms), with its own reason and no
+    resume: the safety stop (decision 4, its terms SAFETY's), another stop, a stop asked for (a park's terms); with the
+    Lie Detector's alarm up meanwhile, her retreat the Lie Detector's and the stop's reason all the same."""
+    for stop, over, terms in ((SafetyStop(300.0, 2.0, 5, 378.0), Over.SAFETY_STOP, ("SAFETY STOP", "stop", 60.0)),
+                              (OutOfDarts(32, 28.4, 0.35, said=""), Over.STOP, ("OUT OF DARTS", "stop", 60.0)),
+                              (StopAsked(), Over.STOPPED, ("STOP ASKED", "park", retreat.PARK_S))):
+        clock = Clock()
+        _runners(monkeypatch, [_ran(stop, 20.0), "never"])
+        monkeypatch.setattr("gamelab.control.alarm.keep_recent", lambda s, name: "kept")
+        session, went[:] = _session(clock), []
+        ports = Ports(clock)
+        assert Supervisor(ports).run_session(session) is over and session.resumes == 0
+        assert len(session.segments) == 1 and session.segments[0].end.raised is stop and went == [terms]
+        assert [p[1] for p in ports.pages] == ([] if stop.page() is None else [stop.page()[0]])
+    clock = Clock()
+    monkeypatch.setattr(client, "alarm_retreat", lambda: (1.0, 9.0, "mini-game notice"))  # (the alarm file's)
+    _runners(monkeypatch, [_ran(SafetyStop(300.0, 2.0, 5, 378.0), 30.0)])
+    session, went[:] = _session(clock), []
+    assert Supervisor(Ports(clock, _cycle(1029.0, 1e9))).run_session(session) is Over.SAFETY_STOP
+    assert went == [("LIE DETECTOR", "lie_detector", 9.0)] and session.lie_detectors == 0
+
+
+def test_a_failure_ends_the_session_and_goes_on_raised(monkeypatch, went):
+    """Anything else a segment raises ends the session (Over.ERROR; the game gone, Over.GAME_GONE) and goes on
+    raised, untouched (the agent's loop handles it); a start that fails is Over.BUILD_FAILED, raised too."""
+    for error, over in ((ValueError("no dot"), Over.ERROR), (GameGone("no window"), Over.GAME_GONE)):
+        clock = Clock()
+        _runners(monkeypatch, [_ran(error, 10.0)])
+        session = _session(clock)
+        with pytest.raises(type(error)) as e:
+            Supervisor(Ports(clock)).run_session(session)
+        assert e.value is error and session.over is over and not went
+
+    def broken(policy):
+        raise RuntimeError("the perception service refused")
+    session = HuntSession(HuntPolicy(10002073, 10.0), broken, clock=Clock(), freeze=False)
+    with pytest.raises(RuntimeError):
+        Supervisor(Ports(Clock())).run_session(session)
+    assert session.over is Over.BUILD_FAILED and session.end(Over.ERROR) is False  # (one reason, once)
+
+
+def test_whatever_escapes_a_session_ends_it_once_said_where(monkeypatch, went):
+    """What escapes a session past its start other than its segment's failure (`between()` raising in the wait on the
+    Lie Detector: C24's vitals drain; the alarm's port; Ctrl+C) ends it, Over.ERROR, before it goes on raised, said with
+    the part it failed in: the agent's loop never has a session raise that isn't over. A reason given before stays
+    (one, once): an end handler that fails after a stop ended it (its `on_outcome`) leaves it STOPPED, said too."""
+    clock = Clock()
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "never"])
+    session = _session(clock)
+
+    def between():
+        raise OSError("the vitals tap failed")
+    with pytest.raises(OSError):
+        Supervisor(Ports(clock, _cycle(1030.0, 1e9))).run_session(session, between=between)
+    assert session.over is Over.ERROR and session.resumes == 0
+    assert "session: over on an error in the wait on the Lie Detector (OSError: the vitals tap failed)" in session.said
+
+    class Interrupted(BaseException):  # (as Ctrl+C is: no Exception)
+        pass
+    clock = Clock()
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "never"])
+    session = _session(clock)
+    ports = Ports(clock, _cycle(1030.0, 1e9))
+    looks = iter(range(10**6))
+
+    def info():  # (the alarm's port interrupted at its 9th look: in the wait)
+        if next(looks) == 8:
+            raise Interrupted("interrupted")
+        return _cycle(1030.0, 1e9)(clock.t)
+    ports.alarm = SimpleNamespace(info=info)
+    with pytest.raises(Interrupted):
+        Supervisor(ports).run_session(session)
+    assert session.over is Over.ERROR
+    assert "session: over on an error in the wait on the Lie Detector (Interrupted: interrupted)" in session.said
+
+    clock = Clock()
+    _runners(monkeypatch, [_ran(StopAsked(), 20.0)])
+    session = _session(clock)
+
+    def told(outcome, by):
+        raise RuntimeError("the note wasn't written")
+    with pytest.raises(RuntimeError):
+        Supervisor(Ports(clock), on_outcome=told).run_session(session)
+    assert session.over is Over.STOPPED
+    assert "session: an error in a segment's end (RuntimeError: the note wasn't written)" in session.said
+
+
+def test_time_up_parks_her_through_the_end_handler_by_parks_at_end(monkeypatch, went):
+    """A segment's time up goes through the one end handler (Supervisor._after) as every other end does: she parks
+    there because the segment says so (Segment.parks_at_end), with the session's cancel; a segment that didn't say so
+    wouldn't park her."""
+    clock, cancels = Clock(), []
+    real = retreat.retreat_to_safety
+
+    def kept(session, terms, cancel=None, **kw):
+        cancels.append(cancel)
+        return real(session, terms, cancel, **kw)
+    monkeypatch.setattr(retreat, "retreat_to_safety", kept)
+    _runners(monkeypatch, ["report"])
+    session = _session(clock)
+    sup = Supervisor(Ports(clock))
+    assert sup.run_session(session) is Over.TIME_UP and went == [("PARK", "park", retreat.PARK_S)]
+    assert cancels == [session.cancel] and sup.done.end == "report" and sup.last_outcome.by == "the hunt's time up"
+    assert [r["for"] for r in session.retreats] == ["the hunt's time up"]
+    monkeypatch.setattr(Segment, "parks_at_end", False)
+    clock, went[:] = Clock(), []
+    _runners(monkeypatch, ["report"])
+    session = _session(clock)
+    assert Supervisor(Ports(clock)).run_session(session) is Over.TIME_UP and went == [] and not session.retreats
+
+
+def test_the_alarm_wins_over_a_failure_but_not_over_the_game_gone(monkeypatch, went):
+    """A segment that fails while the Lie Detector's alarm is up (a look lost to the test's board, say: LookLost in the
+    mover's settle, before the hunt stands still for it) ends on the Lie Detector all the same ([SUP] 4.1 (2)): the
+    failure said, her retreat within her window, the wait, then the resume (decision 2). The game gone with the alarm
+    up still ends the session (Over.GAME_GONE, raised): no retreat could go, and a resume would act on a game
+    relaunched meanwhile."""
+    monkeypatch.setattr(client, "alarm_retreat", lambda: (1.0, 9.0, "mini-game notice"))  # (the alarm file's)
+    clock = Clock()
+    lost = _raised_in("gamelab.localization.senses", ValueError("a look lost to the board"))
+    _runners(monkeypatch, [_ran(lost, 30.0), "report"])
+    session = _session(clock)
+    assert Supervisor(Ports(clock, _cycle(1029.0, 1060.0))).run_session(session) is Over.TIME_UP
+    assert session.lie_detectors == 1 and session.resumes == 1
+    assert went == [("LIE DETECTOR", "lie_detector", 9.0), ("PARK", "park", retreat.PARK_S)]
+    first = session.segments[0].end
+    assert isinstance(first, LieDetected) and first.raised.__cause__ is lost
+    assert ("session: the hunt failed with the Lie Detector's alarm up (perception: ValueError: a look lost to the "
+            "board): the Lie Detector's end") in session.said
+
+    clock, went[:] = Clock(), []
+    gone = GameGone("no game window for 60 s")
+    _runners(monkeypatch, [_ran(gone, 30.0)])
+    session = _session(clock)
+    with pytest.raises(GameGone):
+        Supervisor(Ports(clock, _cycle(1029.0, 1e9))).run_session(session)
+    assert session.over is Over.GAME_GONE and went == [] and session.lie_detectors == 0
+
+
+def test_a_hard_stop_ends_the_session_with_no_park_and_cancels_her_retreat_or_park(monkeypatch, went):
+    """The session's Stop asked `now` (a hard stop: `ctl stop --now`, every input stopped) ends it, Over.STOPPED,
+    whatever ended its segment (the Lie Detector's alarm up too), with no end handler: no page, no retreat, no park, no
+    wait, no resume; a park is wanted after it. Asked while her retreat or park runs (from another thread), the
+    session's cancel, which every retreat and park of the session's driver is given, ends it at her next look. A stop
+    that isn't now is as before (a park's terms: test_a_stop_ends_the_session_and_a_safety_stop_never_resumes); a
+    run_once's retreat (the dev commands', the simulator's hunts') has no cancel, as before."""
+    stop = Stop(Clock(), cancel := retreat.Cancel())
+    stop.ask("ctl stop")
+    assert stop.asked() and not stop.now and not cancel.is_set()
+    stop.ask("ctl stop --now", now=True)
+    assert stop.now and cancel.is_set() and stop.by == "ctl stop --now"
+    stop.clear()
+    assert not stop.asked() and not stop.now
+
+    # In a segment: StopAsked at her next look, the alarm down, then up since before it; no retreat, nothing paged.
+    for alarm_at in (1e9, 1015.0):
+        clock = Clock()
+        session = _session(clock)
+
+        def now():
+            session.stop.ask("ctl stop --now", now=True)
+            return _ran(StopAsked(), 20.0)
+        _runners(monkeypatch, [now])
+        ports = Ports(clock, _cycle(alarm_at, 1e9))
+        sup = Supervisor(ports)
+        assert sup.run_session(session) is Over.STOPPED and went == [] and ports.pages == []
+        assert session.resumes == 0 and session.lie_detectors == 0 and session.cancel.is_set()
+        assert sup.wanted_park == WantedPark("not parked: stopped now", False, EPOCH + clock.t, "ctl stop --now")
+        assert any(line.startswith("session: stopped now (ctl stop --now): no park, no resume (its segment's end: "
+                                   "stopped") for line in session.said)
+
+    # While her Lie Detector retreat runs: it ends at her next plan (the cancel's check), the session over in the wait.
+    terms = []
+
+    def away(h, seen, why, log=None, rng=None, *, before_play=None):
+        terms.append((why.kind, before_play is not None))
+        if why.kind == "lie_detector":
+            session.stop.ask("ctl stop --now", now=True)
+            with pytest.raises(retreat.Cancelled):
+                before_play()  # (her next plan: not sent)
+            return Retreat(0.0, None, "cancelled")
+        return WENT
+    monkeypatch.setattr(retreat, "away", away)
+    clock = Clock()
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "never"])
+    session = _session(clock)
+    sup = Supervisor(Ports(clock, _cycle(1030.0, 1040.0)))
+    assert sup.run_session(session) is Over.STOPPED and session.resumes == 0 and len(session.segments) == 1
+    assert terms == [("lie_detector", True)] and sup.last_outcome.outcome == "cancelled"
+    assert "session: stopped while halted (ctl stop --now): no resume" in session.said
+
+    # While she parks at the time up: her park ends at its next look, not parked (a park wanted).
+    terms.clear()
+
+    def parking(h, seen, why, log=None, rng=None, *, before_play=None):
+        terms.append((why.kind, before_play is not None))
+        session.stop.ask("ctl stop --now", now=True)
+        with pytest.raises(retreat.Cancelled):
+            before_play()
+        return Retreat(0.0, None, "cancelled")
+    monkeypatch.setattr(retreat, "away", parking)
+    clock = Clock()
+    _runners(monkeypatch, ["report"])
+    session = _session(clock)
+    sup = Supervisor(Ports(clock))
+    assert sup.run_session(session) is Over.TIME_UP and terms == [("park", True)]
+    assert sup.wanted_park == WantedPark("not parked: cancelled", False, EPOCH + clock.t, "the hunt's time up")
+
+    # A run_once's (the dev commands', the simulator's) has none: as before.
+    terms.clear()
+    clock = Clock()
+    from gamelab.agent.supervisor import FnActivity
+
+    def hunt():
+        raise StopAsked()
+    h = SimpleNamespace(log=lambda line: None, senses=_senses())
+    monkeypatch.setattr(retreat, "away", lambda h, seen, why, log=None, rng=None, *, before_play=None: (
+        terms.append((why.kind, before_play is not None)), WENT)[1])
+    with pytest.raises(StopAsked):
+        Supervisor(Ports(clock)).run_once(FnActivity("tour", h, hunt))
+    assert terms == [("park", False)]
+
+
+def test_the_game_window_gone_for_a_minute_ends_the_session_with_no_park(monkeypatch, went):
+    """Hunting with no game window (the feed's fault "gone"), she stands still as for any fault (Senses.regain, as
+    Hunt.run meets LookLost: owner question 44), and GAME_GONE_S of it in a row ends the session: GameGone from the
+    session's hook on her Senses (GameWatch: Senses.waits), raised out of regain, her segment's end Failed where
+    "game", Over.GAME_GONE, raised, with no park and none wanted (after a relaunch she's at login or in town). The game
+    minimized meanwhile, or a look that passes, starts it afresh; the perception service not reached for a while
+    doesn't. On the real Senses and feed (test_feed's), with the segments' Grind a loop of looks as Hunt.run's."""
+    from test_feed import Clock as FrameClock
+    from test_worldstate import Drawn, small_map
+
+    from gamelab.behavior import grind
+    from gamelab.localization import feed
+    from gamelab.localization import senses as senses_mod
+    from gamelab.localization.feed import SyncFeed
+    from gamelab.localization.senses import Senses
+    from gamelab.localization.worldstate import WorldStep
+    from gamelab.perception.framecheck import LookLost, Problem
+
+    class Frames(FrameClock):  # (a frame of the game every 1/60 s; this file's Clock's t and wall time too)
+        t = property(lambda self: self.now)
+
+        def time(self) -> float:
+            return EPOCH + self.now
+
+    model, clock = small_map(), Frames(1000.0)
+    eyes = Drawn(model)
+    monkeypatch.setattr(feed, "time", clock)
+    monkeypatch.setattr(senses_mod, "time", clock)
+    f = SyncFeed(WorldStep(Senses(eyes, model, band=(100, 100))), lambda ropes: eyes.frame(clock.now, ropes))
+    senses = Senses(eyes, model, band=(100, 100), feed=f)
+    # The faults by the clock: none 10 s, then no window 40 s, minimized 2 s, no window 38 s (standing still on, 80 s),
+    # the game back 10 s (its looks pass), then no window from 1100 on, the perception service not reached 1130-1135
+    # within it: no window for 60 s at 1160.
+    gone, small = Problem("gone", "the game isn't running (no window)"), Problem("minimized", "the game is minimized")
+    unsure = Problem("perception", "the perception service isn't reached")
+    faults = [(1010.0, None), (1050.0, gone), (1052.0, small), (1090.0, gone), (1100.0, None), (1130.0, gone),
+              (1135.0, unsure), (math.inf, gone)]
+
+    def fault():
+        return next(p for until, p in faults if clock.now < until)
+    clock.tick = lambda t: f.tick(t) if fault() is None else None  # (no frame of a game not there to act on)
+    real = f.latest
+
+    def latest(want, timeout=feed.FEED_WAIT_S, ask=True):
+        if fault() is not None:
+            clock.sleep(timeout)
+            return None
+        return real(want, timeout, ask)
+    monkeypatch.setattr(f, "latest", latest)
+    monkeypatch.setattr(f, "problem", fault)
+
+    class Looking:  # (the segments' Grind: Hunt.run's loop, its looks alone)
+        def __init__(self, tour, log=print, rng=None, patrol=None):
+            self.tour, self.patrol = tour, patrol
+
+        def run(self, minutes):
+            h, end = self.tour.h, clock.now + 60.0 * minutes
+            while clock.now < end:
+                try:
+                    h.senses.look(mobs=False)
+                    clock.sleep(0.5)
+                except LookLost as lost:
+                    if h.senses.regain(lost, end) is None:
+                        break
+            return "report"
+    monkeypatch.setattr(grind, "Grind", Looking)
+    said = []
+    senses.log = said.append
+    h = SimpleNamespace(log=said.append, senses=senses)
+    # (10 minutes: were it never raised, the segment would stand still to its end, not for ever, as with none)
+    session = HuntSession(HuntPolicy(10002073, 10.0), lambda p: (h, SimpleNamespace(), SimpleNamespace(h=h)),
+                          clock=clock, log=said.append, freeze=False)
+    sup = Supervisor(Ports(clock))
+    sup.wanted_park = WantedPark("not parked: too late", False, EPOCH, "the Lie Detector")  # (one from before)
+    with pytest.raises(GameGone):
+        sup.run_session(session)
+    # (its first look with no window waits for the feed first; regain's looks are PAUSE_POLL_S apart, each waiting too)
+    late = 2 * feed.FEED_WAIT_S + senses_mod.PAUSE_POLL_S
+    assert 1100.0 + GAME_GONE_S <= clock.now <= 1100.0 + GAME_GONE_S + late, clock.now
+    assert session.over is Over.GAME_GONE and went == [] and sup.wanted_park is None and len(session.segments) == 1
+    end = session.segments[0].end
+    assert isinstance(end, Failed) and end.where == "game" and isinstance(end.exc, GameGone)
+    assert sum(line.startswith("  standing still: ") for line in said) == 2  # (from about 1013 and 1103)
+    assert sum(line.startswith("  the game looks as expected again") for line in said) == 1  # (at 1090)
+    assert any(line.startswith("session: the hunt failed (game: GameGone: no game window for 60 s") for line in said)
+    assert not session.game.armed  # (her retreats and parks aren't watched: no segment runs)
+
+    # Not armed (no segment running), it never raises; any other fault starts it afresh.
+    watch = GameWatch(clock)
+    for _ in range(3):
+        watch.wait(gone)
+        clock.now += GAME_GONE_S
+    watch.arm(True)
+    watch.wait(gone)
+    clock.now += GAME_GONE_S - 1.0
+    watch.wait(small)
+    clock.now += 1.0
+    watch.wait(gone)
+    with pytest.raises(GameGone):
+        clock.now += GAME_GONE_S
+        watch.wait(gone)
+
+
+def test_the_session_report_says_each_segment_and_the_whole():
+    """A session's report (SessionReport): `hunt done: <report>` for each segment that ran its time, as `tour --loop`
+    printed it, and a line for the whole; with no minutes it hunts until stopped, always resumable."""
+    session = HuntSession(HuntPolicy(10002073, 4.0), lambda p: None, clock=Clock(), freeze=False)
+    session.segments += [sessions.SegmentRecord(0.0, 4.0, 60.0, LieDetected(client.LieDetectorAlarm("x"))),
+                         sessions.SegmentRecord(102.0, 2.3, 240.0, TimeUp("240 s; grounds [7]"))]
+    session.resumes, session.lie_detectors, session.over = 1, 1, Over.TIME_UP
+    assert str(session.report()) == ("hunt done: 240 s; grounds [7]\nsession: 2 segment(s), 1 resume(s) after 1 Lie "
+                                     "Detector(s); over: time up")
+    assert session.left_s(0.0) == math.inf  # (no budget until it starts)
+    session = HuntSession(HuntPolicy(10002073, None), lambda p: (SimpleNamespace(senses=_senses()), None, None),
+                          clock=Clock(), freeze=False)
+    session.start()
+    assert session.deadline is None and session.left_s(1e9) == math.inf and session.can_resume(1e9)
+
+
+# --- what she knew, across the wait: on the simulator (slow) ---------------------------------------------------------
+
+@pytest.mark.slow
+@pytest.mark.parametrize("halt", [60.0, 300.0, 590.0])
+def test_memory_and_piles_age_out_across_a_lie_detector_wait(halt):
+    """loop_tree_lie_detector_age_out's world and checks (sim.scenarios.lie_detector_age_out) with the Lie Detector's
+    alarm up 60, 300 and 590 s (the sighting to its clear: its board answered halt - 20 s after it showed; the 600 s
+    wait's end, HuntPolicy.alarm_wait_s, just past the last), 120 s of the hunt after the resume. Her memory: nothing
+    remembered across the wait counts as there at her first look past it (Memory.alive at SURE, by its age; what her
+    first search's sightings are matched to is in the trace, not checked: Memory.update matches before it ages). Her
+    piles of before the sighting: past their life (EXPIRE_S + EXPIRE_PASS_S, 240 s), none tried that the world no
+    longer has, nor counted gone by a try; with a 60 s wait hers are still mostly there (survival about 0.96) and may
+    rightly be tried. No kill credited from a gain before the clear."""
+    from gamelab.behavior.ledger import EXPIRE_PASS_S, EXPIRE_S
+    from gamelab.sim import scenarios
+    if not scenarios.available(scenarios.TREE):
+        pytest.skip("needs Tree Dungeon's game data (gamedata/data)")
+    base = scenarios.SCENARIOS["loop_tree_lie_detector_age_out"]
+    sc = dataclasses.replace(base, fn=scenarios.lie_detector_age_out(scenarios.AGE_OUT_AFTER_S, answered_s=halt - 20.0))
+    trace = scenarios.run_scenario(sc)
+    r = trace["result"]
+    assert r["resumes"] == 1 and r["cycle"]["clear"] - r["cycle"]["seen"] == halt, r["segments"]
+    unmet = scenarios.unmet(trace, sc)
+    if halt < EXPIRE_S + EXPIRE_PASS_S:  # (her piles of before it may rightly be tried, the world's or not)
+        unmet = [u for u in unmet if "pile" not in u]
+    assert not unmet, (unmet, r)

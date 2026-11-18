@@ -1,0 +1,168 @@
+"""Building her hunter and a hunt's stack, for the agent and for gamelab.__main__'s dev commands alike: `hunter_for`
+(what `_hunter` built: her keys, the perception service's client, the client set to a size the eyes know, her eyes, the
+hunter, what a command that hunts waits for and reads at its start) and `hunt_stack` (a session's: the hunter, a
+fighting navigator and the tour, as `tour --loop` made them).
+
+The live parts it builds with are gamelab.__main__'s helpers (her_setup, _log, _perception, _size_fix, _fit_start,
+_eyes), which stay there; this layer may not import gamelab.__main__, so they come in as a Parts object: __main__'s
+_MainParts for its dev commands (`_hunter(args, ...)`), and for the agent the same, handed in from the top
+(`python -m gamelab run`). The simulator builds its own stack (sim.scenarios.Sim.tour_stack, Sim.session).
+"""
+
+import random
+from dataclasses import dataclass
+from typing import Protocol
+
+
+class Parts(Protocol):
+    """What a hunter is built with, live (gamelab.__main__'s _MainParts): `setup()` (her config, as her_setup gives it:
+    (cfg, ...), its game window's title and her keys from cfg), `log(text)` (said, and in the telemetry),
+    `perception(model, title, name, acts, throws=False, **kw)` (a client of the perception service, named `name`, that
+    acts (sends keys) and tells her throws as asked; `kw` its further options), `size_fix(title, perception)` (what sets
+    a client of the wrong size right: control.window_size.SizeFix), `fit_start(title, fix)` (the client set right at the
+    start, waited for) and `eyes(model, title, perception, restore)` (her eyes on the game, a minimized game brought
+    back with `restore`)."""
+
+    def setup(self) -> tuple: ...
+
+    def log(self, text: str) -> None: ...
+
+    def perception(self, model, title: str, name: str, acts: bool, throws: bool = False, **kw): ...
+
+    def size_fix(self, title: str, perception): ...
+
+    def fit_start(self, title: str, fix) -> None: ...
+
+    def eyes(self, model, title: str, perception, restore: bool): ...
+
+
+@dataclass(frozen=True)
+class BuildArgs:
+    """What a hunter is built for, as `_hunter` read it off a command's args: its map, its command (`cmd`) and the mode
+    of it (`hunt kill`'s: None for a command with none), which name its perception client (`name`), the safety stop's
+    `low_hp` (None: her reserve), whether it's a command that hunts and so takes --low-hp at all (`takes_low_hp`:
+    `hunt`, `tour`; `nav`'s trips have the stop as it is), and `loop` (`tour --loop`: a put-off of her chat box's
+    collapse or her stat window's read tried again in the hunt loop)."""
+    map: int
+    cmd: str
+    mode: str | None = None
+    low_hp: float | None = None
+    takes_low_hp: bool = False
+    loop: bool = False
+
+    @property
+    def name(self) -> str:
+        """The perception client's name: the command's, with its mode (`hunt-kill`)."""
+        return self.cmd + ("" if self.mode is None else "-" + self.mode)
+
+    @classmethod
+    def of(cls, args) -> "BuildArgs":
+        """A command's args (gamelab.__main__'s parser's) as what it's built for."""
+        return cls(args.map, args.cmd, getattr(args, "mode", None), getattr(args, "low_hp", None),
+                   hasattr(args, "low_hp"), bool(getattr(args, "loop", False)))
+
+    @classmethod
+    def hunt(cls, policy) -> "BuildArgs":
+        """A hunt session's (agent.session.HuntPolicy): `tour --loop`'s, on the policy's map, with its low HP."""
+        return cls(policy.map_id, "tour", None, policy.low_hp, True, True)
+
+
+def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws: bool = True, fit=None,
+               restore: bool = True, loop: bool = False, perception_kw: dict | None = None, **kw):
+    """The hunter on map `policy.map` (BuildArgs: what it's built for), logging through `parts` (sim.scenarios builds
+    its stack the same way): her looks and glances from the perception service (`parts.perception`), as a command
+    that sends keys and tells her throws, or with `viewer` one that does neither (`hunt look`); `throws` False: it sends
+    keys but doesn't hunt (`pet`). A command that hunts sets a client of the wrong size right with Alt+Enter twice
+    (control.window_size.SizeFix: `parts.size_fix`): at its start if the eyes have no calibration at its size
+    (`parts.fit_start`: it waits START_WAIT_S at most, where it stopped), and on its looks later (Senses.window_fix),
+    the game at its own 1366x768. `fit(perception)`: what else waits for the client before the eyes are made (the
+    pet's: PetWait; `nav --park`'s: _not_minimized). `restore` False: a minimized game isn't brought back, but waited
+    for (`pet --every`). A command that hunts has the OCR's models loaded at its start, on a thread of their own
+    (perception.messages.warm: the message bar's first read comes in a fight), which the hunter keeps (`ocr_warm`, None
+    without one: gamelab.__main__._freeze and the session's freeze wait for it). A command that hunts (one that takes
+    `--low-hp`: `hunt`, `tour`) waits for her max HP off her HUD's HP number (Hunter.wait_max_hp: the perception
+    service's newest states, behavior.safety.HP_WAIT_S at most) and hunts nothing without it
+    (behavior.safety.HpNotRead), and on a map whose monsters are too strong for her (behavior.safety.TooStrong: her
+    safety stop's reserve at or over her pet's warning) is refused before it hunts; with `--low-hp` given neither is
+    refused, but `--low-hp` in HP (over 1) needs her max HP too: it's waited for as without it. `loop` (or
+    `policy.loop`): the hunt loop's, a put-off of her chat box's collapse or her stat window's read tried again in it.
+    `perception_kw`: `parts.perception`'s further options (the agent's). `kw`: the Hunter's (low_hp, potion_hp,
+    attack)."""
+    from ..behavior.hunter import Hunter
+    from ..control import keymap
+    from ..localization import mapdata
+    from ..screen import GAME_VIEW
+    cfg, _, _ = parts.setup()
+    start = keymap.at_start(cfg.keys)  # (the binding last read off the game's window, else config.toml's [keys])
+    keys = start.keys
+    parts.log(f"her keys: {start.source}")
+    title = cfg.game_window_title
+    model = mapdata.load(policy.map)
+    perception = parts.perception(model, title, policy.name, acts=not viewer, throws=throws and not viewer,
+                                  **(perception_kw or {}))
+    fix = parts.size_fix(title, perception) if throws and not viewer else None
+    if fix is not None:
+        parts.fit_start(title, fix)
+    if fit is not None:
+        fit(perception)
+    eyes = parts.eyes(model, title, perception, restore=restore and not viewer)
+    warming = None
+    if throws and not viewer:  # (the OCR's models loaded now, not at the message bar's first read in a fight)
+        from ..perception.messages import warm
+        warming = warm()
+    hunter = Hunter(eyes, keys, model, log=parts.log, feed=perception, **kw)
+    hunter.config_keys = cfg.keys  # (the game's Attack on no key when last read: said, the regular attack tried again)
+    hunter.ocr_warm = warming  # (their load's thread, None without one: the freezes wait for it)
+    if throws and not viewer and hasattr(hunter, "looter"):  # (her backpack full, on the phone: a regular push)
+        from ..behavior.vitals import Vitals
+        from ..control import notify
+        hunter.looter.push = notify.BackpackPush.from_lab(log=parts.log)
+        hunter.vitals = Vitals(lambda title_, text, critical: notify.phone(title_, text, critical, log=parts.log),
+                               log=parts.log)
+    if not viewer and hasattr(hunter, "actions") and not keymap.publish(keys, why=f"`{policy.cmd}` at its start"):
+        parts.log("  her keys for the Lie Detector's allowance not written (the player keeps the ones it has)")
+    hunts = throws and not viewer and policy.takes_low_hp  # (`nav`'s trips have the stop as it is)
+    wait = getattr(hunter, "wait_max_hp", None) if hunts and (policy.low_hp is None or policy.low_hp > 1) else None
+    read = getattr(hunter, "read_stats", None) if hunts else None  # (her stat window: her W.DEF, behavior.statcheck)
+    chat = getattr(hunter, "collapse_chat", None) if hunts else None  # (her chat box, behavior.chatcheck)
+    loop = loop or policy.loop  # (`tour --loop`: a put-off of either tried again in the hunt loop)
+    waited = wait is None or wait()  # (--low-hp in HP needs her max HP too)
+    if chat is not None:  # (collapsed if it's expanded: it hides the play area's bottom left, before her stat window's
+        chat(at_start=True, loop=loop)  # quiet moment looks for monsters)
+    if not waited:
+        if read is not None:  # (her stat window shows her max HP too)
+            read(at_start=True, loop=loop)
+        if getattr(hunter, "max_hp", None) is None:
+            from ..behavior.safety import HP_WAIT_S, HpNotRead
+            raise HpNotRead(HP_WAIT_S, hunter.hp_why)
+    elif read is not None:
+        read(at_start=True, loop=loop)
+    strong = getattr(hunter, "too_strong", None) if hunts else None
+    if strong is not None and (refused := strong()) is not None:
+        raise refused  # (the commands that hunt, which take --low-hp)
+    if fix is not None and eyes.geo.client == GAME_VIEW:  # (Alt+Enter sets the game's own size, not the stretched one)
+        hunter.senses.window_fix = fix
+    return hunter
+
+
+def hunt_stack(policy, parts: Parts, log=None, *, perception_kw: dict | None = None) -> tuple:
+    """A hunt session's stack (agent.session.HuntSession's build), as `tour --loop` made it: her hunter for the
+    policy's map as a command that hunts (hunter_for: its low HP, potion HP and attack the policy's), a fighting
+    navigator and the tour, both with the policy's seed (the route choices too, as the simulator does), the tour's
+    kinds worth hunting the policy's (None: the tour's own), and the route's ways and the grounds' tie the policy's when
+    it gives them (`tour --ways`, `--ground-tie`: route.ROUTES and behavior.hunt.GROUND_TIE, set for the process, as
+    those flags set them). `log`: the tour's (None: `parts.log`). (hunter, nav, tour)."""
+    from ..behavior import hunt
+    from ..behavior.tour import Tour
+    if policy.ways is not None:
+        from ..motion import route
+        route.ROUTES = policy.ways
+    if policy.ground_tie is not None:
+        hunt.GROUND_TIE = policy.ground_tie
+    hunter = hunter_for(BuildArgs.hunt(policy), parts, low_hp=policy.low_hp, potion_hp=policy.potion_hp,
+                        attack=policy.attack, perception_kw=perception_kw)
+    nav = hunter.navigator(fighting=True, rng=random.Random(policy.seed))
+    tour = Tour(hunter, nav, log=log or parts.log, rng=random.Random(policy.seed))
+    if policy.kinds is not None:
+        tour.worth = set(policy.kinds)
+    return hunter, nav, tour

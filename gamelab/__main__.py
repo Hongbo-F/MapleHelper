@@ -1035,76 +1035,39 @@ def _perceives_her(welcome: dict, hunts: bool) -> None:
     _log(f"perception: {why}")
 
 
-def _hunter(args, viewer: bool = False, throws: bool = True, fit=None, restore: bool = True, **kw):
-    """The hunter on map `args.map`, logging to the console (sim.scenarios builds its stack the same way): her looks
-    and glances from the perception service (_perception), as a command that sends keys and tells her throws, or with
-    `viewer` one that does neither (`hunt look`); `throws` False: it sends keys but doesn't hunt (`pet`). A command that
-    hunts sets a client of the wrong size right with Alt+Enter twice (control.window_size.SizeFix): at its start if
-    the eyes have no calibration at its size (_fit_start: it waits START_WAIT_S at most, where it stopped), and on its
-    looks later (Senses.window_fix), the game at its own 1366x768. `fit(perception)`: what else waits for the client
-    before the eyes are made (the pet's: PetWait; `nav --park`'s: _not_minimized). `restore` False: a minimized game isn't
-    brought back, but waited for (`pet --every`). A command that hunts has the OCR's models loaded at its start, on a
-    thread of their own (perception.messages.warm: the message bar's first read comes in a fight), which the hunter
-    keeps (`ocr_warm`, None without one: _freeze waits for it). A command that hunts (one that takes `--low-hp`:
-    `hunt`, `tour`) waits for her max HP off her HUD's HP number
-    (Hunter.wait_max_hp: the perception service's newest states, behavior.safety.HP_WAIT_S at most) and hunts nothing
-    without it (behavior.safety.HpNotRead), and on a map whose monsters are too strong for her (behavior.safety.
-    TooStrong: her safety stop's reserve at or over her pet's warning) is refused before it hunts; with `--low-hp`
-    given neither is refused, but `--low-hp` in HP (over 1) needs her max HP too: it's waited for as without it."""
-    from .behavior.hunter import Hunter
-    from .control import keymap
-    from .localization import mapdata
-    from .screen import GAME_VIEW
-    cfg, _, _ = her_setup(remembered=False)
-    start = keymap.at_start(cfg.keys)  # (the binding last read off the game's window, else config.toml's [keys])
-    keys = start.keys
-    _log(f"her keys: {start.source}")
-    title = cfg.game_window_title
-    model = mapdata.load(args.map)
-    perception = _perception(model, title, args.cmd + ("-" + args.mode if hasattr(args, "mode") else ""),
-                             acts=not viewer, throws=throws and not viewer)
-    fix = _size_fix(title, perception) if throws and not viewer else None
-    if fix is not None:
+class _MainParts:
+    """The parts a hunter is built with here (gamelab.agent.build.Parts), each this module's helper looked up when it's
+    called: her_setup, _log, _perception, _size_fix, _fit_start and _eyes. So a test's monkeypatch of one of them on
+    this module (cli._eyes, cli._fit_start, cli._calibrated through _fit_start) reaches the hunter built, and
+    _PERCEPTION is still the list _perception keeps this command's clients in. The agent gets them from the top
+    (`python -m gamelab run`): gamelab.agent never imports this module."""
+
+    def setup(self) -> tuple:
+        return her_setup(remembered=False)
+
+    def log(self, text: str) -> None:
+        _log(text)
+
+    def perception(self, model, title: str, name: str, acts: bool, throws: bool = False, **kw):
+        return _perception(model, title, name, acts=acts, throws=throws, **kw)
+
+    def size_fix(self, title: str, perception):
+        return _size_fix(title, perception)
+
+    def fit_start(self, title: str, fix) -> None:
         _fit_start(title, fix)
-    if fit is not None:
-        fit(perception)
-    eyes = _eyes(model, title, perception, restore=restore and not viewer)
-    warming = None
-    if throws and not viewer:  # (the OCR's models loaded now, not at the message bar's first read in a fight)
-        from .perception.messages import warm
-        warming = warm()
-    hunter = Hunter(eyes, keys, model, log=_log, feed=perception, **kw)
-    hunter.config_keys = cfg.keys  # (the game's Attack on no key when last read: said, the regular attack tried again)
-    hunter.ocr_warm = warming  # (their load's thread, None without one: _freeze waits for it)
-    if throws and not viewer and hasattr(hunter, "looter"):  # (her backpack full, on the phone: a regular push)
-        from .behavior.vitals import Vitals
-        from .control import notify
-        hunter.looter.push = notify.BackpackPush.from_lab(log=_log)
-        hunter.vitals = Vitals(lambda title_, text, critical: notify.phone(title_, text, critical, log=_log), log=_log)
-    if not viewer and hasattr(hunter, "actions") and not keymap.publish(keys, why=f"`{args.cmd}` at its start"):
-        _log("  her keys for the Lie Detector's allowance not written (the player keeps the ones it has)")
-    hunts = throws and not viewer and hasattr(args, "low_hp")  # (`nav`'s trips have the stop as it is)
-    wait = getattr(hunter, "wait_max_hp", None) if hunts and (args.low_hp is None or args.low_hp > 1) else None
-    read = getattr(hunter, "read_stats", None) if hunts else None  # (her stat window: her W.DEF, behavior.statcheck)
-    chat = getattr(hunter, "collapse_chat", None) if hunts else None  # (her chat box, behavior.chatcheck)
-    loop = bool(getattr(args, "loop", False))  # (`tour --loop`: a put-off of either tried again in the hunt loop)
-    waited = wait is None or wait()  # (--low-hp in HP needs her max HP too)
-    if chat is not None:  # (collapsed if it's expanded: it hides the play area's bottom left, before her stat window's
-        chat(at_start=True, loop=loop)  # quiet moment looks for monsters)
-    if not waited:
-        if read is not None:  # (her stat window shows her max HP too)
-            read(at_start=True, loop=loop)
-        if getattr(hunter, "max_hp", None) is None:
-            from .behavior.safety import HP_WAIT_S, HpNotRead
-            raise HpNotRead(HP_WAIT_S, hunter.hp_why)
-    elif read is not None:
-        read(at_start=True, loop=loop)
-    strong = getattr(hunter, "too_strong", None) if hunts else None
-    if strong is not None and (refused := strong()) is not None:
-        raise refused  # (the commands that hunt, which take --low-hp)
-    if fix is not None and eyes.geo.client == GAME_VIEW:  # (Alt+Enter sets the game's own size, not the stretched one)
-        hunter.senses.window_fix = fix
-    return hunter
+
+    def eyes(self, model, title: str, perception, restore: bool):
+        return _eyes(model, title, perception, restore=restore)
+
+
+def _hunter(args, viewer: bool = False, throws: bool = True, fit=None, restore: bool = True, **kw):
+    """The hunter on map `args.map`, as a dev command builds it: gamelab.agent.build.hunter_for, for what it reads off
+    the command's args (BuildArgs: the map, the command and its mode, --low-hp and whether it takes one, --loop), with
+    this module's helpers (_MainParts). `viewer`, `throws`, `fit`, `restore` and `kw` as hunter_for has them."""
+    from .agent import build
+    return build.hunter_for(build.BuildArgs.of(args), _MainParts(), viewer=viewer, throws=throws, fit=fit,
+                            restore=restore, **kw)
 
 
 START_POLL_S = 1.0  # s between looks at the window (no capture) while a command that acts waits at its start for it

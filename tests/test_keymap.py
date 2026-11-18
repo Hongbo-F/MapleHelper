@@ -158,15 +158,17 @@ def test_a_remembered_binding_not_as_keys_can_be_is_left_out(lab, change, why):
 def test_attack_on_no_key_remembered_is_said_at_the_next_start_and_the_regular_attack_tried_again(lab):
     """The game's Attack on no key when the binding was read: said at the next start, not kept (the review of
     2026-10-28: kept, every later run started with the regular attack off, and nothing could doubt it again); her
-    regular attack is tried there on its key (5 presses without effect doubt it, as ever: __main__._hunter turns
-    nothing off)."""
+    regular attack is tried there on its key (5 presses without effect doubt it, as ever: __main__._hunter, and
+    gamelab.agent.build.hunter_for, which builds the hunter for it, turn nothing off)."""
     keymap.remember(_keys(), "thief", attack_off="ATTACK in the tray (on no key)")
     start = keymap.at_start(_keys(), "thief")
     assert start.attack_off == "ATTACK in the tray (on no key)" and start.keys.attack.name == "ctrl"
     assert "the game had ATTACK in the tray (on no key) then: her regular attack is tried again on CTRL" in start.source
     import inspect
     import gamelab.__main__ as cli
+    from gamelab.agent import build
     assert "regular_off" not in inspect.getsource(cli._hunter)
+    assert "regular_off" not in inspect.getsource(build.hunter_for)
 
 
 def test_a_binding_doubted_and_not_checked_starts_the_next_command_with_config_toml_s(lab):

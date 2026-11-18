@@ -1422,7 +1422,9 @@ SLOW_SCENARIOS = {"tour_tree_run", "loop_tree_run", "loop_tree_walls", "loop_tre
                   "loop_tree_grind", "loop_tree_wait", "loop_tree_23_near_misses",
                   # her keys followed (2026-10-28): 45-50 s each; loop_tree_grind_jump_key and loop_tree_remembered_keys
                   # stay in
-                  "loop_tree_grind_arrow_key", "loop_tree_grind_lucky_seven_key"}
+                  "loop_tree_grind_arrow_key", "loop_tree_grind_lucky_seven_key",
+                  # a hunt session's wait of 590 s on the Lie Detector (2026-11-18): about 25 s of it alone
+                  "loop_tree_lie_detector_age_out"}
 
 
 @pytest.mark.parametrize("name", [pytest.param(name, marks=[pytest.mark.skipif(

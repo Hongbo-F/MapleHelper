@@ -19,6 +19,7 @@ The stack only runs with the fakes in place: `with Sim(model, scenario) as sim: 
 import dataclasses
 import importlib
 import json
+import math
 import pkgutil
 import random
 import time
@@ -356,6 +357,21 @@ class Sim:
         the default, behavior.safety), a fighting navigator, the tour."""
         h = self.hunter(potion_hp=0.45)
         return self.tour(h, self.navigator(h, fight=True), **kw)
+
+    def session(self, policy, **kw):
+        """A hunt session as the agent runs `ctl hunt` (gamelab.agent.session.HuntSession, `policy` a HuntPolicy), on
+        the simulator's stack: built at its start as `tour --loop`'s is here (tour_stack: the scenario's map, seed and
+        attack; the policy's own choices of those left to the scenario), its budget and waits on the fake clock, its
+        lines the run's log, her retreats' and park's trips by the scenario's seed, no telemetry file of its own and no
+        gc freeze (the simulator's process isn't the session's alone, and its trace would carry a count of what ran
+        before it). Run it by gamelab.agent's Supervisor.run_session on SimPorts; `kw`: HuntSession's."""
+        from ..agent.session import HuntSession
+
+        def build(policy):
+            tour = self.tour_stack()
+            return tour.h, tour.nav, tour
+        return HuntSession(policy, build, clock=self.clock, log=self.log, rng=random.Random(self.scenario.seed),
+                           freeze=False, **kw)
 
 
 # --- running -----------------------------------------------------------------------------------------
@@ -1311,6 +1327,276 @@ def loop_tree_lie_detector_grind(sim):
     return lie_detector(75.0, grind=True)(sim)
 
 
+# --- a hunt session (gamelab.agent: HuntSession by the Supervisor's run_session, as `ctl hunt` runs it) -------------
+# Decision 2, 2026-11-16: a hunt resumes after the user answered a Lie Detector. The player's watchdog clears an
+# answered cycle's alarm itself, END_S after its test went (control.player.AUTO_RESUME: FakePlayer.lie_detector's
+# `answered_s`), and the session resumes RESUME_SETTLE_S after that with the same hunter, navigator, tour and patrol,
+# for its time left (wall clock: the wait counted).
+
+def _then(sim, w, seen: float) -> dict:
+    """Where the world has her at World.call_at's tick (`w`), s after `seen`: her place, how she stands, and whether
+    that's a safe place (safe_there)."""
+    return {"t": round(w.origin + w.ms / 1000 - seen, 3), "x": round(w.x, 1), "y": round(w.y, 1),
+            "platform": None if w.plat is None else w.plat.id, "mode": w.mode, "safe": safe_there(sim)}
+
+
+def _on_built(session, fn) -> None:
+    """`fn(hunter, nav, tour)` once `session`'s stack is built (at its start), before its first segment."""
+    build = session.build
+
+    def built(policy):
+        stack = build(policy)
+        fn(*stack)
+        return stack
+    session.build = built
+
+
+def _run_session(sim, session):
+    """Run `session` (Sim.session's) as the agent does: gamelab.agent's Supervisor.run_session on SimPorts, the terms
+    each of her retreats and parks set off by kept (behavior.retreat.away's `why`: [its label, its kind, the s it has,
+    when her trips are cut, the goes it makes at most]). (The Supervisor, why it's over, those terms.)"""
+    from ..agent.supervisor import Supervisor
+    from ..behavior import retreat
+    terms, away = [], retreat.away
+
+    def kept(h, seen, why, *a, **k):
+        terms.append([why.label, why.kind, why.seconds, why.window, why.tries])
+        return away(h, seen, why, *a, **k)
+    retreat.away = kept
+    try:
+        sup = Supervisor(SimPorts(sim.player))
+        over = sup.run_session(session)
+    finally:
+        retreat.away = away
+    return sup, over, terms
+
+
+def _segments(sim, session) -> list[list]:
+    """A session's segments: [s into the run it started, the minutes it was given, s it ended, how]."""
+    at = sim.trace.at
+    return [[at(r.started), round(r.minutes, 3), None if r.ended is None else at(r.ended),
+             None if r.end is None else r.end.what] for r in session.segments]
+
+
+def lie_detector_resume(after: float, minutes: float, answered_s: float, form: str = "mini-game notice"):
+    """`ctl hunt --minutes M` as the agent runs it (Sim.session, the Supervisor's run_session), grinding, the player
+    seeing the Lie Detector `after` s into the run (`form` the form seen first: her window by it) and its test
+    answered `answered_s` s after it shows. The result: why the session is over, its segments ([s it started, the
+    minutes it was given, s it ended, how]) and resumes; how the first ended (`stopped`: the alarm's message), her
+    retreat and where the world has her at her window's end (`then`), her window (`window`); the cycle's times
+    (`cycle`: s into the run it was seen, its test showed, went, and its alarm cleared); every key and mouse event
+    played from the sighting to the clear (`during`: [s after the sighting, the plan's kind, the event]) and the pet
+    food plans sent then (`fed`: s into the run); the first look and the first plan after the clear (`after_clear`, s
+    into the run); whether her hunter's ledger and memory, the patrol and its belief are the objects they were at the
+    sighting (`same`); her kills before the sighting and after the clear (`kills`); the session's deadline (s into the
+    run), her retreats' and parks' records in turn (`retreats`, each with whom it was for) and their terms
+    (`terms`)."""
+    def run(sim):
+        from ..agent.session import HuntPolicy
+        session = sim.session(HuntPolicy(sim.model.id, minutes))
+        seen = sim.clock.now + after
+        cycle = sim.player.lie_detector(seen, form, answered_s=answered_s)
+        window, clear = cycle.window_s, cycle.clear_at
+        then, kept, looks = {}, {}, []
+        sim.world.call_at(seen + window, lambda w: then.update(_then(sim, w, seen)))
+        sim.world.call_at(seen, lambda w: kept.update(ledger=session.hunter.ledger, memory=session.hunter.memory,
+                                                      patrol=session.patrol, belief=session.patrol.belief))
+        _on_built(session, lambda h, nav, tour: h.senses.listeners.append(lambda s: looks.append(sim.clock.now)))
+        _, over, terms = _run_session(sim, session)
+        sim.world.advance(sim.clock.now)
+        h, at = session.hunter, sim.trace.at
+        during = sorted([round(t - seen, 3), kind, *event] for kind, events in sim.player.played.values()
+                        for t, *event in events if seen + PLAYED_ROUND_S / 2 <= t < clear)
+        look = next((t for t in looks if t >= clear), None)
+        first = session.segments[0].end
+        kills = [k.t for k in h.ledger.kills]
+        return {"over": over.value, "segments": _segments(sim, session), "resumes": session.resumes,
+                "stopped": None if first is None or first.raised is None else str(first.raised),
+                "then": then, "window": window,
+                "cycle": {"seen": at(seen), "test": at(cycle.test_at), "gone": at(cycle.gone_at), "clear": at(clear)},
+                "during": during, "fed": [p[0] for p in sim.trace.plans
+                                          if p[1] == "pet_food" and at(seen) <= p[0] < at(clear)],
+                "after_clear": {"look": None if look is None else at(look),
+                                "plan": next((p[0] for p in sim.trace.plans if p[0] >= at(clear)), None)},
+                "same": {"ledger": h.ledger is kept.get("ledger"), "memory": h.memory is kept.get("memory"),
+                         "patrol": session.patrol is kept.get("patrol"),
+                         "belief": session.patrol.belief is kept.get("belief")},
+                "kills": {"before": sum(t < seen for t in kills), "after": sum(t >= clear for t in kills)},
+                "deadline": at(session.deadline), "retreats": session.retreats, "terms": terms}
+    return run
+
+
+def _resumed_by_its_minutes(tr: dict) -> bool:
+    """The session ended by its minutes, the wait counted (its second segment given the time left to the deadline set
+    at its start, no more), and she parked at the end (PARK's terms, last)."""
+    r = tr["result"]
+    (_, _, _, how1), (start2, minutes2, _, how2) = r["segments"]
+    return (r["over"] == "time up" and how1 == "the Lie Detector" and how2 == "time up"
+            and abs(start2 + 60 * minutes2 - r["deadline"]) < 0.01 and r["terms"][-1][1] == "park"
+            and r["retreats"][-1]["for"] == "the hunt's time up")
+
+
+LIE_DETECTOR_RESUME_EXPECTS = (
+    check("the hunt stopped at the Lie Detector",
+          lambda tr: (tr["result"]["stopped"] or "").startswith("Lie Detector")),
+    logs("LIE DETECTOR: retreat"),
+    check("on a safe place at her window's end", lambda tr: tr["result"]["then"]["safe"]),
+    check("her moves alone from the sighting to the clear, no attack and no mouse",
+          lambda tr: all(kind == "retreat" and event[0] in _move_keys(tr)
+                         for _, kind, *event in tr["result"]["during"])),
+    check("nothing played from her window's end to the clear",
+          lambda tr: all(t < tr["result"]["window"] + PLAYED_ROUND_S for t, *_ in tr["result"]["during"])),
+    check("no pet food plan from the sighting to the clear", lambda tr: not tr["result"]["fed"]),
+    check("one resume", lambda tr: tr["result"]["resumes"] == 1), logs("session: resumed (1)"),
+    check("the first plan after the clear comes after a look taken after it",
+          lambda tr: tr["result"]["after_clear"]["look"] is not None
+          and tr["result"]["after_clear"]["plan"] >= tr["result"]["after_clear"]["look"]),
+    check("the same hunter after the resume: one ledger, and her memory and the patrol's belief the same objects",
+          lambda tr: all(tr["result"]["same"].values())),
+    check("kills before the Lie Detector and after the resume",
+          lambda tr: tr["result"]["kills"]["before"] > 0 and tr["result"]["kills"]["after"] > 0),
+    check("the session ends by its minutes, the wait counted, and she parks", _resumed_by_its_minutes))
+
+
+@tree((23, 73.0), monsters="all", seed=2, limit=400, **_LIVE, expects=LIE_DETECTOR_RESUME_EXPECTS)
+def loop_tree_lie_detector_resume(sim):
+    """`ctl hunt --minutes 4 --map 10002073` as the agent runs it (gamelab.agent: HuntSession by the Supervisor's
+    run_session), grinding by default (the feed, the attack choice) from 23 in loop_tree_lie_detector_grind's world,
+    the Lie Detector seen 60 s in (the mini-game's notice) and answered 20 s after its board showed (decision 2,
+    2026-11-16: a hunt resumes after the user answered it). The hunt stops at once and she retreats within her 9 s;
+    nothing is played from then until the player clears the alarm, END_S after the board went (100 s in); the session
+    resumes RESUME_SETTLE_S later with the same hunter (her ledger, memory, the patrol and its belief), its first plan
+    after a fresh look, for the time left to its deadline (the wait counted: the 4 minutes are the wall clock's), then
+    stands by and parks."""
+    return lie_detector_resume(60.0, minutes=4.0, answered_s=20.0)(sim)
+
+
+AGE_OUT_AFTER_S = 120.0  # (loop_tree_lie_detector_age_out) s into the hunt it's seen, and the hunt after the resume
+
+
+def lie_detector_age_out(after: float, answered_s: float, minutes: float | None = None,
+                         form: str = "mini-game notice"):
+    """A hunt session as lie_detector_resume runs it, the Lie Detector seen `after` s in and its test answered
+    `answered_s` s after it shows, so its alarm clears answered_s + 20 s after the sighting (the board 10 s on, END_S
+    after it went), with AGE_OUT_AFTER_S of hunting after the resume (`minutes`: by default the session's minutes for
+    that, the wait counted). What she knew before the wait, after it (`remembered`): the ids of the monsters her memory
+    had live at the sighting; those it carried across the wait (live as the alarm cleared: no look runs meanwhile),
+    each with its age then; of those, the ones it counts as there (Memory.alive at SURE: what her decisions go by) at
+    her first look past the resume (`sure_at_first_look`); and the ones still live after her first look past the
+    resume that searched for monsters (the first to run Memory.update, which ages: the first look is the mover's
+    settle, which doesn't), each with its age then (`live_after_search`: what it shows, not what it's checked by; 0
+    for one that look saw again: Memory.update matches a sighting to one remembered of its kind on its platform before
+    it ages them, and it ends every other one older than MEMORY_S, so none older can be left). Her first
+    look past the resume (`first_look`: s into the run, whether it searched, how many of the feed's events it drained
+    and the oldest one's age) and her first that searched (`first_search`); every pile she tried after the resume
+    (behavior.ledger.DropStore.tried: s into the run, when the pile was born, hers or not, whether that try counted it
+    gone, `counted_gone`, and whether the world still had a drop within LOOT_REACH of it on its platform,
+    `world_has`); the ledger's gone_tried at the sighting and at the end; her kills after the resume (s into the run of
+    the look that saw each, and of its gain's frame). And why the session is over, its segments, resumes, the cycle's
+    times and the session's retreats' records."""
+    def run(sim):
+        from ..agent.session import HuntPolicy
+        from ..agent.supervisor import RESUME_SETTLE_S
+        from ..behavior.looting import LOOT_REACH
+        from ..localization.memory import SURE
+        clear_s = after + answered_s + 20.0
+        session = sim.session(HuntPolicy(sim.model.id, minutes if minutes is not None else
+                                         math.ceil((clear_s + RESUME_SETTLE_S + AGE_OUT_AFTER_S) / 6.0) / 10.0))
+        seen = sim.clock.now + after
+        cycle = sim.player.lie_detector(seen, form, answered_s=answered_s)
+        clear, at = cycle.clear_at, sim.trace.at
+        sighting, carried, first_look, first_search, tried = {}, {}, {}, {}, []
+
+        def has(p) -> bool:  # (the world still has a drop within LOOT_REACH of pile `p`, on its platform)
+            return any(d.platform == p.platform and abs(d.x - p.x) <= LOOT_REACH for d in sim.world.live_drops())
+
+        def built(h, nav, tour):
+            def look(s):  # (her first look past the resume, and her first that searched for monsters)
+                if not session.resumes or sim.clock.now < clear:
+                    return
+                if not first_look:
+                    events = getattr(s, "events", None) or []
+                    first_look.update(t=at(sim.clock.now), searched=bool(s.searched), events=len(events),
+                                      oldest_s=None if not events else round(s.t - min(e.t for e in events), 3),
+                                      sure=sorted(e.id for e in h.memory.alive(s.t, SURE) if e.id in carried))
+                if not first_search and s.searched and s.where is not None:
+                    first_search.update(t=at(sim.clock.now), live=sorted(
+                        [e.id, round(s.t - e.seen, 3)] for e in h.memory.alive(s.t) if e.id in carried))
+            h.senses.listeners.append(look)
+            tries = h.drops.tried
+
+            def tried_kept(pile):
+                if session.resumes and sim.clock.now >= clear:
+                    tried.append({"t": at(sim.clock.now), "born": at(pile.born), "hers": pile.hers,
+                                  "counted_gone": pile.status == "gone" and not pile.tries, "world_has": has(pile)})
+                tries(pile)
+            h.drops.tried = tried_kept
+        _on_built(session, built)
+
+        def now(w) -> float:
+            return w.origin + w.ms / 1000
+        sim.world.call_at(seen, lambda w: sighting.update(
+            live=sorted(e.id for e in session.hunter.memory.alive(now(w))),
+            gone_tried=session.hunter.drops.gone_tried, kills=len(session.hunter.ledger.kills)))
+        sim.world.call_at(clear, lambda w: carried.update(
+            {e.id: round(now(w) - e.seen, 1) for e in session.hunter.memory.alive(now(w))}))
+        _, over, _ = _run_session(sim, session)
+        h = session.hunter
+        return {"over": over.value, "segments": _segments(sim, session), "resumes": session.resumes,
+                "cycle": {"seen": at(seen), "test": at(cycle.test_at), "gone": at(cycle.gone_at), "clear": at(clear)},
+                "remembered": {"at_sighting": sighting.get("live", []),
+                               "carried": sorted([i, age] for i, age in carried.items()),
+                               "sure_at_first_look": first_look.get("sure"),
+                               "live_after_search": first_search.get("live")},
+                "first_look": {k: first_look.get(k) for k in ("t", "searched", "events", "oldest_s")},
+                "first_search": first_search.get("t"),
+                "tried": tried, "gone_tried": {"at_sighting": sighting.get("gone_tried"), "end": h.drops.gone_tried},
+                "kills_after": [[at(k.t), None if k.gained is None else at(k.gained)]
+                                for k in h.ledger.kills[sighting.get("kills", 0):] if k.t >= clear],
+                "retreats": session.retreats}
+    return run
+
+
+def _stale(tr: dict) -> list[dict]:
+    """The piles tried after the resume that were born before the sighting."""
+    return [p for p in tr["result"]["tried"] if p["born"] < tr["result"]["cycle"]["seen"]]
+
+
+AGE_OUT_EXPECTS = (
+    check("one resume", lambda tr: tr["result"]["resumes"] == 1),
+    check("a look past the resume, and one that searched for monsters",
+          lambda tr: tr["result"]["first_look"]["t"] is not None and tr["result"]["first_search"] is not None),
+    check("monsters remembered across the wait", lambda tr: bool(tr["result"]["remembered"]["carried"])),
+    check("none of them counted as there at her first look past the resume (Memory.alive at SURE, by its age)",
+          lambda tr: tr["result"]["remembered"]["sure_at_first_look"] == []),
+    check("no pile from before the sighting tried after the resume unless the world still has it",
+          lambda tr: all(p["world_has"] for p in _stale(tr))),
+    check("no try after the resume counted a pile from before the sighting gone (gone_tried)",
+          lambda tr: not any(p["counted_gone"] for p in _stale(tr))),
+    check("no kill after the resume credited from a gain older than the clear",
+          lambda tr: all((g if g is not None else t) >= tr["result"]["cycle"]["clear"]
+                         for t, g in tr["result"]["kills_after"])))
+
+
+@tree((23, 73.0), monsters="all", seed=3, limit=1000, may_die=True,
+      realism=Realism(camps=harness.TREE_CAMPS, zero_walls=True, drop_mix=TREE_DROP_MIX, drop_takers=True),
+      expects=AGE_OUT_EXPECTS)
+def loop_tree_lie_detector_age_out(sim):
+    """The plan's risk check for a long-lived hunt: loop_tree_grind_drops's world (her drops as the perception service
+    saw them, others taking them, the crowding study's other players) as a hunt session, the Lie Detector seen 120 s
+    in and answered 570 s after its board showed: its alarm clears 590 s after the sighting, the session waiting
+    (within its 600 s, HuntPolicy.alarm_wait_s), then resumes for 120 s more. What she knew before the wait has aged
+    out by then: no monster remembered across it counts as there at her first look past the resume (its p by its age:
+    Memory.alive at SURE, what her decisions go by); no pile of then is tried that the world no longer has
+    (behavior.ledger: hers gone by EXPIRE_S + EXPIRE_PASS_S, others' by EXPIRE_S) nor counted gone by a try, and no
+    kill is credited from a gain before the clear. The trace also shows which of them are live after her first look
+    that searched for monsters (the first look past the resume is the mover's settle, which runs no Memory.update):
+    those that look's sightings were matched to, ids and all (6 of the 9), not none as the sim-settings spec 2.6 had
+    it: Memory.update matches before it ages (localization.memory.MEMORY_S, 60 s), the owner's to weigh. Slow: about
+    25 s of the wait alone (sim-settings spec 2.5: a feed frame costs about 2.5 ms)."""
+    return lie_detector_age_out(AGE_OUT_AFTER_S, answered_s=570.0)(sim)
+
+
 # --- the safety stop: her HP stays low, the hunt ends, whoever is at the PC is paged, she goes to a safe place --------
 # (behavior.safety). The user, 2026-10-26: "Just remove the sit recover hp functionality, it's no longer needed". Her
 # pet drinks her potions; with none left (Realism.potions 0) every touch leaves her lower, until she's under her reserve:
@@ -1433,6 +1719,61 @@ def loop_tree_safety_stop(sim):
     and the world's 130 up; D:/MapleHelper-scratch/recfix/calib/seeds/scenarios.json): on seed 1 an attack or the mouse
     after the stop; of seeds 1-16 all but 1, 3, 14 and 15 show all of this.)"""
     return safety_stop(5)(sim)
+
+
+def safety_stop_session(minutes: float, rest: float):
+    """safety_stop as a hunt session runs it (`ctl hunt --minutes M`: Sim.session, the Supervisor's run_session),
+    resume on, then `rest` s more of the run. The result: safety_stop's (`stopped`, `at`, `retreat`, `safe` and `hp`
+    at the end, `pages`, `after`: every key and mouse event from the stop to the end, the rest's included), and why the
+    session is over, its segments and resumes, the terms her retreat set off by (`terms`: behavior.retreat.away's
+    `why`), when her retreat ended and the session was over (`retreat_end`, `over_at`: s into the run) and the plans
+    sent after her retreat (`sent_after`: s into the run, name)."""
+    def run(sim):
+        from ..agent.session import HuntPolicy
+        session = sim.session(HuntPolicy(sim.model.id, minutes))
+        sup, over, terms = _run_session(sim, session)
+        over_at = sim.clock.now
+        sim.clock.sleep(rest)
+        sim.world.advance(sim.clock.now)
+        end = session.segments[0].end if session.segments else None
+        stop = getattr(end, "stop", None)
+        stopped = at = None
+        if isinstance(stop, SafetyStop):
+            stopped = {"text": str(stop), "hp": stop.hp, "seconds": stop.seconds, "looks": stop.looks}
+            at = stop.at
+        retreat = None if sup.done is None or sup.done.retreat is None else sup.done.retreat.record()
+        played = [] if at is None else sorted([round(t - at, 3), kind, *event] for kind, events
+                                              in sim.player.played.values() for t, *event in events if t >= at)
+        ended = None if at is None or retreat is None or retreat["took"] is None else sim.trace.at(at + retreat["took"])
+        return {"stopped": stopped, "at": None if at is None else sim.trace.at(at), "retreat": retreat,
+                "safe": safe_there(sim), "pages": sim.player.pages, "after": played, "hp": round(sim.world.hp, 3),
+                "over": over.value, "segments": _segments(sim, session), "resumes": session.resumes, "terms": terms,
+                "retreat_end": ended, "over_at": sim.trace.at(over_at),
+                "sent_after": [p[:2] for p in sim.trace.plans if ended is not None and p[0] > ended]}
+    return run
+
+
+SAFETY_SESSION_EXPECTS = SAFETY_EXPECTS + (
+    check("her retreat by the safety stop's terms (behavior.retreat.SAFETY: 60 s, 12 goes), her only one",
+          lambda tr: tr["result"]["terms"] == [["SAFETY STOP", "stop", 60.0, 60.0, 12]]),
+    check("the session is over for the safety stop: one segment, no resume",
+          lambda tr: tr["result"]["over"] == "safety stop" and tr["result"]["resumes"] == 0
+          and len(tr["result"]["segments"]) == 1),
+    check("over as her retreat ended: no wait for her HP", lambda tr: tr["result"]["retreat_end"] is not None
+          and tr["result"]["over_at"] - tr["result"]["retreat_end"] < 1.0),
+    check("no plan sent after her retreat ended, the 130 s after it included",
+          lambda tr: not tr["result"]["sent_after"]))
+
+
+@tree((23, 73.0), monsters="all", seed=2, limit=400, hp=0.8, **dict(_LIVE, realism=Realism(zero_walls=True, potions=0)),
+      expects=SAFETY_SESSION_EXPECTS)
+def loop_tree_safety_stop_session(sim):
+    """loop_tree_safety_stop as a hunt session (`ctl hunt --minutes 5`, resume on: gamelab.agent's HuntSession by the
+    Supervisor's run_session), by decision 4 (2026-11-16: "a safety stop has no heal target and no resume"): whoever
+    is at the PC paged at the stop, before her retreat's first plan; her retreat to the nearest safe place within 60 s
+    (the safety stop's terms), and the session over: no wait for her HP and no resume, nothing sent in the 130 s after
+    (past the grind loops' old HEAL_WAIT_S of 120 s, when they'd have started the hunt again); no chair."""
+    return safety_stop_session(5.0, rest=130.0)(sim)
 
 
 # --- out of darts: her presses take no MP and kill nothing, the hunt ends, paged, she goes to a safe place ----------
