@@ -254,7 +254,7 @@ def test_a_hunt_reads_it_only_with_no_monster_near_her(state):
     assert care.tend(read_ok=False) is None and game.plans == []
 
 
-# --- with the Lie Detector alarm up: fed by the fullness followed, nothing read (the user, 2026-10-24) --------------
+# --- with the Lie Detector alarm up: nothing sent, the fullness followed (decision 1, the user, 2026-11-16) -----------
 
 @pytest.fixture
 def alarm_up():
@@ -263,41 +263,53 @@ def alarm_up():
     client.ALARM.unlink(missing_ok=True)
 
 
-def test_with_the_alarm_up_she_is_fed_by_the_fullness_followed_and_nothing_is_read(state, alarm_up):
+def test_with_the_alarm_up_her_pet_is_not_fed_and_nothing_is_read(state, alarm_up):
+    """Decision 1 (2026-11-16, superseding 2026-10-24's "don't block pet feeding"): with the Lie Detector alarm up no
+    food goes and nothing is read (the read double-clicks her), the fullness followed all the same and kept, said once;
+    fed by it once the alarm is cleared."""
     game = _Game(85)
     now = [10_000.0]
     said = []
     care = PetCare(_Actions(game), _Eyes(), ocr=game, log=said.append, clock=lambda: now[0])
     state.write_text(json.dumps({"level": 85.0, "at": now[0], "read_at": now[0]}))
-    now[0] += 30 * pet.TICK_S  # 55: under the line, one food, by time alone
-    assert care.tend() == pytest.approx(55 + pet.FOOD)
-    assert game.plans == ["pet_food"]  # no double-click, no Esc
-    assert care.check() is None and game.plans == ["pet_food"]  # a read asked for: none until the alarm is cleared
+    now[0] += 30 * pet.TICK_S  # 55: under the line, a food due by time alone
+    assert care.tend() == pytest.approx(55.0) and game.plans == []  # nothing sent: no food, no double-click, no Esc
+    now[0] += 2 * pet.TICK_S
+    assert care.tend() == pytest.approx(53.0) and game.plans == []  # (followed, kept: 2 points more)
+    assert json.loads(state.read_text())["level"] == pytest.approx(53.0)
+    assert sum("not fed nor read with the Lie Detector alarm up" in m for m in said) == 1  # (said once)
+    assert care.check() is None and game.plans == []  # a read asked for: none until the alarm is cleared
     assert "isn't read with the Lie Detector alarm up" in said[-1]
-    alarm_up.unlink()  # cleared: read again when asked (the food given made it 100)
+    alarm_up.unlink()  # cleared: fed by the fullness followed, and read again when asked (the panel: 85 and a food)
+    assert care.tend() == pytest.approx(53.0 + pet.FOOD) and game.plans == ["pet_food"]
     assert care.check() == 100 and game.plans == ["pet_food", "pet_info", "pet_close"]
 
 
-def test_never_read_with_the_alarm_up_she_gets_a_food_only_after_a_long_while(state, alarm_up):
+def test_never_read_with_the_alarm_up_she_gets_no_food_however_long_it_has_been(state, alarm_up):
+    """A pet never read gets no food by blind with the alarm up, however long since the last (FALLBACK_S, as a check
+    that can't read the panel had given one): nothing goes with the alarm up."""
     game = _Game(50)
     now = [10_000.0]
     care = PetCare(_Actions(game), _Eyes(), ocr=game, log=lambda m: None, clock=lambda: now[0])
     state.write_text(json.dumps({"fed": now[0] - 60}))
     assert care.tend() is None and game.plans == []  # not read, and fed a minute ago
     now[0] += pet.FALLBACK_S
-    assert care.tend() is None and game.plans == ["pet_food"]  # as a check that can't read the panel
-    assert care.tend() is None and game.plans == ["pet_food"]
-    assert json.loads(state.read_text())["fed"] == now[0]
+    assert care.tend() is None and game.plans == []  # still nothing
+    now[0] += 10 * pet.FALLBACK_S
+    assert care.tend() is None and game.plans == []
+    assert json.loads(state.read_text())["fed"] == now[0] - 11 * pet.FALLBACK_S - 60  # (no food recorded)
 
 
-def test_her_pet_food_goes_out_as_the_kind_the_player_takes_with_the_alarm_up(monkeypatch):
+def test_her_pet_food_goes_out_as_a_plan_of_no_kind(monkeypatch):
+    """Her pet's food is a plan as any (decision 1: no pet food with the alarm up): sent with no kind, so the client
+    refuses it with the alarm up (client.send's check), and the player too."""
     from gamelab.control.actions import Actions
     sent = []
     monkeypatch.setattr(client, "submit", lambda events, **kw: sent.append((events, kw.get("kind"), kw["name"])))
     a = Actions(SimpleNamespace(pet_food=keys.parse("u"), jump=keys.parse("alt"), attack=keys.parse("ctrl"),
                                 lucky_seven=None, left=keys.parse("left"), right=keys.parse("right")))
     assert a.feed_pet()
-    assert sent == [([[0, "u", "down"], [40, "u", "up"]], "pet_food", "pet_food")]
+    assert sent == [([[0, "u", "down"], [40, "u", "up"]], None, "pet_food")]
 
 
 def test_the_pet_command_goes_on_when_a_food_is_refused_or_not_answered(monkeypatch, capsys):
@@ -305,7 +317,7 @@ def test_the_pet_command_goes_on_when_a_food_is_refused_or_not_answered(monkeypa
     is said, and tried again at the next follow, where it used to end the command."""
     import gamelab.__main__ as m
     from gamelab import window
-    errors = [client.LieDetectorAlarm("Lie Detector on screen: all input stopped: 3 pet foods a minute at most"),
+    errors = [client.LieDetectorAlarm("Lie Detector on screen: all input stopped"),
               client.PlayerError("no result after 120s; is the player running?")]
 
     class Care:

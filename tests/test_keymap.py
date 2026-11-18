@@ -197,9 +197,10 @@ def test_the_player_lets_none_of_the_file_s_keys_through_on_one_config_toml_has_
     keys = allowance.current()
     assert keys.pet_food is None and keys.jump.name == "c" and allowance.clashed == {"pet_food": "attack"}
     assert any("pet_food 'ctrl' is config.toml's attack: not let through with the alarm up" in x for x in lines)
-    for key in ("ctrl", "u"):
+    for key in ("ctrl", "u"):  # (and since 2026-11-16 no pet food with the alarm up at all: not a kind that goes)
         plan = {"kind": "pet_food", "events": [[0, key, "down"], [40, key, "up"]], "capture": {}}
-        assert alarm_refusal(plan, keys, 1.0, [], 100.0) == "no pet food key is bound"
+        assert alarm_refusal(plan, keys, 1.0) == ("only her retreat, the Lie Detector cursor and the pass's OK go with "
+                                                  "the alarm up")
     assert keymap.publish(dataclasses.replace(_keys(), jump=K("shift"), lucky_seven=K("a")))  # (a move on Lucky Seven's)
     keys = allowance.current()
     assert keys.jump is None and allowance.clashed == {"jump": "lucky_seven"} and keys.left.name == "left"

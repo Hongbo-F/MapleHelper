@@ -651,7 +651,8 @@ HUNG = "hung on the rope"  # (the cut's reason starts so: Navigator._watching, _
 # rule), 47 over the 48 runs with the 2 s hang alone, 84 with both rules. Of the longer waits for a walker that was chasing
 # her 63 of 72 were put back for its turn (none cleared): a monster she hurt follows her, so a walk of it is no walk
 # off (`_walks_off`: none longer for one, its HP bar seen). Only on a navigator with a price (a hunter's), never a
-# retreat's: its trip's plan has no time for a longer wait (behavior.retreat's RETREAT_S).
+# retreat's: its trip's plan has no time for a longer wait (behavior.retreat's Why.seconds: the Lie Detector's window,
+# control.alarm.retreat_window_s; STOP_S for a stop).
 HANG_LONGER = True
 HANG_HORIZON_S = 3.0
 HANG_MARGIN_S = 0.3

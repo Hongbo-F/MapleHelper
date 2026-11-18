@@ -18,10 +18,11 @@
   on the world: plans run one after another, `end_ms` makes one last longer, every key still held is let
   go at a plan's end, and cancel withdraws a plan not started yet or cuts a running one short. Each Lie Detector cycle
   (`lie_detector`: a Sighting) the player sees at its time, as the real one's watchdog would (client's check_alarm,
-  alarm_up and alarm_age too, and control.alarm.alarm_info): a plan running stops at it, and after it only what
-  control.player.alarm_refusal lets through plays (her pet's food; her retreat's moves, cut at
-  alarm.RETREAT_WINDOW_S), until the cycle clears (lie_recorder.END_S after its test was answered, unless it sent her
-  to the Truth Booth; or after its first form went, a test the spotter doesn't know maybe still up); from then on
+  alarm_up, alarm_age and alarm_retreat too, and control.alarm.alarm_info): a plan running stops at it, and after it
+  only what control.player.alarm_refusal lets through plays (her retreat's moves, and the Lie Detector cursor's and
+  OK's, for her window by the form seen first, alarm.retreat_window_s, cut at its end, or at the test's showing if
+  that's sooner; no pet food), until the cycle clears (lie_recorder.END_S after its test was answered, unless it sent
+  her to the Truth Booth; or after its first form went, a test the spotter doesn't know maybe still up); from then on
   every plan plays again, until the next cycle. A splice the player never reaches (the plan it's for stopped first)
   or refuses is never taken, and that plan's keys are let go at its end as ever.
 - `patched`: puts them in place (and points every gamelab path under gamelab/lab at a temporary folder),
@@ -50,6 +51,7 @@ from maplehelper.ocr.exp_table import EXP_TO_NEXT
 from ..attack.choice import MP_STEPS
 from ..behavior.pet import PetCare
 from ..control import client
+from ..control.alarm import PLAN_KINDS, retreat_over, retreat_window_s
 from ..control.lie_recorder import END_S, TRUTH_BOOTH
 from ..localization.locate import Located
 from ..localization.mapdata import MapModel
@@ -1069,6 +1071,31 @@ class Sighting:
         her test is over with `booth`; None: never."""
         return self.at if self.form == TRUTH_BOOTH else self.gone_at if self.booth else None
 
+    @property
+    def window_s(self) -> float:
+        """Her retreat's window from `at`, as the player opens it by the form seen first (control.alarm.
+        retreat_window_s: 9 s for the notice, 14 for the countdown's box, 27 for the quiz's warning; 0 for a test seen
+        first or no form known). The simulator's looks always have frames: a sighting is always timed."""
+        return retreat_window_s(self.form)
+
+    @property
+    def closed_at(self) -> float | None:
+        """When the player's watchdog sees a test and closes her window (control.player.Alarm.close): its test's
+        showing, at its sighting for the Truth Booth seen first; None for a test the spotter doesn't know (`unseen`), or
+        none known."""
+        return self.at if self.form == TRUTH_BOOTH else None if self.unseen else self.test_at
+
+    def retreat_left(self, t: float) -> tuple[float, str]:
+        """Her window left at t, as the player has it (control.player.Alarm.retreat_left): 0 and why once a test has
+        closed it (`closed_at`); else the s left of it, and once there are none their words (control.alarm.
+        retreat_over), with some what it is."""
+        closes = self.closed_at
+        if closes is not None and t >= closes:
+            return 0.0, f"the {self.test or self.form} is on screen: nothing goes"
+        window = self.window_s
+        left = self.at + window - t
+        return left, (f"her {window:g} s after the {self.form}" if left > 0 else retreat_over(self.form, window))
+
     def up(self, t: float) -> bool:
         """Whether its alarm is up at t."""
         clear_at = self.clear_at
@@ -1105,7 +1132,6 @@ class FakePlayer:
         self.order: list[Plan] = []
         self.free_from = clock.now  # after a cancel: the player takes a moment to notice it and stop
         self._sightings: tuple[Sighting, ...] = ()  # the Lie Detector cycles it sees (`lie_detector`), in time order
-        self.fed: dict[str, float] = {}     # pet food plans it took with the alarm up -> when they started
         self.played: dict[str, tuple] = {}  # plan id -> (its kind, its key and mouse events at clock times) as played
         self.pages: list[list] = []          # whoever is at the PC paged (control.alarm.page): [s, title, text]
         self.pointer = (683, 384)            # where the plans' mouse moves left the pointer (client px): a click's place
@@ -1114,7 +1140,7 @@ class FakePlayer:
         # `--world no-splices`)
         self.splices = bool(getattr(getattr(world, "realism", None), "splices", True))
 
-    # --- the Lie Detector (client.check_alarm, alarm_up, alarm_age; control.alarm.alarm_info) ------------------------
+    # --- the Lie Detector (client.check_alarm, alarm_up, alarm_age, alarm_retreat; control.alarm.alarm_info) ---------
 
     def lie_detector(self, at: float, form: str | None = None, *, test_s: float | None = None,
                      answered_s: float | None = None, booth: bool = False, unseen: bool = False) -> Sighting:
@@ -1176,10 +1202,18 @@ class FakePlayer:
         s = self._current(self.clock.now)
         return None if s is None else self.clock.now - s.at
 
+    def alarm_retreat(self) -> tuple[float, float, str | None] | None:
+        """control.client.alarm_retreat in a simulated run: while a cycle's alarm is up, (s since its sighting, her
+        retreat's window from it, the form seen first: Sighting.window_s and form, as the player's raise_alarm writes
+        `retreat_s` and `seen_first`); None while none is up."""
+        s = self._current(self.clock.now)
+        return None if s is None else (self.clock.now - s.at, s.window_s, s.form)
+
     def alarm_info(self) -> dict | None:
         """control.alarm.alarm_info in a simulated run: while a cycle's alarm is up, its record as the player's
-        raise_alarm writes it (`reason`, `time`, `at` on time.time()'s clock, `form` when it's known, by the spotter's
-        name: SPOTTED_AS), with `forms`, the forms seen in the cycle so far (Sighting.forms); None while none is up."""
+        raise_alarm writes it (`reason`, `time`, `at` on time.time()'s clock; when its form is known `form`, by the
+        spotter's name: SPOTTED_AS, `seen_first`, the countdown's box told apart, and `retreat_s`, her window: Sighting.
+        window_s), with `forms`, the forms seen in the cycle so far (Sighting.forms); None while none is up."""
         now = self.clock.now
         s = self._current(now)
         if s is None:
@@ -1188,7 +1222,7 @@ class FakePlayer:
         info = {"reason": "lie_detector", "time": self.clock.strftime("%Y-%m-%d %H:%M:%S", _REAL["gmtime"](at)),
                 "at": round(at, 3)}
         if s.form is not None:
-            info["form"] = SPOTTED_AS.get(s.form, s.form)
+            info.update(form=SPOTTED_AS.get(s.form, s.form), seen_first=s.form, retreat_s=round(s.window_s, 3))
         info["forms"] = s.forms(now)
         return info
 
@@ -1213,6 +1247,8 @@ class FakePlayer:
         from ..control.player import validate
         if kind is None:
             self.check_alarm()  # as client.send: none goes out with the alarm up but the kinds the player takes then
+        elif kind not in PLAN_KINDS:  # (as client.send: pet food is no kind since 2026-11-16)
+            raise ValueError(f"no plan kind {kind!r}; the kinds are {', '.join(PLAN_KINDS)}")
         self.clock.charge()
         events = [list(e) for e in events]
         capture = {"fps": fps, "duration_ms": duration_ms, "scale": scale, "lead_ms": lead_ms}
@@ -1256,6 +1292,8 @@ class FakePlayer:
         from ..control.player import validate
         if kind is None:
             self.check_alarm()
+        elif kind not in PLAN_KINDS:  # (as client.splice)
+            raise ValueError(f"no plan kind {kind!r}; the kinds are {', '.join(PLAN_KINDS)}")
         self.clock.charge()
         now = self.clock.now
         old = self.plans[running_id]
@@ -1403,7 +1441,6 @@ class FakePlayer:
         left out, and all let go at once if it's refused, as at any plan's end; `splice` refuses one first)."""
         p.start, p.end, p.stops = start, start + p.length, math.inf
         self.played.pop(p.id, None)
-        self.fed.pop(p.id, None)
         if p.error:  # the real player refuses it without pressing anything
             p.end = start
             if held:
@@ -1438,38 +1475,46 @@ class FakePlayer:
     def _cutoff(self, p: Plan, start: float) -> float:
         """When plan `p`, starting at `start`, stops for the Lie Detector (math.inf: it doesn't), as the real player
         has it, cycle by cycle (`sightings`): one running when a cycle is seen stops then, whatever its kind; one
-        starting while a cycle's alarm is up plays only if `_refusal` lets it through, a retreat until
-        alarm.RETREAT_WINDOW_S after that sighting, and so does every splice taking over from it (`window`); one
-        starting once it has cleared plays as any. Sets `p.alarm` to the error it's answered with, `p.seen` to the
-        sighting that answered it, and `p.window`."""
-        from ..control.alarm import LIE_DETECTOR_ERROR, PET_FOOD, RETREAT, RETREAT_WINDOW_S
+        starting while a cycle's alarm is up plays only if `_refusal` lets it through, until her window's end
+        (Sighting.window_s from that sighting: the player's `cutoff`), or the test's showing if that comes first
+        (Sighting.closed_at: the player's halt on Alarm.closed), and so does every splice taking over from it; one
+        starting once it has cleared plays as any. Cut at the test's showing, or a Lie Detector cursor's or OK's plan
+        at her window's end, it's answered with player.RETREAT_CLOSED, as the real player's (her retreat at its
+        window's end with no error, a problem alone). Sets `p.alarm` to the error it's answered with, `p.seen` to the
+        sighting that answered it, and `p.window` (her retreat's window, for the splices into it: RETREAT_SPLICE)."""
+        from ..control.alarm import LIE_DETECTOR_ERROR, RETREAT
+        from ..control.player import RETREAT_CLOSED
         p.alarm = p.seen = None
         p.window = None if p.parent is None else self.plans[p.parent].window
-        s = self._current(start)
+        cutoff, closing, s = math.inf, False, self._current(start)
         if s is not None:  # (started with the alarm up)
             if (why := self._refusal(p, start, s)) is not None:
                 p.alarm, p.seen = why, s.at
                 return start
-            if p.kind == PET_FOOD:
-                self.fed[p.id] = start
             if p.kind == RETREAT and p.parent is None:
-                p.window = s.at + RETREAT_WINDOW_S
-        cutoff = math.inf if p.window is None else p.window
+                p.window = s.at + s.window_s
+            cutoff = s.at + s.window_s  # (what the player lets through stops there)
+            closing = p.kind != RETREAT  # (past her window no input of any kind: the cursor's and OK's an error)
+            if s.closed_at is not None and s.closed_at < cutoff:  # (the test on screen first: its halt)
+                cutoff, closing = s.closed_at, True
         later = min((q.at for q in self._sightings if q.at > start), default=math.inf)  # (the next cycle: it stops it)
         if later < cutoff:
             if p.end > later:
                 p.alarm, p.seen = LIE_DETECTOR_ERROR, later
             cutoff = later
+        elif closing and p.end > cutoff:
+            p.alarm, p.seen = RETREAT_CLOSED, s.at
         return cutoff
 
     def _refusal(self, p: Plan, start: float, s: Sighting) -> str | None:
         """Why the player refuses plan `p` at `start`, cycle `s`'s alarm up then (the error it's answered with; None: it
         plays), as control.player has it (Player.run, Player._splice_refusal): any but the kinds that go then
-        (alarm.PLAN_KINDS), and those as player.alarm_refusal lets them through, with a splice's keys held as it takes
-        over (`held`) among its presses (her pet's food's and her retreat's; the Lie Detector cursor's and OK's hold
-        none, player.LIE_SPLICE); and her retreat taking over from a plan held to no window of hers
-        (player.RETREAT_SPLICE)."""
-        from ..control.alarm import LIE_CURSOR, LIE_DETECTOR_ERROR, LIE_OK, PLAN_KINDS, RETREAT
+        (alarm.PLAN_KINDS), and those as player.alarm_refusal lets them through for her window (Sighting.retreat_left:
+        none once it's over or a test is on screen, the gate shut on the Lie Detector cursor's and OK's then:
+        player.INPUT_CLOSED), with a splice's keys held as it takes over (`held`) among its presses (her retreat's; the
+        Lie Detector cursor's and OK's hold none, player.LIE_SPLICE); and her retreat taking over from a plan held to no
+        window of hers (player.RETREAT_SPLICE)."""
+        from ..control.alarm import LIE_CURSOR, LIE_DETECTOR_ERROR, LIE_OK, RETREAT
         from ..control.player import LIE_SPLICE, RETREAT_SPLICE, alarm_refusal
         if p.kind not in PLAN_KINDS:
             return LIE_DETECTOR_ERROR
@@ -1478,11 +1523,11 @@ class FakePlayer:
         held = sorted({k for k in p.held if k in self.allowed})
         if held and p.kind in (LIE_CURSOR, LIE_OK):
             return f"{LIE_DETECTOR_ERROR}: {LIE_SPLICE} ({', '.join(held)} held)"
-        fed = [t for pid, t in self.fed.items() if pid != p.id]
         plan = {"kind": p.kind, "events": [[0, k, "down"] for k in held] + p.events,
                 "capture": {"lead_ms": round(p.lead * 1000)}}
-        why = alarm_refusal(plan, self.keys, start - s.at, fed, start)
-        return None if why is None else f"{LIE_DETECTOR_ERROR}: {why}"
+        left, over = s.retreat_left(start)
+        why = alarm_refusal(plan, self.keys, left, over=over, closed=left <= 0)
+        return None if why is None else why if why.startswith(LIE_DETECTOR_ERROR) else f"{LIE_DETECTOR_ERROR}: {why}"
 
     def _refused_at(self, p: Plan, t: float) -> str | None:
         """`_refusal` of plan `p` at clock time t, by the cycle whose alarm is up then (None: none is, or it plays)."""
@@ -1527,8 +1572,8 @@ def patched(clock: Clock, player: FakePlayer, folder: Path) -> Iterator[None]:
     try:
         for name in ("monotonic", "sleep", "time", "perf_counter", "strftime"):
             put(time, name, getattr(clock, "monotonic" if name == "perf_counter" else name))
-        for name in ("submit", "send", "done", "wait", "cancel", "check_alarm", "alarm_up", "alarm_age", "splice",
-                     "taken", "can_splice"):
+        for name in ("submit", "send", "done", "wait", "cancel", "check_alarm", "alarm_up", "alarm_age",
+                     "alarm_retreat", "splice", "taken", "can_splice"):
             put(client, name, getattr(player, name))
         from ..control import alarm
         put(alarm, "alarm_info", player.alarm_info)

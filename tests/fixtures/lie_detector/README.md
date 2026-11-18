@@ -5,7 +5,18 @@ ignores), kept here unchanged, and since 2026-10-25 frames of the rolling record
 notice and the image quiz, which raised no alarm then). Each file is named `<date>_<time>_<form>.png` (or `.jpg`), the
 form being the one `perception.lie_detector` spots it as; `tests/test_alarm.py` checks every one is still spotted, as
 that form. `without/` has frames of the same scenes just before or after, where nothing may be seen; `timed/`
-maps with the game's "Time Left" clock that aren't the Truth Booth, where nothing may be seen either.
+maps with the game's "Time Left" clock that aren't the Truth Booth, where nothing may be seen either; `box/` the
+Violetta countdown's box (below), which the spotter names "countdown" as it does the countdown's window.
+
+`box/2026-10-26_002508_countdown_box.png` (2026-11-17): the alarm clip of 2026-10-26 00:25:08's frame 100
+(`lab/alarm_clips/20261026-002608-lie-detector-countdown/00100.png`, 1366x768, 10 frames a second), at the alarm: the
+countdown's box at the right, its yellow "LIE DETECTOR" title at the countdown's second place, "14 sec until the Lie
+Detector mini-game starts". It comes 15 s before the countdown's window (the test: 14.96-15.07 s on the 13 countdown
+clips of 2026-10-26 to 11-05), so the player's watchdog tells it from the window by where the title shows
+(`LieDetectorSpotter.countdown_at`, `seen_as`, `test_on`): seen first, her retreat's window is 14 s
+(`control.alarm.retreat_window_s`). It isn't among the forms seen in game checked above: `over_play` doesn't see it
+(it isn't over the play area), and the spotter's own name for it stays "countdown". Scores: countdown 1.60 (0.38 at
+the window's place, 1.60 at the box's), the rest 0.34-0.64.
 
 | Date | Time | Form | Map | What happened |
 |---|---|---|---|---|

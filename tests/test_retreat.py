@@ -1,4 +1,5 @@
-"""On the Lie Detector, away to a safe place within 10 s (behavior.retreat; the user, 2026-10-24): where she goes
+"""On the Lie Detector, away to a safe place within her window (behavior.retreat; the user, 2026-10-24, and decision 1
+of 2026-11-16: while the countdown runs, by the form seen first): where she goes
 (`choose`, `nearest_safe_place`), that the hunt stops and the retreat runs there (`on_alarm`), with her moves alone
 (Actions.moves_only), the parker the agent runs (`retreat_to_safety`: nothing sent when blocked, ended by its cancel),
 and in the simulator the player seeing it (sim.fakes.FakePlayer.lie_detector: its cycles, which clear once answered)
@@ -19,7 +20,7 @@ from gamelab.behavior.retreat import Place, choose, on_alarm, trip_s
 from gamelab.behavior.safety import SafetyStop, StopAsked
 from gamelab.control import alarm, client
 from gamelab.control.actions import Actions
-from gamelab.control.alarm import PET_FOOD, RETREAT, RETREAT_S
+from gamelab.control.alarm import LIE_CURSOR, RETREAT, retreat_window_s
 from gamelab.control.lie_recorder import END_S
 from gamelab.control.timeline import SIM_KEYS_PET
 from gamelab.localization import mapdata
@@ -199,20 +200,26 @@ def test_on_the_alarm_the_retreat_runs_and_the_alarm_goes_on(monkeypatch):
     ran, said = [], []
     h = SimpleNamespace(log=said.append)
     went = retreat.Retreat(0.0)
-    monkeypatch.setattr(retreat, "retreat", lambda hunter, log=None, rng=None: ran.append(hunter) or went)
+    monkeypatch.setattr(retreat, "retreat", lambda hunter, log=None, rng=None, alarm=None: ran.append((hunter, alarm))
+                        or went)
     with on_alarm(h) as watch:
         pass  # no alarm: nothing
     assert ran == [] and watch.retreat is None
     with pytest.raises(client.LieDetectorAlarm):
         with on_alarm(h) as watch:
             raise client.LieDetectorAlarm("Lie Detector seen at 21:02:00")
-    assert ran == [h] and watch.retreat is went
+    assert ran == [(h, None)] and watch.retreat is went
+    window = {"age": 0.3, "retreat_s": 9.0, "seen_first": "mini-game notice", "closed": False}
+    with pytest.raises(client.LieDetectorAlarm):  # (a refusal's: her window, the player's, handed to her retreat)
+        with on_alarm(h):
+            raise client.LieDetectorAlarm("Lie Detector on screen: all input stopped", alarm=window)
+    assert ran[-1] == (h, window)
     with pytest.raises(client.PlayerError):  # any other error: no retreat
         with on_alarm(h):
             raise client.PlayerError("game not in front")
-    assert ran == [h]
+    assert len(ran) == 2
 
-    def broken(hunter, log=None, rng=None):
+    def broken(hunter, log=None, rng=None, alarm=None):
         raise ValueError("rope out of reach")
     monkeypatch.setattr(retreat, "retreat", broken)
     with pytest.raises(client.LieDetectorAlarm):  # what goes wrong in the retreat doesn't hide the alarm
@@ -222,11 +229,97 @@ def test_on_the_alarm_the_retreat_runs_and_the_alarm_goes_on(monkeypatch):
 
 
 def test_too_late_for_a_retreat_she_stays_and_nothing_is_sent(monkeypatch):
-    said = []
-    monkeypatch.setattr(client, "alarm_age", lambda: RETREAT_S + 1)
-    out = retreat.retreat(SimpleNamespace(log=said.append, actions=None))
-    assert out.result == "too late" and out.place is None and "she stays where she is" in said[0]
+    """Past her window (the alarm file's: the notice's 9 s, seen 10 s ago), or with none (a test seen first; her window
+    closed by a test on screen, the refusal's `closed`): she stays, nothing sent, the log naming the form seen first,
+    or the test on screen (not the notice's time not known: the review of C18)."""
+    closed = {"age": 3.0, "retreat_s": 9.0, "seen_first": "mini-game notice", "closed": True}
+    for got, payload, words in (
+            ((10.0, 9.0, "mini-game notice"), None, "past the 9 s a retreat has after the mini-game notice"),
+            ((0.1, 0.0, "mini-game"), None, "the mini-game was seen first: no retreat"),
+            ((3.0, 9.0, "mini-game notice"), closed,
+             "seen 3.0 s ago, the Lie Detector's test is on screen: no retreat")):
+        said = []
+        monkeypatch.setattr(client, "alarm_retreat", lambda got=got: got)
+        out = retreat.retreat(SimpleNamespace(log=said.append, actions=None), alarm=payload)
+        assert out.result == "too late" and out.place is None, said
+        assert any(words in m and m.endswith("she stays where she is") for m in said), said
+        assert not any("when it was seen isn't known" in m for m in said), said
 
+
+def test_the_lie_detector_s_terms_go_by_its_window():
+    """LIE_DETECTOR keeps the notice's 9 s for whoever calls it so; her retreat from a sighting takes the player's
+    window by the form seen first (lie_detector_terms: its time to get there and its trips' cut both). The key check
+    keeps its 10 s and 12 s (KEY_CHECK_S, KEY_CHECK_WINDOW_S: Why's defaults, owner question 41)."""
+    ld = retreat.LIE_DETECTOR
+    assert (ld.seconds, ld.window, ld.kind, ld.label, ld.form) == (9.0, 9.0, "lie_detector", "LIE DETECTOR", None)
+    terms = retreat.lie_detector_terms(14.0, "countdown box")
+    assert (terms.seconds, terms.window, terms.form, terms.kind, terms.label, terms.after) == (
+        14.0, 14.0, "countdown box", "lie_detector", "LIE DETECTOR", "after it was seen")
+    assert not terms.closed and not ld.closed
+    shut = retreat.lie_detector_terms(9.0, "mini-game notice", closed=True)  # (her window closed: none at all)
+    assert (shut.seconds, shut.window, shut.form, shut.closed) == (0.0, 0.0, "mini-game notice", True)
+    assert (retreat.KEY_CHECK.seconds, retreat.KEY_CHECK.window) == (retreat.KEY_CHECK_S, retreat.KEY_CHECK_WINDOW_S)
+    assert (retreat.KEY_CHECK_S, retreat.KEY_CHECK_WINDOW_S) == (10.0, 12.0)
+
+
+def test_the_retreat_takes_its_window_from_the_refusal_when_the_file_isnt_written_yet(monkeypatch):
+    """The player sets the alarm and refuses her hunt's next plan a few ms before it writes the alarm file: her retreat
+    takes its window from the refusal (client.LieDetectorAlarm.alarm: the player's clock, `age` s since the sighting),
+    with `window - age` left, never a 0 s window from a file that isn't there yet; a test on screen (`closed`) gives
+    none. With no window in the refusal, the file's (client.alarm_retreat)."""
+    went, said = [], []
+
+    def away(h, seen, why, log=None, rng=None):
+        went.append((time.monotonic() - seen, why))
+        return retreat.Retreat(0.0)
+    monkeypatch.setattr(retreat, "away", away)
+    monkeypatch.setattr(client, "alarm_retreat", lambda: None)  # (no file yet)
+    h = SimpleNamespace(log=said.append)
+    retreat.retreat(h, alarm={"age": 0.4, "retreat_s": 9.0, "seen_first": "mini-game notice", "closed": False})
+    (began, why), = went
+    assert began == pytest.approx(0.4, abs=0.05) and (why.seconds, why.window, why.form) == (9.0, 9.0,
+                                                                                               "mini-game notice")
+    assert why.seconds - began == pytest.approx(8.6, abs=0.05) and why.kind == "lie_detector" and not why.closed
+    assert said == ["LIE DETECTOR: her window is 9 s from the sighting, the mini-game notice seen first"]
+    retreat.retreat(h, alarm={"age": 2.0, "retreat_s": 9.0, "seen_first": "mini-game notice", "closed": True})
+    assert went[-1][1].seconds == 0.0 and went[-1][1].closed  # (a test on screen: none; away says "too late", why)
+    monkeypatch.setattr(client, "alarm_retreat", lambda: (1.5, 14.0, "countdown box"))  # (the file's)
+    for payload in (None, {"reason": "not a window"}):
+        retreat.retreat(h, alarm=payload)
+        assert went[-1][0] == pytest.approx(1.5, abs=0.05)
+        assert (went[-1][1].seconds, went[-1][1].form, went[-1][1].closed) == (14.0, "countdown box", False)
+
+
+def test_with_no_window_known_after_half_a_second_she_stays(monkeypatch):
+    """No window in the refusal and no alarm file for half a second (looked for every 0.05 s, on a fake clock): she
+    stays where she is, nothing sent, the log saying so (fail closed: a countdown whose start isn't known has no known
+    end). A file written within that half second is taken."""
+    clock = {"t": 100.0}
+    monkeypatch.setattr(retreat, "time", SimpleNamespace(monotonic=lambda: clock["t"],
+                                                         sleep=lambda s: clock.update(t=clock["t"] + s)))
+    asked = []
+    monkeypatch.setattr(client, "alarm_retreat", lambda: asked.append(clock["t"]) or None)
+
+    def refuse(*a, **k):
+        raise AssertionError("a key sent")
+    for name in ("send", "submit"):
+        monkeypatch.setattr(client, name, refuse)
+    monkeypatch.setattr(retreat, "away", refuse)
+    said = []
+    out = retreat.retreat(SimpleNamespace(log=said.append))
+    assert out.result == "its window not known" and out.place is None and not out.there()
+    assert said == ["LIE DETECTOR: the Lie Detector's window isn't known: she stays where she is"]
+    assert asked[0] == 100.0 and asked[-1] >= 100.5 - 1e-9 and 10 <= len(asked) <= 12  # (0.5 s, every 0.05 s)
+    files = iter([None, None, (0.2, 9.0, "mini-game notice")])  # (written 0.1 s in)
+    monkeypatch.setattr(client, "alarm_retreat", lambda: next(files))
+    went = []
+    monkeypatch.setattr(retreat, "away", lambda h, seen, why, log=None, rng=None: went.append((seen, why))
+                        or retreat.Retreat(0.0))
+    start = clock["t"]
+    retreat.retreat(SimpleNamespace(log=said.append))
+    (seen, why), = went
+    assert clock["t"] == pytest.approx(start + 0.1) and seen == pytest.approx(start + 0.1 - 0.2)
+    assert why.seconds == 9.0
 
 def test_her_retreat_s_actions_are_her_moves_alone_with_no_mouse_and_her_locks_kept(monkeypatch):
     sent = []
@@ -287,13 +380,13 @@ def test_a_hunt_that_only_looks_stops_at_the_alarm_and_its_pet_care_with_it(monk
 
 # --- the player seeing it in the simulator -------------------------------------------------------------------------
 
-def test_in_the_simulator_the_player_stops_the_plan_running_at_the_sighting_then_takes_only_her_food_and_retreat():
+def test_in_the_simulator_the_player_stops_the_plan_running_at_the_sighting_then_takes_only_her_retreat():
     tree_map()
 
     def run(sim):
         keys, out = sim.keys, {}
         seen = sim.clock.now + 0.2  # (the throw's arrow before, its attack key after)
-        sim.player.lie_detector(seen)
+        sim.player.lie_detector(seen, "mini-game notice")
         throw = [[0, keys.right.name, "down"], [400, keys.attack.name, "down"], [440, keys.attack.name, "up"],
                  [900, keys.right.name, "up"]]
         try:
@@ -305,7 +398,14 @@ def test_in_the_simulator_the_player_stops_the_plan_running_at_the_sighting_then
         except client.LieDetectorAlarm as e:
             out["throw2"] = str(e)
         tap = [[0, keys.pet_food.name, "down"], [40, keys.pet_food.name, "up"]]
-        out["food"] = "error" not in client.submit(tap, lead_ms=0, name="pet_food", kind=PET_FOOD)
+        try:  # (her pet's food: no kind since 2026-11-16, refused as any plan; its old kind is none)
+            client.submit(tap, lead_ms=0, name="pet_food")
+        except client.LieDetectorAlarm as e:
+            out["food"] = str(e)
+        try:
+            client.submit(tap, lead_ms=0, name="pet_food", kind="pet_food")
+        except ValueError as e:
+            out["food_kind"] = str(e)
         try:
             client.submit([[0, keys.left.name, "down"], [100, keys.attack.name, "down"], [140, keys.attack.name, "up"],
                            [300, keys.left.name, "up"]], lead_ms=0, name="flow", kind=RETREAT)
@@ -321,11 +421,11 @@ def test_in_the_simulator_the_player_stops_the_plan_running_at_the_sighting_then
     out = scenarios.run_scenario(scenarios.Scenario("ld", run, (25, 150.0), map_id=TREE))["result"]
     assert out["throw"] == "Lie Detector on screen: all input stopped"  # cut at the sighting
     assert out["throw2"].startswith("Lie Detector seen at")  # refused as it was sent (client.send's check)
+    assert out["food"].startswith("Lie Detector seen at") and "no plan kind 'pet_food'" in out["food_kind"]
     assert "isn't one of her moves' keys" in out["retreat_attack"]
-    assert out["food"] and out["retreat"] and out["up"] and out["age"] > 0
+    assert out["retreat"] and out["up"] and out["age"] > 0
     after = [e for e in out["played"] if e[0] >= 0]
-    assert [e[1:] for e in after] == [[PET_FOOD, "u", "down"], [PET_FOOD, "u", "up"],
-                                      [RETREAT, "left", "down"], [RETREAT, "left", "up"]]
+    assert [e[1:] for e in after] == [[RETREAT, "left", "down"], [RETREAT, "left", "up"]]
     assert all(e[2] == "right" for e in out["played"] if e[0] < 0)  # the throw's arrow went down; its attack never
 
 
@@ -393,7 +493,8 @@ def test_in_the_simulator_a_lie_detector_cycle_s_alarm_info_names_its_forms(tmp_
     assert info(quiz.at - 0.1) is None
     first = info(quiz.at + 1.0)
     assert first == {"reason": "lie_detector", "time": time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(first["at"])),
-                     "at": round(fakes.EPOCH + 2.0, 3), "form": "quiz warning", "forms": ["quiz warning"]}
+                     "at": round(fakes.EPOCH + 2.0, 3), "form": "quiz warning", "seen_first": "quiz warning",
+                     "retreat_s": 27.0, "forms": ["quiz warning"]}
     real = alarm.alarm_info
     with fakes.patched(clock, player, tmp_path):
         assert alarm.alarm_info() == first
@@ -401,6 +502,7 @@ def test_in_the_simulator_a_lie_detector_cycle_s_alarm_info_names_its_forms(tmp_
     assert info(quiz.test_at)["forms"] == info(quiz.clear_at - 0.01)["forms"] == ["quiz", "quiz warning"]
     assert info(quiz.clear_at) is None
     assert info(box.at)["form"] == "countdown" and player.alarm_form == "countdown box"
+    assert (info(box.at)["seen_first"], info(box.at)["retreat_s"]) == ("countdown box", 14.0)
     assert info(box.at)["forms"] == info(box.test_at)["forms"] == ["countdown"] and info(box.clear_at) is None
     assert info(booth.gone_at - 0.01)["forms"] == ["mini-game", "mini-game notice"]
     assert info(booth.gone_at)["forms"] == info(booth.gone_at + 3600.0)["forms"] == ["mini-game", "mini-game notice",
@@ -423,6 +525,62 @@ def test_in_the_simulator_a_plan_after_a_lie_detector_s_clear_plays():
     assert player.wait(walk)["problems"] == []
     assert [e[1:] for e in player.played[walk][1]] == [e[1:] for e in WALK]
 
+
+@pytest.mark.parametrize("form, window", [("mini-game notice", 9.0), ("countdown box", 14.0), ("quiz warning", 27.0),
+                                          ("mini-game", 0.0), ("truth booth", 0.0), (None, 0.0)])
+def test_in_the_simulator_her_retreat_is_cut_at_her_window_by_the_form_seen_first(form, window):
+    """The fake player holds her retreat to the real player's window by the form seen first (Sighting.window_s,
+    alarm.retreat_window_s: the notice's 9 s, the countdown's box's 14, the quiz's warning's 27): one let through 0.2 s
+    before its end is cut there (nothing of it played after, every key let go), the next refused ("are over"). A test
+    seen first (the board, the Truth Booth), or no form known, gives none: refused at once, nothing played. The client's
+    alarm_retreat and alarm_info say her window (`seen_first`, `retreat_s`), as the player's alarm file does."""
+    R = SIM_KEYS_PET.right.name
+    clock, w, player = _cycles()
+    s = player.lie_detector(clock.now + 0.5, form)
+    assert s.window_s == window
+    clock.advance_to(s.at + max(0.0, window - 0.2) + 0.001)
+    age, got, first = player.alarm_retreat()
+    assert (got, first) == (window, form) and age == pytest.approx(clock.now - s.at)
+    info = player.alarm_info()
+    assert (info.get("seen_first"), info.get("retreat_s")) == ((form, window) if form else (None, None))
+    if window:
+        away = player.send([[0, R, "down"], [1500, R, "up"]], lead_ms=0, name="flow", kind=RETREAT)
+        assert player.wait(away)["problems"] == []  # (cut at her window's end: her retreat's own end, no error)
+        played = player.played[away][1]
+        assert played[0][1:] == [R, "down"] and all(t < s.at + window for t, *_ in played)
+    late = player.send([[0, R, "down"], [40, R, "up"]], lead_ms=0, name="late", kind=RETREAT)
+    with pytest.raises(client.LieDetectorAlarm, match="are over" if window else "no retreat|is on screen"):
+        player.wait(late)
+    assert late not in player.played or player.played[late][1] == []
+    w.advance(clock.now + 1.0)
+    assert w.held == {}
+
+
+def test_in_the_simulator_a_test_showing_within_her_window_cuts_her_retreat_there():
+    """A test that shows before her window's end (here 6 s after the notice's sighting, as when a warning is seen late)
+    closes her window, as the player's watchdog does (Alarm.close: Sighting.closed_at): her retreat running then is cut
+    there, answered with the closed error (player.RETREAT_CLOSED: client.wait raises at once), the next refused. A test
+    the spotter doesn't know (`unseen`) closes nothing: her window's end alone cuts her."""
+    from gamelab.control.player import RETREAT_CLOSED
+    R = SIM_KEYS_PET.right.name
+    clock, w, player = _cycles()
+    s = player.lie_detector(clock.now + 0.5, "mini-game notice", test_s=6.0)
+    assert s.closed_at == s.at + 6.0 < s.at + s.window_s
+    clock.advance_to(s.at + 5.0)
+    away = player.send([[0, R, "down"], [3000, R, "up"]], lead_ms=0, name="flow", kind=RETREAT)
+    with pytest.raises(client.LieDetectorAlarm) as got:
+        player.wait(away)
+    assert str(got.value) == RETREAT_CLOSED and all(t < s.at + 6.0 for t, *_ in player.played[away][1])
+    with pytest.raises(client.LieDetectorAlarm, match="the mini-game is on screen: nothing goes"):
+        player.wait(player.send([[0, R, "down"], [40, R, "up"]], lead_ms=0, name="late", kind=RETREAT))
+    w.advance(clock.now + 1.0)
+    assert w.held == {}
+    clock, w, player = _cycles()
+    s = player.lie_detector(clock.now + 0.5, "quiz warning", test_s=6.0, unseen=True)
+    assert s.closed_at is None
+    clock.advance_to(s.at + 5.0)
+    away = player.send([[0, R, "down"], [3000, R, "up"]], lead_ms=0, name="flow", kind=RETREAT)
+    assert player.wait(away)["problems"] == [] and player.played[away][1][-1][1:] == [R, "up"]  # (played whole)
 
 def test_in_the_simulator_a_lie_detector_test_hides_what_its_window_covers_and_the_truth_booth_every_look():
     """sim.fakes.FakeEyes over the player's cycles (as sim.scenarios.Sim hands them over): while a test is on screen,
@@ -563,46 +721,46 @@ def test_in_the_simulator_a_splice_the_player_never_reaches_before_a_sighting_is
 
 def test_in_the_simulator_her_retreat_spliced_past_its_window_is_never_taken_and_nothing_stays_held():
     """Her retreat (kind `retreat`, let through with the alarm up) spliced by the navigator near her window's end
-    (alarm.RETREAT_WINDOW_S), the splice's time past it: the real player stops the running retreat there and lets go of
-    every key, so the fake never takes the splice and nothing is held past the window (it was, 48 s on). One taken
-    within the window is stopped at its end, as the retreat it took over from would have been."""
-    from gamelab.control.alarm import RETREAT_WINDOW_S
+    (the notice's 9 s: alarm.retreat_window_s), the splice's time past it: the real player stops the running retreat
+    there and lets go of every key, so the fake never takes the splice and nothing is held past the window (it was, 48 s
+    on). One taken within the window is stopped at its end, as the retreat it took over from would have been."""
+    WINDOW = retreat_window_s("mini-game notice")
     R, L = SIM_KEYS_PET.right.name, SIM_KEYS_PET.left.name
     clock, w, player = _cycles()
-    s = player.lie_detector(clock.now + 0.1)
-    clock.advance_to(s.at + RETREAT_WINDOW_S - 1.0)
+    s = player.lie_detector(clock.now + 0.1, "mini-game notice")
+    clock.advance_to(s.at + WINDOW - 1.0)
     away = player.send([[0, R, "down"], [3000, R, "up"]], lead_ms=0, name="flow", kind=RETREAT)
-    clock.advance_to(s.at + RETREAT_WINDOW_S - 0.2)
+    clock.advance_to(s.at + WINDOW - 0.2)
     flow = player.splice(away, [[0, R, "down"], [500, R, "up"]], at_ms=1100, held=[R], name="flow", kind=RETREAT)
     assert player.taken(flow) is False
     clock.advance_to(s.at + 60.0)
     w.advance(clock.now)
     assert w.held == {}
-    assert all(t < s.at + RETREAT_WINDOW_S for _, played in player.played.values() for t, *_ in played)
+    assert all(t < s.at + WINDOW for _, played in player.played.values() for t, *_ in played)
     clock, w, player = _cycles()
-    s = player.lie_detector(clock.now + 0.1)
-    clock.advance_to(s.at + 5.0)
+    s = player.lie_detector(clock.now + 0.1, "mini-game notice")
+    clock.advance_to(s.at + 2.0)
     away = player.send([[0, R, "down"], [3000, R, "up"]], lead_ms=0, name="flow", kind=RETREAT)
-    clock.advance_to(s.at + 5.5)
+    clock.advance_to(s.at + 2.5)
     flow = player.splice(away, [[0, R, "down"], [3000, R, "up"], [3100, L, "down"], [9000, L, "up"]], at_ms=1000,
                          held=[R], name="flow", kind=RETREAT)
     clock.advance_to(s.at + 60.0)
     w.advance(clock.now)
     assert player.taken(flow) is True and w.held == {}
     played = player.played[flow][1]
-    assert [e[1:] for e in played] == [[R, "up"], [L, "down"]] and all(t < s.at + RETREAT_WINDOW_S for t, *_ in played)
+    assert [e[1:] for e in played] == [[R, "up"], [L, "down"]] and all(t < s.at + WINDOW for t, *_ in played)
 
 
 def test_in_the_simulator_with_the_alarm_up_a_splice_holds_only_what_its_kind_presses():
     """As the real player has it (control.player's Player._splice_refusal): with the alarm up, the keys a splice holds as
     it takes over are among its presses, so her retreat's are her moves, let go by its end, or it's never taken and
     nothing of it is pressed; the Lie Detector cursor's and OK's hold none (player.LIE_SPLICE: a move or a click alone);
-    and her retreat isn't taken over from her pet's food, which no window of hers stops."""
-    from gamelab.control.alarm import LIE_CURSOR, LIE_OK
+    and her retreat isn't taken over from a plan but hers (player.RETREAT_SPLICE): the Lie Detector cursor's."""
+    from gamelab.control.alarm import LIE_OK
     R, L, J = SIM_KEYS_PET.right.name, SIM_KEYS_PET.left.name, SIM_KEYS_PET.jump.name
-    attack, pet = SIM_KEYS_PET.attack.name, SIM_KEYS_PET.pet_food.name
+    attack = SIM_KEYS_PET.attack.name
     clock, w, player = _cycles()
-    s = player.lie_detector(clock.now + 0.1)
+    s = player.lie_detector(clock.now + 0.1, "mini-game notice")
     clock.advance_to(s.at + 1.0)
     away = player.send([[0, R, "down"], [600, R, "up"]], lead_ms=0, name="flow", kind=RETREAT)
     for held in ([attack], [L]):  # (not one of her moves; her arrow, its events never letting go of it)
@@ -620,15 +778,15 @@ def test_in_the_simulator_with_the_alarm_up_a_splice_holds_only_what_its_kind_pr
     assert player.taken(flow) is True and w.held == {}
     assert {k for _, played in player.played.values() for t, k, *_ in played if t >= s.at} == {R}
     clock, w, player = _cycles()
-    s = player.lie_detector(clock.now + 0.1)
+    s = player.lie_detector(clock.now + 0.1, "mini-game notice")
     clock.advance_to(s.at + 1.0)
-    food = player.send([[0, pet, "down"], [40, pet, "up"]], lead_ms=0, name="pet_food", kind=PET_FOOD)
-    flow = player.splice(food, [[0, R, "down"], [1500, R, "up"]], at_ms=20, name="flow", kind=RETREAT)
+    cursor = player.send([[0, "mouse", 309, 182], [200, "mouse", 400, 300]], lead_ms=0, name="lie_cursor",
+                         kind=LIE_CURSOR)
+    flow = player.splice(cursor, [[0, R, "down"], [1500, R, "up"]], at_ms=20, name="flow", kind=RETREAT)
     assert player.taken(flow) is False
     clock.advance_to(s.at + 30.0)
     w.advance(clock.now)
-    assert w.held == {} and [e[1:] for e in player.played[food][1]] == [[pet, "down"], [pet, "up"]]
-    assert flow not in player.played
+    assert w.held == {} and flow not in player.played
 
 
 def test_in_the_simulator_a_splice_refused_only_as_it_is_scheduled_lets_go_of_the_keys_it_held():
@@ -636,12 +794,13 @@ def test_in_the_simulator_a_splice_refused_only_as_it_is_scheduled_lets_go_of_th
     held as it takes over (a splice's, which `splice` refuses before that) lets go of them there."""
     R, attack = SIM_KEYS_PET.right.name, SIM_KEYS_PET.attack.name
     clock, w, player = _cycles()
-    s = player.lie_detector(clock.now + 0.1)
+    s = player.lie_detector(clock.now + 0.1, "mini-game notice")
     clock.advance_to(s.at + 1.0)
     p = player.plans[player.send([[0, attack, "down"], [40, attack, "up"]], lead_ms=0, name="flow", kind=RETREAT)]
     w.key(clock.now + 0.05, R, True, "before")
     player._schedule(p, clock.now + 0.05, held={R})
     assert p.end == p.start and p.alarm.startswith(alarm.LIE_DETECTOR_ERROR)
+    assert "isn't one of her moves' keys" in p.alarm
     clock.advance_to(s.at + 5.0)
     w.advance(clock.now)
     assert w.held == {}
@@ -649,17 +808,18 @@ def test_in_the_simulator_a_splice_refused_only_as_it_is_scheduled_lets_go_of_th
 
 def _hanging_at(y: float) -> dict:
     """Her retreat (retreat.retreat) as she hangs on Tree Dungeon's rope at 146 (between 30 above and 32 below), her feet
-    at map y, the Lie Detector seen as it starts: how it went, what played from the sighting on, where she is 10 s after
-    it (`then`), and the log."""
+    at map y, the Lie Detector (its notice) seen as it starts: how it went, what played from the sighting on, where she
+    is at her window's end, 9 s after it (`then`), and the log."""
     def run(sim):
         tour = sim.tour_stack()
         seen = sim.clock.now
-        sim.player.lie_detector(seen)
+        sim.player.lie_detector(seen, "mini-game notice")
+        window = retreat_window_s("mini-game notice")
         then = {}
-        sim.world.call_at(seen + RETREAT_S, lambda w: then.update(mode=w.mode, x=round(w.x), y=round(w.y),
-                                                                  safe=scenarios.safe_there(sim)))
+        sim.world.call_at(seen + window, lambda w: then.update(mode=w.mode, x=round(w.x), y=round(w.y),
+                                                               safe=scenarios.safe_there(sim)))
         out = retreat.retreat(tour.h, log=sim.log)
-        sim.clock.sleep(max(0.0, seen + RETREAT_S + 0.1 - sim.clock.now))
+        sim.clock.sleep(max(0.0, seen + window + 0.1 - sim.clock.now))
         sim.world.advance(sim.clock.now)
         played = sorted(e for kind, events in sim.player.played.values() for e in events)
         return {"retreat": out.record(), "played": played, "then": then}
@@ -683,7 +843,7 @@ def test_hanging_on_a_rope_within_a_monsters_reach_she_gets_off_it_for_a_safe_pl
     """At y 22 on the same rope the Horny Mushrooms of 30, just above, reach her (danger 0.058 at her 774 HP of level 25,
     config.Character; 0.059 at 752): not a safe place. Off it
     at once, once her dot has shown her hanging (the navigator's look until she stands still, 2 s on a rope, skipped),
-    onto 28 by 10 s."""
+    onto a safe place by her window's end (9 s)."""
     m = tree_map()
     d = danger.of_map(m, danger.Her(752, 24))
     assert d.on_rope(next(r for r in m.ropes if r.x == 146), 22.0, None) > retreat.SAFE_DANGER
@@ -693,6 +853,20 @@ def test_hanging_on_a_rope_within_a_monsters_reach_she_gets_off_it_for_a_safe_pl
     getting_off = next(line for line in out["log"].splitlines() if "getting off" in line)
     assert float(getting_off.split()[0]) < 1.0
     assert out["played"] and out["then"]["safe"], out["log"]
+
+
+def test_a_test_seen_first_moves_her_nowhere():
+    """The board seen first (no notice before it: the test itself): no window, so her retreat goes nowhere ("too
+    late", nothing chosen), nothing of hers plays from the sighting on, and a retreat's plan is refused, the board on
+    screen."""
+    tree_map()
+    base = scenarios.SCENARIOS["loop_tree_lie_detector"]
+    tr = scenarios.run_scenario(dataclasses.replace(base, fn=scenarios.lie_detector(2.0, form="mini-game")))
+    r, log = tr["result"], "\n".join(tr["log"])
+    assert r["stopped"].startswith("Lie Detector") and (r["form"], r["window"]) == ("mini-game", 0.0), log
+    assert r["retreat"]["result"] == "too late" and r["retreat"]["to"] is None, log
+    assert r["after"] == [] and "the mini-game is on screen: nothing goes" in r["late_retreat"], r
+    assert "the mini-game was seen first: no retreat: she stays where she is" in log
 
 
 # --- the parker the agent runs: retreat_to_safety ----------------------------------------------------------------------
@@ -1001,8 +1175,9 @@ def _sweep(name: str, seeds, times, only=None) -> list[dict]:
     ("loop_tree_lie_detector", None, 0.7, range(1, 5)),
     ("loop_tree_lie_detector", None, 0.7, range(5, 9)),
     ("loop_tree_lie_detector_23", (23,), 0.9, range(1, 9))])
-def test_on_most_seeds_she_is_on_a_safe_place_10_s_after_the_sighting(name, only, share, seeds):
-    """The hunt loop on Tree Dungeon, the Lie Detector seen at 40, 75, 110 or 150 s, seeds 1-8: from the floor's crowd
+def test_on_most_seeds_she_is_on_a_safe_place_at_her_window_s_end(name, only, share, seeds):
+    """The hunt loop on Tree Dungeon, the Lie Detector (its mini-game notice: her window 9 s, decision 1 of 2026-11-16;
+    10 s until then, as the numbers below were counted) seen at 40, 75, 110 or 150 s, seeds 1-8: from the floor's crowd
     (the whole map hunted) 27 of 32 on a safe place 10 s after the sighting at master's head (2026-10-24: 70% asked, for
     room), the rest knocked back by the Green Mushrooms on 32 and 30 on the way; with her looks from the feed, as
     `tour --loop` takes them by default since then (each half of the seeds a test of its own: a run with the feed takes
@@ -1013,7 +1188,7 @@ def test_on_most_seeds_she_is_on_a_safe_place_10_s_after_the_sighting(name, only
     24; with the ground's reach above 60 on again (reach.UP_BY_SEARCH), 28 of 29, 25 of 32 and 30 of 32. With every
     look perception's after her keys' effect (the perception service, 2026-10-25: no looks without it), 27 of 31 (15
     of 16, 12 of 15), and 32 of 32 shooting 23 from 24. On every run nothing but her moves after it (no attack,
-    pick-up, pet food or mouse), and her retreat's moves refused past the player's 12 s."""
+    pick-up, pet food or mouse), and her retreat's moves refused past the player's window."""
     tree_map()
     runs = _sweep(name, seeds, (40.0, 75.0, 110.0, 150.0), only)
     # (the runs that fell out of the map before the sighting are left out, three of seed 8's with the feed: up to a

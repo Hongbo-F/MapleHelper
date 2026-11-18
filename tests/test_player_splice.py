@@ -213,7 +213,8 @@ def test_with_the_alarm_up_a_splice_holds_only_keys_its_kind_presses_and_lets_go
     from gamelab.control.alarm import RETREAT
     from gamelab.control.timeline import SIM_KEYS_PET as keys
     flag = Alarm()
-    flag.set()  # (seen just now: her retreat's window open)
+    flag.set()
+    flag.open("mini-game notice", 9.0)  # (seen just now: her retreat's window open)
     p, sent, inbox, outbox = _player(monkeypatch, tmp_path, flag, keys=keys)
     right, left, attack = keys.right.name, keys.left.name, keys.attack.name
     old = {"id": "old", "kind": RETREAT, "events": [[0, right, "down"], [600, right, "up"]], "capture": {"lead_ms": 0}}
@@ -230,24 +231,30 @@ def test_with_the_alarm_up_a_splice_holds_only_keys_its_kind_presses_and_lets_go
 
 
 def test_with_the_alarm_up_her_retreat_is_spliced_only_into_her_retreat(monkeypatch, tmp_path):
-    """Her retreat's window (alarm.RETREAT_WINDOW_S) stops the plan `run` took first, her retreat let through with the
-    alarm up, and every splice taken into it. A splice of her retreat into another plan let through then (her pet's
-    food) would have no window: it's refused (player.RETREAT_SPLICE), nothing of it pressed. It had played 1.3 s past
-    her window (the review of C17, 2026-11-17)."""
-    from gamelab.control.alarm import PET_FOOD, RETREAT
+    """Her retreat's window (alarm.retreat_window_s, by the form seen first) stops the plan `run` took first, her
+    retreat let through with the alarm up, and every splice taken into it. A splice of her retreat into another plan let
+    through then (the Lie Detector cursor's) is refused (player.RETREAT_SPLICE), nothing of it pressed: it takes over
+    only from a retreat of hers. Into her pet's food, let through until 2026-11-16, it had played 1.3 s past her window
+    (the review of C17, 2026-11-17)."""
+    from gamelab.control.alarm import RETREAT
     from gamelab.control.timeline import SIM_KEYS_PET as keys
     flag = Alarm()
     flag.set()
-    flag.at = time.monotonic() - 1.0  # (her window open)
+    flag.at = time.monotonic() - 1.0
+    flag.open("mini-game notice", 9.0)  # (her window open)
     p, sent, inbox, outbox = _player(monkeypatch, tmp_path, flag, keys=keys)
-    pet, right = keys.pet_food.name, keys.right.name
-    food = {"id": "food", "kind": PET_FOOD, "events": [[0, pet, "down"], [150, pet, "up"]], "capture": {"lead_ms": 0}}
+    mouse = []
+    monkeypatch.setattr(player_mod.window, "move_cursor",  # (its trail 150 ms: the splice is seen meanwhile)
+                        lambda x, y, wait, played: mouse.append((x, y)) or wait(time.perf_counter() + 0.15))
+    right = keys.right.name
+    cursor = {"id": "cursor", "kind": LIE_CURSOR, "events": [[0, "mouse", 309, 182]], "focus": False,
+              "capture": {"lead_ms": 0}}
     away = {"id": "away", "kind": RETREAT, "at_ms": 100, "held": [], "events": [[0, right, "down"], [1500, right, "up"]],
             "capture": {"lead_ms": 0}}
-    (inbox / "food.running").write_text("")
-    (inbox / "food.splice").write_text(json.dumps(away), encoding="utf-8")  # (there as it starts)
-    result = p.run(food)
-    assert "id" not in result and sent == [(pet, True), (pet, False)]
+    (inbox / "cursor.running").write_text("")
+    (inbox / "cursor.splice").write_text(json.dumps(away), encoding="utf-8")  # (there as it starts)
+    result = p.run(cursor)
+    assert "id" not in result and "error" not in result and sent == [] and mouse == [(309, 182)]
     assert player_mod.RETREAT_SPLICE in json.loads((outbox / "away.json").read_text())["error"]
     assert p._splice_refusal(away, during=True, windowed=True) is None  # (into her retreat, held to its window)
     assert player_mod.RETREAT_SPLICE in p._splice_refusal(away, during=True)  # (not said: refused)
@@ -295,7 +302,8 @@ def test_with_the_alarm_up_a_splice_of_the_lie_detectors_cursor_or_ok_holds_no_k
     for splice in (cursor, ok):
         flag = Alarm()
         flag.set()
-        flag.at = time.monotonic() - 1.0  # (her window open)
+        flag.at = time.monotonic() - 1.0
+        flag.open("mini-game notice", 9.0)  # (her window open)
         p, sent, inbox, outbox = _player(monkeypatch, tmp_path / splice["id"], flag, keys=keys)
         mouse = []
         monkeypatch.setattr(player_mod.window, "move_cursor",
@@ -404,6 +412,48 @@ def test_a_splice_during_a_mouse_trail_takes_over_before_the_next_event(monkeypa
     assert sent == [("alt", True), ("alt", False)]  # the old plan's f never goes after its interrupted mouse move
     answered = json.loads((outbox / "old.json").read_text())
     assert answered["sent"] == [] and answered["problems"] == [client.SPLICED]
+
+
+@pytest.mark.parametrize("how", ["its first key", "the splice's held key", "the splice's switch"])
+def test_a_slow_splice_check_lets_no_key_go_past_her_window_s_end(monkeypatch, tmp_path, how):
+    """Her window's end is looked at again right before any key goes down: a splice's check in the key thread (its
+    file read, the line her retreat's plan let through is logged with) or its switch (the plan it takes over from
+    answered, its line) may take past it. With the player's log slow (0.6 s a line: a busy disk) and 0.4 s of her
+    window left, her retreat's own next key had gone down 0.31 s past its end after the splice's check, and the
+    splice's held arrow 0.32 s past it, held there till 0.92 s past (the second review of C18). Here 0.6 s of it left,
+    a line of 0.8 s, the splice there as the plan starts: no key goes down at or past her window's end, nothing is
+    held past it, and the plan playing there stops with RETREAT_OVER."""
+    from gamelab.control.alarm import RETREAT
+    from gamelab.control.player import RETREAT_OVER
+    from gamelab.control.timeline import SIM_KEYS_PET as keys
+    flag = Alarm()
+    flag.set()
+    flag.at = time.monotonic() - 8.4  # (0.6 s of the notice's 9 s left)
+    flag.open("mini-game notice", 9.0)
+    p, _, inbox, outbox = _player(monkeypatch, tmp_path, flag, keys=keys)
+    sent = []
+    monkeypatch.setattr(player_mod.win32, "send_key", lambda key, down: sent.append((time.monotonic(), key.name, down)))
+    right, left = keys.right.name, keys.left.name
+    slow = "spliced flow ->" if how == "the splice's switch" else "flow2"  # (the switch's line, or the check's)
+    p.log = lambda line: time.sleep(0.8) if slow in line else None
+    plan = {"id": "flow", "kind": RETREAT, "capture": {"lead_ms": 0},
+            "events": [[0, left, "down"], [50, left, "up"], [2000, right, "down"], [2050, right, "up"]]}
+    splice = {"id": "flow2", "kind": RETREAT, "capture": {"lead_ms": 0}, "at_ms": 3000, "held": [],
+              "events": [[0, left, "down"], [50, left, "up"]]}
+    if how != "its first key":  # (it holds her right arrow as it takes over, due before her window's end)
+        splice.update(at_ms=200, held=[right], events=[[100, right, "up"]])
+    (inbox / "flow.running").write_text("")
+    (inbox / "flow.splice").write_text(json.dumps(splice), encoding="utf-8")  # (there as it starts: taken at once)
+    result = p.run(plan)
+    assert all(t < flag.until for t, _, _ in sent), sent  # (none down past her window's end, nothing held past it)
+    assert result["problems"] == [RETREAT_OVER] and "error" not in result
+    if how == "the splice's switch":  # (it took over before her window's end, its arrow not pressed after its line)
+        assert [(name, down) for _, name, down in sent] == [(left, True), (left, False)]
+        assert result["id"] == "flow2" and result["sent"] == []
+        assert json.loads((outbox / "flow.json").read_text())["problems"] == [client.SPLICED]
+    else:  # (its check past her window's end: nothing more pressed, the splice answered as never reached)
+        assert sent == [] and "id" not in result
+        assert json.loads((outbox / "flow2.json").read_text())["problems"] == ["cancelled"]
 
 
 # --- plan to first key: a `plan` record for each plan played (control.client.wait, from 2026-11-17) ---------------------

@@ -3,9 +3,10 @@
 recorded beside the answer. Submit a plan and wait for its result, or send it, watch for it to be
 done and cut it short, or (a player that takes them: can_splice) hand it a plan that takes over from the running one at
 a moment of its own, the keys held then kept held (`splice`: the navigator's plans replanned as she goes,
-control.navigator.REPLAN). No plan goes out while the Lie Detector alarm is up (control.alarm), but the four kinds the
-player still takes then (alarm.PLAN_KINDS: her pet's food, her retreat's moves, the mini-game/Violetta cursor and the
-pass's OK click), sent with their `kind`.
+control.navigator.REPLAN). No plan goes out while the Lie Detector alarm is up (control.alarm), but the three kinds the
+player still takes then, for her retreat's window (alarm.PLAN_KINDS: her retreat's moves, the mini-game/Violetta
+cursor and the pass's OK click), sent with their `kind`; no pet food since 2026-11-16. Her window: `alarm_retreat`
+(the alarm file's), or a refusal's (LieDetectorAlarm.alarm: the player's, which can come before the file).
 
 Every plan the player played is recorded as its result is read (from 2026-11-17: telemetry's `plan`, `wait`), from the
 time it was handed over (`asked`, written into the plan) to the player's own times in its result (`clock`: when it took
@@ -39,7 +40,14 @@ class PlayerError(RuntimeError):
 
 
 class LieDetectorAlarm(PlayerError):
-    """The game's Lie Detector was seen; gamelab won't send input until the alarm is cleared."""
+    """The game's Lie Detector was seen; gamelab won't send input until the alarm is cleared. `alarm`: her retreat's
+    window as the player's refusal carried it (control.player.Alarm.payload: `age`, `retreat_s`, `seen_first`,
+    `closed`), the player's own clock, ahead of the alarm file; None when it carried none (the client's own check of
+    the file, a player without it, a window not opened yet)."""
+
+    def __init__(self, message: str = "", alarm: dict | None = None):
+        super().__init__(message)
+        self.alarm = alarm
 
 
 def check_alarm() -> None:
@@ -66,6 +74,29 @@ def alarm_age() -> float | None:
     return max(0.0, time.time() - (at if isinstance(at, (int, float)) else written))
 
 
+def alarm_retreat() -> tuple[float, float, str | None] | None:
+    """Her retreat's window by the alarm file (alarm.raise_alarm, the player's watchdog): (s since the sighting, by its
+    `at`, else when the file was last written, as `alarm_age`; `retreat_s`, how long from the sighting the player takes
+    her retreat's moves, 0 if it has none or none that's positive: `watch --lie-detector` and the window fix write
+    none; `seen_first`, the form seen first, or None). None with no alarm up (nor its file written yet), and with a
+    file there that can't be read whole as an alarm's at this instant: its window isn't known yet, never one of 0 s
+    (behavior.retreat's lie_detector_window looks again). Windows refuses a read while the watchdog puts a new file in
+    the alarm's place (alarm._write's os.replace: at the sighting, and again with its screenshot), and alarm_info takes
+    such a read for an alarm with nothing in it: 471 of 111,613 reads across two processes had a 9 s alarm as one with
+    no window (the second review of C18)."""
+    try:
+        written = os.stat(ALARM).st_mtime
+        info = json.loads(ALARM.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(info, dict):
+        return None
+    at, window, seen_first = info.get("at"), info.get("retreat_s"), info.get("seen_first")
+    age = max(0.0, time.time() - (at if isinstance(at, (int, float)) else written))
+    window = float(window) if isinstance(window, (int, float)) and window > 0 else 0.0
+    return age, window, seen_first if isinstance(seen_first, str) else None
+
+
 def submit(events=(), *, fps=0, duration_ms=0, crop=None, scale=1, focus=True, lead_ms=100,
            name="plan", timeout=120, window_client=None, kind: str | None = None) -> dict:
     """Hand a plan to the running player and wait for the result (frames included if recorded). `window_client`:
@@ -79,10 +110,10 @@ def send(events=(), *, fps=0, duration_ms=0, crop=None, scale=1, focus=True, lea
          end_ms: int | None = None, window_client=None, kind: str | None = None) -> str:
     """Hand a plan to the running player without waiting; returns its id (for wait / cancel).
     `end_ms`: the plan lasts this long even after its last key (the next plan starts then). `kind`: one of
-    alarm.PLAN_KINDS (her pet's food, her retreat's moves, the Lie Detector cursor, the pass's OK),
-    which goes out with the Lie Detector alarm up too, for the player to take or refuse by what the kind allows
-    (player.alarm_refusal); any
-    other plan is refused here then."""
+    alarm.PLAN_KINDS (her retreat's moves, the Lie Detector cursor, the pass's OK), which goes out with the Lie
+    Detector alarm up too, for the player to take or refuse by what the kind allows and her window (player.
+    alarm_refusal); any other plan is refused here then, and any other kind always (ValueError: `pet_food` among them,
+    since 2026-11-16 no kind: her pet's food is a plan as any)."""
     asked = time.perf_counter()  # (its `plan` record's start: `_stamp`)
     if kind is None:
         check_alarm()
@@ -452,7 +483,7 @@ def wait(plan_id: str, timeout: float = 120) -> dict:
         if not kind:
             check_alarm()
         if error.startswith(LIE_DETECTOR_ERROR):  # refused for it: its file not written yet, or a kind's refusal
-            raise LieDetectorAlarm(error)
+            raise LieDetectorAlarm(error, alarm=result.get("alarm"))  # (her window as the player has it)
         raise PlayerError(error)
     if frames_path.exists():
         with np.load(frames_path) as data:

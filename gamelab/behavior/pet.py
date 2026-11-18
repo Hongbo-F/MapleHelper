@@ -36,11 +36,11 @@ the pet's equipment, not its fullness), so the double-click is used once, to sta
 The fullness followed, when it was, and the last feed are kept in paths.PET. Time counts only while the game window is
 there (the pet is out only with her in the game): `pet --every` looks for it every minute.
 
-With the Lie Detector alarm up (since 2026-10-24: the user, after one kept the pet from being fed, "don't block pet
-feeding"), the food goes on by the fullness followed: its plan (Actions.feed_pet: kind alarm.PET_FOOD, a tap of the
-key) is the one the player takes then, a few a minute. Nothing is read until the alarm is cleared: the read
-double-clicks her, and whoever is at the PC may be answering the Lie Detector with the mouse. Never read yet, she gets
-a food once FALLBACK_S have passed since the last, as when the panel can't be read.
+With the Lie Detector alarm up nothing is sent (decision 1, the user's of 2026-11-16, superseding 2026-10-24's "don't
+block pet feeding"): the fullness is followed and kept, but no food goes, not even to a pet never read once FALLBACK_S
+have passed, and nothing is read (the read double-clicks her, and whoever is at the PC may be answering the Lie
+Detector with the mouse), said once (`tend`); the player refuses a food then as any plan (Actions.feed_pet: no kind).
+From FOLLOW_FEED_BELOW to PACKED_AT is about 50 minutes at a point a TICK_S, far past an alarm's wait.
 
 Keys: pet food (config.toml [keys] pet_food, or where a read of the game's KEY BINDINGS window followed it:
 control.keymap), Esc, two left clicks on her and one on her window's SHOW PET INFO; and, while the game's client is
@@ -54,7 +54,7 @@ game's key bindings), and that key not tapped again for FOOD_DOUBT_WAIT_S. A key
 nor one a read of the game's window had this run: Hunter._pet_key_trusted; nor one whose food a check saw take in the
 last VERIFIED_S), or one doubted before, isn't fed by blind: a food due is a check (read, fed while low, each food read
 again), waited for while a read can't be made now and the fullness followed is BLIND_BELOW or more; by blind only under
-it, with the alarm up, or if the check can't read.
+it, or if the check can't read (with the alarm up, not at all).
 
 While the game's client isn't fit to read (`pet --every`, PetWait; since 2026-10-26): another size, not calibrated at
 its size, or the game drawing its picture off it (perception.framecheck.FIX_KINDS). At 23:21 on 2026-10-25 the game was
@@ -195,6 +195,7 @@ class PetCare:
     def __init__(self, actions, eyes, ocr=None, log: Callable[[str], None] = print, clock=time.time):
         self.actions, self.eyes, self.log, self.clock = actions, eyes, log, clock
         self._ocr = ocr
+        self._alarm_said = False  # nothing sent with the Lie Detector alarm up, said (`tend`: once an alarm)
         self.trusted: Callable[[], bool] = lambda: True  # whether her pet food key may be fed by blind (see the top)
         self._verified: tuple[str, float] | None = None  # a key not trusted whose food took at a check, and when
         self.on_doubt: Callable[[str], None] | None = None  # told of a doubt of her pet food (its words)
@@ -223,9 +224,9 @@ class PetCare:
     def tend(self, present: bool = True, read_ok: bool = True) -> float | None:
         """Follow the pet's fullness in time (TICK_S, HUNGRY) and give it a food when that's under FOLLOW_FEED_BELOW.
         `present`: the game window is there (time away from the game doesn't count). Never read yet, it's read first
-        (`check`, if `read_ok`), but not with the Lie Detector alarm up: then a food if FALLBACK_S have passed since the
-        last. Returns the fullness followed (None if not known yet). A food the player refuses raises (client's
-        PlayerError; the alarm's limits: LieDetectorAlarm), the fullness followed left as it was."""
+        (`check`, if `read_ok`). With the Lie Detector alarm up nothing is sent (decision 1): the fullness followed and
+        kept, no food and no read, said once. Returns the fullness followed (None if not known yet). A food the player
+        refuses raises (client's PlayerError, LieDetectorAlarm), the fullness followed left as it was."""
         if self.actions.keys.pet_food is None:
             return None
         now = self.clock()
@@ -235,16 +236,15 @@ class PetCare:
                      "the game may have been closed): read before any food")
             del state["level"]
         follow(state, now, present)
+        if client.alarm_up():  # (nothing sent: no food, no read)
+            if not self._alarm_said:
+                self.log("pet: not fed nor read with the Lie Detector alarm up (its fullness followed until it's "
+                         "cleared)")
+                self._alarm_said = True
+            _save(state)
+            return state.get("level")
+        self._alarm_said = False
         if "level" not in state:
-            if present and client.alarm_up():
-                if now - state.get("fed", 0.0) >= FALLBACK_S:
-                    self._feed()
-                    state["fed"] = now
-                    self.log(f"pet: its fullness isn't known, and isn't read with the Lie Detector alarm up; fed it "
-                             f"anyway ({FALLBACK_S // 3600} h since a feed)")
-                    telemetry.emit("event", kind="pet", text="fed her pet without reading its fullness (the alarm up)")
-                _save(state)
-                return None
             _save(state)
             return self.check() if present and read_ok else None
         if present and state["level"] < FOLLOW_FEED_BELOW:
@@ -254,7 +254,7 @@ class PetCare:
                     state["doubt_said"] = True
                 _save(state)
                 return state["level"]
-            if (not self._may_go_blind(now) or "food_doubt" in state) and not client.alarm_up():  # (a check)
+            if not self._may_go_blind(now) or "food_doubt" in state:  # (a check)
                 if not read_ok and state["level"] >= BLIND_BELOW:
                     _save(state)  # (a moment to read waited for)
                     return state["level"]
@@ -283,8 +283,8 @@ class PetCare:
         if self.actions.keys.pet_food is None:
             return None
         if client.alarm_up():
-            self.log("pet: its fullness isn't read with the Lie Detector alarm up (the read double-clicks her): fed by "
-                     "the fullness followed until it's cleared")
+            self.log("pet: its fullness isn't read with the Lie Detector alarm up (the read double-clicks her): "
+                     "nothing is sent until it's cleared")
             return None
         state = _state()
         if self.clock() < state.get("retry_at", 0.0):

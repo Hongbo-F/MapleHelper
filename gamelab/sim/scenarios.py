@@ -1120,11 +1120,12 @@ def loop_tree_mp_runs_out(sim):
     return harness._only(_loop(4), (23,))(sim)
 
 
-# --- the Lie Detector during a hunt: she stops, and retreats to a safe place within 10 s (behavior.retreat) ---------
+# --- the Lie Detector during a hunt: she stops, and retreats to a safe place within her window (behavior.retreat) ----
 # The user, 2026-10-24: "just stop any in-progress hunt when this happens", "On a lie detector you should move to a safe
-# place, within 10s". The player sees it at its sighting (FakePlayer.lie_detector), as the real one's watchdog would:
-# the plan running stops then, and after it only her retreat's moves (for alarm.RETREAT_WINDOW_S) and her pet's food
-# play.
+# place, within 10s"; 2026-11-16 (decision 1): she retreats while the countdown runs, and every input stops when it runs
+# out. The player sees it at its sighting (FakePlayer.lie_detector), as the real one's watchdog would: the plan running
+# stops then, and after it only her retreat's moves play, for her window by the form seen first
+# (alarm.retreat_window_s: 9 s from the mini-game's notice), and no pet food.
 
 MOUSE_EVENTS = ("mouse", "lbutton", "rbutton")
 
@@ -1147,34 +1148,37 @@ def safe_there(sim) -> bool:
 PLAYED_ROUND_S = 1e-4  # (lie_detector) what fakes.FakePlayer rounds the times it played its keys at to
 
 
-def lie_detector(after: float, minutes: float = 5, grind: bool = False):
+def lie_detector(after: float, minutes: float = 5, grind: bool = False, form: str = "mini-game notice"):
     """The hunt loop as `tour --loop` runs it (in behavior.retreat.on_alarm; with `grind`, grinding, behavior.grind, as
-    `tour --loop --grind` does), the player seeing the Lie Detector `after` s into the run. The result: how the hunt
-    stopped (`stopped`: the alarm's message), the retreat (Retreat.record), where the world has her RETREAT_S after the
-    sighting and whether that's a safe place (`then`: at that very moment, World.call_at, whatever the retreat was
-    doing), every key and mouse event played from the sighting on (`after`: [s after it, the plan's kind, the event]),
-    and what became of a retreat's plan sent past the player's window (`late_retreat`)."""
+    `tour --loop --grind` does), the player seeing the Lie Detector `after` s into the run, `form` the form seen first
+    (by default the mini-game's notice: the commonest, 18 of the 33 alarm clips, and the shortest window, 9 s; owner
+    question 38). The result: how the hunt stopped (`stopped`: the alarm's message), the retreat (Retreat.record),
+    where the world has her at her window's end and whether that's a safe place (`then`: at that very moment,
+    World.call_at, whatever the retreat was doing), every key and mouse event played from the sighting on (`after`: [s
+    after it, the plan's kind, the event]), what became of a retreat's plan sent past the player's window
+    (`late_retreat`), the form and her window (`form`, `window`: alarm.retreat_window_s)."""
     def run(sim):
         from ..behavior.grind import Grind
         from ..behavior.hunt import Hunt
         from ..behavior.retreat import on_alarm
-        from ..control.alarm import RETREAT, RETREAT_S, RETREAT_WINDOW_S
+        from ..control.alarm import RETREAT, retreat_window_s
         tour = sim.tour_stack()
         seen = sim.clock.now + after
-        sim.player.lie_detector(seen)
+        sim.player.lie_detector(seen, form)
+        window = retreat_window_s(form)
         then = {}
 
         def look(w):
             then.update({"t": round(w.origin + w.ms / 1000 - seen, 3), "x": round(w.x, 1), "y": round(w.y, 1),
                          "platform": None if w.plat is None else w.plat.id, "mode": w.mode, "safe": safe_there(sim)})
-        sim.world.call_at(seen + RETREAT_S, look)
+        sim.world.call_at(seen + window, look)
         watch, stopped = None, None
         try:
             with on_alarm(tour.h, rng=random.Random(sim.scenario.seed)) as watch:
                 (Grind if grind else Hunt)(tour, log=sim.log).run(minutes=minutes)
         except client.LieDetectorAlarm as e:
             stopped = str(e)
-        sim.clock.sleep(max(0.0, seen + RETREAT_S + 0.1 - sim.clock.now))  # (past the tick `look` is called at)
+        sim.clock.sleep(max(0.0, seen + window + 0.1 - sim.clock.now))  # (past the tick `look` is called at)
         sim.world.advance(sim.clock.now)
         # (the player's played times are rounded to 0.1 ms, fakes.FakePlayer._schedule: one played at the sighting's
         # instant but a float's error before it reads as at it, where nothing but a retreat's plays from it on.
@@ -1182,7 +1186,7 @@ def lie_detector(after: float, minutes: float = 5, grind: bool = False):
         # tests/test_retreat.py under --slow, 2026-10-27.)
         played = sorted([round(t - seen, 3), kind, *event] for kind, events in sim.player.played.values()
                         for t, *event in events if t >= seen + PLAYED_ROUND_S / 2)
-        sim.clock.sleep(max(0.0, seen + RETREAT_WINDOW_S + 0.5 - sim.clock.now))
+        sim.clock.sleep(max(0.0, seen + window + 0.5 - sim.clock.now))
         try:
             client.submit([[0, sim.keys.left.name, "down"], [40, sim.keys.left.name, "up"]], lead_ms=0, name="late",
                           kind=RETREAT)
@@ -1190,7 +1194,8 @@ def lie_detector(after: float, minutes: float = 5, grind: bool = False):
         except client.LieDetectorAlarm as e:
             late = str(e)
         retreat = None if watch is None or watch.retreat is None else watch.retreat.record()
-        return {"stopped": stopped, "retreat": retreat, "then": then, "after": played, "late_retreat": late}
+        return {"stopped": stopped, "retreat": retreat, "then": then, "after": played, "late_retreat": late,
+                "form": form, "window": window}
     return run
 
 
@@ -1211,8 +1216,8 @@ LIE_DETECTOR_EXPECTS = (
     check("the hunt stopped at the Lie Detector",
           lambda tr: (tr["result"]["stopped"] or "").startswith("Lie Detector")),
     logs("LIE DETECTOR: retreat"),
-    check("on a safe place 10 s after the sighting", lambda tr: tr["result"]["then"]["safe"]),
-    check("there within 10 s", lambda tr: tr["result"]["retreat"]["took"] <= 10.0),
+    check("on a safe place at her window's end", lambda tr: tr["result"]["then"]["safe"]),
+    check("there within her window", lambda tr: tr["result"]["retreat"]["took"] <= tr["result"]["window"]),
     check("her moves alone after the sighting, no attack and no mouse", _moves_alone),
     check("her retreat's moves refused past the player's window",
           lambda tr: "are over" in tr["result"]["late_retreat"]))
@@ -1230,7 +1235,7 @@ def loop_tree_lie_detector(sim):
     """`tour --loop --map 10002073`, the Lie Detector seen while she hunts the floor (33): the hunt stops at once (the
     plan running cut, nothing of hers after it); the quickest of the safe platforms and safe ropes is the rope at 146
     from 32, at its safest height (attack.ropes), avoiding the monsters, her moves alone; a retreat plan past the
-    player's 12 s is refused. (From the
+    player's window is refused (the mini-game's notice seen first: 9 s since 2026-11-16, 12 before). (From the
     floor's crowd, of seeds 1-12 seen at 40, 75, 110 and 150 s on 2026-10-24, 83% were on a safe place at 10 s; from
     24, shooting 23, 47 of 48: loop_tree_lie_detector_23.) The moment is set up (2026-10-31): she starts on the floor at
     x 100 and the Lie Detector is seen 2 s into the hunt loop. Until then the hunt loop started from 28 at x 247 (as
@@ -1294,8 +1299,9 @@ _LIVE = dict(attack="choice", her=dataclasses.replace(LEVEL_25, **harness.ATTACK
 def loop_tree_lie_detector_grind(sim):
     """`tour --loop --grind --map 10002073` as it runs by default (the feed, the attack choice) from 23, as
     loop_tree_grind, the Lie Detector seen 75 s in: grinding is the hunt loop going round the map (behavior.grind.Grind,
-    a Hunt), so it stops as the hunt loop does, at the next look or plan, and she retreats to a safe place within 10 s,
-    her moves alone: on seed 1 down onto 25, a safe platform, at 5.6 s. (Of seeds 1-12, all 12 are on a safe place at
+    a Hunt), so it stops as the hunt loop does, at the next look or plan, and she retreats to a safe place within her
+    window (9 s from the mini-game's notice since 2026-11-16; the numbers below are of 10 s), her moves alone: on seed
+    1 down onto 25, a safe platform, at 5.6 s. (Of seeds 1-12, all 12 are on a safe place at
     10 s, 10 on 25 and 2 on 28; resting on 25 when it was seen, as she could until 2026-10-26, she stayed, the rest's
     next look up to 5 s after it.) (With the refill learned from what she sees, 2026-10-29: work/respawn, the grind
     before it goes otherwise: on seed 1 onto 25 at x 119, 4.9 s after the sighting, safe at 10 s.) (Seed 2 since

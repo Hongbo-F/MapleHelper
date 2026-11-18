@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "be8f1b31b3f52bf706952dfea258f02f51fc4f2d"
+  "commit": "5b843556f22626e1f1bb301e7e94540205fb115b"
  },
  "config_toml": {
   "capture.fence": true,
@@ -1233,7 +1233,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/retreat.py:129",
+   "at": "gamelab/behavior/retreat.py:139",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1247,7 +1247,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/retreat.py:138",
+   "at": "gamelab/behavior/retreat.py:148",
    "category": "tests",
    "default": true,
    "freeze": "yes",
@@ -1263,7 +1263,7 @@
    }
   },
   {
-   "at": "gamelab/behavior/retreat.py:99",
+   "at": "gamelab/behavior/retreat.py:109",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1277,7 +1277,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/retreat.py:147",
+   "at": "gamelab/behavior/retreat.py:157",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1307,7 +1307,7 @@
    }
   },
   {
-   "at": "gamelab/control/actions.py:136",
+   "at": "gamelab/control/actions.py:137",
    "category": "tests",
    "default": true,
    "freeze": "yes",
@@ -1355,7 +1355,7 @@
    }
   },
   {
-   "at": "gamelab/control/navigator.py:714",
+   "at": "gamelab/control/navigator.py:715",
    "category": "tests",
    "default": true,
    "freeze": "yes",
@@ -1371,7 +1371,7 @@
    }
   },
   {
-   "at": "gamelab/control/navigator.py:734",
+   "at": "gamelab/control/navigator.py:735",
    "category": "tests",
    "default": false,
    "freeze": "yes",
@@ -1387,7 +1387,7 @@
    }
   },
   {
-   "at": "gamelab/control/navigator.py:736",
+   "at": "gamelab/control/navigator.py:737",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1487,7 +1487,7 @@
    }
   },
   {
-   "at": "gamelab/control/navigator.py:655",
+   "at": "gamelab/control/navigator.py:656",
    "category": "sim",
    "default": true,
    "freeze": "yes",
@@ -1507,7 +1507,7 @@
    }
   },
   {
-   "at": "gamelab/control/navigator.py:696",
+   "at": "gamelab/control/navigator.py:697",
    "category": "sim",
    "default": true,
    "freeze": "yes",
@@ -1653,7 +1653,7 @@
    }
   },
   {
-   "at": "gamelab/control/navigator.py:737",
+   "at": "gamelab/control/navigator.py:738",
    "category": "tests",
    "default": false,
    "freeze": "yes",
@@ -1669,7 +1669,7 @@
    }
   },
   {
-   "at": "gamelab/control/navigator.py:723",
+   "at": "gamelab/control/navigator.py:724",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1753,7 +1753,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/control/navigator.py:741",
+   "at": "gamelab/control/navigator.py:742",
    "category": "never",
    "default": false,
    "freeze": "yes",
@@ -1890,7 +1890,7 @@
    }
   },
   {
-   "at": "gamelab/control/navigator.py:748",
+   "at": "gamelab/control/navigator.py:749",
    "category": "tests",
    "default": false,
    "freeze": "yes",
@@ -1906,7 +1906,7 @@
    }
   },
   {
-   "at": "gamelab/control/navigator.py:749",
+   "at": "gamelab/control/navigator.py:750",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1998,7 +1998,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/control/player.py:87",
+   "at": "gamelab/control/player.py:100",
    "category": "tests",
    "default": true,
    "freeze": "yes",
@@ -2663,7 +2663,7 @@
    }
   },
   {
-   "at": "gamelab/sim/fakes.py:394",
+   "at": "gamelab/sim/fakes.py:396",
    "category": "tests",
    "default": true,
    "freeze": "n/a",

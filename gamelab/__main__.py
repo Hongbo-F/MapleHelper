@@ -1366,8 +1366,8 @@ def cmd_pet(args) -> int:
     """Her pet kept fed (behavior.pet): its fullness followed in time and a food given when it's low, read once off her
     Character Info to start from (or now, with --read); with --every, followed every that many minutes until stopped,
     counting only time the game window is there. Keys: pet food; for a read Esc and a double-click on her. With the Lie
-    Detector alarm up it goes on: the food by the fullness followed (the player takes it then), no read until the alarm
-    is cleared; a food the player refuses or doesn't answer (it isn't running) is tried again at the next follow. Its
+    Detector alarm up it sends nothing (decision 1, 2026-11-16): the fullness followed, no food and no read until it's
+    cleared; a food the player refuses or doesn't answer (it isn't running) is tried again at the next follow. Its
     looks and panels are the perception service's frames (it sends keys, but doesn't hunt: the service keeps its idle
     pace for it). With --every and no game running it waits for the game (the babysitter restarted it every 5 s); and
     while the client is another size, not calibrated at its size, or the game draws off it, it waits too, sending
@@ -1420,7 +1420,7 @@ def cmd_pet(args) -> int:
         _pet_keys(hunter)
         try:
             level = hunter.pet.tend(present=present)
-        except client.PlayerError as e:  # the alarm's limits, the player stopped: the food goes again next time
+        except client.PlayerError as e:  # refused (the alarm come meanwhile), the player stopped: again next time
             _log(f"pet: no food given ({type(e).__name__}: {e}); tried again at the next follow")
         else:
             print(f"pet fullness: {'not known' if level is None else f'about {level:.0f}'}"
@@ -3470,7 +3470,8 @@ def main(argv=None) -> int:
     except client.LieDetectorAlarm as e:
         _hunt_over()
         print(f"LIE DETECTOR: {e}. gamelab stopped all input (a running player stays up, locked, recording it; it "
-              "takes only her pet's food, and a hunt's retreat to a safe place in the first 12 s).\n"
+              "takes only a hunt's retreat to a safe place, until a second before the countdown runs out or the "
+              "test shows).\n"
               "Answer it in the game yourself. Once it has been off the screen for a minute, run "
               "`python -m gamelab clear-alarm`, then start the player again.")
         return LIE_DETECTOR_EXIT

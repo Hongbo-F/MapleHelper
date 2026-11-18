@@ -3,8 +3,9 @@ back), walking, picking up and potions. Actions keeps which way she faces and wh
 attack lock ends; it never decides anything (attack and behavior do).
 
 Every plan goes through `send`, blocking until the player has run it, except the navigator's chains
-(control.navigator), which are queued with client.send. With the Lie Detector alarm up the player takes only two kinds
-of plan (control.alarm): her pet's food (feed_pet's), and her retreat's moves (`moves_only`'s, behavior.retreat).
+(control.navigator), which are queued with client.send. With the Lie Detector alarm up the player takes only one kind
+of hers (control.alarm), for her window: her retreat's moves (`moves_only`'s, behavior.retreat); her pet's food is a
+plan as any since 2026-11-16 (none goes with the alarm up).
 
 Which way she faces is known two ways: by her keys (`facing`: the way her plans last turned her or threw, unknown
 after a move), and off a look's frame (perception.heading, which the hunter passes on: `see`). Whether a throw taps the
@@ -32,7 +33,7 @@ from ..motion.physics import (AIR_TURN_ATTACK_MS, AIR_TURN_MS, BLIND_ENDS_MS, FO
                               KICK_JUMPS, hold_ms)
 from ..screen import STRETCHED_CLIENT
 from . import client
-from .alarm import PET_FOOD, RETREAT
+from .alarm import RETREAT
 
 TAP_MS = 40          # a key tap: released this long after it's pressed
 TURN_SETTLE_MS = 30  # after the arrow tap that turns her, before the next key
@@ -618,12 +619,12 @@ class Actions:
         return True
 
     def feed_pet(self) -> bool:
-        """Feed her pet (it drinks her potions for her); False if no pet food key is bound. A plan of kind
-        alarm.PET_FOOD: the player takes it with the Lie Detector alarm up too (a few a minute)."""
+        """Feed her pet (it drinks her potions for her); False if no pet food key is bound. A plan of no kind: with the
+        Lie Detector alarm up it's refused, as any (decision 1, 2026-11-16: no pet food under the alarm)."""
         if self.keys.pet_food is None:
             return False
         self.wait_lock()
-        self.play(tap(0, self.keys.pet_food.name), "pet_food", kind=PET_FOOD)
+        self.play(tap(0, self.keys.pet_food.name), "pet_food")
         return True
 
     def nudge_mouse(self, client: tuple[int, int] = STRETCHED_CLIENT) -> None:

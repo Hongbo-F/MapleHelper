@@ -25,8 +25,9 @@ AGAIN_S later, and then waits for the user, as before; HOURLY tries an hour at m
 still (Senses.regain) makes its tries there; any other command's looks wait for its first try (`pending`).
 
 No Alt+Enter goes out while the Lie Detector alarm is up (said, and the command goes on as the alarm has it: a hunt's
-next plan or look raises it and she retreats, the pet goes on feeding) or the Lie Detector is on the game's screen:
-it's looked for before each Alt+Enter on the perception service's picture of the client at whatever size
+next plan or look raises it and she retreats, and nothing feeds her pet: decision 1, PetCare.tend sends nothing until
+it's cleared) or the Lie Detector is on the game's screen: it's looked for before each Alt+Enter on the perception
+service's picture of the client at whatever size
 (`lie_detector_sighting`), and seen there the alarm is raised as the player's watchdog raises it (control.alarm: the
 alarm file, its screenshot, the page), for every command to refuse and a hunt to retreat. That look is the guard at
 another size: the player's watchdog saw the Lie Detector only at 1366x768 and 1920x1080 (the saved screens stretched to

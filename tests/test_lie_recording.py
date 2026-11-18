@@ -790,6 +790,73 @@ def test_an_alarm_file_that_couldnt_be_written_keeps_the_player_locked(tmp_path,
     assert any("couldn't be written: locked until it's stopped" in m for m in said)
 
 
+class Warned(Spotter):
+    """Spotter, its kind 4 the mini-game's notice (a warning: her window, 9 s), as the player's watchdog names it (no
+    `seen_as` or `test_on`: by the best name, and any form but a warning a test)."""
+
+    def scores(self, frame):
+        kind = int(frame[0, 0, 1])
+        return {**GONE, "mini-game notice": 1.2} if kind == 4 else FORMS[kind]
+
+
+def _warned_dog(tmp_path, screen):
+    """A watchdog with the alarm the player has (player.Alarm), raised as the player raises it (alarm.raise_alarm, by
+    its default on_alarm), on `screen`, its spotter Warned."""
+    flag, said = player_mod.Alarm(), []
+    dog = Watchdog("MapleStory", flag, spotter=Warned(), grab=screen, folder=tmp_path / "lie_detector",
+                   log=said.append, end_s=1.0, cap_s=60.0)
+    return dog, flag, said
+
+
+def test_the_alarm_record_has_its_form_seen_first_window_and_forms(tmp_path, alarm_file, pages):
+    """The alarm file (alarm.raise_alarm, by the watchdog) says the form seen first (`seen_first`), her retreat's window
+    from `at` (`retreat_s`: the notice's 9 s, seen after 2 s of frames) and the forms seen in the cycle (`forms`), so
+    whoever reads it (client.alarm_retreat, the agent) has her window when the player's refusal doesn't carry it; the
+    player's alarm has the same window (Alarm.open). Written whole (os.replace): no file of its own left beside it."""
+    screen = Screen()
+    dog, flag, said = _warned_dog(tmp_path, screen)
+    t = play(dog, screen, [0] * 8 + [4])
+    info = json.loads(alarm_file.read_text(encoding="utf-8"))
+    assert {k: info[k] for k in ("reason", "form", "seen_first", "retreat_s", "forms")} == {
+        "reason": "lie_detector", "form": "mini-game notice", "seen_first": "mini-game notice", "retreat_s": 9.0,
+        "forms": ["mini-game notice"]}
+    assert flag.is_set() and flag.seen_first == "mini-game notice" and 8.5 < flag.retreat_left()[0] <= 9.0
+    assert pages == ["MapleStory Lie Detector mini-game in 10 s"]
+    age, window, first = client.alarm_retreat()
+    assert 0 <= age < 2.0 and (window, first) == (9.0, "mini-game notice")
+    assert not list(tmp_path.glob("*.tmp")) and any("for 9 s, the mini-game notice seen first" in m for m in said)
+    play(dog, screen, [0] * 6, t)
+    dog.recording is None or dog.recording.finish("stopped")
+
+
+def test_a_new_form_in_the_cycle_rewrites_the_alarms_forms(tmp_path, alarm_file, pages):
+    """Each form new to the cycle goes into the alarm file's `forms` (alarm.update_alarm), the rest of it as it was (its
+    `at`, `time`, `seen_first`, `retreat_s`): whoever reads it sees the test come, then the Truth Booth (conflict 1).
+    The test closes her window too (Alarm.closed). A file a person cleared isn't written again by it, and one that
+    can't be read as an alarm's isn't overwritten."""
+    screen = Screen()
+    dog, flag, said = _warned_dog(tmp_path, screen)
+    t = play(dog, screen, [0] * 8 + [4, 4])
+    first = json.loads(alarm_file.read_text(encoding="utf-8"))
+    assert first["forms"] == ["mini-game notice"] and not flag.closed.is_set()
+    t = play(dog, screen, [2, 2], t)  # the board: a test
+    then = json.loads(alarm_file.read_text(encoding="utf-8"))
+    assert then["forms"] == ["mini-game", "mini-game notice"] and flag.closed.is_set()
+    assert {k: v for k, v in then.items() if k != "forms"} == {k: v for k, v in first.items() if k != "forms"}
+    assert flag.retreat_left() == (0.0, "the mini-game is on screen: nothing goes")
+    assert sum("the Lie Detector's test is on screen (mini-game)" in m for m in said) == 1
+    t = play(dog, screen, [3], t)  # the Truth Booth
+    assert json.loads(alarm_file.read_text(encoding="utf-8"))["forms"] == ["mini-game", "mini-game notice",
+                                                                            "truth booth"]
+    assert not list(tmp_path.glob("*.tmp"))
+    alarm.clear_alarm()
+    assert alarm.update_alarm(forms=["x"]) is None and not alarm_file.exists()
+    alarm_file.write_text("{not json", encoding="utf-8")
+    assert alarm.update_alarm(forms=["x"]) is None and alarm_file.read_text(encoding="utf-8") == "{not json"
+    alarm_file.unlink()
+    dog.recording is None or dog.recording.finish("stopped")
+
+
 def fake_lab(tmp_path, monkeypatch, screen, end_s=0.4, cap_s=60.0, keys=None):
     """serve() with everything outside faked: the lab in tmp_path (the inbox and outbox the client's, as
     tests/conftest.py points them), the game a fake screen, the config made up (her keys `keys`)."""
@@ -909,28 +976,49 @@ def test_the_served_player_carries_on_after_an_answered_lie_detector(tmp_path, m
         served.stop()
 
 
-def test_with_the_alarm_up_the_served_player_takes_her_pet_food_and_nothing_else(tmp_path, monkeypatch, alarm_file,
-                                                                                pages):
-    """The user, 2026-10-24: "don't block pet feeding". From the sighting a tap of her pet food key goes (a plan of
-    kind pet_food, from the client), and nothing else: not the pet food key with another, not a hunt's plan."""
+def test_with_the_alarm_up_the_served_player_takes_no_pet_food_and_nothing_else(tmp_path, monkeypatch, alarm_file,
+                                                                               pages):
+    """Decision 1 (the user, 2026-11-16, superseding 2026-10-24's "don't block pet feeding"): from the sighting no pet
+    food goes, its old kind refused by the client (ValueError), a food of no kind refused as any plan, by the client and
+    by the player past it; nor anything else, a hunt's plan. Its first log line says her window by the form seen first,
+    and no pet food; a refusal carries her window (`alarm`)."""
     from test_alarm import _keys, _tap
     sent = []
     monkeypatch.setattr(player_mod.win32, "send_key", lambda key, down: sent.append((key.name, down)))
     screen = Screen()
     served = Served(tmp_path, monkeypatch, screen, keys=_keys())
     try:
-        assert "with it seen: a tap of 'u' for her pet, 3 a minute, and her retreat's moves for 12 s" in served.log()
+        assert ("with it seen: her retreat's moves, and the Lie Detector cursor's two forms and the pass's OK, until "
+                "her window's end (9 s after the mini-game notice, 14 s after the countdown box, 27 s after the quiz "
+                "warning; none after a test seen first) or a test on screen, then nothing; no pet food") in served.log()
         screen.kind = 1
         served.wait_for(alarm_file.exists)
-        assert "error" not in client.submit(_tap("u"), name="pet_food", kind="pet_food", focus=False, timeout=5)
-        with pytest.raises(client.LieDetectorAlarm, match="one tap of 'u' within 200 ms and nothing else"):
-            client.submit(_tap("u") + _tap("ctrl", 100), name="pet_food", kind="pet_food", focus=False, timeout=5)
-        with pytest.raises(client.LieDetectorAlarm):  # a hunt's plan: refused here already, as before
-            client.submit(_tap("ctrl"), name="throw", focus=False, timeout=5)
-        assert served.plan("raw")["error"] == LIE_DETECTOR_ERROR  # and by the player, past the client's check
-        assert sent == [("u", True), ("u", False)]
-        assert "Lie Detector alarm up: her pet's food" in served.log()
-        assert "Lie Detector alarm up: refused" in served.log()
+        with pytest.raises(ValueError, match="no plan kind 'pet_food'"):
+            client.submit(_tap("u"), name="pet_food", kind="pet_food", focus=False, timeout=5)
+        for name, events in (("pet_food", _tap("u")), ("throw", _tap("ctrl"))):  # (refused here already)
+            with pytest.raises(client.LieDetectorAlarm):
+                client.submit(events, name=name, focus=False, timeout=5)
+        raw = served.plan("raw")  # and by the player, past the client's check
+        assert raw["error"] == LIE_DETECTOR_ERROR and raw["alarm"]["seen_first"] == "countdown"
+        assert sent == [] and "her pet's food" not in served.log()
+    finally:
+        served.stop()
+
+
+def test_the_served_player_says_at_its_start_whose_keys_her_moves_are_on(tmp_path, monkeypatch, alarm_file):
+    """Her keys followed (the alarm keys file, alarm.AlarmKeys): read as the player starts, said then (its own line),
+    and its first line says her moves are on the file's keys, not config.toml's (the review of C18: the read had gone
+    with the pet food's words, and the line said config.toml's whatever the file held)."""
+    from test_alarm import _keys
+    keys_file = tmp_path / "alarm_keys.json"
+    keys_file.write_text(json.dumps({"keys": {"jump": "c"}}), encoding="utf-8")
+    monkeypatch.setattr(player_mod, "ALARM_KEYS", keys_file)
+    served = Served(tmp_path, monkeypatch, Screen(), keys=_keys())
+    try:
+        log = served.log()
+        read = log.index("her keys for the alarm from alarm_keys.json: left left, right right, jump c, up up, "
+                         "down down")
+        assert read < log.index("player started") and "her keys for her moves alarm_keys.json's, as followed" in log
     finally:
         served.stop()
 

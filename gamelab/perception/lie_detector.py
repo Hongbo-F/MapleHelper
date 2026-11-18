@@ -15,8 +15,13 @@ It comes in more than one form, and each is recognized:
 - the Truth Booth itself (where a failed test sends her), by its "Time Left" clock and the Maple Administrator's
   name tag under it, both at once: the clock alone is every timed map's (2026-10-31 23:58, the Kerning party quest's
   first stage scored 1.02 on it and raised the alarm as the Truth Booth).
-The notice and the quiz's warning are matched so that the hunt stops, and she retreats, before the
-test begins. Never try to answer it automatically: a person has to.
+The notice, the quiz's warning and the countdown's box (the countdown's yellow title in a box at the right, 15 s before
+its window) are matched so that the hunt stops, and she retreats, before the test begins: the warnings (WARNINGS),
+measured 10, 30 and 15 s before their tests on the alarm clips of 2026-10-26 to 11-05 (control.alarm.WARNING_LEAD_S).
+The spotter names the countdown "countdown" at either of its places; the player's watchdog tells the box from the window
+by where its title shows (`countdown_at`, `seen_as`, `test_on`), and the board from the notice, whose portrait and title
+the board's template matches at 1 or more on a 1920x1080 frame, by where it shows (`board_at`): her retreat's window
+goes by the form seen first, and closes when a test shows. Never try to answer it automatically: a person has to.
 
 Each form has always shown at one place (PLACES), and the player's watchdog looks 4 times a second: most of its looks
 match each form only around its places (`near`, 11 ms of CPU at 1366x768), every WHOLE_EVERY-th the whole frame
@@ -117,7 +122,15 @@ CLOCK_MATCH = 0.8
 # every 2nd frame of the 15 Lie Detector clips of 2026-10-26 to 30 (lab/alarm_clips, 1366x768): the board on every
 # frame `near` saw it on (11 clips), the countdown's window from its window on (4: not its box before it), none of the
 # notices; on every 3rd frame of the live clip of 17:54:33, nothing (D:/MapleHelper-scratch/carried/ad/fix/scan_ld.py).
+# The box and the window apart (`countdown_at`): on all 13 countdown clips of 2026-10-26 to 11-05 the box came first,
+# 14.96-15.07 s before the window's first frame, and its last frame came about 0.06 s before it.
 OVER_PLAY = {"countdown": PLACES["countdown"][0], "mini-game": PLACES["mini-game"][0], "quiz": PLACES["quiz"][0]}
+# The countdown's box, the form seen first as the player's watchdog names it (`seen_as`), and the warnings: the forms
+# that come before their test, the mini-game's notice 10 s before its board, the quiz's warning 30 s before the quiz,
+# the countdown's box 15 s before its window (control.alarm.WARNING_LEAD_S, keyed alike). Any other form seen is a test
+# (`test_on`): the board, the quiz, the countdown's window, the Truth Booth.
+COUNTDOWN_BOX = "countdown box"
+WARNINGS = ("mini-game notice", "quiz warning", COUNTDOWN_BOX)
 # The watchdog's every this many looks is of the whole frame (`scores`): a form somewhere else is seen within that many
 # looks (2 s at 4 a second; the notice comes 10 s before the mini-game, the quiz's warning 30 s before the quiz). At 4
 # looks a second on the saved hunt frames, 35 ms of CPU a look against 151 for the whole frame's every time: 0.14 cores
@@ -267,6 +280,84 @@ class LieDetectorSpotter:
             if float(cv2.matchTemplate(gray[rows, cols], template, cv2.TM_CCOEFF_NORMED).max()) >= threshold:
                 return name
         return None
+
+    def countdown_at(self, frame: np.ndarray) -> str | None:
+        """Where the countdown's yellow title shows on this frame of the game's own size (NATIVE_FRAME) or the
+        templates', matched within NEAR_MARGIN of each of its PLACES apart (as `near` does, keeping only the better):
+        "window" at its window's place (the first: the Violetta test, over the play area), "box" at its box's alone
+        (the second, at the right: the warning that comes 15 s before it); None at neither, and at any other size (its
+        places not known there). About 3-4 ms: the frame stretched once, two crops' yellow."""
+        if (frame.shape[1], frame.shape[0]) not in (NATIVE_FRAME, TEMPLATE_FRAME):
+            return None
+        frame = self._stretched(frame)
+        th, tw = self.template.shape
+        for name, place in zip(("window", "box"), PLACES["countdown"]):
+            rows, cols = _box(place, (tw, th), TEMPLATE_FRAME, NEAR_MARGIN)
+            if self._yellow_title(frame[rows, cols]) >= THRESHOLD:
+                return name
+        return None
+
+    def seen_as(self, frame: np.ndarray, scores: dict[str, float]) -> str | None:
+        """The form a look's `scores` (`scores` or `near` of `frame`) see best, at 1 or more, by its name, the countdown
+        at its box's place alone (`countdown_at`) as COUNTDOWN_BOX: the form a cycle was first seen as, which her
+        retreat's window goes by (control.alarm.retreat_window_s). None if none is seen. The countdown anywhere else,
+        or on a frame of another size, is its window: a test, no window (fail safe)."""
+        if not scores or max(scores.values()) < 1:
+            return None
+        best = max(scores, key=scores.get)
+        return COUNTDOWN_BOX if best == "countdown" and self.countdown_at(frame) == "box" else best
+
+    def board_at(self, frame: np.ndarray) -> bool | None:
+        """Whether the mini-game's board is seen at its place (PLACES["mini-game"]) on this frame of the game's own size
+        (NATIVE_FRAME) or the templates', matched within NEAR_MARGIN of it as `near` matches it there; None on a frame
+        of any other size (its place not known there)."""
+        if (frame.shape[1], frame.shape[0]) not in (NATIVE_FRAME, TEMPLATE_FRAME):
+            return None
+        gray = self._halved(self._stretched(frame))
+        template, threshold = self.half["mini-game"]
+        half = (TEMPLATE_FRAME[0] // 2, TEMPLATE_FRAME[1] // 2)
+        for x, y in PLACES["mini-game"]:
+            rows, cols = _box((x // 2, y // 2), template.shape[::-1], half, NEAR_MARGIN // 2)
+            if float(cv2.matchTemplate(gray[rows, cols], template, cv2.TM_CCOEFF_NORMED).max()) >= threshold:
+                return True
+        return False
+
+    def test_on(self, frame: np.ndarray, scores: dict[str, float]) -> str | None:
+        """The first form a look's `scores` (`scores` or `near` of `frame`) see at 1 or more that's a test, not a
+        warning (WARNINGS): the board, the quiz, the Truth Booth, or the countdown unless its title is at its box's
+        place alone (`countdown_at`; anywhere else, or on a frame of another size, it counts: fail safe). The board
+        counts unless the notice outscores it off the board's place (`board_at`): its template is the portrait and
+        title the notice shows too, and the 1920x1080 notices score 1.00-1.01 on it over the whole frame (the notice's
+        own 1.11; 0.93 at 1366x768), 0.00-0.23 at the board's place; a board drawn off its place outscores the notice
+        (1.16 against 0.89; 1.25 at its place), and on a frame of another size it counts (fail safe). None if no test
+        is on screen. The player's watchdog closes her retreat's window at the first look it names one."""
+        box = None
+        for name, score in scores.items():
+            if score < 1 or name in WARNINGS:
+                continue
+            if name == "countdown":
+                if box is None:
+                    box = self.countdown_at(frame) == "box"
+                if box:
+                    continue
+            if name == "mini-game" and self._the_notice_s(frame, scores, score):
+                continue  # (the notice: its portrait and title)
+            return name
+        return None
+
+    def forms_on(self, frame: np.ndarray, scores: dict[str, float]) -> list[str]:
+        """The forms a look's `scores` (`scores` or `near` of `frame`) see at 1 or more, by their names, but the board
+        where it's the notice's portrait and title (the notice outscoring it off the board's place, as `test_on` has
+        it): the forms the player's watchdog puts into the alarm file (`forms`), so whoever reads it sees the board only
+        once it shows (the second review of C18: the 1920x1080 notices had it there from their first look)."""
+        return [name for name, score in scores.items()
+                if score >= 1 and not (name == "mini-game" and self._the_notice_s(frame, scores, score))]
+
+    def _the_notice_s(self, frame: np.ndarray, scores: dict[str, float], score: float) -> bool:
+        """Whether the board's `score` on `frame` is the notice's portrait and title: the notice outscoring it, and the
+        board not at its place (`board_at` False; on a frame of another size, where its place isn't known, it's the
+        board)."""
+        return scores.get("mini-game notice", 0.0) > score and self.board_at(frame) is False
 
     def _stretched(self, frame: np.ndarray) -> np.ndarray:
         """A frame of the game's own size (NATIVE_FRAME) stretched to TEMPLATE_FRAME (into `_kept`'s picture); any

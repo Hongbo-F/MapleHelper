@@ -1268,7 +1268,7 @@ class Hunter:
         """Follow her pet's fullness and give it a food when it's low (behavior.pet.PetCare.tend); never read yet, it's
         read first, but only with no monster within PET_CLEAR of her in look `s` (the read takes a few s). True if
         its fullness is known. Nothing without a pet food key. Not with the Lie Detector alarm up: her pet's care is the
-        hunt's, which stops there (client.LieDetectorAlarm; the pet babysitter, `pet --every`, goes on feeding it)."""
+        hunt's, which stops there (client.LieDetectorAlarm), and nothing feeds it with the alarm up (PetCare.tend)."""
         client.check_alarm()
         clear = s is None or s.where is None or not any(
             abs(m.x - s.where.x) < PET_CLEAR and abs(m.y - s.where.y) < 120 for m in s.monsters)

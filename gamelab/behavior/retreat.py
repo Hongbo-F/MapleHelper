@@ -1,6 +1,10 @@
-"""On the Lie Detector, away to a safe place within 10 s. The user, 2026-10-24, after one failed over Chrome Remote
-Desktop's lag while a hunt went on around her: "just stop any in-progress hunt when this happens", then "On a lie
-detector you should move to a safe place, within 10s". And at the stops that end a hunt for whoever is at the PC to put
+"""On the Lie Detector, away to a safe place while its countdown runs. The user, 2026-10-24, after one failed over
+Chrome Remote Desktop's lag while a hunt went on around her: "just stop any in-progress hunt when this happens", then
+"On a lie detector you should move to a safe place, within 10s"; and 2026-11-16 (decision 1): she retreats while the
+countdown runs, and every input stops when it runs out or the test shows. Her window (`lie_detector_window`) is the
+player's, by the form seen first (control.alarm.retreat_window_s): 9 s from the mini-game's notice, 14 from the
+Violetta countdown's box, 27 from the image quiz's warning, none from a test seen first. And at the stops that end a
+hunt for whoever is at the PC to put
 right (behavior.safety.HuntStop: the safety stop, her HP staying low, her pet's potions not keeping her up; out of
 darts, behavior.darts), the same way, from the stop; then whoever is at the PC is paged, and out of darts the rolling
 recording's last minutes are saved (`on_alarm`).
@@ -12,8 +16,8 @@ retreat runs there, and the alarm goes on: the command stops (exit code 3) as be
 her: the player only raises the alarm and records, as before (it knows neither the map nor where she is).
 
 Where to (`choose`; the user, 2026-11-05: "you should have gone to safe platform or rope upon stop, on lie detector, on
-hp safety trigger"): of the places she gets to in the time she has (Why.seconds: RETREAT_S, alarm.RETREAT_S, 10 s, of the
-sighting on the Lie Detector; STOP_S from a stop, nothing else limiting it), by the route planner's time (motion.route.
+hp safety trigger"): of the places she gets to in the time she has (Why.seconds: her window from the sighting on the
+Lie Detector; STOP_S from a stop, nothing else limiting it), by the route planner's time (motion.route.
 Planner) stretched for her looks and stops on the way (`trip_s`): the quickest of the safe platforms (`wholly_safe`:
 no monster can touch her anywhere on it) and the ropes she's safe on (positioning's rope model, attack.ropes: from any
 platform she gets to, at its safest height, and no monster of any kind reaches her there, `ROPE_SAFE`: the model says,
@@ -39,14 +43,16 @@ player up), ends at her next look, glance or plan once its `Cancel` is set, and 
 
 How: her moves alone, as the navigator plans them keeping clear of monsters (navigator.AVOID: never a fight; the
 quickest way; a monster in the way of a move waited out where she can stand, or gone round, as on any trip), its plans of
-kind alarm.RETREAT, which the player takes for alarm.RETREAT_WINDOW_S (12 s) after the sighting and cuts there: her arrows,
-jump, up and down (Actions.moves_only: no attack, pick-up or pet food), every key let go by a plan's end, and no mouse
+kind alarm.RETREAT, which the player takes for her window after the sighting and cuts there (or once the test
+shows): her arrows, jump, up and down (Actions.moves_only: no attack, pick-up or pet food), every key let go by a
+plan's end, and no mouse
 (whoever is at the PC may be answering the Lie Detector with it: the mover's nudge of the mouse sends nothing). A go
 knocked back, or a rope missed, is followed by another from where she is (TRIES) while there's time. No potion or pet
-food on the way: her pet's care stops with the hunt (the pet babysitter, `pet --every`, goes on). The log and the
-telemetry ('retreat' events) say where, why and how long it took.
+food on the way: her pet's care stops with the hunt, and nothing feeds her pet with the alarm up (behavior.pet). The log
+and the telemetry ('retreat' events) say where, why and how long it took.
 
-In the simulator (Tree Dungeon, the hunt loop, the Lie Detector at 40, 75, 110 or 150 s): shooting 23 from 24, as live,
+In the simulator (Tree Dungeon, the hunt loop, the Lie Detector at 40, 75, 110 or 150 s; until 2026-11-16 with 10 s, as
+these numbers were measured, since with the notice's 9: tests/test_retreat.py): shooting 23 from 24, as live,
 47 of 48 runs (seeds 1-12) are on a safe place 10 s after the sighting (onto 25, 2.3 s at the median); hunting the
 whole map, mostly its floor (33) among its Green Mushrooms, with her looks from the feed as `tour --loop` takes them by
 default, 24 of 29 (seeds 1-8, 2026-10-25), the rest short of one in the time (the safest place within reach) or off the
@@ -61,6 +67,7 @@ the order before 2026-11-05 (25 was a safe place then; now 26 or a rope): the nu
 parks.
 """
 
+import dataclasses
 import json
 import math
 import os
@@ -76,7 +83,7 @@ from ..attack import ropes as rope_model  # (the module: `ropes` here says wheth
 from ..attack.danger import every_kind
 from ..attack.ropes import Refuge
 from ..control import alarm, client
-from ..control.alarm import RETREAT_S, RETREAT_WINDOW_S
+from ..control.alarm import retreat_over
 from ..control.mover import HANG_TOLERANCE, ON_ROPE_X
 from ..control import navigator as navigation
 from ..control.navigator import AVOID, Navigator
@@ -94,6 +101,9 @@ ROPE_SAFE = 0.0     # a rope she's safe on: nothing of any kind reaches her ther
 STOP_S = 60.0       # s a stop's retreat has (a stop's, not the Lie Detector's: no player's window to meet; her safe place
                     # however far, her trips watched and retried on the way)
 STOP_TRIES = 12     # ... goes at most: from wherever a go left her
+KEY_CHECK_S = 10.0  # s a key check's retreat has from the doubt to get her to a platform, and ...
+KEY_CHECK_WINDOW_S = 12.0  # ... her trips are cut this long after it: the Lie Detector's 10 and 12 s until 2026-11-16,
+                           # Why's defaults, kept for the key check (owner question 41: its four goldens unchanged)
 PARK_S = 180.0      # s a park has (`park`, a stop asked for), and ...
 PARK_TRIES = 30     # ... goes at most: knocked back or blocked, again from where she is, however far
 ROPES = True        # a rope will do, for any retreat or park but a key check's, where she's on one already too (she may hang
@@ -120,7 +130,7 @@ ROPE_STILL_S = 1.0    # ... looked for this long at most
 # the evade step goes with them (control.navigator.EVADE: a refuge where a monster is in the way of a move she can't
 # wait for, the contact rule, ways around, the watched mover), and besides: its chains keep clear of the monster that
 # touched her last (Navigator.go's `toucher`: TOUCHER_S, a stand-in at her x where the look has none by her); the evade
-# step's budget is the time the retreat has left (a stop's: to the player's window, RETREAT_WINDOW_S; the Lie Detector's
+# step's budget is the time the retreat has left (a stop's: to its window, Why.window; the Lie Detector's
 # EVADE_S at most), and after a stop she waits at a refuge rather than go past a monster while one is there (no bound on
 # a refuge move's detour, no pass for the trip's deadline: a refuge that stays safe is a safe place); her looks and
 # chains keep clear of what her memory has too (the hunter's), and the refuges' ties go by her danger model. `choose`
@@ -280,21 +290,66 @@ class Why:
     label: str  # the log's
     event: str  # the telemetry's
     after: str  # "N s <after>"
-    seconds: float = RETREAT_S  # s from `seen` it has to get there, and ...
-    window: float = RETREAT_WINDOW_S  # ... her trips are cut this long after it (the player's, on the Lie Detector)
+    seconds: float = KEY_CHECK_S  # s from `seen` it has to get there, and ...
+    window: float = KEY_CHECK_WINDOW_S  # ... her trips are cut this long after it (the player's, on the Lie Detector)
     tries: int = TRIES  # goes at most
     ropes: bool = ROPES  # a rope will do
     park: bool = False  # to `park_place`, with a sure look to set off from
     kind: str = "stop"  # what it is, whatever its numbers: "lie_detector", "key_check", "stop" (a stop's: the safety
                         # stop, out of darts) or "park" (a park's, `park` set)
+    form: str | None = None  # the Lie Detector's: the form seen first, its window's (lie_detector_terms), its log's
+    closed: bool = False  # the Lie Detector's: her window closed already, its test on screen (none left): its log's
 
 
-LIE_DETECTOR = Why("LIE DETECTOR", "Lie Detector", "after it was seen", kind="lie_detector")
+# The Lie Detector's, with the mini-game's notice's 9 s window: for whoever calls it so. Her retreat from a sighting
+# takes the player's window instead (lie_detector_terms, lie_detector_window).
+LIE_DETECTOR = Why("LIE DETECTOR", "Lie Detector", "after it was seen", alarm.retreat_window_s("mini-game notice"),
+                   alarm.retreat_window_s("mini-game notice"), kind="lie_detector")
 SAFETY = Why(SafetyStop.label, SafetyStop.title, "after the stop", STOP_S, STOP_S, STOP_TRIES, kind="stop")
 # Before the key check that follows a doubt of her regular attack's key (behavior.keycheck: a monster near her, the game's
 # KEY BINDINGS window is opened from a safe place)
 KEY_CHECK = Why("KEY CHECK", "Key check", "after the doubt", ropes=False, kind="key_check")
 PARK = Why("PARK", "Park", "after it began", PARK_S, PARK_S, PARK_TRIES, park=True, kind="park")
+WINDOW_POLL_S = 0.05  # (lie_detector_window) the alarm file looked for this often while it isn't written yet
+# Why she has no time at all once the player has closed her window, its test on screen (Why.closed: the refusal's), in
+# place of alarm.retreat_over's words for a window of 0 s (a test seen first, or a warning seen with its time not known)
+CLOSED = "the Lie Detector's test is on screen: no retreat"
+
+
+def lie_detector_terms(window_s: float, form: str | None = None, closed: bool = False) -> Why:
+    """The Lie Detector's terms with its window: `window_s` s from the sighting (the player's, by the form seen first,
+    `form`) to get her there, her trips cut there too; `closed`: none, its test on screen already (its log says so)."""
+    window_s = 0.0 if closed else window_s
+    return dataclasses.replace(LIE_DETECTOR, seconds=window_s, window=window_s, form=form, closed=closed)
+
+
+def lie_detector_window(alarm: dict | None = None,
+                        poll_s: float = 0.5) -> tuple[float, float, str | None, bool] | None:
+    """Her retreat's window on the Lie Detector as the player has it: (when it was seen, on this process's
+    time.monotonic; how many s from then the player takes her retreat's moves, 0: none; the form seen first; whether a
+    test on screen has closed it already, so none: the refusal's `closed`). The first of: the refusal's (`alarm`:
+    client.LieDetectorAlarm.alarm, control.player.Alarm.payload: the player's own clock, there before the alarm file
+    is written; 0 once a test is on screen), the alarm file's (client.alarm_retreat), or the file's once it's written
+    or can be read whole, looked for every WINDOW_POLL_S for up to `poll_s`. None if none of them says (fail closed: a
+    file not there yet, or one Windows won't let be read as it's put in its place, never makes a window of 0 s, nor a
+    full one counted from now). Four values, the plan's three and `closed`: her terms are lie_detector_terms(window_s,
+    form, closed), as `retreat` builds them, so a retreat with no time left says why (a test on screen, a test seen
+    first, a warning whose time isn't known), not only that it's too late."""
+    if isinstance(alarm, dict) and isinstance(alarm.get("age"), (int, float)):
+        closed = bool(alarm.get("closed"))
+        window = alarm.get("retreat_s")
+        window = float(window) if isinstance(window, (int, float)) and window > 0 and not closed else 0.0
+        form = alarm.get("seen_first")
+        return time.monotonic() - alarm["age"], window, form if isinstance(form, str) else None, closed
+    end = time.monotonic() + poll_s
+    while True:
+        got = client.alarm_retreat()
+        if got is not None:
+            age, window, form = got
+            return time.monotonic() - age, window, form, False
+        if time.monotonic() >= end:
+            return None
+        time.sleep(WINDOW_POLL_S)
 
 
 def why_of(stop: HuntStop) -> Why:
@@ -317,9 +372,9 @@ def on_alarm(h, log: Callable[[str], None] | None = None, rng: random.Random | N
     h.stoppable = True  # (`gamelab stop`: Hunter._stop_now)
     try:
         yield watch
-    except client.LieDetectorAlarm:
-        try:
-            watch.retreat = retreat(h, log, rng)
+    except client.LieDetectorAlarm as e:
+        try:  # (her window from the refusal's payload, if it carried one: the alarm file may not be written yet)
+            watch.retreat = retreat(h, log, rng, alarm=getattr(e, "alarm", None))
         except Exception as e:  # the alarm is what the command stops on
             (log or h.log)(f"retreat: failed ({type(e).__name__}: {e})")
         finally:
@@ -344,11 +399,21 @@ def on_alarm(h, log: Callable[[str], None] | None = None, rng: random.Random | N
         raise
 
 
-def retreat(h, log: Callable[[str], None] | None = None, rng: random.Random | None = None) -> Retreat:
-    """Her retreat from the Lie Detector, from its sighting (the alarm's `at`): `away`."""
-    age = client.alarm_age()
-    seen = time.monotonic() - (age or 0.0)  # the sighting on this clock (the alarm's file not written yet: now)
-    return away(h, seen, LIE_DETECTOR, log, rng)
+def retreat(h, log: Callable[[str], None] | None = None, rng: random.Random | None = None,
+            alarm: dict | None = None) -> Retreat:
+    """Her retreat from the Lie Detector, from its sighting, within her window (`lie_detector_window`: from `alarm`,
+    the refusal's payload, else the alarm file's): `away`. With no window known she stays where she is, nothing sent
+    (fail closed, as the player has it: a countdown whose start isn't known has no known end)."""
+    log = log or h.log
+    got = lie_detector_window(alarm)
+    if got is None:
+        log(f"{LIE_DETECTOR.label}: the Lie Detector's window isn't known: she stays where she is")
+        return Retreat(0.0, result="its window not known")
+    seen, window_s, form, closed = got
+    if window_s > 0:  # (none: `away` says so, "too late", and why: a test seen first, or on screen now)
+        log(f"{LIE_DETECTOR.label}: her window is {window_s:g} s from the sighting, the {form or 'Lie Detector'} "
+            "seen first")
+    return away(h, seen, lie_detector_terms(window_s, form, closed), log, rng)
 
 
 def retreat_to_safety(session, terms: Why, cancel: Cancel | None = None, *, since: float | None = None) -> Outcome:
@@ -444,10 +509,11 @@ def away(h, seen: float, why: Why, log: Callable[[str], None] | None = None,
          rng: random.Random | None = None, *, before_play: Callable[[], None] | None = None) -> Retreat:
     """Her retreat, hunter `h`'s (its senses, map and danger; its actions' keys and locks), from `seen` (time.monotonic:
     the Lie Detector's sighting, or the safety stop): where to (`choose`), then there; and again from wherever she ends
-    up if that wasn't it (a touch knocked her back, the rope missed), TRIES goes at most while RETREAT_S has time for
-    one, all within the player's window (the Lie Detector's RETREAT_WINDOW_S: the safety stop's trips are cut there
-    too). `why`: what it's for, in its log lines and events. Returns how it went (also logged). Meanwhile the hunter's
-    safety stop isn't raised at her looks (Hunter.retreating): the Lie Detector's way isn't cut short by it.
+    up if that wasn't it (a touch knocked her back, the rope missed), `why.tries` goes at most while `why.seconds` has
+    time for one, all within `why.window` (the Lie Detector's: the player's window, by the form seen first, its trips
+    cut there; none, she stays). `why`: what it's for, in its log lines and events. Returns how it went (also logged).
+    Meanwhile the hunter's safety stop isn't raised at her looks (Hunter.retreating): the Lie Detector's way isn't cut
+    short by it.
     `before_play`: asked before each plan her retreat's actions hand the player, right after its wait for her attack
     lock (`_asked_before_plans`: a move's, the climb after a hang, a navigator's chain, a watched move), and may raise:
     `retreat_to_safety`'s cancel, so none goes once it's set; None: nothing asked, as before."""
@@ -466,7 +532,10 @@ def _away(h, seen: float, why: Why, log: Callable[[str], None] | None = None,
     out = Retreat(time.monotonic() - seen)
     if out.began >= why.seconds:
         out.result = "too late"
-        log(f"{why.label}: seen {out.began:.1f} s ago, past the {why.seconds:g} s a retreat has: she stays where she is")
+        # (the Lie Detector's with none: its test on screen already, a test seen first, a warning's time not known)
+        past = (f"past the {why.seconds:g} s a retreat has" + (f" after the {why.form}" if why.form else "")
+                if why.seconds > 0 else CLOSED if why.closed else retreat_over(why.form, 0.0))
+        log(f"{why.label}: seen {out.began:.1f} s ago, {past}: she stays where she is")
         return _end(out, seen, log, None, why=why)
     actions = h.actions.moves_only()
     if before_play is not None:  # (retreat_to_safety's cancel: none of her plans goes once it's set)

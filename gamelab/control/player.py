@@ -12,13 +12,16 @@ runs normally and talks to it through files. To keep that safe it only ever:
 - watches the game for the Lie Detector (the game's anti-bot check) the whole time it runs; if it
   appears, input stops at once (all that goes out after is letting go of the keys and buttons a plan
   held), the player pages whoever is at the PC, records the Lie Detector's whole cycle
-  (control.lie_recorder) while refusing every plan but four kinds (alarm_refusal: a tap of her pet food key,
-  a few a minute; her retreat's moves, arrows, jump, up and down, for alarm.RETREAT_WINDOW_S after the
-  sighting; neither with the mouse; the Lie Detector cursor moved inside the mini-game's board, or Violetta's detected
-  answer clicked on one of its four buttons alone, no focus, key or recording (lie_cursor_refusal); and the pass's
-  dialog's OK clicked, on its button alone (lie_ok_refusal); all held to it with the alarm file up too, raised by
-  another program; her keys for the first two config.toml's, or where the running commands follow them to,
-  paths.ALARM_KEYS: alarm.AlarmKeys), and
+  (control.lie_recorder) while refusing every plan but three kinds (alarm_refusal: her retreat's moves, arrows, jump,
+  up and down, no mouse; the Lie Detector cursor moved inside the mini-game's board, or Violetta's detected answer
+  clicked on one of its four buttons alone, no focus, key or recording (lie_cursor_refusal); and the pass's dialog's OK
+  clicked, on its button alone (lie_ok_refusal)), and those only for her retreat's window (decision 1, the user's of
+  2026-11-16: from the sighting until the countdown of the form seen first is a second from running out, 9 s from the
+  mini-game's notice, 14 from the countdown's box, 27 from the quiz's warning, none from a test seen first:
+  alarm.retreat_window_s; the window closed at once once a test is on screen: Alarm.closed): then every input stops,
+  mid-plan too, the cursor's and OK's included (owner question 34), and no pet food goes; all held to it with the alarm
+  file up too, raised by another program (its `retreat_s`); her keys for her moves config.toml's, or where the running
+  commands follow them to, paths.ALARM_KEYS: alarm.AlarmKeys), and
   stops once a person has run `python -m gamelab clear-alarm` and the Lie Detector has been off the screen for a
   minute; it won't start again until the alarm is cleared (it never moves her by itself: her retreat is the running
   hunt's, behavior.retreat, which knows the map and where she is; with no hunt running, nothing moves her),
@@ -67,8 +70,8 @@ from maplehelper.keys import parse as parse_key
 from .. import gcstats, telemetry, window
 from ..paths import ALARM, ALARM_KEYS, CONFIG, INBOX, LAB, LIE_RECORDINGS, OUTBOX, PLAYER_INFO, PLAYER_LOG, STOP
 from .alarm import (ALARM_UNSAFE, LIE_ANSWER_BOXES, LIE_CLICK_DOWN_MS, LIE_CLICK_HOLD_MS, LIE_CURSOR, LIE_CURSOR_BOX,
-                    LIE_DETECTOR_ERROR, LIE_OK, LIE_OK_BOX, PET_FOOD, PET_FOOD_PER_MIN, PLAN_KINDS,
-                    RETREAT, RETREAT_WINDOW_S, AlarmKeys)
+                    LIE_DETECTOR_ERROR, LIE_OK, LIE_OK_BOX, PLAN_KINDS,
+                    RETREAT, SEEN_LATE_S, AlarmKeys, retreat_over, retreat_window_s)
 
 # It used to stop after 3 idle hours; on 2026-10-23 the user asked that it not be exited proactively (starting it
 # again needs their UAC click), and it had stopped by itself overnight: a day, so it outlasts a night without plans.
@@ -76,9 +79,19 @@ IDLE_LIMIT_S = 24 * 60 * 60
 MAX_EVENTS = 400
 MAX_PLAN_MS = 20_000
 MAX_FRAMES = 900
-TAP_MAX_MS = 200   # with the alarm up, a pet food plan is over within this of its start (a tap: 40 ms), and a plan
-                   # let through starts within it (its lead: 0 from Actions, the client's default 100)
+TAP_MAX_MS = 200   # with the alarm up, a plan let through starts within this of its start (its lead: 0 from Actions,
+                   # the client's default 100): it can't hold the player waiting for its first key
 RETREAT_OVER = "the retreat's time after the Lie Detector is over: stopped pressing"
+# A plan let through with the alarm up that the test's showing halts (Alarm.closed), or one of the Lie Detector cursor's
+# or OK's at her window's end: its result's error, not only a problem, so the client raises LieDetectorAlarm on it at
+# once (client.wait) and her retreat ends there (behavior.retreat._away). Her retreat cut at her window's end keeps
+# RETREAT_OVER, a problem alone.
+RETREAT_CLOSED = (f"{LIE_DETECTOR_ERROR}: the Lie Detector's test is on screen or its countdown has run out: stopped "
+                  "pressing")
+# The Lie Detector cursor's and OK's plans refused once her window is over, the test on screen, or when the sighting's
+# time isn't known (decision 1, the user's of 2026-11-16: "at count down exhaustion, stop every input"; owner question
+# 34): alarm_refusal's gate, ahead of their kinds' own checks.
+INPUT_CLOSED = f"{LIE_DETECTOR_ERROR}: the countdown has run out or the test is on screen: no input of any kind"
 # An answered Lie Detector (off the screen for lie_recorder.END_S, the Truth Booth never seen in its cycle) clears its
 # own alarm and the player takes plans again, with no start again (the user, 2026-10-29 ~20:00: "Stop requesting uac
 # after a lie detector. Just detect that I manually solved it and carry on"). A cycle that saw the Truth Booth stays
@@ -205,25 +218,30 @@ def lie_cursor_refusal(plan: dict) -> str | None:
     return None
 
 
-def alarm_refusal(plan: dict, keys: GameKeys | None, since: float | None, fed: list[float], now: float) -> str | None:
-    """Why the player won't run `plan` with the Lie Detector alarm up (None: it will), `since` s after the sighting
-    (None: when isn't known), the pet food plans it ran with the alarm up having started at `fed` (time.monotonic(), as
-    `now`). Four kinds go (alarm.PLAN_KINDS), and only as their kind says:
-    - `pet_food`: one tap of her pet food key (config.toml [keys] pet_food) and nothing else, the whole plan over within
-      TAP_MAX_MS of its start (its key down and up, its end: it holds the player no longer); PET_FOOD_PER_MIN in any
-      minute at most;
+def alarm_refusal(plan: dict, keys: GameKeys | None, left: float | None, *_old, over: str | None = None,
+                  closed: bool = False) -> str | None:
+    """Why the player won't run `plan` with the Lie Detector alarm up (None: it will), `left` s of her retreat's window
+    left (None: when the Lie Detector was seen isn't known; `over`: why there are none, once it's 0 or less:
+    Alarm.retreat_left, alarm.retreat_over). `closed`: no input of any kind goes any more, the window over, a test on
+    screen, or when it was seen not known (decision 1, owner question 34: the gate). Three kinds go (alarm.PLAN_KINDS),
+    and only as their kind says:
     - `retreat`: her moves alone (her arrows, jump, up and down: walking, jumping, climbing, dropping), every key it
-      presses let go by its end, until RETREAT_WINDOW_S after the sighting;
+      presses let go by its end, while her window has time left;
     - `lie_cursor`: either one immediate mouse move inside the mini-game's board, or one Violetta answer click inside
       LIE_ANSWER_BOXES (control.lie_tracking and control.violetta_live). No focus change, key, recording or final wait.
     - `lie_ok`: the pass's dialog's OK button clicked (control.violetta_live): a move to a point inside LIE_OK_BOX at
       0 ms, the left button down within LIE_CLICK_DOWN_MS and up LIE_CLICK_HOLD_MS later, nothing else, no focus change;
       the button pressed only with the game the window under the pointer (`_press_refusal`).
-    None resizes the window or records; the first two neither move the mouse nor click. Every plan starts within
-    TAP_MAX_MS (its lead). `plan` is well-formed already (`validate`)."""
+    The last two only while it isn't `closed` (INPUT_CLOSED: the gate, ahead of their own checks). None resizes the
+    window or records; her retreat neither moves the mouse nor clicks. Every plan starts within TAP_MAX_MS (its lead).
+    `plan` is well-formed already (`validate`). Pet food goes no more (decision 1, 2026-11-16). `*_old`: the arguments
+    it took before her window (`fed, now`), which the Violetta, chatbox and cursor tests still pass (left as they are
+    until S4: owner question 42); `closed` False for them, they get its answers as before."""
     kind = plan.get("kind")
     if kind not in PLAN_KINDS:
-        return "only her pet's food, her retreat, the Lie Detector cursor and the pass's OK go with the alarm up"
+        return "only her retreat, the Lie Detector cursor and the pass's OK go with the alarm up"
+    if closed and kind in (LIE_CURSOR, LIE_OK):  # (decision 1: at the countdown's end every input stops, these too)
+        return INPUT_CLOSED
     events = plan.get("events", [])
     cap = plan.get("capture", {})
     if plan.get("window_client") is not None or cap.get("fps", 0):
@@ -240,21 +258,10 @@ def alarm_refusal(plan: dict, keys: GameKeys | None, since: float | None, fed: l
     lead = cap.get("lead_ms", 100)
     if not (isinstance(lead, (int, float)) and 0 <= lead <= TAP_MAX_MS):
         return f"a plan with the alarm up starts within {TAP_MAX_MS} ms (its lead_ms: {lead!r})"
-    if kind == PET_FOOD:
-        key = keys.pet_food.name if keys is not None and keys.pet_food is not None else None
-        if key is None:
-            return "no pet food key is bound"
-        end = plan.get("end_ms")
-        if [e[1:] for e in events] != [[key, "down"], [key, "up"]] or events[1][0] > TAP_MAX_MS \
-                or end is not None and end > TAP_MAX_MS:
-            return f"a pet food plan is one tap of {key!r} within {TAP_MAX_MS} ms and nothing else"
-        if sum(1 for t in fed if now - t < 60) >= PET_FOOD_PER_MIN:
-            return f"{PET_FOOD_PER_MIN} pet foods a minute at most with the alarm up"
-        return None
-    if since is None:
+    if left is None:
         return "when the Lie Detector was seen isn't known"
-    if since > RETREAT_WINDOW_S:
-        return f"her retreat's {RETREAT_WINDOW_S:g} s after the Lie Detector are over"
+    if left <= 0:
+        return over or "her retreat's window is over"
     moves = {k.name for k in (keys.left, keys.right, keys.jump, keys.up, keys.down) if k} if keys is not None else set()
     held = set()
     for _, name, how in events:
@@ -271,8 +278,8 @@ def alarm_refusal(plan: dict, keys: GameKeys | None, since: float | None, fed: l
 SPLICE = 1
 SPLICED = "spliced"  # a plan's result's problem once another took over from it (control.client.SPLICED)
 # With the alarm up, this player's or the file's alone, a splice of her retreat is refused unless `run` took her retreat
-# first, let through then (Player._splice_refusal): that plan's window alone stops a splice's keys, and another has none
-# (her pet's food; a plan from before an alarm file another program raised, which nothing halts either).
+# first, let through then (Player._splice_refusal): that plan's window stops a splice's keys, and another may have none
+# (a plan from before an alarm file another program raised, which nothing halts either; the Lie Detector cursor's).
 RETREAT_SPLICE = "her retreat takes over only from a retreat of hers, whose window's end stops it too"
 # ... and so is one of the Lie Detector cursor's or OK's holding a key as it takes over (`held`, which `switch` presses):
 # their plans are a mouse move or a click alone, and their own checks look at their events only.
@@ -310,34 +317,109 @@ def alarm_up() -> bool:
     return True
 
 
-def _alarm_age() -> float | None:
-    """Seconds since the Lie Detector was seen by the alarm file's `at` (alarm.raise_alarm: time.time()), or None if it
-    can't be told (no file, no `at`, an `at` to come)."""
+UNKNOWN_WHEN = "when the Lie Detector was seen isn't known"
+
+
+def _filed_retreat_left() -> tuple[float | None, str]:
+    """Her retreat's window left by the alarm file alone, this player not having seen the Lie Detector (`watch
+    --lie-detector` or the window fix raised it): from the file's `at` (alarm.raise_alarm: time.time()) its `retreat_s`
+    (none: 0, no retreat; those two write none) after its `seen_first`, as Alarm.retreat_left gives it: (s left, its
+    words once there are none: alarm.retreat_over), or (None, why) when when it was seen can't be told (no file, no
+    `at`, an `at` to come)."""
     try:
-        at = json.loads(ALARM.read_text(encoding="utf-8")).get("at")
+        info = json.loads(ALARM.read_text(encoding="utf-8"))
+        at, window, seen_first = info.get("at"), info.get("retreat_s"), info.get("seen_first")
     except (OSError, ValueError, AttributeError):
-        return None
+        return None, UNKNOWN_WHEN
     now = time.time()
-    return now - at if isinstance(at, (int, float)) and at <= now else None
+    if not isinstance(at, (int, float)) or at > now:
+        return None, UNKNOWN_WHEN
+    window = float(window) if isinstance(window, (int, float)) and window > 0 else 0.0
+    seen_first = seen_first if isinstance(seen_first, str) else None
+    left = at + window - now
+    return left, (f"her {window:g} s after the {seen_first or 'Lie Detector'}" if left > 0 else
+                  retreat_over(seen_first, window))
 
 
 class Alarm(threading.Event):
     """The Lie Detector seen: set by the Watchdog, cleared by it only once an answered one is over (AUTO_RESUME); `at`,
-    when it was first set (time.monotonic()), from which the player takes her retreat's moves for
-    alarm.RETREAT_WINDOW_S (alarm_refusal)."""
+    when it was first set (time.monotonic()), from which the player takes her retreat's moves (and the Lie Detector
+    cursor's and OK's) until `until`: its window, `open`ed by the Watchdog at the sighting with the form seen first
+    (`seen_first`) and how long it has (alarm.retreat_window_s; none until it's opened, `until` = `at`). `closed` is
+    set once a test is on screen (`close`, with `why`): every plan let through with the alarm up stops then, mid-plan
+    too (Player.run's halt), and none goes after. Its window goes to the client with each refusal (`payload`)."""
 
     def __init__(self):
         super().__init__()
         self.at: float | None = None
+        self.seen_first: str | None = None  # the form seen first (perception.lie_detector's, the box told apart)
+        self.until: float | None = None     # (monotonic) her window's end: what's let through stops there
+        self.opened = False                 # its window opened (`open`: once an alarm)
+        self.closed = threading.Event()     # a test on screen: nothing more goes
+        self.why: str | None = None         # ... and why (`close`)
 
     def set(self) -> None:
         if self.at is None:
-            self.at = time.monotonic()
+            at = time.monotonic()
+            self.until = at  # (no window until it's opened)
+            self.at = at
         super().set()
 
+    def open(self, seen_first: str | None, window_s: float) -> bool:
+        """Her window: `window_s` s from the sighting, `seen_first` the form seen first. Once an alarm (True: it took):
+        a later cycle under the same alarm (the Truth Booth's lock, an alarm file that couldn't be written) opens none,
+        its window the first's."""
+        if self.at is None or self.opened:
+            return False
+        self.seen_first, self.until, self.opened = seen_first, self.at + max(0.0, window_s), True
+        return True
+
+    def close(self, why: str) -> None:
+        """A test on screen (`why`): her window closed, nothing more goes, mid-plan too."""
+        if not self.closed.is_set():
+            self.why = why
+            self.closed.set()
+
+    def retreat_left(self, now: float | None = None) -> tuple[float | None, str]:
+        """The seconds of her window left at `now` (time.monotonic(); by default now), and why there are none: 0 and
+        why once it's closed; at most 0 and its words once it ran out (alarm.retreat_over, "... are over"), none if it
+        wasn't opened; None and why when when it was seen isn't known. With some left, what her window is."""
+        at, until, seen_first = self.at, self.until, self.seen_first
+        if self.closed.is_set():
+            return 0.0, self.why or "the Lie Detector's test is on screen"
+        if at is None or until is None:
+            return None, UNKNOWN_WHEN
+        left = until - (time.monotonic() if now is None else now)
+        window = until - at
+        return left, (f"her {window:g} s after the {seen_first or 'Lie Detector'}" if left > 0 else
+                      retreat_over(seen_first, window))
+
+    def payload(self) -> dict | None:
+        """Her window as a refusal carries it to the client (client.LieDetectorAlarm.alarm: behavior.retreat's
+        lie_detector_window), on this player's clock: `age` (s since the sighting), `retreat_s` (her window from it; 0:
+        none), `seen_first` and `closed`. None until its window is opened (the Watchdog opens it a few ms after the
+        alarm, before the alarm file is written): a refusal then carries none, and the client waits for the file."""
+        at, until = self.at, self.until
+        if at is None or until is None or not self.opened:
+            return None
+        return {"age": round(max(0.0, time.monotonic() - at), 3), "retreat_s": round(max(0.0, until - at), 3),
+                "seen_first": self.seen_first, "closed": self.closed.is_set()}
+
     def clear(self) -> None:
-        self.at = None
+        self.at = self.until = self.seen_first = self.why = None
+        self.opened = False
+        self.closed.clear()
         super().clear()
+
+
+# A look more than this many looks' time (`interval`s) after the one before breaks the run of the game's frames her
+# window counts on (Watchdog.timed), as a look without a frame does: none was taken between (the watchdog busy, a write
+# it waited for, the PC starved), so a warning seen at it may have been up since the one before, its lead's margin gone
+# (the second review of C18: 9 looks of the game, 4 s with none, then the notice: its 9 s counted from then).
+RUN_GAP = 2.0
+# Why a cycle's sighting under an alarm not cleared since an earlier cycle's (the Truth Booth's lock, an alarm file that
+# couldn't be written, `auto_resume` off) opens no window of its own (Alarm.open: once an alarm)
+FIRST_WINDOW = "its window was the first Lie Detector's under this alarm"
 
 
 class Watchdog(threading.Thread):
@@ -346,9 +428,20 @@ class Watchdog(threading.Thread):
 
     A cycle starts when the Lie Detector is first seen, in any of its forms (`form`: the one it was seen as, the best
     match; since 2026-10-25 also the mini-game's notice and the image quiz's warning, ahead of their tests): `alarm` is
-    set first (any keys stop within ~10 ms, mid-plan too), then on_alarm writes the alarm, named for that form, and its
-    screenshot and pages (control.alarm.raise_alarm), as before; only
-    then does the recording start (control.lie_recorder), with that first frame. From there every grab goes into it
+    set first (any keys stop within ~10 ms, mid-plan too), then her retreat's window is opened (decision 1, 2026-11-16:
+    Alarm.open, by the form seen first, `seen_first`: the spotter's `seen_as`, the countdown's box told from its
+    window; `retreat_s`: alarm.retreat_window_s, 9 s for the notice, 14 for the box, 27 for the quiz's warning (less
+    when the run's look of the whole frame before its sighting was more than 2 s before it), none for a test seen
+    first, and none for a warning seen with less than 2 s and WHOLE_EVERY looks of the game's own frames before it,
+    nothing over them, none more than RUN_GAP looks' time after the one before, `timed`: how long it had been up isn't
+    known, owner question 37), then on_alarm writes the alarm, named for that form, with `seen_first`, `retreat_s` and
+    the cycle's `forms`, and its screenshot and pages (control.alarm.raise_alarm); only then does the recording start
+    (control.lie_recorder), with that first frame. Every look of the cycle that sees a test (the spotter's `test_on`:
+    any form but a warning) closes the window (Alarm.close: nothing more goes) before anything else it does, the
+    sighting's own as soon as its window is opened, before the alarm's writing and paging, a later one's before it
+    writes the alarm file again; and each new form seen in it (the spotter's `forms_on`: the board's template on the
+    notice's portrait and title isn't the board) goes into the alarm file's `forms` (alarm.update_alarm), so whoever
+    reads it sees the test or the Truth Booth come. From there every grab goes into it
     until the game has shown no Lie Detector for `end_s` (lie_recorder.END_S): the cycle's end; or its test (every
     form but the Truth Booth) for `test_tail_s` (lie_recorder.TEST_TAIL_S, the user's of 2026-11-03), when the
     recording stops and the cycle goes on unrecorded, its folder saying so (lie_recorder.cycle_going: `clear-alarm`
@@ -402,20 +495,33 @@ class Watchdog(threading.Thread):
                  pusher=None, auto_resume=None, test_tail_s=None):
         super().__init__(name="lie-detector-watch", daemon=True)
         from ..perception.framecheck import anchors_off
-        from ..perception.lie_detector import NATIVE_FRAME, WHOLE_EVERY, LieDetectorSpotter
+        from ..perception.lie_detector import NATIVE_FRAME, WARNINGS, WHOLE_EVERY, LieDetectorSpotter
         from . import lie_recorder
         from .alarm import raise_alarm
         self.title = game_title
         self.alarm = alarm
         self.spotter = spotter or LieDetectorSpotter()
         self.whole_every = WHOLE_EVERY
+        self.warnings = WARNINGS              # the forms before their test (a spotter without test_on: any other is
+                                              # one)
         self.looks = 0                        # looks with a frame so far (every whole_every-th of the whole frame)
+        self.framed_since: float | None = None  # since when every look has had the game's own frame, nothing over it,
+        self.framed = 0                         # and how many have (`timed`; None and 0: the last hadn't)
+        self.last_look: float | None = None     # when the look before this one was (RUN_GAP)
+        self.whole = False                      # this look is of the whole frame (`_scores`)
+        self.whole_at: float | None = None      # the run's last look of the whole frame, and its last before this one
+        self.whole_before: float | None = None  # (how late the quiz's warning may have been seen: `_open_window`)
         self.anchors_off, self.native = anchors_off, NATIVE_FRAME
         self.grab = grab
         self.interval = interval
         self.form: str | None = None  # the form the cycle in progress was first seen as (the spotter's name)
+        self.seen_first: str | None = None  # ... as her window goes by it (the spotter's seen_as: the box told apart)
+        self.retreat_s: float | None = None  # ... and her window from its sighting (s; 0: none)
+        self.no_window: str | None = None  # ... and why it has none of its own (FIRST_WINDOW; None: the form's words)
         self.cause: str | None = None  # the cycle's lie_recorder.UNKNOWN_CAUSE: the Truth Booth, no test seen before it
-        self.on_alarm = on_alarm or (lambda frame: raise_alarm(frame, form=self.form, cause=self.cause))
+        self.on_alarm = on_alarm or (lambda frame: raise_alarm(
+            frame, form=self.form, cause=self.cause, seen_first=self.seen_first, retreat_s=self.filed_retreat_s,
+            forms=sorted(self.cycle_forms)))
         self.folder = folder or LIE_RECORDINGS
         self.log = log or _log
         self.end_s = lie_recorder.END_S if end_s is None else end_s
@@ -435,6 +541,7 @@ class Watchdog(threading.Thread):
         self.booth_ends: list[float] = []      # the cycle's stay's end, by each look that read the booth's clock
         self.booth_first: float | None = None  # the cycle's first sight of the Truth Booth (time.time's clock)
         self.cycle_forms: set[str] = set()    # the forms seen in the cycle in progress (the spotter's names)
+        self.filed_retreat_s: float | None = None  # her window as the alarm file has it (from its `at`: _raise_again)
         self.resumed = 0                      # answered Lie Detectors whose alarm it cleared (_resume)
         self.stopped = threading.Event()
         self.looked = threading.Event()       # its first look is done: the player takes no plan before (serve)
@@ -477,7 +584,7 @@ class Watchdog(threading.Thread):
     def tick(self, now: float, sct=None) -> None:
         """One look at the game (`now`: monotonic s), and what follows from it."""
         frame, why = self._look(sct)
-        scores = None
+        scores, self.whole = None, False
         if frame is not None:
             try:
                 scores = self._scores(frame)
@@ -487,20 +594,40 @@ class Watchdog(threading.Thread):
         seen = scores is not None and max(scores.values()) >= 1
         tested = seen and any(score >= 1 for name, score in scores.items() if name != self.truth_booth)
         shown = frame is not None and why is None  # the game itself, nothing over it: only then is the frame saved
+        # (a look without the game's own frame, none or another window over some of it, a form maybe under that; or one
+        # more than RUN_GAP looks' time after the one before, none taken between: how long a form seen after it has
+        # been up isn't known, `timed`)
+        gap = self.last_look is not None and now - self.last_look > RUN_GAP * self.interval
+        self.last_look = now
+        if not shown or gap:
+            self.framed_since, self.framed, self.whole_at = None, 0, None
+        self.whole_before = self.whole_at
+        if shown:
+            if self.framed_since is None:
+                self.framed_since = now
+            self.framed += 1
+            if self.whole:
+                self.whole_at = now
         if seen or frame is None:
             self.gone_since = None  # a game not showing (gone, minimized) may have it up behind; a covered one counts
         elif self.gone_since is None:
             self.gone_since = now
-        if seen and self.cycle_t0 is None:
+        here = self._forms(frame, scores) if seen else set()
+        grew = not here <= self.cycle_forms  # (a form new to the cycle: the alarm file's `forms` again)
+        self.cycle_forms |= here  # (before the alarm's raising: it writes them)
+        sighted = seen and self.cycle_t0 is None
+        if sighted:
             first_seen = time.time()  # (before the alarm's raising, its screenshot and paging)
             self.alarm.set()  # first: keys stop within ~10 ms
             self.form = max(scores, key=scores.get)
+            self._open_window(frame, scores, now)  # her retreat's window, by the form seen first, and closed at once
+            closed_by = self._test_shown(frame, scores, say=False)  # by a test on this frame too (not after paging)
             self.cause = self.unknown_cause if not tested and not self.in_stay(first_seen) else None
             info = self._raise(frame)  # the alarm, its screenshot, paging: before anything of the recording
             self.cycle_t0 = now
             self.alarm_written = alarm_up()
-            self._say(f"LIE DETECTOR seen ({self.form}): input stopped; the player stays up refusing every plan (but a "
-                      f"tap of her pet food, and her retreat's moves for {RETREAT_WINDOW_S:g} s), records it, and "
+            self._say(f"LIE DETECTOR seen ({self.form}): input stopped; the player stays up refusing every plan ("
+                      + self._window_said() + "), records it, and "
                       + (f"carries on by itself once it has been off the screen for {self.end_s:g} s without the "
                          "Truth Booth (the Truth Booth: it stops once `clear-alarm` has been run, and takes plans "
                          "again only once it's started again)" if self.auto_resume else
@@ -508,15 +635,20 @@ class Watchdog(threading.Thread):
                          "(it takes plans again only once it's started again)")
                       + ("" if self.alarm_written else " (the alarm file couldn't be written: locked until it's "
                                                        "stopped)"))
+            if closed_by is not None:  # (closed above, said after the sighting's own line)
+                self._say_closed(closed_by)
             if self.cause is not None:
                 self._say("the Truth Booth with no test seen before it, and not a stay seen before (its clock): its "
                           "cause unknown, a check missed? The rolling recorder saves the 5 minutes before it at once, "
                           "for analysis (lab/booth_unknown)")
             self._start_recording(info, first_seen)
-        elif seen and self.alarm_written and not alarm_up():
-            self._raise_again(frame)
-        if seen:
-            self.cycle_forms.update(name for name, score in scores.items() if score >= 1)
+        else:
+            if seen and self.alarm.is_set():  # a test on screen: her window closed first, before the alarm file is
+                self._test_shown(frame, scores)  # written again or paged (the second review of C18: closed after)
+            if seen and self.alarm_written and not alarm_up():
+                self._raise_again(frame, now)
+            elif grew and self.alarm_written:  # (the file this player's: written with the forms seen up to now)
+                self._forms_grew()
         if tested:
             self.test_seen, self.test_gone_since = True, None
         elif frame is None:
@@ -616,12 +748,15 @@ class Watchdog(threading.Thread):
     def _scores(self, frame) -> dict[str, float]:
         """The spotter's scores of a look's frame: near the forms' places (`near`), or of the whole frame (`scores`) on
         every whole_every-th look, the first too, while a cycle is in progress, and on a frame whose places aren't
-        known: of another size than the game's own, or its picture off its place (`in_place`; see the top)."""
+        known: of another size than the game's own, or its picture off its place (`in_place`; see the top). `whole`
+        says which it was."""
         self.looks += 1
         near = getattr(self.spotter, "near", None)
         if (near is None or self.looks % self.whole_every == 1 % self.whole_every or self.cycle_t0 is not None
                 or not self.in_place(frame)):
-            return self.spotter.scores(frame)
+            scores = self.spotter.scores(frame)
+            self.whole = True
+            return scores
         return near(frame)
 
     def in_place(self, frame) -> bool:
@@ -639,13 +774,129 @@ class Watchdog(threading.Thread):
         screen over it where another window covers some of it)."""
         return self.gone_since is not None and now - self.gone_since >= self.end_s
 
-    def _raise_again(self, frame) -> None:
+    def _raise_again(self, frame, now: float) -> None:
         """Cleared while it's still up (the cycle not over): raised again, so gamelab's commands go on refusing (exit
-        code 3) and the player doesn't stop with it on screen; paged again, as nobody may be at it."""
-        self._raise(frame)
+        code 3) and the player doesn't stop with it on screen; paged again, as nobody may be at it. Its `at` is now's,
+        so its `retreat_s` is what's left of her window (none once it's closed)."""
+        closed = getattr(self.alarm, "closed", None)
+        left = 0.0 if closed is not None and closed.is_set() else (self.retreat_s or 0.0) - (now - self.cycle_t0)
+        self.filed_retreat_s = max(0.0, left)
+        try:
+            self._raise(frame)
+        finally:
+            self.filed_retreat_s = self.retreat_s
         self.alarm_written = alarm_up()
         self._say("the Lie Detector alarm was cleared while the Lie Detector is still on screen: raised again "
                   f"(clear it once it has been off the screen for {self.end_s:g} s)")
+
+    def timed(self, now: float) -> bool:
+        """Whether this look (at `now`) comes after a run of `whole_every` looks or more at the game's own frames,
+        nothing over them, begun `whole_every` looks' time (2 s) or more before it: a form seen now came up since
+        (every whole_every-th look is of the whole frame, so one of the run's was, `near` the others), so her window
+        can count from its sighting. Counted in looks as well as seconds: looks slower than `interval` (the PC busy)
+        make no run without a look of the whole frame. Not after a look without a frame (the player just started, the
+        game gone or minimized: owner question 37), nor one with another window over some of the game (the frame is
+        whatever is on top: a warning under it isn't seen), this one included, nor a look more than RUN_GAP looks'
+        time after the one before (none taken between: the run starts again at it): a warning seen then may have been
+        up for any time, and gets no window (fail closed). How late the quiz's warning, seen by the whole frame's looks
+        alone, may be seen: `_open_window`."""
+        return (self.framed_since is not None and self.framed > self.whole_every
+                and now - self.framed_since >= self.whole_every * self.interval)
+
+    def _open_window(self, frame, scores, now: float) -> None:
+        """Her retreat's window at the cycle's first sighting: the form seen first (`seen_first`: the spotter's seen_as,
+        the countdown's box told from its window; for a spotter without it, or one that fails, its best name), how long
+        (`retreat_s`: alarm.retreat_window_s, 0 unless `timed`), the alarm's window opened with them (Alarm.open:
+        once an alarm; a later cycle under it opens none, its file says 0, and its line why: `no_window`). A warning
+        seen by the whole frame's looks alone (alarm.SEEN_LATE_S: the quiz's, anywhere on the screen) may have come up
+        just after the run's look of the whole frame before its sighting: its window is less that time when it's more
+        than SEEN_LATE_S's (looks slower than `interval`; the second review of C18: 27 s from a sighting up to 3.6 s
+        late had run past the quiz). A plain Event alarm has none to open."""
+        seen_as = getattr(self.spotter, "seen_as", None)
+        self.seen_first = None
+        if seen_as is not None:
+            try:
+                self.seen_first = seen_as(frame, scores)
+            except Exception as e:
+                self._trouble("telling the form seen first failed", e)
+        if self.seen_first is None:
+            self.seen_first = self.form
+        late = 0.0
+        if self.seen_first in SEEN_LATE_S:  # (no look of the whole frame in the run before it: how late isn't known)
+            late = float("inf") if self.whole_before is None else now - self.whole_before
+        self.retreat_s = retreat_window_s(self.seen_first, late) if self.timed(now) else 0.0
+        self.no_window = None
+        opener = getattr(self.alarm, "open", None)
+        if opener is not None and not opener(self.seen_first, self.retreat_s):
+            self.retreat_s, self.no_window = 0.0, FIRST_WINDOW  # (its window the alarm's first cycle's, none its own)
+        self.filed_retreat_s = self.retreat_s
+
+    def _window_said(self) -> str:
+        """What the sighting's line says the player takes, by her window from it (`retreat_s`), or why there's none; a
+        later cycle's under the same alarm (`no_window`), by the first's: what's left of it (Alarm.retreat_left), or
+        that it was the first's."""
+        moves = "but her retreat's moves, and the Lie Detector cursor's and OK's, "
+        then = "; nothing at all once that's over or a test is on screen"
+        if self.retreat_s:
+            return f"{moves}for {self.retreat_s:g} s, the {self.seen_first} seen first{then}"
+        if self.no_window is None:
+            return f"nothing at all: {retreat_over(self.seen_first, 0.0)}"
+        left, why = self.alarm.retreat_left()
+        if left is not None and left > 0:
+            return f"{moves}for the {left:.1f} s left of {why}, the first Lie Detector's under this alarm{then}"
+        return f"nothing at all: {self.no_window}"
+
+    def _forms(self, frame, scores) -> set[str]:
+        """The forms a look sees, the cycle's (the alarm file's `forms`): the spotter's forms_on (the board's template
+        on the notice's portrait and title isn't the board, as test_on has it); for a spotter without it, or one that
+        fails, every name at 1 or more."""
+        forms_on = getattr(self.spotter, "forms_on", None)
+        if forms_on is not None:
+            try:
+                return set(forms_on(frame, scores))
+            except Exception as e:
+                self._trouble("telling the forms seen failed", e)
+        return {name for name, score in scores.items() if score >= 1}
+
+    def _test_shown(self, frame, scores, say: bool = True) -> str | None:
+        """A look with the alarm up: a test on screen (the spotter's test_on; for a spotter without it, or one that
+        fails, any form but a warning, the countdown counted) closes her window (Alarm.close), said once (`say`). The
+        cycle's first look asks as soon as her window is opened, before the alarm's writing and paging (a second and
+        more: a plan of hers let through meanwhile had gone with a test on screen), and says it after its own line; a
+        later look asks before anything else it does, the cycle's forms written or the alarm raised again (half a
+        second and more: the second review of C18). The test's name, when this look closed her window; else None."""
+        closed = getattr(self.alarm, "closed", None)
+        if closed is None or closed.is_set():
+            return None
+        test_on, name = getattr(self.spotter, "test_on", None), None
+        try:
+            name = test_on(frame, scores) if test_on is not None else self._a_test(scores)
+        except Exception as e:
+            self._trouble("looking for the Lie Detector's test failed", e)
+            name = self._a_test(scores)
+        if name is not None:
+            self.alarm.close(f"the {name} is on screen: nothing goes")
+            if say:
+                self._say_closed(name)
+        return name
+
+    def _say_closed(self, name: str) -> None:
+        self._say(f"the Lie Detector's test is on screen ({name}): her retreat's window closed, no input of any kind "
+                  "goes")
+
+    def _a_test(self, scores) -> str | None:
+        """The first form seen at 1 or more that isn't a warning (the countdown counted: its box isn't told here; nor
+        the board from the notice, whose portrait and title its template matches: by the frame alone, test_on)."""
+        return next((name for name, score in scores.items() if score >= 1 and name not in self.warnings), None)
+
+    def _forms_grew(self) -> None:
+        """A form new to the cycle: the alarm file's `forms` again (alarm.update_alarm: only if it's there), so whoever
+        reads it sees the test or the Truth Booth come. A file that can't be written stops nothing: said."""
+        from .alarm import update_alarm
+        try:
+            update_alarm(forms=sorted(self.cycle_forms))
+        except Exception as e:
+            self._trouble("writing the cycle's forms into the alarm file failed", e)
 
     def _look(self, sct):
         """(the frame, None); (the frame, "covered"): another window is over some of the game, the frame being
@@ -729,9 +980,11 @@ class Watchdog(threading.Thread):
 class Player:
     """Plays one plan at a time: presses its keys on time (on a thread of their own) while recording
     the game's client area, and stops at once when the alarm goes off or the plan is cancelled. With the alarm up it
-    plays only what alarm_refusal lets through, by `keys` (her bindings: config.toml's at its start), or with
-    `keys_file` by those keys with the file's over her moves and pet food (alarm.AlarmKeys, read again whenever it
-    changes, none of `unsafe`: where the running commands follow them to, control.keymap), and says so in its log."""
+    plays only what alarm_refusal lets through, for her retreat's window (Alarm.retreat_left), by `keys` (her bindings:
+    config.toml's at its start), or with `keys_file` by those keys with the file's over her moves (alarm.AlarmKeys,
+    read again whenever it changes, none of `unsafe`: where the running commands follow them to, control.keymap), and
+    says so in its log. Every refusal for the Lie Detector carries her window as this player has it (Alarm.payload),
+    for the client (client.LieDetectorAlarm.alarm): the alarm file may not be written yet."""
 
     def __init__(self, allowed: dict[str, Key], game_title: str, alarm: threading.Event | None = None,
                  keys: GameKeys | None = None, log=None, keys_file=None, unsafe=ALARM_UNSAFE):
@@ -741,20 +994,42 @@ class Player:
         self.keys = keys
         self.log = log or _log
         self.alarm_keys = None if keys_file is None else AlarmKeys(keys, keys_file, unsafe, log=self.log)
-        self.fed: list[float] = []  # when the pet food plans it ran with the alarm up started (time.monotonic())
 
     def allowance(self) -> GameKeys | None:
         """Her keys as the alarm's allowance takes them now: `keys`, the file's over them (`keys_file`)."""
         return self.keys if self.alarm_keys is None else self.alarm_keys.current()
 
+    def _refused(self, error: str) -> dict:
+        """A plan's answer with the Lie Detector's `error` (LIE_DETECTOR_ERROR, or one that starts with it): with her
+        window as this alarm has it (`alarm`: Alarm.payload), when it has one. The watchdog sets the alarm a few ms
+        before the alarm file is written, so the client may get the refusal first (behavior.retreat's
+        lie_detector_window takes it from there). A plain Event alarm, or one whose window isn't opened yet: the error
+        alone."""
+        payload = getattr(self.alarm, "payload", None)
+        window = payload() if payload is not None and error.startswith(LIE_DETECTOR_ERROR) else None
+        return {"error": error} if window is None else {"error": error, "alarm": window}
+
+    def retreat_left(self) -> tuple[float | None, str]:
+        """Her retreat's window left by this player's alarm (Alarm.retreat_left); a plain Event's isn't known."""
+        left = getattr(self.alarm, "retreat_left", None)
+        return left() if left is not None else (None, UNKNOWN_WHEN)
+
+    def _closed(self) -> bool:
+        """Whether a test on screen has closed her window (Alarm.closed; a plain Event: never)."""
+        closed = getattr(self.alarm, "closed", None)
+        return closed is not None and closed.is_set()
+
     def run(self, plan: dict) -> dict:
         """Play a plan (checked by `validate` first) and return its result: the keys sent and when,
         any problems, and the frames (saved beside the result) if it records. With the alarm up already, only a
-        plan alarm_refusal lets through: never brought to the front, and played to its end (a retreat's to its
-        window's), not stopped by the alarm it came in. A plan of a kind that goes with the alarm up (alarm.PLAN_KINDS)
-        is held to the same with the alarm file up though this player hasn't seen the Lie Detector (`watch
-        --lie-detector` raised it), its sighting the file's `at`: such a plan gets past the client's check of the file
-        (client.send), and had played as any, the game brought to the front while the test was being answered.
+        plan alarm_refusal lets through: never brought to the front, and played to its end or her window's (the cut
+        there, `cutoff`: her retreat's a problem, RETREAT_OVER; the Lie Detector cursor's and OK's an error,
+        RETREAT_CLOSED), not stopped by the alarm it came in but by a test on screen (`halt`: Alarm.closed; the error
+        RETREAT_CLOSED: decision 1, every input stops then, mid-plan too). A plan of a kind that goes with the alarm up
+        (alarm.PLAN_KINDS) is held to the same with the alarm file up though this player hasn't seen the Lie Detector
+        (`watch --lie-detector` raised it), its window the file's (its `at` and `retreat_s`): such a plan gets past the
+        client's check of the file (client.send), and had played as any, the game brought to the front while the test
+        was being answered.
         A plan played has its times in its result (`clock`, for the client's `plan` record): `asked` (the client's,
         handed back), `taken` (the plan's `taken`, serve's claim of its file; else this call's start), `t0` (its clock's
         start) and `first_key` (its first key sent; None if none was), all time.perf_counter's."""
@@ -764,22 +1039,24 @@ class Player:
         during = self.alarm.is_set()
         kind = plan.get("kind")
         if during and kind not in PLAN_KINDS:
-            return {"error": LIE_DETECTOR_ERROR}
-        filed = not during and kind in PLAN_KINDS and alarm_up()
+            return self._refused(LIE_DETECTOR_ERROR)
+        # (any kind: one no more, `pet_food` from a client started before 2026-11-16, gets past the client's check too)
+        filed = not during and kind is not None and alarm_up()
         validate(plan, self.allowed)
         why = (lie_cursor_refusal(plan) if kind == LIE_CURSOR else
                lie_ok_refusal(plan) if kind == LIE_OK else None)  # cursor forms and the OK click: always enforced
         if why is not None:
             self.log(f"refused {plan.get('id', '?')} ({kind}): {why}")
             return {"error": why}
-        cutoff = None  # (perf_counter) when a retreat's window ends: its keys stop there
+        cutoff = None  # (perf_counter) when her window ends: what was let through with the alarm up stops there
         if during or filed:
-            at = getattr(self.alarm, "at", None)  # (a plain Event: when isn't known, and no retreat goes)
-            since = _alarm_age() if filed else None if at is None else time.monotonic() - at
-            if (refused := self._with_alarm(plan, since, filed)) is not None:
+            measured = time.perf_counter()  # (the instant `left` is from: her window's end is that far from it)
+            left, over = _filed_retreat_left() if filed else self.retreat_left()  # (a plain Event: none known)
+            if (refused := self._with_alarm(plan, left, over, filed)) is not None:
                 return refused
-            if kind == RETREAT:
-                cutoff = time.perf_counter() + (RETREAT_WINDOW_S - since)
+            # (let through: some left at `measured`. Not from after the check, its log line and the alarm keys file
+            # read again: that moved her window's end later by their time. Past it already, nothing goes: `wait`)
+            cutoff = measured + left
             during = True  # (filed: as if it came in with this player's alarm)
         hwnd = window.find_game(self.title)
         if plan.get("window_client"):  # before anything else: the capture's area is the new client area
@@ -792,7 +1069,7 @@ class Player:
             window.bring_to_front(self.title)
             time.sleep(0.5)  # let the window come to the front
         if self.alarm.is_set() and not during:
-            return {"error": LIE_DETECTOR_ERROR}
+            return self._refused(LIE_DETECTOR_ERROR)
         if win32.foreground_title() != self.title:
             return {"error": f"game not in front (foreground: {win32.foreground_title()!r})"}
 
@@ -809,8 +1086,21 @@ class Player:
         # sent and its problems; `pending`, a splice taken (its file claimed) to take over at its time; `answered`, the
         # plans spliced away, answered as they're left. `taken` and `first_key`: its times for its `clock`.
         cur = {"plan": plan, "t0": t0, "sent": sent, "problems": problems, "pending": None, "taken": taken,
-               "first_key": None}
-        halt = threading.Event() if during else self.alarm  # (let through with the alarm up: it plays on)
+               "first_key": None, "closed": False}
+        # Let through with the alarm up, it plays on, but not once a test is on screen (Alarm.closed; a plain Event
+        # alarm has none: a private one nothing sets), whatever its kind, the Lie Detector cursor's and OK's too: at
+        # the countdown's end every input stops (decision 1, owner question 34). Else the alarm stops it.
+        halt = (getattr(self.alarm, "closed", None) or threading.Event()) if during else self.alarm
+        windowed = cutoff is not None and kind == RETREAT  # (her retreat first: a splice of hers is held to its window)
+
+        def stopped_by(why: str) -> None:
+            """The plan playing stopped by the alarm (LIE_DETECTOR_ERROR) or, let through with it up, by her window's
+            closing (`halt`: RETREAT_CLOSED, its result's error then too)."""
+            if during:
+                cur["problems"].append(RETREAT_CLOSED)
+                cur["closed"] = True
+            else:
+                cur["problems"].append(why)
 
         def clock() -> dict:
             """The playing plan's times for its result (see `run`)."""
@@ -837,26 +1127,40 @@ class Player:
             new_id = "".join(ch for ch in str(new.get("id", "")) if ch.isalnum() or ch in "-_")[:64] or "spliced"
             new["id"] = new_id
             new["taken"] = taken
-            if (refused := self._splice_refusal(new, during, windowed=cutoff is not None)) is not None:
+            if (refused := self._splice_refusal(new, during, windowed=windowed)) is not None:
                 self.log(f"refused the splice {new_id} into {cur['plan']['id']}: {refused}")
-                _answer(INBOX / f"{new_id}.running", {"error": refused})
+                _answer(INBOX / f"{new_id}.running", self._refused(refused))
                 return None
             (INBOX / f"{new_id}.running").write_text("", encoding="utf-8")  # its own (client.cancel)
             at = cur["t0"] + max(0, new.get("at_ms", 0)) / 1000
             cur["pending"] = (new, at)
             return cur["pending"]
 
+        def window_over(now: float | None = None) -> bool:
+            """Whether her window has ended (`cutoff`; by `now`, perf_counter, else now), the plan playing stopped then
+            as its kind is: her retreat's a problem (RETREAT_OVER), the Lie Detector cursor's or OK's an error (past her
+            window no input of any kind goes)."""
+            if cutoff is None or (time.perf_counter() if now is None else now) < cutoff:
+                return False
+            if cur["plan"].get("kind") == RETREAT:
+                cur["problems"].append(RETREAT_OVER)
+            else:
+                stopped_by(LIE_DETECTOR_ERROR)
+            return True
+
         def wait(due: float):
-            """Until `due` (True), unless the plan is cancelled, the alarm goes off, or a retreat's window ends (False),
-            or a splice taken comes before it ("splice", at its time)."""
+            """Until `due` (True), unless the plan is cancelled, the alarm goes off, her window ends or closes (False),
+            or a splice taken comes before it ("splice", at its time). Her window's end and its closing are looked at
+            again right before either is said: a splice's check (its file read, its log line, a refusal's answer) may
+            have taken past them (the second review of C18: a log line of 0.6 s, her key down 0.3 s past her window's
+            end)."""
             while True:
                 pending = cur["pending"]
                 ids = [cur["plan"]["id"]] + ([pending[0]["id"]] if pending is not None else [])
                 if any((INBOX / f"{i}.cancel").exists() for i in ids):  # (the splice taken too: cut short now)
                     cur["problems"].append("cancelled")
                     return False
-                if cutoff is not None and time.perf_counter() >= cutoff:
-                    cur["problems"].append(RETREAT_OVER)
+                if window_over():
                     return False
                 pending = splice_taken()
                 to = min(due, pending[1]) if pending is not None else due
@@ -867,37 +1171,51 @@ class Player:
                 else:               # the last FINAL_S: to the key's time as ever
                     stopped = not _sleep_until(end, halt)
                 if stopped:
-                    cur["problems"].append(LIE_DETECTOR_ERROR)
+                    stopped_by(LIE_DETECTOR_ERROR)
                     return False
-                if pending is not None and time.perf_counter() >= pending[1]:
-                    return "splice"
-                if time.perf_counter() >= due:
-                    return True
+                now = time.perf_counter()
+                spliced = pending is not None and now >= pending[1]
+                if spliced or now >= due:
+                    if window_over(now):
+                        return False
+                    if halt.is_set():
+                        stopped_by(LIE_DETECTOR_ERROR)
+                        return False
+                    return "splice" if spliced else True
+
+        def blocked() -> bool:
+            """Whether a splice's held keys can't go down now, the plan playing stopped with why (as at its own next
+            key): halted (RETREAT_CLOSED once `halt` is her window's closing, as `wait` has it), her window over, or
+            the game not in front."""
+            if halt.is_set():
+                stopped_by(LIE_DETECTOR_ERROR)
+                return True
+            if window_over():
+                return True
+            if win32.foreground_title() != self.title:
+                cur["problems"].append("game left the foreground; stopped pressing keys")
+                return True
+            return False
 
         def switch() -> bool:
-            """The splice taken takes over now: the keys held that it doesn't hold let go, those it holds that aren't
-            pressed, the plan left answered (SPLICED: the new id, its at_ms, how late it took over), and the new one
-            plays from its time (its clock's start: the splice's time, so a key due already goes at once). A key it
-            holds goes down only as any plan's key does, with the game in front and nothing halting the plan: else
-            nothing more is pressed, the plan playing stops with why (as at its own next key) and the splice is left
-            to be answered as one never reached (False). Its held arrow had gone down in the window brought forward
-            (the review of C17, 2026-11-17)."""
+            """The splice taken takes over now: the keys held that it doesn't hold let go, the plan left answered
+            (SPLICED: the new id, its at_ms, how late it took over), those it holds that aren't pressed pressed, and
+            the new one plays from its time (its clock's start: the splice's time, so a key due already goes at once).
+            A key it holds goes down only as any plan's key does, with the game in front, nothing halting the plan and
+            her window not over (`blocked`): else nothing more is pressed, the plan playing stops with why (as at its
+            own next key) and the splice is left to be answered as one never reached (False). Its held arrow had gone
+            down in the window brought forward (the review of C17, 2026-11-17). The answer and its log line come
+            before the keys go down, and `blocked` is asked again after them (then of the new plan, which stops with
+            why): no file is written between a key pressed and the next look at her window (the second review of C18:
+            its held arrow down 0.3 s past her window's end, and held there 0.6 s more)."""
             new, at = cur["pending"]
             now = time.perf_counter()
             want = {k for k in new.get("held", []) if k in self.allowed}
             for name in sorted(held - want):
                 _press(self.allowed, name, False)
                 held.discard(name)
-            if press := sorted(want - held):
-                if halt.is_set():
-                    cur["problems"].append(LIE_DETECTOR_ERROR)
-                    return False
-                if win32.foreground_title() != self.title:
-                    cur["problems"].append("game left the foreground; stopped pressing keys")
-                    return False
-            for name in press:
-                _press(self.allowed, name, True)
-                held.add(name)
+            if (press := sorted(want - held)) and blocked():
+                return False
             old = cur["plan"]["id"]
             late = round(max(0.0, now - at) * 1000, 1)
             result = {"sent": cur["sent"], "problems": cur["problems"] + [SPLICED],
@@ -909,6 +1227,11 @@ class Player:
             (INBOX / f"{old}.cancel").unlink(missing_ok=True)
             self.log(f"spliced {old} -> {new['id']} at {new.get('at_ms', 0)} ms ({late:.1f} ms late)")
             cur.update(plan=new, t0=at, sent=[], problems=[], pending=None, taken=new.get("taken"), first_key=None)
+            if press and blocked():  # (the answer and its line may have taken past her window's end, or its closing)
+                return False
+            for name in press:
+                _press(self.allowed, name, True)
+                held.add(name)
             return True
 
         def press_keys():
@@ -1023,7 +1346,9 @@ class Player:
         if cur["plan"] is not plan:  # spliced: this is the last plan's result (serve answers it under its id)
             result["id"] = cur["plan"]["id"]
         if self.alarm.is_set() and not during:
-            result["error"] = LIE_DETECTOR_ERROR
+            result.update(self._refused(LIE_DETECTOR_ERROR))
+        elif cur["closed"]:  # (halted by her window's closing, or the cursor's or OK's at its end: client.wait raises)
+            result.update(self._refused(RETREAT_CLOSED))
         if frames:
             np.savez_compressed(OUTBOX / f"{plan['id']}.npz", frames=np.stack(frames), times=np.array(times))
             result["frames"] = len(frames)
@@ -1032,13 +1357,13 @@ class Player:
     def _splice_refusal(self, new: dict, during: bool, windowed: bool = False) -> str | None:
         """Why a splice isn't taken (None: it is): checked as any plan (`validate`; no window resize nor recording, it
         takes over in the middle), and with the alarm up (this player's or the file's, or the plan playing let through
-        with it: `during`) only a kind that goes then (alarm_refusal), as `run` holds any plan to it, the keys it holds
-        as it takes over (`held`: kept down or pressed then, `switch`) among the keys it presses, let go by its end as
-        those (her pet's food's and her retreat's; the Lie Detector cursor's and OK's hold none, LIE_SPLICE: their own
-        checks look at their events only). Her retreat goes only where `run` holds the plans to her retreat's window
-        (`windowed`: it took her retreat first, let through with the alarm up; not said, it doesn't), whose end stops
-        the splice's keys too: into another (her pet's food; a plan from before an alarm file another program raised)
-        it would have none (RETREAT_SPLICE)."""
+        with it: `during`) only a kind that goes then (alarm_refusal), as `run` holds any plan to it (her window as
+        `run` takes it: `retreat_left`, or the file's), the keys it holds as it takes over (`held`: kept down or pressed
+        then, `switch`) among the keys it presses, let go by its end as those (her retreat's; the Lie Detector cursor's
+        and OK's hold none, LIE_SPLICE: their own checks look at their events only). Her retreat goes only where `run`
+        holds the plans to her retreat's window (`windowed`: it took her retreat first, let through with the alarm up;
+        not said, it doesn't), whose end stops the splice's keys too: into another (the Lie Detector cursor's, a plan
+        from before an alarm file another program raised) it's refused (RETREAT_SPLICE)."""
         try:
             validate(new, self.allowed)
         except ValueError as e:
@@ -1056,30 +1381,30 @@ class Player:
                 return f"{LIE_DETECTOR_ERROR}: {LIE_SPLICE} ({', '.join(held)} held)"
             if held:
                 new = dict(new, events=[[0, k, "down"] for k in held] + list(new.get("events", [])))
-            at = getattr(self.alarm, "at", None)
-            since = time.monotonic() - at if self.alarm.is_set() and at is not None else _alarm_age()
-            if (refused := self._with_alarm(new, since, filed=not self.alarm.is_set())) is not None:
+            filed = not self.alarm.is_set()
+            left, over = _filed_retreat_left() if filed else self.retreat_left()
+            if (refused := self._with_alarm(new, left, over, filed)) is not None:
                 return refused["error"]
         return None
 
-    def _with_alarm(self, plan: dict, since: float | None, filed: bool = False) -> dict | None:
-        """A plan of a kind that goes with the alarm up, `since` s after the sighting (None: when isn't known): its
-        refusal (the Lie Detector error, and why), or None. Refusals are logged; pet food is counted and retreat logged.
-        Cursor trails (about 15 a second) are recorded in the perception service's telemetry, not one log line each.
-        `filed`: the alarm is the alarm file's, this player not having seen the Lie Detector."""
-        now = time.monotonic()
-        self.fed = [t for t in self.fed if now - t < 60]
+    def _with_alarm(self, plan: dict, left: float | None, over: str, filed: bool = False) -> dict | None:
+        """A plan of a kind that goes with the alarm up, `left` s of her window left (None: when it was seen isn't
+        known; `over`: why there are none, or with some left what her window is: Alarm.retreat_left): its refusal (the
+        Lie Detector error, and why; her window with it, `_refused`), or None. No input of any kind once her window is
+        over, closed by a test on screen, or not known (`closed`: alarm_refusal's gate, decision 1, the Lie Detector
+        cursor's and OK's too; it fails closed, a countdown whose start isn't known having no known end). Refusals are
+        logged, her retreat's plans too. Cursor trails (about 15 a second) are recorded in the perception service's
+        telemetry, not one log line each. `filed`: the alarm is the alarm file's, this player not having seen the Lie
+        Detector."""
         kind, name = plan["kind"], plan.get("id", "?")
         up = "Lie Detector alarm up" + (" (its file's; this player hasn't seen it)" if filed else "")
-        if why := alarm_refusal(plan, self.allowance(), since, self.fed, now):
+        closed = left is None or left <= 0 or self._closed()
+        if why := alarm_refusal(plan, self.allowance(), left, over=over, closed=closed):
             self.log(f"{up}: refused {name} ({kind}): {why}")
-            return {"error": f"{LIE_DETECTOR_ERROR}: {why}"}
-        if kind == PET_FOOD:
-            self.fed.append(now)
-            self.log(f"{up}: her pet's food ({name}), {len(self.fed)} in the last minute")
-        elif kind == RETREAT:
-            self.log(f"{up}: her retreat's plan {name}, {since:.1f} s after the sighting "
-                     f"({sum(1 for e in plan['events'] if e[2] == 'down')} keys; it's cut at {RETREAT_WINDOW_S:g} s)")
+            return self._refused(why if why.startswith(LIE_DETECTOR_ERROR) else f"{LIE_DETECTOR_ERROR}: {why}")
+        if kind == RETREAT:
+            self.log(f"{up}: her retreat's plan {name}, {left:.1f} s left of {over} "
+                     f"({sum(1 for e in plan['events'] if e[2] == 'down')} keys; it's cut there)")
         return None
 
 
@@ -1198,9 +1523,11 @@ def _answer(path, result: dict) -> str:
 def serve() -> None:
     """The player: take plans from the inbox in name order and answer each, until STOP, 24 idle hours (not counting
     a Lie Detector's recording, at most lie_recorder.CAP_S) or a Lie Detector dealt with. From a Lie Detector's
-    sight it refuses every plan (Player.run: the alarm Event) but the four kinds alarm_refusal lets through (her pet's
-    food; her retreat's moves, for alarm.RETREAT_WINDOW_S; the Lie Detector cursor's board move or Violetta answer
-    click; the pass's OK) while the watchdog records it, and it stops once a
+    sight it refuses every plan (Player.run: the alarm Event) but the three kinds alarm_refusal lets through (her
+    retreat's moves; the Lie Detector cursor's board move or Violetta answer click; the pass's OK), those only for her
+    window (alarm.retreat_window_s, by the form seen first: 9 s from the mini-game's notice, 14 from the countdown's
+    box, 27 from the quiz's warning, none from a test) and until a test is on screen, then nothing at all, while the
+    watchdog records it; and it stops once a
     person has cleared the alarm and the screen has been clear since (Watchdog.cleared): plans are taken again only
     by a player started again, which takes the user's UAC click, as when it shut down at the alarm. It won't start
     with the alarm up, takes no plan before the watchdog's first look at the game, and stops if the watchdog does."""
@@ -1239,12 +1566,13 @@ def _serve_held() -> None:
     pusher = notify.Pusher.from_lab(log=_log)  # the phone's alerts (lab/bark.json, lab/smtp.json, read at each push)
     watchdog = Watchdog(cfg.game_window_title, alarm, pusher=pusher)
     watchdog.start()
-    now_keys = player.allowance()
-    pet = now_keys.pet_food.name if now_keys is not None and now_keys.pet_food is not None else None
+    player.allowance()  # (the alarm keys file read and said now, for the line below: whose keys her moves are on)
+    windows = ", ".join(f"{retreat_window_s(form):g} s after the {form}" for form in
+                        ("mini-game notice", "countdown box", "quiz warning"))
     _log(f"player started; {len(player.allowed)} keys and the mouse buttons allowed; watching for the Lie Detector "
-         f"(with it seen: {f'a tap of {pet!r} for her pet, {PET_FOOD_PER_MIN} a minute, and ' if pet else ''}her "
-         f"retreat's moves for {RETREAT_WINDOW_S:g} s, and the Lie Detector cursor's two forms; her keys for the first "
-         "two "
+         f"(with it seen: her retreat's moves, and the Lie Detector cursor's two forms and the pass's OK, until her "
+         f"window's end ({windows}; none after a test seen first) or a test on screen, then nothing; no pet food; her "
+         "keys for her moves "
          + ("config.toml's" if player.alarm_keys.used is None else f"{ALARM_KEYS.name}'s, as followed") + ", and "
          f"{ALARM_KEYS.name}'s whenever it changes); "
          + ("critical alerts to the phone through Bark" if notify.load_bark() is not None else
@@ -1332,7 +1660,7 @@ def _serve(player: "Player", watchdog: "Watchdog", idle_since: float) -> None:
     watchdog.join(timeout=30)
     if alarm.is_set():
         for path in INBOX.glob("*.json"):
-            _answer(path, {"error": LIE_DETECTOR_ERROR})
+            _answer(path, player._refused(LIE_DETECTOR_ERROR))
         _log("stopping after the Lie Detector, its alarm cleared: start the player again to take plans "
              "(python -m gamelab player --elevate)" if watchdog.cleared.is_set() else
              "stopping with the Lie Detector alarm up (locked)")
