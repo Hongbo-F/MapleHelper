@@ -38,6 +38,12 @@ of that, one regular push if she isn't known parked; it re-arms when states are 
 The switch: paths.GUARD_MODE, read each pass (`python -m gamelab guard off`, `alert`, `on`): off, nothing; alert only, the
 push and no moves. Her potions and her death are told in any mode but off (behavior.vitals).
 
+In the agent (gamelab.agent.care.GuardFeature) the same Guard and Pass run on what it keeps in memory instead of these
+files: a Pass is handed its mode, its note, what's hunting and how her last park came out as callables (`mode`, `note`,
+`busy`, `parked`), and the Vitals it reads without feeding them (`feed_vitals`); a Guard its note's end (`note_done`)
+and no file of its state (`keep`). Each defaults to the file it read before, for the pet host until it goes. The module
+hooks HUNTING and MODE_OF, when set, answer `running_hunt` and `read_mode` in the files' place.
+
 Input: Windows' last input (window.last_input_age) moves with the player's injected keys too (measured live: at 0.09 s
 at the median, 500 updates a minute, in a hunt on 2026-11-05), so what counts is input later than the player's last key
 (its log's last line, `player_last_key`), looked at each pass and remembered for HAND_S (the pet's food tap moves it too,
@@ -83,10 +89,21 @@ OFF, ALERT, ON = "off", "alert", "on"
 RAN = re.compile(rb"^(\d\d):(\d\d):(\d\d) (?:ran|spliced) ", re.M)
 LOOP_STOP = Path("D:/MapleHelper-scratch/mageq/empty/STOP")  # the grind loops' (grind_loop.py, grind_loop_thief.py): read
                                                              # between grinds, so the loop starts no other
+# The agent's hooks (None: the lab files): what hunts now (running_hunt's answer, in place of paths.HUNT), and the
+# guard's mode now (read_mode's, in place of paths.GUARD_MODE: lab/settings.toml's [guard] mode)
+HUNTING: Callable[[], dict | None] | None = None
+MODE_OF: Callable[[], str] | None = None
 
 
 def read_mode() -> str:
-    """The switch as it is now (paths.GUARD_MODE): on unless it says otherwise."""
+    """The switch as it is now: on unless it says otherwise; MODE_OF's when it's set (one that can't say: on), else
+    paths.GUARD_MODE's."""
+    if MODE_OF is not None:
+        try:
+            mode = str(MODE_OF()).strip().lower()
+        except Exception:
+            return ON
+        return mode if mode in (OFF, ALERT) else ON
     try:
         mode = paths.GUARD_MODE.read_text(encoding="utf-8").strip().lower()
     except OSError:
@@ -128,17 +145,26 @@ class Seen:
 
 
 class Guard:
-    """The guard's decisions (`act`). `push(title, text, critical)` for the phone, `start_park()` for `nav --park`."""
+    """The guard's decisions (`act`). `push(title, text, critical)` for the phone, `start_park()` for `nav --park`.
+    `note_done()`: the note is over (dead, played by hand, or its parks spent); None: paths.PARK_NOTE goes. `keep`: its
+    state kept in paths.GUARD across the pet feeder's restarts (False: in memory alone, the agent's)."""
 
     def __init__(self, push: Callable[[str, str, bool], None], start_park: Callable[[], None],
-                 log: Callable[[str], None] = print, clock=None):
+                 log: Callable[[str], None] = print, clock=None, note_done: Callable[[], None] | None = None,
+                 keep: bool = True):
         self.push, self.start_park, self.log, self.clock = push, start_park, log, clock or time.time
-        try:
-            self.state = dict(json.loads(paths.GUARD.read_text(encoding="utf-8")))
-        except (OSError, ValueError, TypeError):
-            self.state = {}
+        self.note_done = note_done if note_done is not None else _note_gone
+        self.keep = keep
+        self.state = {}
+        if keep:
+            try:
+                self.state = dict(json.loads(paths.GUARD.read_text(encoding="utf-8")))
+            except (OSError, ValueError, TypeError):
+                self.state = {}
 
     def _keep(self) -> None:
+        if not self.keep:
+            return
         try:
             paths.GUARD.write_text(json.dumps(self.state), encoding="utf-8")
         except OSError:
@@ -170,7 +196,7 @@ class Guard:
         if mode == OFF:
             return None
         if seen.dead:
-            paths.PARK_NOTE.unlink(missing_ok=True)
+            self.note_done()
         if seen.dead or (st.get("episode") is not None and not st.get("pending") and now - st["last"] >= EPISODE_S):
             self._over()
             st = self.state
@@ -194,7 +220,7 @@ class Guard:
             if seen.low:
                 self._alert("low", "HP low", f"{why}; you're playing her: no moves")
             st["pending"] = False  # (left alone: the next touch, once nobody's playing, sets it off again)
-            paths.PARK_NOTE.unlink(missing_ok=True)  # (she's theirs now)
+            self.note_done()  # (she's theirs now)
             return None
         if mode == ALERT:
             st["pending"] = False
@@ -208,7 +234,7 @@ class Guard:
         if st.get("parks", 0) >= PARK_MOST:
             self._alert("failed", "She can't park", f"{why}; {PARK_MOST} parks haven't ended it: she's yours to see to")
             st["pending"] = False
-            paths.PARK_NOTE.unlink(missing_ok=True)
+            self.note_done()
             return None
         st.update(park_at=now, parks=st.get("parks", 0) + 1, pending=False)
         self._alert("parking", "Parking her", f"{why}; she's going to a safe place", critical)
@@ -219,10 +245,23 @@ class Guard:
 
 class Pass:
     """A pass of the guard in `pet --every` (`tick`): `latest()` the perception service's newest state to act on (None:
-    none), `low(st)` whether it's under the stop rule, `title` the game's window."""
+    none), `low(st)` whether it's under the stop rule, `title` the game's window, `vitals` her potions' and death's
+    (fed each pass's state: `feed_vitals`; False, the agent's, whose Vitals every state feeds: read alone). What it
+    goes by besides, each a callable (None: the file it read before, looked up as it's called): `mode()` the switch
+    (read_mode), `note()` the note, {} for none (left_behind, then read_note), `busy()` what hunts now (running_hunt),
+    `parked(since)` how her last park or stop's retreat came out since `since`, (there, in words) or None
+    (parked_said)."""
 
-    def __init__(self, guard: Guard, latest: Callable, low: Callable, title: str, vitals: Vitals):
+    def __init__(self, guard: Guard, latest: Callable, low: Callable, title: str, vitals: Vitals, *,
+                 mode: Callable[[], str] | None = None, note: Callable[[], dict] | None = None,
+                 busy: Callable[[], dict | None] | None = None,
+                 parked: Callable[[float], tuple[bool, str] | None] | None = None, feed_vitals: bool = True):
         self.guard, self.latest, self.low, self.title, self.vitals = guard, latest, low, title, vitals
+        self.mode = mode if mode is not None else (lambda: read_mode())
+        self.note = note if note is not None else _file_note
+        self.busy = busy if busy is not None else (lambda: running_hunt())
+        self.parked = parked if parked is not None else (lambda since: parked_said(since))
+        self.feed_vitals = feed_vitals
         self.told: float | None = None  # the newest touch as of the last pass: none set it off from before the guard
         self.touches: deque[float] = deque(maxlen=TOUCHES)
         self.lows = 0
@@ -249,16 +288,22 @@ class Pass:
             if key is None or self.input_at > key + KEY_SLACK_S:
                 self.played_at = self.input_at
 
+    def hands(self, now: float) -> bool:
+        """Whether someone plays her now (see the top): `_hands` looked at, and input of theirs within HAND_S with the
+        game in front, as a pass has it (the agent's, before a retreat of its own from the Lie Detector)."""
+        self._hands(now)
+        return bool(self.front) and now - self.played_at <= HAND_S
+
     def _parked(self) -> bool:
-        """A park or a stop's retreat told she's there (paths.PARKED, gone at a hunt's start: `claim`), and nobody's played
-        her since."""
-        done = parked_said(self.played_at)
+        """A park or a stop's retreat told she's there (`parked`: paths.PARKED, gone at a hunt's start: `claim`), and
+        nobody's played her since."""
+        done = self.parked(self.played_at)
         return done is not None and done[0]
 
     def _blind(self, now: float) -> None:
         """No usable state (see the top)."""
         self.blind_at = now if self.blind_at is None else self.blind_at
-        if self.blind_told or now - self.blind_at < BLIND_S or client.alarm_up() or running_hunt() is not None \
+        if self.blind_told or now - self.blind_at < BLIND_S or client.alarm_up() or self.busy() is not None \
                 or self._parked():
             return
         self.blind_told = True
@@ -267,19 +312,19 @@ class Pass:
                                                   "and she isn't known to be on a safe place", False)
 
     def tick(self) -> str | None:
-        mode = read_mode()
+        mode = self.mode()
         if mode == OFF:
             return None
         now = self.guard.clock()
         self._hands(now)
-        left_behind()
-        note = read_note()
+        note = self.note() or {}
         seen, st = Seen(note=note.get("why", ""), urgent=bool(note.get("urgent"))), self.latest()
         if st is None:
             self._blind(now)
         else:
             self.blind_at, self.blind_told = None, False
-            self.vitals.see(st.hp, st.mp, st.hp_of)
+            if self.feed_vitals:
+                self.vitals.see(st.hp, st.mp, st.hp_of)
             touch = st.touch
             if touch is not None and not touch.get("crowded"):
                 if self.told is not None and touch["told"] > self.told:
@@ -293,7 +338,7 @@ class Pass:
             seen.hp = f"HP {st.hp_of[0]} of {st.hp_of[1]}" if st.hp_of is not None else f"HP {st.hp:.0%}"
         seen.dead = self.vitals.zero  # (from the pass that reads HP 0: told once it's lasted)
         if seen.touched or seen.low or seen.note or self.guard.state.get("pending"):
-            if running_hunt() is not None:  # (the babysitter's 5 s to stop the pet feeder, or no babysitter)
+            if self.busy() is not None:  # (the babysitter's 5 s to stop the pet feeder, or no babysitter)
                 return None
             seen.alarm, seen.player = client.alarm_up(), client.player_up()
             seen.front, seen.held = self.front, self.front and now < self.front_at + 2 * BACK_S
@@ -317,7 +362,9 @@ def _running(hunt: dict) -> bool:
 
 
 def running_hunt() -> dict | None:
-    """The command hunting now, if one is."""
+    """The command hunting now, if one is: HUNTING's when it's set (the agent's), else paths.HUNT's."""
+    if HUNTING is not None:
+        return HUNTING()
     hunt = _entry()
     return hunt if hunt is not None and _running(hunt) else None
 
@@ -369,6 +416,18 @@ def read_note() -> dict:
     except ValueError:
         note = {}
     return {"why": "a stop left a note", **note} if isinstance(note, dict) else {"why": "a stop left a note"}
+
+
+def _file_note() -> dict:
+    """A Pass's note from the files (its `note` by default): a hunt left behind made one first (left_behind), then the
+    note as it is (read_note)."""
+    left_behind()
+    return read_note()
+
+
+def _note_gone() -> None:
+    """A Guard's note over, in the file (its `note_done` by default): paths.PARK_NOTE gone."""
+    paths.PARK_NOTE.unlink(missing_ok=True)
 
 
 def later() -> str:

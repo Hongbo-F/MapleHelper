@@ -43,8 +43,9 @@ class WantedPark:
 class Snapshot:
     """The agent at a moment: its state and why it's halted (None: it isn't), its hunt's summary, how her last park or
     retreat came out, the park it wants, the guard's mode, the Lie Detector alarm's record (None: not up), the map it
-    watches, why it waits, is halted or its hunt stands still (in words: "waiting for the game (...)"), and what runs
-    (an activity's telemetry name)."""
+    watches, why it waits, is halted or its hunt stands still (in words: "waiting for the game (...)"), what runs
+    (an activity's telemetry name), and its care features' statuses by name (agent.care: the guard, her pet, her
+    vitals; None: none)."""
     state: State
     halt: Halt | None = None
     session: dict | None = None
@@ -55,10 +56,11 @@ class Snapshot:
     map: int | None = None
     why: str | None = None
     activity: str | None = None
+    care: dict | None = None
 
     def as_dict(self) -> dict:
         """Plain JSON data (`ctl status`): the state and the halt by their values."""
         return {"state": self.state.value, "halt": None if self.halt is None else self.halt.value,
                 "session": self.session, "last_outcome": self.last_outcome, "wanted_park": self.wanted_park,
                 "guard_mode": self.guard_mode, "alarm": self.alarm, "map": self.map, "why": self.why,
-                "activity": self.activity}
+                "activity": self.activity, "care": self.care}

@@ -2,7 +2,8 @@
 hunts (behavior.guard): the user, 2026-11-05, after she stood among monsters for 12 minutes and lay dead for 5 h 40 min
 with nothing said. Each once: a push when her pet's HP or MP potions stop working (a regular push, as her backpack
 full) or she's dead (a critical one), and none again until they've worked, or she's alive, again; the state in a lab file
-(paths.VITALS), for the babysitter stops and starts the pet feeder around every hunt.
+(paths.VITALS), for the babysitter stops and starts the pet feeder around every hunt (the agent's one Vitals keeps it in
+memory: `keep`).
 
 Told by her bars, not the game's words. The game does say it, "You are lacking the MP Potion that your pet is supposed
 to use." on the message bar (perception.messages; frame D:/MapleHelper-scratch/nohit/raw/20261105-081701-no-hit/00104.jpg;
@@ -51,12 +52,14 @@ def load() -> dict:
 
 class Vitals:
     """A state's bars at a time (`see`), the pushes as they fall due. `push(title, text, critical)`; None: nothing goes.
-    `clock`: the wall clock, what's kept across processes goes by it; a replay gives its own `t`."""
+    `clock`: the wall clock, what's kept across processes goes by it; a replay gives its own `t`. `state`: what's been
+    told to start from (None: paths.VITALS's with `keep`, else nothing); `keep` False: nothing read from paths.VITALS nor
+    written to it, the state in memory alone (the agent's one Vitals, gamelab.agent.care.VitalsTap's)."""
 
     def __init__(self, push: Callable[[str, str, bool], None] | None = None, log: Callable[[str], None] | None = None,
-                 clock=None):
-        self.push, self.log, self.clock = push, log, clock or time.time
-        self.state = load()
+                 clock=None, state: dict | None = None, keep: bool = True):
+        self.push, self.log, self.clock, self.keep = push, log, clock or time.time, keep
+        self.state = dict(state) if state is not None else load() if keep else {}
         self.last: dict[str, deque] = {"hp": deque(), "mp": deque()}  # the last WINDOW_S of each bar: (t, share)
         self.drops, self.drop_at = 0, 0.0
         self.mp_since: float | None = None
@@ -71,6 +74,8 @@ class Vitals:
             self.push(title, text, critical)
 
     def _keep(self) -> None:
+        if not self.keep:
+            return
         try:
             paths.VITALS.write_text(json.dumps(self.state), encoding="utf-8")
         except OSError:

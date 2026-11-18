@@ -465,13 +465,17 @@ class PetWait:
     (None: nothing), `picture()` is the client's picture at whatever size (the perception service's: raises BadLook if
     there's none), `spot()` the Lie Detector on it (window_size.refit's look before each Alt+Enter). Called
     (`__call__`) before each follow: whether to wait now, said once and when the why changes; and the one bounded
-    Alt+Enter-twice try when the pet is due a food (`_try`). `clock`: time.time's stand-in (paths.PET's times)."""
+    Alt+Enter-twice try when the pet is due a food (`_try`). `clock`: time.time's stand-in (paths.PET's times).
+    `fixer`: where its last try and the hour's tries are kept (a window_size.WindowFixer: the agent's FIXER, in
+    memory); None: paths.PET's `window_try` and window_size.WINDOW_TRIES (`pet --every`'s, across its restarts).
+    `stopped()`: why nothing more may be sent now (the agent's: its hard stop, its end; None: go on), asked before a
+    try and through it (window_size.refit's `stopped`: before each Alt+Enter); None: never asked (`pet --every`'s)."""
 
     def __init__(self, title: str, unfit: Callable[[], Problem | None], picture: Callable[[], np.ndarray],
                  spot: Callable[[], object] | None = None, log: Callable[[str], None] = print, clock=time.time,
-                 want: tuple[int, int] = GAME_VIEW):
+                 want: tuple[int, int] = GAME_VIEW, fixer=None, stopped: Callable[[], str | None] | None = None):
         self.title, self.unfit, self.picture, self.spot, self.log, self.clock = title, unfit, picture, spot, log, clock
-        self.want = want
+        self.want, self.fixer, self.stopped = want, fixer, stopped
         self._again = -1e18  # when a look before a try last came to nothing (the game not in play, no picture, no
                              # Alt+Enter sent): looked at again window_size.AGAIN_S on, not at every poll
         self.waiting: tuple[float, str] | None = None  # since when it has waited, and why (said)
@@ -509,9 +513,13 @@ class PetWait:
             return
         if client.alarm_up():
             return self._not_now("the Lie Detector alarm is up")
-        if now - _state().get("window_try", -1e18) < TRY_EVERY_S or now - self._again < window_size.AGAIN_S:
+        fixer = self.fixer
+        tried_at = fixer.pet_try_at if fixer is not None else _state().get("window_try", -1e18)
+        if now - tried_at < TRY_EVERY_S or now - self._again < window_size.AGAIN_S:
             return
-        if len(window_size.tries_within(window_size.WINDOW_TRIES, time.time())) >= window_size.HOURLY:
+        recent = (fixer.recent(time.time()) if fixer is not None
+                  else window_size.tries_within(window_size.WINDOW_TRIES, time.time()))
+        if len(recent) >= window_size.HOURLY:
             return self._not_now(f"Alt+Enter was tried {window_size.HOURLY} times in the last hour")
         try:
             seen, _ = framecheck.hud_seen(self.picture())
@@ -522,18 +530,25 @@ class PetWait:
             self._again = now
             return self._not_now(f"the game isn't seen in play (its HUD's buttons match {seen:.2f}, "
                                  f"{framecheck.HUD_SEEN} needed: its login or character screen?)")
+        if self.stopped is not None and (why := self.stopped()) is not None:  # (the agent's hard stop or its end)
+            return self._not_now(why)
         food = "its fullness not known" if level is None else f"its fullness about {level:.0f}"
         self.log(f"pet: the pet is due a food ({food}) and the game is in play (its HUD seen, {seen:.2f}): one try at "
                  f"Alt+Enter twice, full screen and back")
 
         def counted() -> None:  # (refit's on_try, as its first Alt+Enter goes: a try cut short is one too)
-            state = _state()
-            state["window_try"] = now
-            _save(state)
-            window_size.book(window_size.WINDOW_TRIES, time.time())
+            if fixer is not None:
+                fixer.pet_try_at = now
+                fixer.book(time.time())
+            else:
+                state = _state()
+                state["window_try"] = now
+                _save(state)
+                window_size.book(window_size.WINDOW_TRIES, time.time())
             self.tried += 1
+        stops = {} if self.stopped is None else {"stopped": self.stopped}  # (`pet --every`'s refit asked as before)
         try:
-            out = window_size.refit(self.title, self.want, self.log, self.spot, on_try=counted)
+            out = window_size.refit(self.title, self.want, self.log, self.spot, on_try=counted, **stops)
         except RuntimeError as e:  # the game window gone meanwhile
             return self._not_now(str(e))
         if out.held:

@@ -45,12 +45,23 @@ session, run by run_session: RETREATING, PARKING and HALTED inside it too; the g
 segment, its status "waiting for the game" (owner question 44), and no game window for a minute ends it with no park),
 PARKING (a park of its own: `ctl park`, `ctl stop` with no hunt running, the guard's `request_park`, after a failure),
 RETREATING (from the Lie Detector with no hunt running) and HALTED (the Lie Detector, the Truth Booth, an error, or
-stopped by hand). Each tick the alarm is read first, then one command (`post`, `submit`: Hunt, Stop, Park, Guard,
-Status, Resume, and the agent process's HardStop), then the features tick (care features: `tick(now)`; only IDLE or
-WAITING, never with the alarm up, never halted, none once a hard stop is asked), then a park asked for. Nothing that
-sends input runs HALTED. Her idle hunter (her parks', an idle retreat's) is built by `build(map)` once the game is
-there, a session's hunter taking its place after it (its memory warm; its window fix and its hunt's stop dropped, a
-hunt's alone); a session is made by `session_for(policy)`, one at a time (a `ctl hunt` asked for while another hasn't
+stopped by hand). Each tick the alarm is read first, then the features drain (`drain()`: the care features' VitalsTap,
+and the guard's look at her input for its check that someone plays her; neither sends anything: in every state,
+halted too, and at every look at the alarm while a session waits on it), then one command (`post`, `submit`: Hunt,
+Stop, Park, Guard, Status, Resume, and the agent process's HardStop), then the features tick (care features,
+agent.care: `tick(now)`; only IDLE or WAITING, never with the alarm up, never halted, none once a hard stop is asked:
+no guard's pass nor pet's food then, and one asked while they send stops what they send: `stopping`), then a park
+asked for (none made but IDLE: told as blocked). Nothing that sends input runs HALTED. Her idle hunter (her parks', an
+idle retreat's) is built by `build(map)` once the game is there, on the map it watches between hunts (`map_id`, else
+lab/settings.toml's as gamelab.settings.resolve_map finds it at its start; none: no idle hunter, IDLE all the same, its
+status saying so and the guard blind), the agent's process's objects frozen for the garbage collector after the first
+(gcstats.freeze), built again when a feature finds its eyes for another size than the client's (`rebuild`); a
+session's hunter takes its place after it (its memory warm; its window fix and its hunt's stop dropped, a hunt's
+alone); each hunter dropped or replaced has its perception client closed (`_let_go`). Every hunter the loop builds or
+takes has no Vitals of its own and is handed to the features (`adopt`: the one Vitals fed at its looks, the one
+PetCare its pet's), a session's as its stack is built; how each retreat and park came out is told them too
+(`parked`). A session is made by `session_for(policy)`, one
+at a time (a `ctl hunt` asked for while another hasn't
 started yet is refused, and one queued behind it dropped as it starts: none starts after it's over, whatever ended
 it). The Lie Detector's alarm come up while she parks (a park of its own, a session's last; not one stopped by hand)
 ends her park at her next look or plan and is followed by her retreat from it at once, as from PARKING: no check of the
@@ -143,6 +154,8 @@ RETREAT_NAME = "retreat"  # the activity name of a retreat from the Lie Detector
 ALARM_UP = "the Lie Detector alarm is up: nothing moves her"  # (HALTED(LIE_DETECTOR)) why, in words
 BY_HAND = "stopped by hand: `ctl resume` first"  # (HALTED(STOPPED)) what a hunt or a park asked for is told
 WITHDRAWN = "the hunt asked for while the game was away withdrawn"  # (by a `ctl stop` or `ctl park` since) its reply's
+# (owner question 63) IDLE with no map to watch between hunts: why, in words (the status's, the snapshot's)
+NO_MAP = "no map: no idle hunter, so the guard is blind (set [hunt] map, or hunt with --map)"
 # (by the halt the agent came to since: a Lie Detector, the Truth Booth, an error, the hard stop) the log's: it never
 # starts on its own after one, the person `ctl hunt`s again once it's over
 DROPPED = "the hunt asked for while the game was away dropped: halted since"
@@ -353,15 +366,17 @@ class Supervisor:
     world outside a hunt and whom it pages through (agent.ports.Ports). `on_outcome(outcome, by)`: how her retreat came
     out (`last_outcome`: an Outcome, its Retreat with it) and for whom ("the Lie Detector", the stop), told; None:
     nobody (no file). The rest is the agent's loop's: `settings` (what lab/settings.toml says now: a callable giving
-    gamelab.settings.Features; None: gamelab.settings.current), `agent` (the agent's own, not a dev command's), `log`
-    (its own lines: run_once and run_session say nothing of their own), `build(map_id)` (her idle hunter on a map:
+    gamelab.settings.Features; None: gamelab.settings.current), `agent` (the agent's own process, not a dev command's
+    nor a test's: its objects frozen for the garbage collector once her first idle hunter is built), `log` (its own
+    lines: run_once and run_session say nothing of their own), `build(map_id)` (her idle hunter on a map:
     agent.build.hunter_for, sending keys but not hunting, a minimized game not brought back; None: none), `session_for(
     policy)` (a hunt session: agent.session.HuntSession with agent.build.hunt_stack; None: no hunts), `features` (care
-    features ticked between hunts: `tick(now)`, and the hooks `on_start(marker)`, `hunt_began()`,
-    `on_stood_down(by)` where they have them), `by_hand()` (whether someone plays her now: the guard's check; None: not
-    known, so no retreat of its own from the Lie Detector come while she idles or waits), `map_id` (the map it watches
-    between hunts; None: none, no idle hunter) and `telemetry(name, map_id)` (an idle stretch's and a park's own
-    telemetry file: telemetry_activity; None: none)."""
+    features ticked between hunts: `tick(now)`, and the hooks `drain()`, `adopt(hunter)`, `parked(outcome, by)`,
+    `on_start(marker)`, `hunt_began()`, `on_stood_down(by)` and `status()` where they have them: agent.care's),
+    `by_hand()` (whether someone plays her now: the guard's check; None, or its answer None: not known, so no retreat of
+    its own from the Lie Detector come while she idles or waits), `map_id` (the map it watches between hunts; None:
+    lab/settings.toml's, gamelab.settings.resolve_map's at the loop's start, and with none no idle hunter) and
+    `telemetry(name, map_id)` (an idle stretch's and a park's own telemetry file: telemetry_activity; None: none)."""
 
     def __init__(self, ports, settings=None, *, agent: bool = False,
                  on_outcome: Callable[[Outcome, str], None] | None = None, log: Callable[[str], None] = print,
@@ -409,6 +424,7 @@ class Supervisor:
         self._cleared_at: float | None = None  # ... and when it cleared (monotonic)
         self._build_at = float("-inf")      # when her idle hunter may be tried again (monotonic) ...
         self._build_why: str | None = None  # ... and why the last try failed
+        self._frozen = False                # (`agent`) its objects frozen for the garbage collector, once
         self._locked_told = False           # the desktop locked, paged (once a lock)
         self._lock_look_at = float("-inf")  # (a hunt) when the desktop may be looked at again (monotonic)
         self._recording: str | None = None  # the telemetry file the loop started last (its name)
@@ -545,8 +561,8 @@ class Supervisor:
 
     def _came_out(self, outcome: Outcome, by: str, urgent: bool = False) -> None:
         """How her retreat came out (`outcome`), for whom (`by`): `done.retreat`, `last_outcome` with its wall time
-        (the ports' clock), a WantedPark unless she's there (none then; `urgent` after a failure), and `on_outcome`
-        told."""
+        (the ports' clock), a WantedPark unless she's there (none then; `urgent` after a failure), `on_outcome` told,
+        and the features' `parked` (the guard's: how its own parks came out, pushed)."""
         now = self.ports.clock.time()
         if self.done is None:
             self.done = Done()
@@ -557,6 +573,7 @@ class Supervisor:
         self.wanted_park = None if outcome.there else WantedPark(outcome.said(), urgent, now, by)
         if self.on_outcome is not None:
             self.on_outcome(self.last_outcome, by)
+        self._hook("parked", self.last_outcome, by)
 
     # --- a hunt session -----------------------------------------------------------------------------------------
 
@@ -910,10 +927,20 @@ class Supervisor:
     def snapshot(self) -> Snapshot:
         """The agent now (agent.states.Snapshot), from any thread: its state, its session's summary, how her last
         retreat came out, the park it wants, the guard's mode, the alarm's record, its map, why it waits, is halted or
-        its hunt stands still, and what runs."""
+        its hunt stands still, what runs, and each feature's `status()` by its name (one that fails says so)."""
         with self._lock:
             state, halt, why, activity = self.state, self.halt, self.why, self.activity
             session, out, want, map_id = self.session, self.last_outcome, self.wanted_park, self._map_now()
+        care = {}
+        for feature in self.features:
+            status = getattr(feature, "status", None)
+            if status is None:
+                continue
+            name = getattr(feature, "name", type(feature).__name__)
+            try:
+                care[name] = status()
+            except Exception as e:
+                care[name] = {"error": f"{type(e).__name__}: {e}"}
         summary = None
         if session is not None:
             left = None if session.deadline is None else round(session.left_s(self.ports.clock.monotonic()), 1)
@@ -927,7 +954,7 @@ class Supervisor:
             info = None
         return Snapshot(state, halt, summary, None if out is None else out.said(),
                         None if want is None else dataclasses.asdict(want), self._guard_mode(), info, map_id, why,
-                        activity)
+                        activity, care or None)
 
     # --- at once, as a command is posted (the lock held) --------------------------------------------------------
 
@@ -1081,11 +1108,14 @@ class Supervisor:
     # --- the loop's ticks ---------------------------------------------------------------------------------------
 
     def _start(self) -> None:
-        """The loop's start: the crash marker of the agent before (an urgent park wanted if it died hunting, parking or
-        retreating: marker.left_behind), the features' `on_start(marker)`, the gc report started once (with telemetry),
-        then HALTED on the Lie Detector if its alarm is up, else WAITING, said and marked."""
+        """The loop's start: the map it watches between hunts if it wasn't given one (`_resolve_map`), the crash marker
+        of the agent before (an urgent park wanted if it died hunting, parking or retreating: marker.left_behind), the
+        features' `on_start(marker)`, the gc report started once (with telemetry), then HALTED on the Lie Detector if
+        its alarm is up, else WAITING, said and marked."""
         clock = self.ports.clock
         self._created, self._started = client.started(self._pid), clock.time()
+        if not self.map_id:
+            self._resolve_map()
         previous = marker.read()
         left = marker.left_behind(previous, clock.time())
         if left is not None:
@@ -1101,13 +1131,43 @@ class Supervisor:
         else:
             self._to(State.WAITING, why="starting", force=True)
 
+    def _resolve_map(self) -> None:
+        """The map it watches between hunts as lab/settings.toml has it (gamelab.settings.map_source: [hunt] map, else
+        the last live hunt's, else the perception service's), said with where it came from; none: no idle hunter, the
+        guard blind (owner questions 62-63: no map to fall back on, hunts refused until one is named)."""
+        try:
+            self.map_id, where = settings_file.map_source((self.settings or settings_file.current)())
+        except Exception as e:  # (said: no map then, as with none)
+            self.map_id, where = None, f"not read ({type(e).__name__}: {e})"
+        if self.map_id:
+            self.log(f"agent: the map between hunts: {self.map_id}, {where}")
+        else:
+            self.map_id = None
+            self.log(f"agent: no map between hunts ({where}): no idle hunter, so the guard is blind")
+
+    def _drain(self) -> None:
+        """Each feature's `drain()` (the VitalsTap's states into the one Vitals, the guard's look at her input: no input
+        sent), at every tick whatever the state and at every look at the alarm while a session waits on it
+        (run_session's `between`); one that fails is said once a kind, and stops nothing."""
+        for feature in self.features:
+            drain = getattr(feature, "drain", None)
+            if drain is None:
+                continue
+            try:
+                drain()
+            except Exception as e:
+                self._say_once(("drain", id(feature), type(e)), f"agent: a feature's drain failed "
+                                                                 f"({type(e).__name__}: {e}); it goes on")
+
     def _tick(self) -> None:
-        """One tick: the alarm read first (whatever else follows), a hard stop asked halts it, the state's own (halted:
-        the alarm cleared, its Truth Booth; the alarm come: her retreat if she may, then halted; else the game window,
-        WAITING or IDLE), then one command; with neither an activity nor a command, IDLE or WAITING, the features'
-        tick, then a park asked for (neither once a hard stop or the agent's end is asked, meanwhile too)."""
+        """One tick: the alarm read first (whatever else follows), the features drained, a hard stop asked halts it,
+        the state's own (halted: the alarm cleared, its Truth Booth; the alarm come: her retreat if she may, then
+        halted; else the game window, WAITING or IDLE), then one command; with neither an activity nor a command, IDLE
+        or WAITING, the features' tick, then a park asked for (neither once a hard stop or the agent's end is asked,
+        meanwhile too)."""
         self._ran = False
         info = self.ports.alarm.info()  # (first, at every tick)
+        self._drain()  # (it sends nothing: halted too)
         if self._hard is not None:
             return self._halt_stopped()
         if self.state is State.HALTED:
@@ -1116,7 +1176,7 @@ class Supervisor:
             self._alarm_came(info)
         else:
             self._ready_tick()
-        if self._ran or self._stopping():
+        if self._ran or self.stopping():
             return
         with self._lock:
             ticket = self._queue.popleft() if self._queue else None
@@ -1124,13 +1184,17 @@ class Supervisor:
             return self._command(ticket)
         if self.state in (State.IDLE, State.WAITING):  # (never with the alarm up: halted then; never halted)
             self._features_tick()
-        if not self._stopping():  # (a hard stop asked while they ticked: the next tick halts, the park dropped)
+        if not self.stopping():  # (a hard stop asked while they ticked: the next tick halts, the park dropped)
             self._park_asked()
 
-    def _stopping(self) -> bool:
-        """Whether a hard stop or the agent's end has been asked (from any thread) and not handled yet: nothing more
-        is started."""
-        return self._hard is not None or self._quit is not None
+    def stopping(self) -> str | None:
+        """Why nothing more is started or sent now, if a hard stop (by whom) or the agent's end (why) has been asked,
+        from any thread, and not handled yet; None: neither. The care features ask it before each plan and each
+        Alt+Enter of theirs (agent.care), as what they send may take seconds."""
+        hard, quit_ = self._hard, self._quit
+        if hard is not None:
+            return f"a hard stop ({hard})"
+        return None if quit_ is None else f"the agent stopping ({quit_})"
 
     def _halted_tick(self, info: dict | None) -> None:
         """HALTED: on the Lie Detector with no session, the Truth Booth seen in its cycle (HALTED(TRUTH_BOOTH), paged),
@@ -1196,7 +1260,8 @@ class Supervisor:
         self._to(State.HALTED, Halt.LIE_DETECTOR, why=ALARM_UP)
 
     def _why_no_retreat(self) -> str | None:
-        """Why her retreat from the Lie Detector with no hunt running isn't made (None: it is)."""
+        """Why her retreat from the Lie Detector with no hunt running isn't made (None: it is): `by_hand` not given,
+        failing or answering None (not known) counts as someone playing her (fail closed: nothing sent)."""
         if self.hunter is None:
             return "no idle hunter to drive her with"
         if self.by_hand is None:
@@ -1205,6 +1270,8 @@ class Supervisor:
             played = self.by_hand()
         except Exception as e:
             return f"whether someone's playing her isn't known ({type(e).__name__}: {e})"
+        if played is None:
+            return "whether someone's playing her isn't known (her input not looked at lately)"
         if played:
             return "someone's playing her"
         front = self.ports.window.in_front()
@@ -1214,11 +1281,14 @@ class Supervisor:
 
     def _ready_tick(self) -> None:
         """WAITING or IDLE, by the game window (there, not minimized) and the desktop (not locked), her idle hunter
-        built once they are (`_idle_hunter`); IDLE, a hunt asked for while the game wasn't there starts."""
+        built once they are (`_idle_hunter`); IDLE with no map to build it on, said (NO_MAP); IDLE, a hunt asked for
+        while the game wasn't there starts."""
         why = self._why_waiting()
         if why is None and self.hunter is None:
             why = self._idle_hunter()
         state = State.IDLE if why is None else State.WAITING
+        if why is None and self.hunter is None and self.build is not None and not self.map_id:
+            why = NO_MAP  # (nothing to wait for: IDLE all the same, the status saying so)
         if (state, None, why) != (self.state, self.halt, self.why):
             with self._lock:
                 self.command = None
@@ -1291,7 +1361,8 @@ class Supervisor:
 
     def _idle_hunter(self) -> str | None:
         """Her idle hunter built on the agent's map (`build`), or why it isn't (tried again BUILD_AGAIN_S after a
-        failure); none to build (no `build`, no map) isn't a reason to wait: IDLE with none."""
+        failure); none to build (no `build`, no map) isn't a reason to wait: IDLE with none. Built, the agent's process
+        frozen for the garbage collector, once (`_freeze_idle`)."""
         if self.build is None or not self.map_id:
             return None
         now = self.ports.clock.monotonic()
@@ -1306,13 +1377,40 @@ class Supervisor:
             return self._build_why
         self._adopt(hunter, self.map_id)
         self.log(f"agent: her idle hunter built on map {self.map_id}")
+        self._freeze_idle(hunter)
         return None
+
+    def _freeze_idle(self, hunter) -> None:
+        """(the agent's own process, `agent`) Everything its idle body holds (her idle hunter, the care features)
+        left alone by the garbage collector from here on (gcstats.freeze), once: after her first idle hunter is built,
+        its OCR's models' load waited for first (OCR_WAIT_S at most), said."""
+        if not self.agent or self._frozen:
+            return
+        self._frozen = True
+        warm = getattr(hunter, "ocr_warm", None)
+        if warm is not None:
+            warm.join(OCR_WAIT_S)
+        frozen, took = gcstats.freeze()
+        self.log(f"agent: {frozen:,} objects frozen for the garbage collector in {1000 * took:.0f} ms")
+
+    def rebuild(self, why: str) -> None:
+        """Her idle hunter dropped (IDLE or WAITING: a care feature's, on the loop's thread), built again at the next
+        tick that finds the game there, its eyes made for the client's size then; said (`why`: agent.care.PetFeature's,
+        her eyes for another size than the client's now, where `pet --every` ended for its babysitter to start it
+        again)."""
+        if self.hunter is None or self.state not in (State.IDLE, State.WAITING):
+            return
+        self.log(f"agent: her idle hunter to be built again: {why}")
+        dropped, self.hunter, self.hunter_map = self.hunter, None, None
+        self._build_at, self._build_why = float("-inf"), None
+        self._let_go(dropped)
 
     def _adopt(self, hunter, map_id: int | None) -> None:
         """`hunter` her idle hunter now (built, or a session's after it: its monster memory warm), on `map_id`, with
         nothing of a hunt's: no hunt's stop is its own (`stoppable`, `stop_asked`), and no window fix (the session's
         Alt+Enter twice on a client of another size, agent.build.hunter_for's for a command that hunts: no park of the
-        agent's tries one, owner question 57, as `nav --park`'s hunter never did)."""
+        agent's tries one, owner question 57, as `nav --park`'s hunter never did); the features' (`_care`); the one it
+        replaces let go of (`_let_go`)."""
         try:
             hunter.stoppable = False
             hunter.stop_asked = _never
@@ -1321,14 +1419,44 @@ class Supervisor:
         senses = getattr(hunter, "senses", None)
         if senses is not None and getattr(senses, "window_fix", None) is not None:
             senses.window_fix = None
-        self.hunter, self.hunter_map = hunter, map_id
+        replaced, self.hunter, self.hunter_map = self.hunter, hunter, map_id
+        self._care(hunter)
+        if replaced is not None and replaced is not hunter:
+            self._let_go(replaced, hunter)
+
+    def _let_go(self, hunter, kept=None) -> None:
+        """A hunter the loop keeps no more (her idle one dropped, or replaced by a session's): its perception service
+        client closed (each hunter the agent builds has one of its own, which nothing else closes before the process
+        ends: one left open takes every state the service sends for the agent's whole life), unless `kept` (the hunter
+        in its place) reads the same one; one that won't close is said once and stops nothing."""
+        feed = getattr(getattr(hunter, "senses", None), "feed", None)
+        close = getattr(feed, "close", None)
+        if close is None or feed is getattr(getattr(kept, "senses", None), "feed", None):
+            return
+        try:
+            close()
+        except Exception as e:
+            self._say_once(("let go", type(e)), f"agent: a perception client let go of not closed "
+                                                f"({type(e).__name__}: {e})")
+
+    def _care(self, hunter) -> None:
+        """A hunter the loop builds or takes (her idle one; a session's once its stack is built, before its first
+        segment): no Vitals of its own (Hunter.vitals: the features' one is fed every state, agent.care.VitalsTap), and
+        each feature's `adopt(hunter)` (the one Vitals drained at its looks, the one PetCare its pet's:
+        agent.care.share_pet)."""
+        try:
+            hunter.vitals = None
+        except AttributeError:
+            pass
+        self._hook("adopt", hunter)
 
     def _features_tick(self) -> None:
         """Each feature's `tick(now)`; one that fails is said once a kind, and stops nothing. None ticks once a hard
-        stop or the agent's end is asked, while the others tick too (its plans cut by then: nothing sent after it)."""
+        stop or the agent's end is asked, while the others tick too (its plans cut by then: nothing sent after it), and
+        one asked while a feature sends stops that too: each of its plans and Alt+Enters asks `stopping` first."""
         now = self.ports.clock.monotonic()
         for feature in self.features:
-            if self._stopping():
+            if self.stopping():
                 return
             try:
                 feature.tick(now)
@@ -1337,8 +1465,8 @@ class Supervisor:
                                                                f"({type(e).__name__}: {e}); it goes on")
 
     def _hook(self, name: str, *args) -> None:
-        """Each feature's hook `name` (on_start, hunt_began, on_stood_down) where it has one; one that fails is said
-        and stops nothing."""
+        """Each feature's hook `name` (on_start, hunt_began, on_stood_down, adopt, parked) where it has one; one that
+        fails is said and stops nothing."""
         for feature in self.features:
             fn = getattr(feature, name, None)
             if fn is None:
@@ -1349,13 +1477,19 @@ class Supervisor:
                 self.log(f"agent: a feature's {name} failed ({type(e).__name__}: {e})")
 
     def _park_asked(self) -> None:
-        """A park asked for (request_park) made now if the agent is IDLE, else dropped, said."""
+        """A park asked for (request_park) made now if the agent is IDLE; else none is made (WAITING: with no idle
+        hunter built, the desktop locked), said, and how it came out told as for a park with no idle hunter: not
+        parked, blocked by what the agent waits for, for whom asked (`_came_out`: last_outcome, a park still wanted,
+        the guard's "She can't park" at once, where it was told nothing until its parks were spent)."""
         with self._lock:
             by, self._park_wanted = self._park_wanted, None
         if by is None:
             return
         if self.state is not State.IDLE:
-            self.log(f"agent: the park {by} asked for not made ({self._state_text()})")
+            said = self._state_text()
+            self.log(f"agent: the park {by} asked for not made ({said})")
+            self.done = Done()
+            self._came_out(Outcome(False, None, f"blocked: {said}", 0.0), by)
             return
         self._park_now(by)
         self._go_on()
@@ -1447,7 +1581,9 @@ class Supervisor:
         if map_id and map_id != self.map_id:
             self.map_id = map_id
         if self.hunter is not None and self.hunter_map != self.map_id:
-            self.hunter = self.hunter_map = None  # (built again for the map, once the game is there)
+            # (built again for the map, once the game is there)
+            dropped, self.hunter, self.hunter_map = self.hunter, None, None
+            self._let_go(dropped)
         self._no_park_after, self._build_at = False, float("-inf")
         self.log(f"agent: resumed from {self.halt.value}" + ("" if not map_id else f", on map {map_id}"))
         self._settle()
@@ -1589,7 +1725,7 @@ class Supervisor:
         self._awake(True)
         error = None
         try:
-            self.run_session(session, started=lambda: self._hunt_started(ticket, session))
+            self.run_session(session, between=self._drain, started=lambda: self._hunt_started(ticket, session))
         except Exception as e:
             error = e
         finally:
@@ -1604,8 +1740,10 @@ class Supervisor:
         self._session_over(ticket, session, error)
 
     def _hunt_started(self, ticket: Ticket, session: HuntSession) -> None:
-        """A session's stack built: its reply, and her looks watched for her hunt standing still (`_hunt_waits`: the
-        desktop locked, the game away; `_hunt_saw`: no more)."""
+        """A session's stack built: its hunter the features' (`_care`: no Vitals of its own, the one PetCare its pet's,
+        the one Vitals drained at its looks), its reply, and her looks watched for her hunt standing still
+        (`_hunt_waits`: the desktop locked, the game away; `_hunt_saw`: no more)."""
+        self._care(session.hunter)
         policy = session.policy
         ticket.answer(Reply(True, f"hunting on map {policy.map_id} "
                                   + ("until stopped" if policy.minutes is None else f"for {policy.minutes:g} min")))
@@ -1666,7 +1804,7 @@ class Supervisor:
         self._page("MapleStory: the hunt failed", f"the hunt failed: {type(error).__name__}: {error}; she's parking",
                    True, "hunt_stop")
         out = self._park_now(FAILURE_BY, urgent=True)
-        if self._stopping():
+        if self.stopping():
             return self._go_on()
         if self._park_stopped is not None:
             self.log(f"agent: her park after the failure stopped by hand ({self._park_stopped}): no halt")

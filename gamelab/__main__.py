@@ -1040,7 +1040,10 @@ class _MainParts:
     called: her_setup, _log, _perception, _size_fix, _fit_start and _eyes. So a test's monkeypatch of one of them on
     this module (cli._eyes, cli._fit_start, cli._calibrated through _fit_start) reaches the hunter built, and
     _PERCEPTION is still the list _perception keeps this command's clients in. The agent gets them from the top
-    (`python -m gamelab run`): gamelab.agent never imports this module."""
+    (`python -m gamelab run`): gamelab.agent never imports this module. `fixer`: where its hunters' SizeFix counts
+    the hour's tries (control.window_size.WindowFixer: the agent sets its FIXER); None, the dev commands':
+    lab/window_tries.json."""
+    fixer = None
 
     def setup(self) -> tuple:
         return her_setup(remembered=False)
@@ -1052,7 +1055,7 @@ class _MainParts:
         return _perception(model, title, name, acts=acts, throws=throws, **kw)
 
     def size_fix(self, title: str, perception):
-        return _size_fix(title, perception)
+        return _size_fix(title, perception, fixer=self.fixer)
 
     def fit_start(self, title: str, fix) -> None:
         _fit_start(title, fix)
@@ -1097,12 +1100,14 @@ def _in_play_look(perception):
     return lambda: hud_seen(perception.full_frame(time.monotonic(), any_size=True))[0]
 
 
-def _size_fix(title: str, perception):
+def _size_fix(title: str, perception, fixer=None):
     """What sets a client of the wrong size (or the game drawing off it) right with Alt+Enter twice, for a command that
     hunts (control.window_size.SizeFix), its looks for the Lie Detector and for the game in play (not at its login
-    screen) on the perception service's picture."""
+    screen) on the perception service's picture, its hour's tries counted in `fixer` (the agent's FIXER; None:
+    lab/window_tries.json)."""
     from .control.window_size import SizeFix
-    return SizeFix(title, log=_log, spot=_lie_detector_look(perception), in_play=_in_play_look(perception))
+    return SizeFix(title, log=_log, spot=_lie_detector_look(perception), in_play=_in_play_look(perception),
+                   fixer=fixer)
 
 
 def _fit_start(title: str, fix) -> None:
@@ -1411,20 +1416,19 @@ def _said_minimized(title: str) -> None:
 
 def _guard_pass(hunter, title: str):
     """The guard's pass for `pet --every` (behavior.guard): the service's newest state to act on, her HP against the stop
-    rule as the hunter's reserve has it, the phone, and `nav --park --tell` started detached."""
-    from .behavior.guard import STATE_AGE_S, Guard, Pass
+    rule as the hunter's reserve has it (gamelab.agent.care.GuardFeature's `latest` and `low`, the agent's guard's), the
+    phone, and `nav --park --tell` started detached."""
+    from .agent.care import GuardFeature
+    from .behavior.guard import Guard, Pass
     from .behavior.vitals import Vitals
     from .control import notify
     from .localization import service
-    from .localization.worldstate import Asks
-    feed = hunter.senses.feed
 
     def latest():
-        return feed.latest(Asks(time.monotonic() - STATE_AGE_S), timeout=0.0, ask=False)
+        return GuardFeature.latest(hunter)
 
     def low(st) -> bool:
-        cur, most = st.hp_of if st.hp_of is not None else (None, hunter.max_hp)
-        return (st.hp * (most or 1.0) if cur is None else cur) < hunter.hp_watch.threshold(most)
+        return GuardFeature.low(hunter, st)
 
     def start_park() -> None:
         log = paths.LAB / "park.log"
@@ -1455,65 +1459,25 @@ def _guarded(guard, seconds: float) -> None:
 
 
 def _pet_keys(hunter) -> None:
-    """`pet --every`, before each follow: her keys as the binding last read off the game's window has them now
-    (control.keymap.at_start: a hunt that followed her pet food elsewhere since this one started wrote it), followed
-    if they changed (said), and her moves' and pet food's for the player."""
-    from .control import keymap
-    actions = getattr(hunter, "actions", None)
-    if actions is None or not hasattr(hunter, "follow"):
-        return
-    start = keymap.at_start(getattr(hunter, "config_keys", actions.keys))
-    if not keymap.changes(hunter.actions.keys, start.keys):
-        return
-    _log(f"pet: her keys changed since it started ({keymap.changes_text(keymap.changes(hunter.actions.keys, start.keys))}"
-         f"): {start.source}")
-    hunter.follow(start.keys)
-    keymap.publish(start.keys, why="`pet --every`: the remembered key bindings changed")
+    """`pet --every`, before each follow: her keys as the binding last read off the game's window has them now,
+    followed if they changed (gamelab.agent.care.follow_keys, said through this module's _log)."""
+    from .agent import care
+    care.follow_keys(hunter, log=_log, why="`pet --every`: the remembered key bindings changed")
 
 
 def _pet_unfit(title: str, perception, want: tuple[int, int] | None = None):
-    """What keeps `pet --every` from following on now (behavior.pet.PetWait), or None: the client full screen, another
-    size than `want` (the eyes'; before they're made, any the eyes are calibrated for), the game drawing off it (the
-    perception service's newest state), or another process's size fix trying (window_size.trying: `window --recover`
-    runs beside the pet, and a food in its full-screen hold had it give up). Read off the window alone, no capture; no
-    game window or a minimized one is `tend`'s (its time not counted), not this."""
-    from .control import window_size
-    from .perception.framecheck import Problem, size_problem
-    from .screen import NATIVE
-    try:
-        hwnd = window.find_game(title)
-        if window.minimized(hwnd):
-            return None
-        area = window.client_rect(hwnd)
-    except RuntimeError:
-        return None
-    if window_size.trying():
-        return Problem("window", "another command is setting the game's client right with Alt+Enter")
-    size = (area["width"], area["height"])
-    if window.full_screen(hwnd, area):
-        return Problem("size", f"the game is full screen ({size[0]}x{size[1]})")
-    wrong = size != want if want is not None else not _calibrated(size)
-    if wrong:
-        return size_problem(size, geometry(*want) if want is not None else NATIVE)
-    problem = perception.problem() if perception is not None else None
-    return problem if problem is not None and problem.kind == "drawn" else None
+    """What keeps `pet --every` from following on now (behavior.pet.PetWait), or None: gamelab.agent.care.client_fit
+    with this module's _calibrated, as it is when it's called."""
+    from .agent import care
+    return care.client_fit(title, perception, want, calibrated=_calibrated)
 
 
 def _pet_resized(title: str, eyes: tuple[int, int]) -> tuple[int, int] | None:
     """The client's size if it's windowed at a size the eyes are calibrated for that isn't the size of these (`eyes`):
-    `pet --every` ends then, for the babysitter to start it again with eyes for that size (waiting, it waited for ever
-    with eyes made at 1920x1080 and the game back at its own 1366x768, unfed); None otherwise (a size it waits on)."""
-    try:
-        hwnd = window.find_game(title)
-        if window.minimized(hwnd):
-            return None
-        area = window.client_rect(hwnd)
-    except RuntimeError:
-        return None
-    size = (area["width"], area["height"])
-    if size == eyes or window.full_screen(hwnd, area) or not _calibrated(size):
-        return None
-    return size
+    `pet --every` ends then, for the babysitter to start it again with eyes for that size; None otherwise
+    (gamelab.agent.care.resized with this module's _calibrated, as it is when it's called)."""
+    from .agent import care
+    return care.resized(title, eyes, calibrated=_calibrated)
 
 
 def _close_perception() -> None:

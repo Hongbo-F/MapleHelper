@@ -1,0 +1,590 @@
+"""Her care between hunts, as the agent's features (the plan's S1: one Vitals, one PetCare, the guard in the agent, one
+window fixer), in place of the pet host (`pet --every 1`, gamelab.__main__.cmd_pet) and the guard it ran, which the
+babysitter killed whenever a hunt or `nav` started. The Supervisor (agent.supervisor) ticks them on its controller
+thread (`tick(now)`: IDLE or WAITING alone, never with the Lie Detector's alarm up, never halted: halted, only what
+sends no input goes on, the VitalsTap's drain and the guard's look at her input), and calls their hooks where they have
+them: `drain()` at every tick in every state and at every look at the alarm while a hunt waits on it, `adopt(hunter)`
+for each hunter it builds or takes, `parked(outcome, by)` for how each retreat and park came out, `hunt_began()`,
+`on_start(marker)`, `on_stood_down(by)`, and `status()` for `ctl status`. A hard stop or the agent's end asked while a
+feature sends (her pet's check: a double-click, foods, Esc, seconds apart; its Alt+Enter-twice try) stops it there:
+each plan and each Alt+Enter of theirs asks the Supervisor's `stopping` first (Stopping), nothing more sent.
+- VitalsTap: the one Vitals (behavior.vitals: her potions running out and her death, on the phone, its state in memory)
+  fed every usable state of her map the perception service hands her client: its receiver thread only queues them,
+  the controller thread drains them in order, at every tick (halted too: it sends no input) and at each of her looks
+  while a hunter looks (a hunt, a park, a retreat). The agent's hunters have no Vitals of their own.
+- GuardFeature: the guard (behavior.guard's Guard and Pass, their decisions as they were), its state in memory and
+  fresh at every hunt's start: a pass every GUARD_TICK_S on the Supervisor's idle hunter (the perception service's
+  newest state, her HP against her safety stop's rule; none: blind), its mode lab/settings.toml's [guard] mode as it
+  is now, its note the Supervisor's wanted park (WantedPark: a Lie Detector's, a crash's, a park that didn't get her
+  there), whether she's known parked the Supervisor's last outcome, and its park the Supervisor's (`request_park`,
+  made after the tick, in-process, on her idle hunter: under a second, where `nav --park --tell` took about 6 s to
+  start), its page the critical phone push "Parking her" (owner question 53) and how each of its parks came out
+  pushed after it as `--tell` did ("She's parked", "She can't park"; nothing for one stopped by hand). No pass with
+  no game window (owner question 60: a closed game can't touch her, and a park wanted stays wanted), nor with the
+  client unfit to read (`calibrated` given). Her input (the game in front, Windows' last input, the player's keys) is
+  looked at every tick whatever the state and the mode (`drain`), so whether someone plays her (its passes' check,
+  and the Supervisor's `by_hand` before a retreat of its own from the Lie Detector) goes by all of it: the person come
+  to the game to answer a Lie Detector while it was halted, their keys before a food the player played.
+- PetFeature: the one PetCare (behavior.pet), shared by the idle tick and every hunter the agent builds (`share_pet`, as
+  the simulator shares its own), so pet.json has one writer: every PET_EVERY_S her keys followed (`follow_keys`), then
+  her pet tended as [pet] has it (with the game away its time not counted; back, `back`), a food the player refuses
+  said and tried at the next tick. With `calibrated`, while the client is unfit to read (`client_fit`, looked at
+  every WAIT_POLL_S and right before each tend) its PetWait instead (said once, nothing sent but the one bounded
+  Alt+Enter-twice try, booked in control.window_size.FIXER), and at another size the eyes are calibrated for
+  (`resized`) her idle hunter built again (Supervisor.rebuild). Its PetWait is her idle hunter's (its picture and
+  eyes): with none built (at the agent's start with the client at a size no calibration is for, say: its build fails
+  until the client is set right) there's no PetWait and no tend, nothing said, and no Alt+Enter tried for her pet.
+`follow_keys`, `client_fit` and `resized` are gamelab.__main__'s _pet_keys, _pet_unfit and _pet_resized, moved here
+with what they took of __main__ as parameters (`log`, `calibrated`: this layer never imports it); __main__ keeps those
+three as wrappers for `pet --every` until the pet host goes. `install` makes the three features for a Supervisor.
+"""
+
+import time
+from collections import deque
+from collections.abc import Callable
+
+from .. import settings as settings_file
+from .. import telemetry, window
+from ..behavior.guard import ALERT, OFF, ON, STATE_AGE_S, Guard, Pass
+from ..behavior.pet import WAIT_POLL_S, PetCare, PetWait, due_to_feed
+from ..behavior.vitals import Vitals
+from ..control import client, window_size
+from ..localization.worldstate import Asks
+from . import marker
+from .states import State, WantedPark
+
+GUARD_TICK_S = 0.5  # s between the guard's passes in the agent (its own until the pet host goes and guard.GUARD_S is
+                    # 0.5 too: two passes under the stop rule are 0.5-1.0 s, where the pet host's 1.0 s made 1-2 s)
+PET_EVERY_S = 60.0  # s between her pet's tends between hunts (`pet --every 1`'s minute)
+STATES_KEPT = 300   # states the VitalsTap holds between two drains at most (20 s at 15 a second)
+# s within which her input was last looked at (`drain`: every Supervisor tick, 0.25 s) for the guard's check that
+# someone plays her to answer; older (an activity ran meanwhile, a park, a hunt: nothing looks at it then), not known
+HANDS_FRESH_S = 1.0
+GUARD_BY = "the guard"  # whom the guard's parks are for (Supervisor.request_park's `by`, Outcome.by)
+CANCELLED = ("cancelled", "blocked: cancelled")  # how a park stopped by hand came out (its cancel: `ctl stop`, a hunt
+                                                 # asked for, the hard stop, the agent's end): nothing pushed for it
+NO_SAFE_PLACE = "no safe place"  # a place chosen that's no safe place (behavior.retreat's why): her park not safe
+
+
+class Stopping(Exception):
+    """(before a plan of a care feature's: PetFeature's gate on her actions' plays) A hard stop or the agent's end has
+    been asked (Supervisor.stopping, its words): nothing more is sent."""
+
+
+def _feed_of(hunter):
+    """A hunter's perception service client (its Senses' feed), or None."""
+    return getattr(getattr(hunter, "senses", None), "feed", None)
+
+
+def _eyes_of(hunter) -> tuple[int, int] | None:
+    """The client size a hunter's eyes are made for (its Senses' eyes' geometry), or None."""
+    geo = getattr(getattr(getattr(hunter, "senses", None), "eyes", None), "geo", None)
+    return getattr(geo, "client", None)
+
+
+def _settings(supervisor):
+    """lab/settings.toml as the Supervisor reads it now (gamelab.settings.Features)."""
+    return (supervisor.settings or settings_file.current)()
+
+
+def _pager(supervisor, kind: str) -> Callable[[str, str, bool], None]:
+    """A push(title, text, critical) through the Supervisor's notifier (its own thread), as alert `kind` ([alerts])."""
+    def push(title: str, text: str, critical: bool) -> None:
+        supervisor.ports.notifier.page(title, text, critical, kind)
+    return push
+
+
+# --- what moved here from gamelab.__main__ -------------------------------------------------------------------------
+
+def follow_keys(hunter, *, log: Callable[[str], None] = print,
+                why: str = "her care between hunts: the remembered key bindings changed") -> None:
+    """Her keys as the binding last read off the game's window has them now (control.keymap.at_start: a hunt that
+    followed her pet food elsewhere since this hunter was made wrote it), followed if they changed (said through
+    `log`), and her moves' and pet food's for the player (keymap.publish, `why` in its record): before each tend of
+    her pet between hunts (was gamelab.__main__._pet_keys, `pet --every`'s before each follow)."""
+    from ..control import keymap
+    actions = getattr(hunter, "actions", None)
+    if actions is None or not hasattr(hunter, "follow"):
+        return
+    start = keymap.at_start(getattr(hunter, "config_keys", actions.keys))
+    if not keymap.changes(hunter.actions.keys, start.keys):
+        return
+    log(f"pet: her keys changed since it started ({keymap.changes_text(keymap.changes(hunter.actions.keys, start.keys))}"
+        f"): {start.source}")
+    hunter.follow(start.keys)
+    keymap.publish(start.keys, why=why)
+
+
+def client_fit(title: str, perception, want: tuple[int, int] | None = None, *,
+               calibrated: Callable[[tuple[int, int]], bool]):
+    """What keeps her pet's care from following on now (behavior.pet.PetWait), or None: the client full screen,
+    another size than `want` (her eyes'; before they're made, any the eyes have a calibration for: `calibrated`,
+    gamelab.__main__._calibrated), the game drawing off it (`perception`'s newest state: the perception service's; None:
+    not asked), or another process's size fix trying (window_size.trying: `window --recover` beside it, and a food in
+    its full-screen hold had it give up). Read off the window alone, no capture; no game window or a minimized one is
+    `tend`'s (its time not counted), not this. (Was gamelab.__main__._pet_unfit.)"""
+    from ..perception.framecheck import Problem, size_problem
+    from ..screen import NATIVE, geometry
+    try:
+        hwnd = window.find_game(title)
+        if window.minimized(hwnd):
+            return None
+        area = window.client_rect(hwnd)
+    except RuntimeError:
+        return None
+    if window_size.trying():
+        return Problem("window", "another command is setting the game's client right with Alt+Enter")
+    size = (area["width"], area["height"])
+    if window.full_screen(hwnd, area):
+        return Problem("size", f"the game is full screen ({size[0]}x{size[1]})")
+    wrong = size != want if want is not None else not calibrated(size)
+    if wrong:
+        return size_problem(size, geometry(*want) if want is not None else NATIVE)
+    problem = perception.problem() if perception is not None else None
+    return problem if problem is not None and problem.kind == "drawn" else None
+
+
+def resized(title: str, eyes: tuple[int, int], *, calibrated: Callable[[tuple[int, int]], bool]) \
+        -> tuple[int, int] | None:
+    """The client's size if it's windowed at a size the eyes have a calibration for (`calibrated`) that isn't the size
+    of these (`eyes`): her eyes are made again for it then (the agent's idle hunter; `pet --every` ended for its
+    babysitter to start it again, where waiting it waited for ever with eyes made at 1920x1080 and the game back at its
+    own 1366x768, unfed); None otherwise (a size it waits on). (Was gamelab.__main__._pet_resized.)"""
+    try:
+        hwnd = window.find_game(title)
+        if window.minimized(hwnd):
+            return None
+        area = window.client_rect(hwnd)
+    except RuntimeError:
+        return None
+    size = (area["width"], area["height"])
+    if size == eyes or window.full_screen(hwnd, area) or not calibrated(size):
+        return None
+    return size
+
+
+def share_pet(hunter, care: PetCare) -> PetCare:
+    """`care` the PetCare of `hunter` (Hunter.pet): its keys, eyes and log the hunter's, and whether her pet food key may
+    be fed by blind and what's told of a doubt of it the hunter's own (Hunter._pet_key_trusted, _pet_doubted), as
+    sim.scenarios gives its hunters theirs. One PetCare for every hunter the agent builds: the only writer of
+    pet.json, its `_verified` and her name read once kept across hunts. `care`."""
+    care.actions, care.eyes, care.log = hunter.actions, hunter.senses.eyes, hunter.log
+    care.trusted, care.on_doubt = hunter._pet_key_trusted, hunter._pet_doubted
+    hunter.pet = care
+    return care
+
+
+# --- the features ---------------------------------------------------------------------------------------------------
+
+class VitalsTap:
+    """The one Vitals (`vitals`) fed every usable state of her map (see the top): `attach(client)` (a perception service
+    client's states from now on: its `on_state`, called on its receiver thread under its lock, queues each one's (t,
+    hp, mp, hp_of) if it's usable and of the client's map, `latest`'s, and does nothing more), `drain()` on the
+    controller thread (the queue in order into Vitals.see, each at its wall time: WorldState.t is time.monotonic's,
+    Vitals keeps wall time), and `adopt(hunter)` (its client attached, none other's, and the queue drained at each of
+    its looks: a listener on its Senses, after Hunter._vitals). STATES_KEPT at most between two drains."""
+    name = "vitals"
+
+    def __init__(self, vitals: Vitals, kept: int = STATES_KEPT):
+        self.vitals = vitals
+        self.client = None  # the client whose states it takes
+        self._hook = None   # ... its on_state (this tap's, for that client)
+        self._states: deque = deque(maxlen=kept)
+
+    def attach(self, feed) -> None:
+        """Her states from `feed` (a localization.service.ServiceClient: its `on_state`) from now on, none from the
+        client before it any more; nothing for a feed that hands none (no `on_state`: the simulator's)."""
+        if feed is None or feed is self.client or not hasattr(feed, "on_state"):
+            return
+        old, hook = self.client, self._hook
+        if old is not None and getattr(old, "on_state", None) is hook:
+            old.on_state = None
+
+        def on_state(st, feed=feed) -> None:
+            self.on_state(st, feed)
+        self.client, self._hook = feed, on_state
+        feed.on_state = on_state
+
+    def on_state(self, st, feed=None) -> None:
+        """(the client's receiver thread) A state handed to `feed` (None: its client): queued if it's usable and of the
+        client's map (ServiceClient.on_map), as `latest` would hand it out. Nothing else."""
+        feed = self.client if feed is None else feed
+        if st.usable and (feed is None or feed.on_map()):
+            self._states.append((st.t, st.hp, st.mp, st.hp_of))
+
+    def drain(self) -> int:
+        """(the controller thread) The states queued since, in order, into Vitals.see at their wall time; how many."""
+        shift, n = time.time() - time.monotonic(), 0
+        while True:
+            try:
+                t, hp, mp, hp_of = self._states.popleft()
+            except IndexError:
+                return n
+            self.vitals.see(hp, mp, hp_of, t=t + shift)
+            n += 1
+
+    def tick(self, now: float) -> None:
+        self.drain()
+
+    def adopt(self, hunter) -> None:
+        """A hunter the agent builds or takes: its client's states taken (`attach`), and drained at each of its looks."""
+        senses = getattr(hunter, "senses", None)
+        if senses is None:
+            return
+        self.attach(getattr(senses, "feed", None))
+        listeners = getattr(senses, "listeners", None)
+        if listeners is not None and self._look not in listeners:
+            listeners.append(self._look)
+
+    def _look(self, scene) -> None:
+        """(a hunter's Senses.listeners: a look that passed) The states queued drained."""
+        self.drain()
+
+    def status(self) -> dict:
+        """What's been told (Vitals.state), the states waiting, and whether her HP was 0 at the last."""
+        return {"told": dict(self.vitals.state), "queued": len(self._states), "zero": self.vitals.zero}
+
+
+class GuardFeature:
+    """The guard in the agent (see the top), for `supervisor` and the game window titled `title`: its Guard and Pass
+    (behavior.guard), their state in memory (Guard(keep=False): no lab/guard.json) and fresh at every hunt's start
+    (`hunt_began`, as the hunt's claim and the babysitter's restart of the pet host had it), the Pass's inputs the
+    Supervisor's (`mode` [guard] mode as it is now, `note` its wanted park, `busy` anything but IDLE or WAITING,
+    `parked` its last outcome since that time) and `vitals` read, not fed (Pass(feed_vitals=False): the VitalsTap feeds
+    them). Its pushes go through the Supervisor's notifier: the guard's own as alert "guard", how its parks came out as
+    "park". Her input looked at every tick (`drain`), the passes made or not. `log` its lines; `calibrated`
+    (gamelab.__main__._calibrated): no pass while the client is unfit to read (`client_fit`); None: not looked at."""
+    name = "guard"
+
+    def __init__(self, supervisor, title: str, vitals: Vitals, *, log: Callable[[str], None] = print,
+                 calibrated: Callable[[tuple[int, int]], bool] | None = None):
+        self.supervisor, self.title, self.vitals, self.log, self.calibrated = supervisor, title, vitals, log, calibrated
+        self.clock = supervisor.ports.clock.time  # (the Guard's wall time: its episodes, its parks' cool-down)
+        self.skipped: str | None = None  # why the last pass due wasn't made (no game window, the client unfit)
+        self._next = float("-inf")  # when the next pass is due (the Supervisor's monotonic)
+        self._fresh()
+
+    def _fresh(self) -> None:
+        """A Guard and a Pass of its own, afresh: its episode, cool-down and alerts, her touches and lows, who played
+        her and since when, all new (her input not looked at yet for them)."""
+        self.guard = Guard(_pager(self.supervisor, "guard"), self._start_park, log=self.log, clock=self.clock,
+                           note_done=self._note_done, keep=False)
+        self.pass_ = Pass(self.guard, self._latest, self._low, self.title, self.vitals, mode=self._mode,
+                          note=self._note, busy=self._busy, parked=self._parked, feed_vitals=False)
+        self._looked_at = float("-inf")  # when her input was last looked at for them (the Supervisor's monotonic)
+
+    # --- what the Supervisor calls ----------------------------------------------------------------------------------
+
+    def drain(self) -> None:
+        """(the Supervisor's, at every tick in every state, halted too, and at every look at the alarm while a hunt
+        waits on it) Her input looked at (Pass.hands: the game in front and since when, Windows' last input and
+        whether it was the player's keys; nothing sent), whatever the guard's mode and whether a pass is made, so its
+        check that someone plays her goes by all of it, not one look as it's asked: the person come to the game while
+        the Lie Detector's alarm was up (their clicks answering it more than BACK_S after), their keys before a food
+        the player played since (its keys hide what came before them)."""
+        self._looked_at = self.supervisor.ports.clock.monotonic()
+        self.pass_.hands(self.clock())
+
+    def tick(self, now: float) -> None:
+        """A pass every GUARD_TICK_S (the Supervisor's `now`): none with no game window, or with the client unfit to
+        read (said in `skipped`; nothing pushed, a park wanted stays wanted)."""
+        if now < self._next:
+            return
+        self._next = now + GUARD_TICK_S
+        self.skipped = self._why_not()
+        if self.skipped is None:
+            self.pass_.tick()
+
+    def want(self, why: str, urgent: bool = False, by: str = GUARD_BY) -> WantedPark:
+        """A park wanted (the Supervisor's wanted_park, the passes' note): why, urgent (nobody asked: a crash), for
+        whom; at the guard's wall time now."""
+        wanted = WantedPark(why, urgent, self.clock(), by)
+        self.supervisor.wanted_park = wanted
+        return wanted
+
+    def hunt_began(self) -> None:
+        """A hunt starts: the Supervisor's wanted park and last outcome over, and the guard afresh (`_fresh`)."""
+        self.supervisor.wanted_park = self.supervisor.last_outcome = None
+        self._fresh()
+
+    def on_start(self, record) -> None:
+        """The agent's start: the crash marker of the one before (`record`, agent.marker's): an agent that died hunting,
+        parking or retreating wants her parked at once (urgent), unless a park is wanted already; the mode said."""
+        left = marker.left_behind(record) if isinstance(record, dict) else None
+        if left is not None and self.supervisor.wanted_park is None:
+            self.want(left.why, True, left.by)
+        self.log(f"guard: {self._mode()} (lab/settings.toml [guard] mode)")
+
+    def on_stood_down(self, by: str) -> None:
+        """Her park stopped by hand (`by`: `ctl stop`): as input by hand has it (Guard.act), the episode not pending and
+        the park wanted dropped, she's theirs now: its next pass starts no park on what set this one off."""
+        self.guard.state["pending"] = False
+        self._note_done()
+        self.log(f"guard: stood down ({by}): no park until something sets it off again")
+
+    def parked(self, outcome, by: str) -> None:
+        """How a retreat or a park came out (the Supervisor's `outcome`, for `by`; every one, its last_outcome and
+        wanted park the passes' to read): one of the guard's own pushed as `nav --park --tell` did, "She's parked"
+        (regular) on a safe place, else "She can't park" (critical, with how it came out); nothing for one stopped by
+        hand (CANCELLED)."""
+        if by != GUARD_BY or outcome is None or outcome.outcome in CANCELLED:
+            return
+        safe = outcome.there and outcome.place is not None and NO_SAFE_PLACE not in outcome.place.why
+        title, said = ("She's parked" if safe else "She can't park"), outcome.said()
+        self.log(f"guard: {title}: {said}")
+        telemetry.emit("event", kind="guard", text=f"{title}: {said}")
+        _pager(self.supervisor, "park")(title, said, not safe)
+
+    def by_hand(self) -> bool | None:
+        """Whether someone plays her now, by the guard's check (Pass.hands: input later than the player's own keys, the
+        game in front, within HAND_S), on her input as it was looked at all along (`drain`), whatever the guard's mode:
+        the Supervisor's `by_hand`, before a retreat of its own from the Lie Detector. None, not known (no retreat
+        then: fail closed), when it wasn't looked at in the HANDS_FRESH_S before (an activity ran meanwhile, a park, a
+        hunt) and doesn't show someone playing now: one look can't tell when the game came to the front, nor see keys
+        the player's have hidden since."""
+        now = self.supervisor.ports.clock.monotonic()
+        fresh, self._looked_at = now - self._looked_at <= HANDS_FRESH_S, now
+        if self.pass_.hands(self.clock()):
+            return True
+        return False if fresh else None
+
+    def status(self) -> dict:
+        """The guard now, for `ctl status`: its mode, its episode (pending, parks made, alerts told), the park wanted,
+        how her last park or retreat came out, and why the last pass wasn't made (None: it was)."""
+        st, want, out = dict(self.guard.state), self.supervisor.wanted_park, self.supervisor.last_outcome
+        return {"mode": self._mode(), "episode": st.get("episode"), "pending": bool(st.get("pending")),
+                "parks": st.get("parks", 0), "told": list(st.get("told", ())),
+                "note": None if want is None else want.why, "parked": None if out is None else out.said(),
+                "skipped": self.skipped}
+
+    # --- its helpers (the pet host's guard's too: gamelab.__main__._guard_pass) --------------------------------------
+
+    @staticmethod
+    def latest(hunter):
+        """The perception service's newest state to act on through `hunter`'s client (no older than STATE_AGE_S, none
+        waited for nor asked); None: none, or no client that hands states."""
+        feed = _feed_of(hunter)
+        if feed is None or not hasattr(feed, "latest"):
+            return None
+        return feed.latest(Asks(time.monotonic() - STATE_AGE_S), timeout=0.0, ask=False)
+
+    @staticmethod
+    def low(hunter, st) -> bool:
+        """Whether state `st` has her HP under the stop rule, as `hunter`'s reserve has it (its hp_watch's threshold: in
+        HP by her HP number, else her bar's share of her max HP)."""
+        cur, most = st.hp_of if st.hp_of is not None else (None, hunter.max_hp)
+        return (st.hp * (most or 1.0) if cur is None else cur) < hunter.hp_watch.threshold(most)
+
+    # --- the Pass's and the Guard's inputs ----------------------------------------------------------------------------
+
+    def _why_not(self) -> str | None:
+        window_port = self.supervisor.ports.window
+        present = window_port.present()
+        if present is not True:
+            return "no game window" if present is False else "whether the game window is there isn't known"
+        if self.calibrated is not None:
+            hunter = self.supervisor.hunter
+            problem = client_fit(self.title, _feed_of(hunter), _eyes_of(hunter), calibrated=self.calibrated)
+            if problem is not None:
+                return problem.why
+        return None
+
+    def _latest(self):
+        hunter = self.supervisor.hunter
+        return None if hunter is None else self.latest(hunter)
+
+    def _low(self, st) -> bool:
+        hunter = self.supervisor.hunter
+        return hunter is not None and self.low(hunter, st)
+
+    def _mode(self) -> str:
+        """[guard] mode as lab/settings.toml has it now: on unless it says off or alert (on if it can't be read)."""
+        try:
+            mode = _settings(self.supervisor).guard.mode
+        except Exception:
+            return ON
+        return mode if mode in (OFF, ALERT) else ON
+
+    def _note(self) -> dict:
+        want = self.supervisor.wanted_park
+        return {} if want is None else {"why": want.why, "urgent": want.urgent}
+
+    def _note_done(self) -> None:
+        self.supervisor.wanted_park = None
+
+    def _busy(self) -> dict | None:
+        sup = self.supervisor
+        state = sup.state
+        if state in (State.IDLE, State.WAITING):
+            return None
+        return {"command": sup.activity or state.value, "state": state.value}
+
+    def _parked(self, since: float) -> tuple[bool, str] | None:
+        out = self.supervisor.last_outcome
+        if out is None or (out.t if out.t is not None else float("-inf")) < since:
+            return None
+        return out.there, out.said()
+
+    def _start_park(self) -> None:
+        self.supervisor.request_park(GUARD_BY)
+
+
+class PetFeature:
+    """Her pet between hunts (see the top), for `supervisor` and the game window titled `title`: the one PetCare
+    (`care`; one made if None), shared by every hunter the agent builds (`adopt`: share_pet). Every PET_EVERY_S (the
+    Supervisor's `now`) her keys followed (follow_keys: a park drives her by them too), then her pet tended as [pet]
+    has it now (`care` off: no tend; `read_fullness` off: no read; `only_when_in_front`: none with another window in
+    front), the game there or not (`present`: its window there and not minimized; away, the time isn't the pet's); a
+    food the player refuses or doesn't answer said and tried at the next tick; the game's window back after none,
+    `back`. With `calibrated` (gamelab.__main__._calibrated), every WAIT_POLL_S the client looked at, and right before
+    each tend once a look said it may go (`pet --every` asked before each: the client may have gone full screen, or to
+    its login screen where a key types into a field, since): at another size the eyes are calibrated for, her idle
+    hunter built again (Supervisor.rebuild); unfit to read (client_fit), its PetWait instead of a tend (said once,
+    nothing sent but the one bounded Alt+Enter-twice try when the pet is due a food, booked in window_size.FIXER). No
+    PetWait without her idle hunter (see the top). A hard stop or the agent's end asked while it sends
+    (Supervisor.stopping): its tend's next plan isn't sent (her actions' before_play, while it tends: Stopping), nor
+    its try's next Alt+Enter (the PetWait's `stopped`). `log` its lines."""
+    name = "pet"
+
+    def __init__(self, supervisor, title: str, care: PetCare | None = None, *, log: Callable[[str], None] = print,
+                 calibrated: Callable[[tuple[int, int]], bool] | None = None):
+        self.supervisor, self.title, self.log, self.calibrated = supervisor, title, log, calibrated
+        self.care = care if care is not None else PetCare(None, None, log=log)
+        self.hunter = None        # the hunter it was last shared with (her idle one between hunts)
+        self.wait: PetWait | None = None  # its wait while the client is unfit (with `calibrated`)
+        self.waiting = False      # ... waiting now
+        self.level: float | None = None  # the fullness followed at the last tend
+        self._next = float("-inf")  # when the next tend is due (the Supervisor's monotonic)
+        self._poll = float("-inf")  # ... and the next look at the client
+        self._gone = False        # no game window since the last look: `back` once it's there again
+
+    def adopt(self, hunter) -> None:
+        """A hunter the agent builds or takes: the one PetCare its own (share_pet), its wait (with `calibrated`) for its
+        eyes. Nothing for a hunter that sends no keys."""
+        if hunter is self.hunter or getattr(hunter, "actions", None) is None:
+            return
+        share_pet(hunter, self.care)
+        self.hunter, self.waiting = hunter, False
+        self.wait = self._wait_for(hunter) if self.calibrated is not None else None
+
+    def tick(self, now: float) -> None:
+        hunter = self.supervisor.hunter
+        if hunter is not None and hunter is not self.hunter:  # (one the Supervisor didn't hand it)
+            self.adopt(hunter)
+        if hunter is None:  # (none built yet, or to be built again: nothing to feed her pet by)
+            self.hunter, self.wait = None, None
+        window_port = self.supervisor.ports.window
+        there = window_port.present() is True
+        if not there:
+            self._gone = True
+        elif self._gone:
+            self._gone = False
+            self.back()
+        if self.hunter is None or self.care.actions is None:
+            return
+        due = now >= self._next
+        # (the client looked at every WAIT_POLL_S, and once more right before a tend a look said may go)
+        if there and self.calibrated is not None and (now >= self._poll or (due and not self.waiting)):
+            self._poll = now + WAIT_POLL_S
+            if self._resized():
+                return
+            self.waiting = self.wait is not None and self.wait()
+        if there and self.waiting:  # (the client unfit: nothing sent, said once)
+            return
+        if not due:
+            return
+        self._next = now + PET_EVERY_S
+        follow_keys(self.hunter, log=self.log)
+        pet = _settings(self.supervisor).pet
+        if not pet.care:
+            return
+        if pet.only_when_in_front and window_port.in_front() is not True:
+            return
+        present = there and window_port.minimized() is False
+        actions = self.care.actions
+        before = getattr(actions, "before_play", None)
+        actions.before_play = self._gate(before)  # (each plan of its tend: none once a hard stop or the end is asked)
+        try:
+            self.level = self.care.tend(present=present, read_ok=pet.read_fullness)
+        except Stopping as e:  # (a hard stop or the agent's end asked as it tended: nothing more sent)
+            self.log(f"pet: its care cut short, nothing more sent: {e}")
+        except client.PlayerError as e:  # refused (the alarm come meanwhile), the player stopped: again next time
+            self.log(f"pet: no food given ({type(e).__name__}: {e}); tried again at the next tick")
+        finally:
+            actions.before_play = before
+
+    def back(self) -> None:
+        """The game's window back after none: the time since her pet's fullness was last followed isn't counted, the
+        pet not out (PetCare.away), once."""
+        self.care.away()
+
+    def status(self) -> dict:
+        """Her pet now, for `ctl status`: its fullness followed and whether a food is due (behavior.pet.due_to_feed),
+        why it waits (None: it doesn't), and the hour's Alt+Enter tries (window_size.FIXER)."""
+        now = self.care.clock()
+        due, level = due_to_feed(now)
+        why = None if self.wait is None or not self.waiting or self.wait.waiting is None else self.wait.waiting[1]
+        return {"fullness": None if level is None else round(level, 1), "due": due, "waiting": why,
+                "window_tries": len(window_size.FIXER.recent(time.time()))}
+
+    def _resized(self) -> bool:
+        """Her idle hunter's eyes for another size than the client's now, one the eyes are calibrated for: built again
+        (Supervisor.rebuild), said; whether it was."""
+        eyes = _eyes_of(self.hunter)
+        size = None if eyes is None else resized(self.title, eyes, calibrated=self.calibrated)
+        if size is None:
+            return False
+        self.supervisor.rebuild(f"the game's client is {size[0]}x{size[1]} now, a size calibrated but not her eyes' "
+                                f"({eyes[0]}x{eyes[1]})")
+        self.hunter, self.wait, self.waiting = None, None, False
+        return True
+
+    def _stopped(self) -> str | None:
+        """Why nothing more of her pet's care may be sent now (the Supervisor's `stopping`: a hard stop or its end
+        asked), or None."""
+        return self.supervisor.stopping()
+
+    def _gate(self, before: Callable[[], None] | None) -> Callable[[], None]:
+        """Her actions' before_play while it tends (Actions.play asks it before each plan: PetCare's double-click, foods
+        and Esc): Stopping once nothing more may be sent (`_stopped`), else `before` (her hunter's own) as ever."""
+        def gate() -> None:
+            if (why := self._stopped()) is not None:
+                raise Stopping(why)
+            if before is not None:
+                before()
+        return gate
+
+    def _wait_for(self, hunter) -> PetWait | None:
+        """Her pet's wait while the client is unfit, for `hunter`'s eyes and client (its picture and the Lie Detector on
+        it, as gamelab.__main__._lie_detector_look has it), on the Supervisor's clock, its try stopped by its stop
+        (`_stopped`); None: no client that gives pictures, or no eyes."""
+        feed, eyes = _feed_of(hunter), _eyes_of(hunter)
+        if feed is None or eyes is None or not hasattr(feed, "full_frame"):
+            return None
+
+        def picture():
+            return feed.full_frame(time.monotonic(), any_size=True)
+
+        def spot():
+            return window_size.lie_detector_sighting(picture())
+        return PetWait(self.title, lambda: client_fit(self.title, feed, eyes, calibrated=self.calibrated), picture,
+                       spot=spot, log=self.log, clock=self.supervisor.ports.clock.time, fixer=window_size.FIXER,
+                       stopped=self._stopped)
+
+
+def install(supervisor, title: str, *, calibrated: Callable[[tuple[int, int]], bool] | None = None,
+            log: Callable[[str], None] | None = None, care: PetCare | None = None) -> tuple:
+    """The care features made for `supervisor` and given to it (its `features`, after any it has, and its `by_hand` the
+    guard's check unless it has one), for the game window titled `title`: the one Vitals (its state in memory, its
+    pushes through the Supervisor's notifier as alert "vitals") with its VitalsTap, the GuardFeature and the PetFeature
+    (the one PetCare: `care`, made if None). `calibrated`: gamelab.__main__._calibrated, for the client's fit (None:
+    not looked at); `log`: their lines (None: the Supervisor's). (tap, guard, pet)."""
+    log = log or supervisor.log
+    vitals = Vitals(_pager(supervisor, "vitals"), log=log, keep=False)
+    tap = VitalsTap(vitals)
+    guard = GuardFeature(supervisor, title, vitals, log=log, calibrated=calibrated)
+    pet = PetFeature(supervisor, title, care, log=log, calibrated=calibrated)
+    supervisor.features = (*supervisor.features, tap, guard, pet)
+    if supervisor.by_hand is None:
+        supervisor.by_hand = guard.by_hand
+    return tap, guard, pet
