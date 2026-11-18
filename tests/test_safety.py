@@ -1,7 +1,7 @@
 """The safety stop (behavior.safety): her HP, in HP, under her reserve (her profile's hits of the map's largest touch:
 the thief 3 for now, the magician 3) on LOOKS looks DEBOUNCE_S apart, or under one touch FLOOR_LOOKS looks in a row,
-ends the hunt; she goes to a safe place as on the Lie Detector (behavior.retreat, from gamelab.agent's
-Supervisor.run_once), the log says so in capitals with the numbers, whoever is at the PC is paged, and the command exits
+ends the hunt; the log says so in capitals with the numbers, whoever is at the PC is paged first, she goes to a safe
+place as on the Lie Detector (behavior.retreat, from gamelab.agent's Supervisor.run_once), and the command exits
 with its own code. No sitting and no waiting for HP (the rests went on 2026-10-26). Until 2026-10-28 it was 65% of her
 HP for 2 s over 3 looks, or 25% two looks in a row (the tests of that rule went with it: what replaced each is below).
 Her max HP, level and DEF are perception's (tests/test_bootstrap.py: the reserve made again whenever one changes); here
@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from gamelab.agent.ports import LivePorts
+from gamelab import paths
 from gamelab.agent.supervisor import FnActivity, Supervisor
 from gamelab.attack import danger
 from gamelab.behavior import bootstrap, retreat, safety
@@ -161,10 +161,10 @@ def test_two_looks_under_it_debounce_s_apart_stop_the_hunt():
     assert stop.max_hp == 840 and DEBOUNCE_S == 0.6
     assert str(stop) == (f"HP about 244 of 840, under 3 Horny Mushroom touches of {HORNY} ({th}) for 0.8 s (4 looks): "
                          "her pet's potions aren't keeping her up (none left? the pet hungry or not out?)")
-    title, text = stop.page()
+    title, text = stop.page()  # (sent as her retreat sets off: she's going)
     assert title == "MapleStory: her HP stayed low" and text == (
         f"gamelab stopped the hunt: HP about 244 of 840, under 3 Horny Mushroom touches of {HORNY} ({th}) for 0.8 s. "
-        "She went to a safe place. Check her potions and her pet.")
+        "She's going to a safe place. Check her potions and her pet.")
     # Her HP number's: 0.25 s (DEBOUNCE_EXACT_S: the potion only; the number doesn't lag), on two looks at least.
     under = [[k / 10, 0.3, 250] for k in range(8)]
     i, stop = _watch(under)
@@ -359,23 +359,30 @@ def _raise(stop):
     raise stop
 
 
-def test_at_the_stop_she_retreats_from_it_its_said_in_capitals_she_is_paged_and_it_goes_on(monkeypatch):
-    said, paged, went = [], [], []
+def test_at_the_stop_its_said_in_capitals_she_is_paged_first_then_retreats_from_it_and_it_goes_on(monkeypatch):
+    """A hunting command's end (gamelab.agent's Supervisor, its ports all well): the stop said in capitals, whoever is
+    at the PC paged first (decision 4: the alert, then her safety), then her retreat by the safety stop's terms, and
+    the stop raised again; a retreat that fails is said, the page sent all the same. No lab file written
+    (lab/parked.json is what gamelab.__main__'s dev commands tell, through the Supervisor's on_outcome)."""
+    from test_supervisor import Ports
+    said, went, order = [], [], []
     h = SimpleNamespace(log=said.append)
 
-    def away(hunter, seen, why, log=None, rng=None):
+    def away(hunter, seen, why, log=None, rng=None, *, before_play=None):
+        order.append("retreat")
         went.append((hunter, why))
         return retreat.Retreat(0.0, result="arrived")
     monkeypatch.setattr(retreat, "away", away)
-    monkeypatch.setattr(retreat.alarm, "page", lambda title, text: paged.append(title))
+    ports = Ports(order)
     stop = SafetyStop(250, 0.7, 4, 3 * HORNY, max_hp=840, why=f"3 Horny Mushroom touches of {HORNY}")
-    sup = Supervisor(LivePorts("MapleStory"))  # (a hunting command's end: gamelab.agent's)
+    sup = Supervisor(ports)  # (a hunting command's end: gamelab.agent's)
     with pytest.raises(SafetyStop):
         sup.run_once(FnActivity("tour", h, lambda: _raise(stop)))
     assert went == [(h, retreat.SAFETY)] and sup.done.retreat.result == "arrived"
     assert said[0].startswith(f"SAFETY STOP: HP 250 of 840, under 3 Horny Mushroom touches of {HORNY} ({3 * HORNY}) "
                               "for 0.7 s") and "no sitting" in said[0]
-    assert paged == ["MapleStory: her HP stayed low"]
+    assert order[:2] == [("page", "MapleStory: her HP stayed low"), "retreat"]
+    assert ports.pages == [(*stop.page(), True, "safety_stop")] and "She's going to a safe place" in stop.page()[1]
     # A retreat that fails is said, and she's paged all the same.
 
     def broken(*a, **k):
@@ -383,7 +390,8 @@ def test_at_the_stop_she_retreats_from_it_its_said_in_capitals_she_is_paged_and_
     monkeypatch.setattr(retreat, "away", broken)
     with pytest.raises(SafetyStop):
         sup.run_once(FnActivity("tour", h, lambda: _raise(stop)))
-    assert said[-1] == "retreat: failed (RuntimeError: no dot)" and len(paged) == 2
+    assert said[-1] == "retreat: failed (RuntimeError: no dot)" and len(ports.pages) == 2
+    assert not paths.PARKED.exists() and not paths.PARK_NOTE.exists()
     # The Lie Detector's retreat is as it was: its own words, from its sighting.
     assert (retreat.LIE_DETECTOR.label, retreat.LIE_DETECTOR.after) == ("LIE DETECTOR", "after it was seen")
 

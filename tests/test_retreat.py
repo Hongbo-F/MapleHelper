@@ -14,7 +14,6 @@ from types import SimpleNamespace
 import pytest
 
 from gamelab import paths
-from gamelab.agent.ports import LivePorts
 from gamelab.agent.supervisor import FnActivity, Supervisor
 from gamelab.attack import danger
 from gamelab.behavior import retreat
@@ -206,34 +205,42 @@ def _raises(error: BaseException):
 
 
 def test_on_the_alarm_the_retreat_runs_and_the_alarm_goes_on(monkeypatch):
-    """A hunting command's end (gamelab.agent's Supervisor.run_once, the live ports): on the Lie Detector alarm her
-    retreat runs (from the refusal's payload, if it carried one), then the alarm goes on; anything else, no retreat."""
+    """A hunting command's end (gamelab.agent's Supervisor.run_once, its ports all well): on the Lie Detector alarm her
+    retreat runs (retreat_to_safety, the Lie Detector's terms: her window from the refusal's payload if it carried one,
+    else the alarm file's), then the alarm goes on; anything else, no retreat; no lab file written."""
+    from test_supervisor import Ports
     ran, said = [], []
     h = SimpleNamespace(log=said.append)
     went = retreat.Retreat(0.0)
-    monkeypatch.setattr(retreat, "retreat", lambda hunter, log=None, rng=None, alarm=None: ran.append((hunter, alarm))
-                        or went)
-    sup = Supervisor(LivePorts("MapleStory"))
+
+    def away(hunter, seen, why, log=None, rng=None, *, before_play=None):
+        ran.append((hunter, round(time.monotonic() - seen, 1), why.seconds, why.form, why.kind))
+        return went
+    monkeypatch.setattr(retreat, "away", away)
+    monkeypatch.setattr(client, "alarm_retreat", lambda: (2.0, 14.0, "countdown box"))  # (the alarm file's)
+    sup = Supervisor(Ports())
     sup.run_once(FnActivity("tour", h, lambda: None))  # no alarm: nothing
     assert ran == [] and sup.done.retreat is None
     with pytest.raises(client.LieDetectorAlarm):
         sup.run_once(FnActivity("tour", h, _raises(client.LieDetectorAlarm("Lie Detector seen at 21:02:00"))))
-    assert ran == [(h, None)] and sup.done.retreat is went
+    assert ran == [(h, 2.0, 14.0, "countdown box", "lie_detector")] and sup.done.retreat is went
     window = {"age": 0.3, "retreat_s": 9.0, "seen_first": "mini-game notice", "closed": False}
     with pytest.raises(client.LieDetectorAlarm):  # (a refusal's: her window, the player's, handed to her retreat)
         sup.run_once(FnActivity("tour", h, _raises(client.LieDetectorAlarm("Lie Detector on screen: all input stopped",
                                                                            alarm=window))))
-    assert ran[-1] == (h, window)
+    assert ran[-1] == (h, 0.3, 9.0, "mini-game notice", "lie_detector")
     with pytest.raises(client.PlayerError):  # any other error: no retreat
         sup.run_once(FnActivity("tour", h, _raises(client.PlayerError("game not in front"))))
     assert len(ran) == 2
 
-    def broken(hunter, log=None, rng=None, alarm=None):
+    def broken(*a, **k):
         raise ValueError("rope out of reach")
-    monkeypatch.setattr(retreat, "retreat", broken)
+    monkeypatch.setattr(retreat, "away", broken)
+    del said[:]
     with pytest.raises(client.LieDetectorAlarm):  # what goes wrong in the retreat doesn't hide the alarm
         sup.run_once(FnActivity("tour", h, _raises(client.LieDetectorAlarm("x"))))
-    assert said == ["retreat: failed (ValueError: rope out of reach)"]
+    assert said[-1] == "retreat: failed (ValueError: rope out of reach)"
+    assert not paths.PARKED.exists() and not paths.PARK_NOTE.exists()
 
 
 def test_too_late_for_a_retreat_she_stays_and_nothing_is_sent(monkeypatch):

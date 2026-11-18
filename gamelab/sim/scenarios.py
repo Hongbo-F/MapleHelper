@@ -1311,7 +1311,7 @@ def loop_tree_lie_detector_grind(sim):
     return lie_detector(75.0, grind=True)(sim)
 
 
-# --- the safety stop: her HP stays low, the hunt ends, she goes to a safe place, whoever is at the PC is paged --------
+# --- the safety stop: her HP stays low, the hunt ends, whoever is at the PC is paged, she goes to a safe place --------
 # (behavior.safety). The user, 2026-10-26: "Just remove the sit recover hp functionality, it's no longer needed". Her
 # pet drinks her potions; with none left (Realism.potions 0) every touch leaves her lower, until she's under her reserve:
 # her profile's hits (the thief's 3 for now) of the map's largest touch (the user, 2026-10-28: "it should be HP under the
@@ -1382,6 +1382,15 @@ def _debounce_of(tr) -> float:
     return DEBOUNCE_S if "HP about " in tr["result"]["stopped"]["text"] else DEBOUNCE_EXACT_S
 
 
+def _paged_first(tr) -> bool:
+    """A stop's page went at the stop, before her retreat's first plan: none sent from the stop's look on before the
+    page (decision 4, 2026-11-16: "send alert and find safety, then stop"; gamelab.agent's Supervisor pages first, on
+    its notifier's thread, and her retreat sets off at once, not held up by it)."""
+    r = tr["result"]
+    first = min((p[0] for p in tr["plans"] if p[0] >= r["at"]), default=None)
+    return bool(r["pages"]) and (first is None or r["pages"][0][0] <= first)
+
+
 SAFETY_EXPECTS = (
     check("the hunt stopped for her HP under her profile's hits of the map's largest touch, as the game deals it to her",
           _reserve_holds),
@@ -1399,8 +1408,9 @@ SAFETY_EXPECTS = (
          "service has them live)"), logs("SAFETY STOP: HP"),
     logs("SAFETY STOP: retreat"),
     check("on a safe place once her retreat is over", lambda tr: tr["result"]["safe"]),
-    check("paged once, about her HP", lambda tr: len(tr["result"]["pages"]) == 1
-          and "HP stayed low" in tr["result"]["pages"][0][1]),
+    check("paged once, about her HP, at the stop: before her retreat's first plan",
+          lambda tr: len(tr["result"]["pages"]) == 1 and "HP stayed low" in tr["result"]["pages"][0][1]
+          and _paged_first(tr)),
     check("her moves alone after the stop, no attack and no mouse", _moves_alone),
     check("never the chair, no waiting for HP", lambda tr: not any(p[1] in ("chair", "stand") for p in tr["plans"])))
 
@@ -1411,8 +1421,8 @@ def loop_tree_safety_stop(sim):
     """`tour --loop --map 10002073` as it runs by default (the feed, the attack choice) from 23 at 80% HP, her pet with
     no potion left to drink: every touch leaves her lower; under her reserve (behavior.safety: her profile's hits of
     the map's largest touch, worked out from what the hunter reads of her off the simulator's HUD and fits to her
-    touches: behavior.bootstrap; her HP her HP number's) on two looks 0.25 s apart the hunt stops, she goes to a safe
-    place as on the Lie Detector, her moves alone (behavior.retreat), and whoever is at the PC is paged; no chair, no
+    touches: behavior.bootstrap; her HP her HP number's) on two looks 0.25 s apart the hunt stops, whoever is at the
+    PC is paged first, she goes to a safe place as on the Lie Detector, her moves alone (behavior.retreat); no chair, no
     waiting for her HP; alive at the end. (Seed 2 since 2026-10-27, an attack from a jump picking by the star's search
     alone (reach.AIR_MODEL, the world's AIR_PICK) and her stance going by where each monster will be when her attack
     starts (attack.stance.Pace). Until 2026-10-28 the stop was at 65% for 2 s: here at 48% 2.9 s in, and her retreat
@@ -1425,7 +1435,7 @@ def loop_tree_safety_stop(sim):
     return safety_stop(5)(sim)
 
 
-# --- out of darts: her presses take no MP and kill nothing, the hunt ends, she goes to a safe place, paged ----------
+# --- out of darts: her presses take no MP and kill nothing, the hunt ends, paged, she goes to a safe place ----------
 # (behavior.darts). The user, 2026-10-26 01:28, the grind of 01:04: "stop, you run out of darts"; the bot kept pressing
 # for nothing. Realism.darts runs her out: the Lucky Seven key does nothing then (no MP), the attack key only swipes.
 
@@ -1470,8 +1480,9 @@ DARTS_EXPECTS = (
           and tr["result"]["at"] > tr["result"]["out_at"]),
     logs("OUT OF DARTS: "), logs("OUT OF DARTS: retreat"),
     check("on a safe place once her retreat is over", lambda tr: tr["result"]["safe"]),
-    check("paged once, about her darts", lambda tr: len(tr["result"]["pages"]) == 1
-          and "out of darts" in tr["result"]["pages"][0][1]),
+    check("paged once, about her darts, at the stop: before her retreat's first plan",
+          lambda tr: len(tr["result"]["pages"]) == 1 and "out of darts" in tr["result"]["pages"][0][1]
+          and _paged_first(tr)),
     check("the recording's last minutes kept, once", lambda tr: sum(k[2] == "out-of-darts" for k in tr["result"]["kept"]) == 1),  # (her no-hit clips apart)
     check("her moves alone after the stop, no attack and no mouse", _moves_alone))
 
@@ -1482,8 +1493,8 @@ def loop_tree_out_of_darts(sim):
     """`tour --loop --map 10002073` as it runs by default (the feed, the attack choice) from 23 with 60 throwing stars:
     30 casts of Lucky Seven and they're gone; from then her presses take no MP and kill nothing (the Lucky Seven key
     does nothing, as live at 01:28 on 2026-10-26), and once 20 of them have in a row (behavior.darts.presses_for on
-    this map: twice and more the live hunts' most with her darts) the hunt stops, she goes to a safe place
-    (behavior.retreat), whoever is at the PC is paged, and the recording's last minutes are saved. (On seed 4 since the
+    this map: twice and more the live hunts' most with her darts) the hunt stops, whoever is at the PC is paged, she
+    goes to a safe place (behavior.retreat), and the recording's last minutes are saved. (On seed 4 since the
     reviews of her kill's monster, 2026-10-27: on seed 1 her first kill's monster, bound and by her, kept her from the
     jump onto 22 at 1.6 s, and the stop came at 82 s on 28, where her retreat to the rope at x 146 was knocked back off
     32 twice and ended on 33. Of seeds 1-12, all but 1 meet it, and master's stack all but 3 and 12.) Since the afternoon of 2026-10-28 out of darts'

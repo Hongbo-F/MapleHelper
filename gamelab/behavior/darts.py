@@ -1,6 +1,6 @@
 """Out of darts: her Lucky Seven presses taking no MP and killing nothing, 20 in a row on Tree Dungeon (twice and more
-the most the live hunts with her darts had), end the hunt as the safety stop does (behavior.safety.HuntStop: she goes to
-a safe place, the log says why in capitals, whoever is at the PC is paged, the command exits with its own code), and
+the most the live hunts with her darts had), end the hunt as the safety stop does (behavior.safety.HuntStop: the log
+says why in capitals, whoever is at the PC is paged, she goes to a safe place, the command exits with its own code), and
 the rolling recording's last minutes are saved. The user, 2026-10-26 01:28, during the grind of 01:04: "stop, you run
 out of darts"; the bot kept pressing for nothing.
 
@@ -191,7 +191,7 @@ class OutOfDarts(HuntStop):
     def page(self) -> tuple[str, str]:
         return ("MapleStory: out of darts",
                 f"gamelab stopped the hunt: {self.presses} Lucky Seven presses took no MP and killed nothing. "
-                "She went to a safe place. Give her throwing stars.")
+                "She's going to a safe place. Give her throwing stars.")
 
 
 @dataclass
@@ -412,7 +412,7 @@ class OutOfMp(HuntStop):
                          f"isn't drinking her MP potions (out of them?)")
 
     def page(self) -> tuple[str, str]:
-        return ("MapleStory: out of MP", f"gamelab stopped the hunt: {self}. She went to a safe place.")
+        return ("MapleStory: out of MP", f"gamelab stopped the hunt: {self}. She's going to a safe place.")
 
 
 @dataclass

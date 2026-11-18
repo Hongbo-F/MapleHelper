@@ -4,10 +4,10 @@ Chrome Remote Desktop's lag while a hunt went on around her: "just stop any in-p
 countdown runs, and every input stops when it runs out or the test shows. Her window (`lie_detector_window`) is the
 player's, by the form seen first (control.alarm.retreat_window_s): 9 s from the mini-game's notice, 14 from the
 Violetta countdown's box, 27 from the image quiz's warning, none from a test seen first. And at the stops that end a
-hunt for whoever is at the PC to put
-right (behavior.safety.HuntStop: the safety stop, her HP staying low, her pet's potions not keeping her up; out of
-darts, behavior.darts), the same way, from the stop; then whoever is at the PC is paged, and out of darts the rolling
-recording's last minutes are saved (the end handler of gamelab.agent's Supervisor: `run_once`).
+hunt for whoever is at the PC to put right (behavior.safety.HuntStop: the safety stop, her HP staying low, her pet's
+potions not keeping her up; out of darts, behavior.darts), the same way, from the stop, whoever is at the PC paged
+first (decision 4: "send alert and find safety, then stop"), and out of darts the rolling recording's last minutes
+saved after it (the end handler of gamelab.agent's Supervisor: `run_once`, through `retreat_to_safety`).
 
 Who does it: a running hunt (`hunt kill`, `hunt clear`, `nav`, `tour`, `tour --loop`: agent.supervisor's run_once around
 it), which has the map, the danger model and the navigator. From the sighting the player refuses its plans, so its next
@@ -235,12 +235,16 @@ class Outcome:
     """How a retreat or a park `retreat_to_safety` ran came out, for whoever ran it (gamelab.agent): whether her last
     look has her there (Retreat.there), the place it went for (None: none chosen, or blocked), its result in words
     (Retreat.result; "blocked: <why>" when nothing was sent), s from its start (the sighting, the stop) to her last look
-    (0.0 when blocked), and the whole record (None when blocked)."""
+    (0.0 when blocked), and the whole record (None when blocked). Kept by whoever ran it (gamelab.agent's Supervisor:
+    its last_outcome, in place of lab/parked.json), with when it came out (`t`, wall time) and for whom (`by`: the Lie
+    Detector, the stop); None until then."""
     there: bool
     place: Place | None
     outcome: str
     took_s: float | None
     retreat: Retreat | None = None
+    t: float | None = None
+    by: str | None = None
 
     def said(self) -> str:
         """How it came out, as `gamelab stop` says it (Retreat.said), or "not parked: blocked: <why>"."""

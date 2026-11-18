@@ -1,10 +1,10 @@
 """The safety stop: her HP, in HP, under a reserve of touches (`Reserve`: her profile's hits times the largest touch
 the map's monsters can deal her) for a moment (two looks DEBOUNCE_EXACT_S apart by her HP number, DEBOUNCE_S by her
 bar), or under one touch (the floor) on FLOOR_LOOKS looks in a row, ends the hunt, raised at the look or glance it's
-due at. She goes to a safe place as she does on the Lie Detector (behavior.retreat, from the end handler of
-gamelab.agent's Supervisor, which runs every hunting command), the log says why in capitals with the numbers, and
-whoever is at the PC is paged as the Lie Detector pages them (control.alarm.page: alert sounds and a Windows
-notification that doesn't take focus from the game). No sitting and no waiting for HP: the user, 2026-10-26, "Just
+due at. The log says why in capitals with the numbers, whoever is at the PC is paged at once as the Lie Detector pages
+them (control.alarm.page: alert sounds and a Windows notification that doesn't take focus from the game), and she
+goes to a safe place as she does on the Lie Detector (behavior.retreat, from the end handler of gamelab.agent's
+Supervisor, which runs every hunting command). No sitting and no waiting for HP: the user, 2026-10-26, "Just
 remove the sit recover hp functionality, it's no longer needed". Her pet drinks her potions.
 
 The rule is the user's, 2026-10-28 ~12:10: "The safety stop should be tuned, it should be HP under the amount of taking
@@ -370,13 +370,13 @@ class Touches:
 
 class HuntStop(Exception):
     """What ends a hunt for whoever is at the PC to put right, raised by Hunter.health_check: the safety stop, and out
-    of darts (behavior.darts.OutOfDarts). Around every hunting command (agent's Supervisor.run_once) she goes to a safe
-    place as on the Lie Detector, the log says why in capitals (`label`: "<label>: <the stop>. The hunt ends: <ends>"),
-    a telemetry event says so (`event`), whoever is at the PC is paged (`page`: a title and a line), the rolling
-    recording's last `keep_s` s are saved (0: none), and the command exits with `exit_code`, printing `after` and
-    `advice` (gamelab.__main__). `title`: its retreat's telemetry events' word (behavior.retreat.Why). `parks`: her
-    retreat goes to the place a park would, however far (behavior.retreat.park_place; else STOP_S's best); `later`: no
-    retreat now (the game isn't there), the guard's to do (behavior.guard)."""
+    of darts (behavior.darts.OutOfDarts). Around every hunting command (agent's Supervisor.run_once) the log says why
+    in capitals (`label`: "<label>: <the stop>. The hunt ends: <ends>"), a telemetry event says so (`event`), whoever
+    is at the PC is paged first (`page`: a title and a line), she goes to a safe place as on the Lie Detector, the
+    rolling recording's last `keep_s` s are saved after (0: none), and the command exits with `exit_code`, printing
+    `after` and `advice` (gamelab.__main__). `title`: its retreat's telemetry events' word (behavior.retreat.Why).
+    `parks`: her retreat goes to the place a park would, however far (behavior.retreat.park_place; else STOP_S's best);
+    `later`: no retreat now (the game isn't there), the guard's to do (behavior.guard)."""
     label = "STOP"
     title = "Stop"
     event = "stop"
@@ -438,7 +438,7 @@ class SafetyStop(HuntStop):
         """What's paged (control.alarm.page): a title and a line."""
         return ("MapleStory: her HP stayed low",
                 f"gamelab stopped the hunt: {self.her_hp}, under {self.limit} for {self.seconds:.1f} s. "
-                "She went to a safe place. Check her potions and her pet.")
+                "She's going to a safe place. Check her potions and her pet.")
 
 
 class StopAsked(HuntStop):

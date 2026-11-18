@@ -1630,6 +1630,15 @@ def _freeze(what: str, hunter=None) -> None:
     _log(f"{what}: {frozen:,} objects frozen for the garbage collector in {1000 * took:.0f} ms")
 
 
+def _told(outcome, by: str) -> None:
+    """A dev command's Supervisor's `on_outcome` (gamelab.agent: its end handler writes no file): how her retreat at
+    the Lie Detector or a stop came out (`outcome`, its Retreat with it), for whom (`by`), told as before
+    (behavior.retreat.told: lab/parked.json, the guard's note if she isn't there, `gamelab stop`'s request over), for
+    the pet host's guard and `gamelab stop`, which read them."""
+    from .behavior import retreat
+    retreat.told(outcome.retreat, by)
+
+
 def cmd_hunt(args) -> int:
     if args.mode == "shots":
         for path in ((paths.OLD_SHOT_LOG,) if not paths.of().folder else ()) + (paths.of().shot_log,):  # (hers)
@@ -1663,7 +1672,8 @@ def cmd_hunt(args) -> int:
     from .agent.ports import LivePorts
     from .agent.supervisor import FnActivity, Supervisor
     # the Lie Detector seen: she retreats to a safe place, then the command stops
-    final = Supervisor(LivePorts(_game_title())).run_once(FnActivity(f"hunt-{args.mode}", hunter, hunt)).end
+    final = Supervisor(LivePorts(_game_title()), on_outcome=_told).run_once(
+        FnActivity(f"hunt-{args.mode}", hunter, hunt)).end
     if final is None:
         return 1
     _annotate(final, _shot("hunt_end.png"))
@@ -1859,8 +1869,8 @@ def _nav_park(args) -> int:
         return 1
     from .agent.ports import LivePorts
     from .agent.supervisor import FnActivity, Supervisor
-    out = Supervisor(LivePorts(title)).run_once(FnActivity("nav-park", hunter,
-                                                           lambda: retreat.park(hunter, log=_log))).end
+    out = Supervisor(LivePorts(title), on_outcome=_told).run_once(
+        FnActivity("nav-park", hunter, lambda: retreat.park(hunter, log=_log))).end
     said, safe = out.said(), out.there() and "no safe place" not in out.place.why
     if args.tell and not safe and "took over" in out.result:
         return 0  # (the hunt's now: nothing for the phone)
@@ -1890,7 +1900,7 @@ def cmd_nav(args) -> int:
     _freeze("nav", hunter)
     from .agent.ports import LivePorts
     from .agent.supervisor import FnActivity, Supervisor
-    supervisor = Supervisor(LivePorts(_game_title()))
+    supervisor = Supervisor(LivePorts(_game_title()), on_outcome=_told)
     start = time.monotonic()
     # the Lie Detector seen: she retreats to a safe place, then the command stops
     trip = supervisor.run_once(FnActivity("nav", hunter,
@@ -1931,7 +1941,7 @@ def _nav_walk(args, hunter, nav) -> int:
         trips = walk.walk(nav, hunter.model, rng, minutes=args.walk, log=_log, save=save)
         _log(f"walk: {park(hunter, log=_log).said()}")
         return trips
-    supervisor = Supervisor(LivePorts(_game_title()))
+    supervisor = Supervisor(LivePorts(_game_title()), on_outcome=_told)
     start = time.monotonic()
     # the Lie Detector or a stop: she retreats to a safe place, then the command stops
     trips = supervisor.run_once(FnActivity("nav-walk", hunter, walk_then_park)).end
@@ -1973,12 +1983,12 @@ def cmd_tour(args) -> int:
             park(hunter, log=_log)  # (the time's up, and the grind loop ends here: she isn't left among them)
             return report
         # the Lie Detector seen: she retreats to a safe place, then the command stops
-        report = Supervisor(LivePorts(_game_title())).run_once(FnActivity("tour", hunter, loop)).end
+        report = Supervisor(LivePorts(_game_title()), on_outcome=_told).run_once(FnActivity("tour", hunter, loop)).end
         print(f"hunt done: {report}")
         return 0
     _freeze("tour", hunter)
-    report = Supervisor(LivePorts(_game_title())).run_once(FnActivity("tour", hunter, lambda: tour.run(
-        stops=args.stops, kinds=kinds, kills_per_stop=args.kills, seconds_per_stop=args.seconds))).end
+    report = Supervisor(LivePorts(_game_title()), on_outcome=_told).run_once(FnActivity("tour", hunter, lambda: (
+        tour.run(stops=args.stops, kinds=kinds, kills_per_stop=args.kills, seconds_per_stop=args.seconds)))).end
     print(f"tour done: {report}")
     return 0
 

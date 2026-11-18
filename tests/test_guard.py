@@ -620,24 +620,31 @@ def test_stop_with_the_alarm_up_moves_nothing(lab, monkeypatch):
 
 
 def test_a_stop_asked_goes_to_the_parks_place_pages_nobody_and_says_how_it_came_out(monkeypatch):
-    said, paged, went = [], [], []
+    """`gamelab stop` in a hunting command (gamelab.agent's Supervisor, its ports all well): her retreat to a park's
+    place, nobody paged, how it came out kept (its last_outcome) and, through the dev commands' on_outcome
+    (gamelab.__main__._told), told as before: lab/parked.json, the guard's note gone, the request over."""
+    from gamelab import __main__ as cli
+    from test_supervisor import Ports
+    said, went = [], []
     h = SimpleNamespace(log=said.append)
 
-    def away(hunter, seen, why, log=None, rng=None):
+    def away(hunter, seen, why, log=None, rng=None, *, before_play=None):
         went.append(why)
         out = Retreat(0.0, Place(27, None, "a safe platform", 3.0), "arrived", 4.0, (27, 80.0))
         return out
     monkeypatch.setattr(retreat, "away", away)
-    monkeypatch.setattr(retreat.alarm, "page", lambda title, text: paged.append(title))
     paths.STOP_HUNT.write_text("{}")
     paths.PARK_NOTE.write_text("{}")
 
     def asked():
         assert h.stoppable
         raise StopAsked()
+    ports = Ports()
+    sup = Supervisor(ports, on_outcome=cli._told)
     with pytest.raises(StopAsked):  # (a hunting command's end: gamelab.agent's)
-        Supervisor(LivePorts("MapleStory")).run_once(FnActivity("tour", h, asked))
-    assert went[0].park and went[0].seconds == retreat.PARK_S and went[0].event == "Stop asked" and not paged
+        sup.run_once(FnActivity("tour", h, asked))
+    assert went[0].park and went[0].seconds == retreat.PARK_S and went[0].event == "Stop asked" and not ports.pages
+    assert sup.last_outcome.said() == "parked on platform 27 (a safe platform), 4.0 s on" and sup.wanted_park is None
     row = json.loads(paths.PARKED.read_text())
     assert row["there"] and row["said"] == "parked on platform 27 (a safe platform), 4.0 s on"
     assert not paths.STOP_HUNT.exists() and not paths.PARK_NOTE.exists()
@@ -651,12 +658,16 @@ def _raises(error: BaseException):
 
 
 def test_a_stop_asked_with_the_game_away_ends_with_a_note_and_no_retreat(monkeypatch):
+    """A stop for later (the game away): no retreat, a park wanted (the Supervisor's), and through the dev commands'
+    on_outcome the guard's note and lab/parked.json not there, as before."""
+    from gamelab import __main__ as cli
     went = []
     monkeypatch.setattr(retreat, "away", lambda *a, **k: went.append(a))
+    sup = Supervisor(LivePorts("MapleStory"), on_outcome=cli._told)
     with pytest.raises(StopAsked):
-        Supervisor(LivePorts("MapleStory")).run_once(FnActivity("tour", SimpleNamespace(log=lambda m: None),
-                                                                _raises(StopAsked(later=True))))
+        sup.run_once(FnActivity("tour", SimpleNamespace(log=lambda m: None), _raises(StopAsked(later=True))))
     assert not went and paths.PARK_NOTE.exists() and not json.loads(paths.PARKED.read_text())["there"]
+    assert sup.wanted_park is not None and not sup.wanted_park.urgent and not sup.last_outcome.there
 
 
 def test_a_stops_look_reads_the_request_and_a_look_with_nothing_to_act_on_waits_then_ends(monkeypatch):
@@ -984,18 +995,24 @@ def test_a_hunt_taking_over_ends_a_park(monkeypatch):
 
 
 def test_any_stops_retreat_and_the_lie_detectors_are_told(monkeypatch):
+    """How any stop's retreat and the Lie Detector's came out: the Supervisor's last_outcome, and a park wanted when she
+    isn't there (none made: the guard, once it's over); through the dev commands' on_outcome, lab/parked.json and the
+    guard's note, as before."""
+    from gamelab import __main__ as cli
+    from test_supervisor import Ports
     monkeypatch.setattr(retreat, "away", lambda *a, **k: Retreat(0.0, Place(27, None, "a safe platform", 3.0), "arrived", 4.0, (27, 80.0)))
-    monkeypatch.setattr(retreat, "retreat", lambda *a, **k: None)
-    monkeypatch.setattr(retreat.alarm, "page", lambda *a: None)
+    monkeypatch.setattr(retreat, "lie_detector_window", lambda alarm=None, poll_s=0.5: None)  # (no window known)
     from gamelab.behavior.safety import SafetyStop
     h = SimpleNamespace(log=lambda m: None)
-    sup = Supervisor(LivePorts("MapleStory"))  # (a hunting command's end: gamelab.agent's)
+    sup = Supervisor(Ports(), on_outcome=cli._told)  # (a hunting command's end: gamelab.agent's)
     with pytest.raises(SafetyStop):
         sup.run_once(FnActivity("tour", h, _raises(SafetyStop(300.0, 2.0, 5, 378.0))))
     assert json.loads(paths.PARKED.read_text())["there"] and not paths.PARK_NOTE.exists()
+    assert sup.last_outcome.there and sup.wanted_park is None
     with pytest.raises(client.LieDetectorAlarm):
         sup.run_once(FnActivity("tour", h, _raises(client.LieDetectorAlarm("seen"))))
     assert not json.loads(paths.PARKED.read_text())["there"] and paths.PARK_NOTE.exists()  # (none went: the guard, once it's over)
+    assert not sup.last_outcome.there and sup.wanted_park.by == "the Lie Detector"
 
 
 def test_a_parking_height_keeps_clear_of_the_models_edge():
@@ -1029,6 +1046,8 @@ def _stop_in_a_grind(run_after: float, frames=None):
         except StopAsked as e:
             out.update(later=e.later, after=sim.clock.now - asked,
                        retreat=sup.done.retreat and sup.done.retreat.record())
+        out["outcome"] = sup.last_outcome and {"there": sup.last_outcome.there, "said": sup.last_outcome.said()}
+        out["wanted"] = sup.wanted_park is not None
         ends = {q.id: q.end for q in sim.player.plans.values()}
         k = sim.keys
         moves = {k.left.name, k.right.name, k.up.name, k.down.name, k.jump.name}
@@ -1036,8 +1055,7 @@ def _stop_in_a_grind(run_after: float, frames=None):
                              for t, *ev in events if asked <= t < ends.get(pid, 1e18))
         out["moves"] = sorted(moves)
         out["safe"] = scenarios.safe_there(sim)
-        out["parked"] = json.loads(paths.PARKED.read_text()) if paths.PARKED.exists() else None
-        out["note"] = paths.PARK_NOTE.exists()
+        out["files"] = paths.PARKED.exists() or paths.PARK_NOTE.exists()  # (none: the Supervisor's end writes none)
         out["left"] = paths.STOP_HUNT.exists()
         return out
     import dataclasses
@@ -1049,7 +1067,8 @@ def test_in_the_simulator_a_stop_in_a_grind_her_moves_alone_and_she_parks_and_it
     _tree()
     out = _stop_in_a_grind(37.0)
     assert out["later"] is False and out["safe"] and out["retreat"]["why"] in ("a safe platform", "a safe rope")
-    assert out["parked"]["there"] and out["parked"]["said"].startswith("parked on") and not out["note"] and not out["left"]
+    assert out["outcome"]["there"] and out["outcome"]["said"].startswith("parked on") and not out["wanted"]
+    assert not out["files"] and out["left"]  # (no file of the end's: the request is the dev command's to end, _told)
     assert all(e[2] in out["moves"] and e[1] == "retreat" for e in out["keys"] if e[0] > 1.0)  # (the plan playing then, a moment)
 
 
@@ -1058,7 +1077,7 @@ def test_in_the_simulator_a_stop_with_the_game_away_ends_the_hunt_in_a_minute_wi
     _tree()
     out = _stop_in_a_grind(37.0, Problem("window", "the game isn't in front"))
     assert out["later"] is True and 55.0 <= out["after"] <= 70.0
-    assert out["note"] and not out["left"] and not out["parked"]["there"] and out["retreat"] is None
+    assert out["wanted"] and not out["outcome"]["there"] and out["retreat"] is None and not out["files"]
     assert not [e for e in out["keys"] if e[0] > 1.5]
 
 
