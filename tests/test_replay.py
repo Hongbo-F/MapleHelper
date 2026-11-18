@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from gamelab import character
 from gamelab.sim import replay, replay_score
 
 CLIPS_HERE = all((c.root / "telemetry").is_dir() for c in replay.CLIPS.values())
@@ -192,8 +193,14 @@ def test_lab_files_the_key_doesnt_cover_are_named(tmp_path):
     (tmp_path / "characters" / "magician" / "calibration_1366x768.json").write_text("{}")
     (tmp_path / "characters" / "magician" / "hits.jsonl").write_text("")
     got = replay.lab_inputs(tmp_path)
-    assert got["character.json"] is None and "characters/magician/calibration_1366x768.json" in got
+    assert got[replay.WHO] == character.active_id({}, settings_file=tmp_path / "settings.toml")  # (config.toml's)
+    assert "characters/magician/calibration_1366x768.json" in got
     assert "characters/magician/hits.jsonl" not in got
+    # Who plays there, not lab/settings.toml by its content (an alert's switch would change it); a dump that opened it,
+    # or the old lab/character.json, isn't kept (the frame step plays the recording's character: GAMELAB_CHARACTER)
+    (tmp_path / "settings.toml").write_text('[hunt]\ncharacter = "magician"\n', encoding="utf-8")
+    assert replay.lab_inputs(tmp_path) == {**got, replay.WHO: "magician"}
+    assert replay.covered({"settings.toml": "x", "character.json": "y"}) == ["settings.toml", "character.json"]
 
 
 def test_the_key_has_the_child_s_gamelab_environment_as_the_harness_keys_it(monkeypatch):

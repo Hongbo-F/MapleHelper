@@ -9,22 +9,23 @@ are her stats, keys, ammunition (her MP), files and what perception reads of her
 
 One character per process (`active_id`, first match): `--character <id>` on `python -m gamelab` (it sets ENV before
 any command loads gamelab.motion.physics, which works her walk and jumps out once, at import; child processes inherit
-it), ENV, lab/character.json (`gamelab character use <id>`), config.toml's [characters] default, then the thief. With
-physics' FIXED_STATS set (the tests, the golden traces, the harness) only ENV counts, the thief by default, and each
-character's stats are her class's fixed copy (`fixed_stats`: the thief's config.Character(), as before). It's resolved
-once a process (`active`, which physics' stats are), so what lets a command run, her physics and her files are one
-character's. Until the game's bottom bar is read (the design's S0g), a command that looks at or acts in the game plays
-another character only when ENV names her (`named`: gamelab.__main__); the two files' choice is the offline commands'.
+it), ENV, lab/settings.toml's [hunt] character (gamelab.settings; `gamelab character use <id>` writes it),
+config.toml's [characters] default, then the thief. With physics' FIXED_STATS set (the tests, the golden traces, the
+harness) only ENV counts, the thief by default, ahead of any read of the settings, and each character's stats are her
+class's fixed copy (`fixed_stats`: the thief's config.Character(), as before). It's resolved once a process (`active`,
+which physics' stats are), so what lets a command run, her physics and her files are one character's. Until the game's
+bottom bar is read (the design's S0g), a command that looks at or acts in the game plays another character only when
+ENV names her (`named`: gamelab.__main__); the setting's or config.toml's choice is the offline commands'.
 
-The profile is data only: this module and gamelab.classes import nothing of gamelab but paths, so every layer may read
-it (localization takes its `Shape`). The thief's values are today's module constants, kept where they are and read
-there by her code as before; here they describe her (tests/test_character.py checks each against the constant it
-names). The magician's, but for Magic Claw's search (the client's) and the game data's tables, are placeholders, each
-marked, until the user's answers and the live measurements (gamelab README: Characters).
+The profile is data only: this module and gamelab.classes import nothing of gamelab but paths and settings (the
+standard library and paths alone), so every layer may read it (localization takes its `Shape`). The thief's values are
+today's module constants, kept where they are and read there by her code as before; here they describe her
+(tests/test_character.py checks each against the constant it names). The magician's, but for Magic Claw's search (the
+client's) and the game data's tables, are placeholders, each marked, until the user's answers and the live
+measurements (gamelab README: Characters).
 """
 
 import contextlib
-import json
 import math
 import os
 from dataclasses import dataclass, replace
@@ -32,12 +33,13 @@ from pathlib import Path
 
 from maplehelper import config
 
-from .paths import CONFIG, LAB
+from . import paths, settings
+from .paths import CONFIG
 
 ENV = "GAMELAB_CHARACTER"            # the character a process plays (--character sets it; child processes inherit it)
 FIXED_STATS = "GAMELAB_FIXED_STATS"  # (motion.physics.FIXED_STATS: tests, goldens and the harness set it)
-CHOSEN = LAB / "character.json"      # `gamelab character use <id>`: who plays when neither names one
-DEFAULT = config.THIEF               # ... nor config.toml: the thief, as before
+DEFAULT = config.THIEF               # who plays when neither, nor lab/settings.toml's [hunt] character, nor config.toml
+                                     # names one: the thief, as before
 
 
 @dataclass(frozen=True)
@@ -289,39 +291,33 @@ def known(path=CONFIG) -> list[str]:
 
 
 def named(environ=os.environ) -> bool:
-    """Whether ENV names who plays (--character, or set by hand), not `character use`'s file or [characters] default."""
+    """Whether ENV names who plays (--character, or set by hand), not `character use`'s setting or [characters]
+    default."""
     return bool(environ.get(ENV))
 
 
-def active_id(environ=os.environ, path=CONFIG, chosen: Path | None = None) -> str:
-    """The character this process plays (see the top): ENV, else (unless FIXED_STATS) `gamelab character use`'s
-    choice and config.toml's [characters] default, else the thief."""
+def active_id(environ=os.environ, path=CONFIG, settings_file: Path | None = None) -> str:
+    """The character this process plays (see the top): ENV, else under FIXED_STATS the thief, else lab/settings.toml's
+    [hunt] character (`settings_file`, paths.SETTINGS by default: settings.current, the last good file's), else
+    config.toml's [characters] default, else the thief."""
     if environ.get(ENV):
         return environ[ENV]
     if environ.get(FIXED_STATS):
         return DEFAULT
-    chosen = CHOSEN if chosen is None else chosen
-    try:
-        which = json.loads(chosen.read_text(encoding="utf-8")).get("character")
-    except (OSError, ValueError, AttributeError):  # none chosen (or a file that can't be read: as none)
-        which = None
-    if isinstance(which, str) and which:
+    if which := settings.current(settings_file).hunt.character:
         return which
     return config.characters(path)[0]
 
 
-def how_chosen(environ=os.environ, path=CONFIG, chosen: Path | None = None) -> str:
+def how_chosen(environ=os.environ, path=CONFIG, settings_file: Path | None = None) -> str:
     """Why `active_id` names the one it does, in words (`gamelab character`)."""
     if environ.get(ENV):
         return f"{ENV} (--character)"
     if environ.get(FIXED_STATS):
         return f"{FIXED_STATS} (the thief unless {ENV} names another)"
-    chosen = CHOSEN if chosen is None else chosen
-    try:
-        if json.loads(chosen.read_text(encoding="utf-8")).get("character"):
-            return f"{chosen} (`gamelab character use`)"
-    except (OSError, ValueError, AttributeError):
-        pass
+    if settings.current(settings_file).hunt.character:
+        where = "lab/settings.toml" if settings_file is None else str(settings_file)
+        return f"{where} [hunt] character (`gamelab character use`)"
     return "config.toml [characters] default" if config.characters(path)[0] != DEFAULT else "the default"
 
 
@@ -421,14 +417,15 @@ def using(c: Character):
         _ACTIVE[:] = saved
 
 
-def choose(which: str, chosen: Path | None = None, path=CONFIG) -> Path:
-    """`gamelab character use <id>`: write who plays when nothing else names her (lab/character.json)."""
+def choose(which: str, settings_file: Path | None = None, path=CONFIG) -> Path:
+    """`gamelab character use <id>`: who plays when nothing else names her, written as lab/settings.toml's [hunt]
+    character (`settings_file`, paths.SETTINGS by default: settings.save, the file's other lines as they were). The file
+    written; ConfigError for a character config.toml doesn't know, settings.SettingsError for a file it can't write."""
     if which not in known(path):
         raise config.ConfigError(f"no character {which!r}: known {known(path)}")
-    chosen = CHOSEN if chosen is None else chosen
-    chosen.parent.mkdir(parents=True, exist_ok=True)
-    chosen.write_text(json.dumps({"character": which}) + "\n", encoding="utf-8")
-    return chosen
+    settings_file = paths.SETTINGS if settings_file is None else Path(settings_file)
+    settings.save({"hunt": {"character": which}}, settings_file)
+    return settings_file
 
 
 def describe(c: Character) -> list[str]:

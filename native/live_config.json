@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "5b843556f22626e1f1bb301e7e94540205fb115b"
+  "commit": "4adcba077d295a71023db408c33c8af71bb23411"
  },
  "config_toml": {
   "capture.fence": true,
@@ -44,9 +44,9 @@
    "means": "who plays (--character sets it; child processes inherit it)",
    "name": "GAMELAB_CHARACTER",
    "read_at": [
-    "gamelab/character.py:293",
-    "gamelab/character.py:299",
-    "gamelab/character.py:315",
+    "gamelab/character.py:296",
+    "gamelab/character.py:303",
+    "gamelab/character.py:314",
     "gamelab/localization/service.py:220"
    ]
   },
@@ -80,11 +80,11 @@
    "means": "her stats as measured, not config.toml's (the tests, goldens, harness, latency and soak set it)",
    "name": "GAMELAB_FIXED_STATS",
    "read_at": [
-    "gamelab/character.py:301",
-    "gamelab/character.py:317",
-    "gamelab/character.py:334",
-    "gamelab/character.py:369",
-    "gamelab/character.py:382",
+    "gamelab/character.py:305",
+    "gamelab/character.py:316",
+    "gamelab/character.py:330",
+    "gamelab/character.py:365",
+    "gamelab/character.py:378",
     "gamelab/sim/baseline.py:161"
    ]
   },
@@ -96,7 +96,7 @@
    "means": "the replay goldens' clips (sim.replay)",
    "name": "GAMELAB_GOLDEN_CLIPS",
    "read_at": [
-    "gamelab/sim/replay.py:82"
+    "gamelab/sim/replay.py:83"
    ]
   },
   {
@@ -173,7 +173,7 @@
    "means": "the replays' cache (sim.replay)",
    "name": "GAMELAB_REPLAYS",
    "read_at": [
-    "gamelab/sim/replay.py:266"
+    "gamelab/sim/replay.py:271"
    ]
   },
   {
@@ -2873,8 +2873,10 @@
   }
  ],
  "lab": {
-  "character.json": false,
-  "guard_mode.txt": "alert"
+  "guard_mode.txt": "alert",
+  "settings.toml": {
+   "hunt.character": ""
+  }
  },
  "processes": {
   "nav-park": {

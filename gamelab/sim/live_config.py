@@ -27,9 +27,9 @@ evidence (the launchers outside the repository by file and line, those in it by 
 
 Written sorted, indent 1. `--check` makes it again in memory and compares: 0 when the file agrees, else 1 with the
 first difference (a flag moved, added, gone or set somewhere new: run it without --check and commit the file). `lab`
-(guard_mode.txt and character.json as this computer's lab has them) and `code` (the commit the checkout was at, and
-its sim.baseline code_id while its code was as committed: null when written from changes not yet committed) say where
-and when it was written, not what the code is, and aren't compared.
+(guard_mode.txt and settings.toml's [hunt] character as this computer's lab has them) and `code` (the commit the
+checkout was at, and its sim.baseline code_id while its code was as committed: null when written from changes not yet
+committed) say where and when it was written, not what the code is, and aren't compared.
 
 It imports attack.magic and localization.locate, so it's the simulator's layer, not analysis's.
 """
@@ -43,7 +43,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from .. import capture, character, paths
+from .. import capture, character, paths, settings
 from ..attack import magic
 from ..localization import locate
 from . import baseline
@@ -536,12 +536,16 @@ def config_switches(config: Path = paths.CONFIG) -> dict:
 
 
 def lab_files(lab: Path) -> dict:
-    """The lab's switch files as this computer has them (not the code: --check doesn't compare them)."""
+    """The lab's switches as this computer has them (not the code: --check doesn't compare them): guard_mode.txt as it
+    reads (null: none), and settings.toml's [hunt] character, who plays when nothing names her (settings.current: ""
+    with no file, none chosen or a file that isn't good), which with config_toml's characters.default says who the
+    processes' "lab default" is."""
     try:
         mode = (lab / "guard_mode.txt").read_text(encoding="utf-8").strip()
     except OSError:
         mode = None
-    return {"guard_mode.txt": mode, "character.json": (lab / "character.json").exists()}
+    chosen = settings.current(lab / "settings.toml").hunt.character
+    return {"guard_mode.txt": mode, "settings.toml": {"hunt.character": chosen}}
 
 
 def generate(root: Path = paths.REPO, config: Path = paths.CONFIG) -> dict:

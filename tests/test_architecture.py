@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 PKG = Path(__file__).resolve().parents[1] / "gamelab"
-SHARED = {"capture", "character", "classes", "directions", "gcstats", "native", "paths", "screen", "telemetry",
-          "window"}
+SHARED = {"capture", "character", "classes", "directions", "gcstats", "native", "paths", "screen", "settings",
+          "telemetry", "window"}
 # Each layer and the gamelab layers it may import (besides itself and SHARED).
 ALLOWED = {
     "perception": set(),
@@ -66,11 +66,13 @@ def test_every_module_belongs_to_a_layer():
 
 
 def test_her_profiles_are_data_only():
-    """gamelab.character and gamelab.classes (her profiles) import nothing of gamelab but paths and each other: every
-    layer may read them (localization's trackers take their Shape)."""
+    """gamelab.character and gamelab.classes (her profiles) import nothing of gamelab but paths, settings (who plays:
+    lab/settings.toml's [hunt] character) and each other: every layer may read them (localization's trackers take their
+    Shape). gamelab.settings imports paths alone."""
     for path in [PKG / "character.py", *sorted((PKG / "classes").glob("*.py"))]:
         used = gamelab_imports(path)
-        assert used <= {"paths", "character", "classes"}, f"{path.relative_to(PKG)} imports {sorted(used)}"
+        assert used <= {"paths", "settings", "character", "classes"}, f"{path.relative_to(PKG)} imports {sorted(used)}"
+    assert gamelab_imports(PKG / "settings.py") == {"paths"}
 
 
 def test_the_elevated_player_loads_only_what_it_needs():

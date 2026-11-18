@@ -1,0 +1,432 @@
+"""gamelab.settings: lab/settings.toml as one Features, its reader (`current`: read again when the file changes, the last
+good one kept), its validator, its writer (`save`: the file's own lines, comments and order kept), the first start's
+imports (`ensure`) and the map a hunt takes when none is named (`resolve_map`)."""
+
+import ast
+import json
+import os
+import re
+import stat
+import sys
+import tomllib
+from dataclasses import fields, replace
+from pathlib import Path
+
+import pytest
+
+from gamelab import character, paths, settings
+from gamelab.settings import DEFAULT, SettingsError
+from gamelab.sim import fakes
+from test_sim import _player, model  # noqa: F401 (model: the module's fixture)
+
+
+def _file(folder: Path, text: str, name: str = "settings.toml") -> Path:
+    """`text` as a file, its bytes as given (no line endings translated)."""
+    path = folder / name
+    path.write_bytes(text.encode("utf-8"))
+    return path
+
+
+def _text(path: Path) -> str:
+    return path.read_bytes().decode("utf-8")
+
+
+def _session(folder: Path, name: str, **record) -> None:
+    """A telemetry file whose first line is a session record (record_to's), a log line after it."""
+    folder.mkdir(parents=True, exist_ok=True)
+    lines = [{"t": 1.0, "topic": "session", **record}, {"t": 2.0, "topic": "log", "text": "x"}]
+    (folder / name).write_text("".join(json.dumps(r) + "\n" for r in lines), encoding="utf-8")
+
+
+LIVE = {"mode": "live", "physics": {"character": "thief", "class": "thief"}}
+
+
+# --- the file and its defaults ----------------------------------------------------------------------------------------
+
+def test_the_template_holds_every_setting_once_with_todays_defaults(tmp_path):
+    text = settings.template()
+    data = tomllib.loads(text)
+    assert settings.validate(data) == DEFAULT and data["version"] == settings.VERSION and data["imported"] == {}
+    for table, kind in settings.TABLES.items():  # (each key once, in the dataclass's order)
+        assert list(data[table]) == [f.name for f in fields(kind)] == list(settings.RULES[table]), table
+    assert settings.load(_file(tmp_path, text)) == DEFAULT
+    assert settings.load(tmp_path / "none.toml") == DEFAULT  # no file: the defaults
+    assert all(len(line) <= 120 for line in text.splitlines())
+    # Today's behaviour but where a decision changes it: resume after a Lie Detector (2), the guard on (5), the safety
+    # stop paged to the phone too (owner question 61); no map but the last hunt's (8); the alerts as routed today
+    assert DEFAULT.hunt == settings.HuntPolicy("", 0, 0, True, 600, 60, "choice", 0)
+    assert DEFAULT.guard.mode == "on" and DEFAULT.pet == settings.Pet(True, True, False) and DEFAULT.recording.rolling
+    assert all(getattr(DEFAULT.checks, f.name) is True for f in fields(settings.Checks))
+    assert DEFAULT.alerts.to("lie_detector") == ("pc", "phone", "text") and DEFAULT.alerts.truth_booth == ("phone", "text")
+    assert DEFAULT.alerts.lie_detector_gone == ("phone",) and DEFAULT.alerts.safety_stop == ("pc", "phone")
+    lines = text.splitlines()
+    assert 'character = ""                     # "": config.toml\'s [characters] default (the thief). Or thief, ' \
+           'magician, an id' in lines
+    assert "resume_after_lie_detector = true   # decision 2: on once it's answered (alarm cleared, no Truth Booth)" in lines
+    assert '[alerts]                           # channels: "pc" (beeps and a toast), "phone" (Bark), "text" (SMTP)' in lines
+
+
+def test_a_file_names_only_what_it_changes(tmp_path):
+    got = settings.load(_file(tmp_path, '[hunt]\ncharacter = "magician"\nlow_hp = 0.4\n\n[alerts]\nguard = []\n'))
+    assert got == replace(DEFAULT, hunt=replace(DEFAULT.hunt, character="magician", low_hp=0.4),
+                          alerts=replace(DEFAULT.alerts, guard=()))
+
+
+@pytest.mark.parametrize("data, message", [
+    ({"hunt": {"mapp": 1}}, "[hunt] has unknown key(s) ['mapp']"),
+    ({"hunter": {}}, "unknown table(s) or key(s) ['hunter']"),
+    ({"hunt": {"map": "10002073"}}, '[hunt] map must be a map id (e.g. 10002073), or 0 for the last hunt\'s, got "10002073"'),
+    ({"hunt": {"map": -1}}, "[hunt] map must be a map id"),
+    ({"hunt": {"map": 1.5}}, "[hunt] map must be a map id"),
+    ({"hunt": {"minutes": -5}}, "[hunt] minutes must be a number, 0 or more, got -5"),
+    ({"hunt": {"low_hp": True}}, "[hunt] low_hp must be a number, 0 or more, got true"),
+    ({"hunt": {"lie_detector_wait_s": float("inf")}}, "[hunt] lie_detector_wait_s must be a number"),
+    ({"hunt": {"attack": "magic"}}, '[hunt] attack must be one of choice | skill | regular, got "magic"'),
+    ({"hunt": {"character": 7}}, "[hunt] character must be text in quotes, got 7"),
+    ({"hunt": {"resume_after_lie_detector": 1}}, "[hunt] resume_after_lie_detector must be true or false, got 1"),
+    ({"guard": {"mode": "alerting"}}, '[guard] mode must be one of on | alert | off, got "alerting"'),
+    ({"alerts": {"guard": ["sms"]}}, '[alerts] guard has ["sms"]: the channels are "pc", "phone", "text"'),
+    ({"alerts": {"park": "phone"}}, "[alerts] park must be a list of channels"),
+    ({"alerts": {"vitals": ["phone", "phone"]}}, "[alerts] vitals names a channel twice"),
+    ({"alerts": {"lie_detector": []}}, "[alerts] lie_detector can't be switched off"),
+    ({"alerts": {"truth_booth": []}}, "[alerts] truth_booth can't be switched off"),
+    ({"pet": "on"}, '[pet] must be a table, got "on"'),
+    ({"checks": {"loot": "yes"}}, '[checks] loot must be true or false, got "yes"'),
+    ({"version": 2}, "version must be 1, got 2"),
+    ({"imported": {"written": 1}}, "[imported] written must be text"),
+])
+def test_what_the_file_cant_hold_is_refused_naming_the_table_and_key(data, message):
+    with pytest.raises(SettingsError) as e:
+        settings.validate(data)
+    assert message in str(e.value)
+
+
+def test_a_bad_file_says_which_and_why(tmp_path):
+    with pytest.raises(SettingsError, match=re.escape(f"{tmp_path / 'settings.toml'}: [guard] mode must be one of")):
+        settings.load(_file(tmp_path, '[guard]\nmode = "of"\n'))
+    with pytest.raises(SettingsError, match="not TOML"):
+        settings.load(_file(tmp_path, "[hunt\n"))
+    (tmp_path / "settings.toml").write_bytes(b'[hunt]\ncharacter = "\xff"\n')
+    with pytest.raises(SettingsError, match="not UTF-8"):
+        settings.load(tmp_path / "settings.toml")
+
+
+def test_the_settings_module_imports_the_standard_library_and_paths_alone():
+    """Every layer may read it, and nothing outside sim.baseline.PACKAGES may come into a run (tests/test_baseline.py):
+    no TOML writer of a package's."""
+    tree = ast.parse(Path(settings.__file__).read_text(encoding="utf-8"))
+    absolute, relative = set(), set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            absolute |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                relative |= {(node.module, a.name) for a in node.names}
+            else:
+                absolute.add(node.module.split(".")[0])
+    assert absolute <= set(sys.stdlib_module_names), absolute - set(sys.stdlib_module_names)
+    assert relative == {(None, "paths")}
+
+
+# --- reading: current -------------------------------------------------------------------------------------------------
+
+def test_current_reads_a_file_again_when_it_changes_and_keeps_the_last_good_one(tmp_path):
+    f = tmp_path / "settings.toml"
+    said = []
+    assert settings.current(f, said.append) is DEFAULT  # none: the defaults
+    f.write_bytes(b'[guard]\nmode = "off"\n')
+    first = settings.current(f, said.append)
+    assert first.guard.mode == "off" and settings.current(f, said.append) is first  # unchanged: not read again
+    f.write_bytes(b'[guard]\nmode = "alert"\n')
+    assert settings.current(f, said.append).guard.mode == "alert"
+    f.write_bytes(b'[guard]\nmode = "of"\n')  # gone bad: said once, the last good kept
+    assert settings.current(f, said.append).guard.mode == "alert" == settings.current(f, said.append).guard.mode
+    assert said == [f"{f}: [guard] mode must be one of on | alert | off, got \"of\": the settings read before kept"]
+    f.write_bytes(b'[guard]\nmode = "on"\n')  # (the same size: its modification time tells)
+    st = f.stat()
+    os.utime(f, ns=(st.st_atime_ns, st.st_mtime_ns + 2_000_000_000))
+    assert settings.current(f, said.append).guard.mode == "on"
+    f.unlink()
+    assert settings.current(f, said.append) is DEFAULT and len(said) == 1
+    never = _file(tmp_path, "not toml", "never.toml")  # bad from the first read: the defaults
+    assert settings.current(never, said.append) is DEFAULT and said[-1].endswith(": the defaults kept")
+
+
+def test_the_readers_file_is_paths_settings_at_the_call(tmp_path, monkeypatch):
+    """No read as gamelab.settings is imported: the readers ask for paths.SETTINGS when they read, which conftest has
+    made the test's own (and a simulated run its own: test_a_simulated_run_reads_its_own_settings)."""
+    assert paths.SETTINGS == tmp_path / "settings.toml"
+    assert settings.current() is DEFAULT and character.active_id() == "thief"
+    settings.save({"hunt": {"character": "magician"}}, log=lambda m: None)
+    assert settings.current().hunt.character == "magician" and settings.load().hunt.character == "magician"
+    # Who plays: GAMELAB_FIXED_STATS (the tests', goldens' and harness's) ahead of any read of the settings
+    assert character.active_id() == "thief" and character.active_id({}) == "magician"
+    assert character.how_chosen({}) == "lab/settings.toml [hunt] character (`gamelab character use`)"
+    assert character.active_id({character.ENV: "thief"}) == "thief"
+
+
+def test_a_simulated_run_reads_its_own_settings(model, tmp_path, monkeypatch):
+    """fakes.patched points paths.SETTINGS at the run's own folder, wherever a test pointed it: no file there, so the
+    defaults, whatever another file says; put back on the way out."""
+    clock, w, player, _ = _player(model)
+    elsewhere = _file(tmp_path, '[hunt]\ncharacter = "magician"\n', "elsewhere.toml")
+    monkeypatch.setattr(paths, "SETTINGS", elsewhere)
+    assert settings.current().hunt.character == "magician"
+    run = tmp_path / "run"
+    with fakes.patched(clock, player, run):
+        assert paths.SETTINGS == run / "settings.toml" and settings.current() is DEFAULT
+    assert paths.SETTINGS == elsewhere
+
+
+# --- writing: save ----------------------------------------------------------------------------------------------------
+
+def test_a_change_rewrites_its_values_alone_comments_and_order_kept(tmp_path):
+    f = _file(tmp_path, '# mine\nversion = 1\n\n[hunt]\nminutes = 20   # a hand comment\n  character = "thief" # indented\n'
+                        'map = 0\n\n# the pet\n[pet]\ncare = false\n')
+    got = settings.save({"hunt": {"character": "magician", "map": 10002073}, "pet": {"care": True}}, f)
+    assert (got.hunt.character, got.hunt.map, got.hunt.minutes, got.pet.care) == ("magician", 10002073, 20, True)
+    assert _text(f) == ('# mine\nversion = 1\n\n[hunt]\nminutes = 20   # a hand comment\n  character = "magician" # '
+                        'indented\nmap = 10002073\n\n# the pet\n[pet]\ncare = true\n')
+    assert settings.current(f) == got  # (what it wrote is what the readers have)
+
+
+def test_a_comment_keeps_its_column_where_the_new_value_leaves_room(tmp_path):
+    f = _file(tmp_path, settings.template())
+    before = _text(f).splitlines()
+    settings.save({"hunt": {"character": "magician", "map": 10002073}, "alerts": {"safety_stop": ("pc",)}}, f)
+    after = _text(f).splitlines()
+    changed = [(a, b) for a, b in zip(before, after) if a != b]
+    assert len(before) == len(after) and [b for _, b in changed] == [
+        'character = "magician"             # "": config.toml\'s [characters] default (the thief). Or thief, magician, an id',
+        "map = 10002073                     # 0: the last hunt's map (decision 8). Or a map id, e.g. 10002073",
+        'safety_stop = ["pc"]               # until S1 "pc" alone']
+    long = "x" * 40
+    settings.save({"hunt": {"character": long}}, f)
+    assert f'character = "{long}" # "": config.toml\'s' in _text(f)  # (no room: one space)
+
+
+def test_a_missing_key_or_table_is_added(tmp_path):
+    f = _file(tmp_path, '[hunt]\ncharacter = "thief"  # mine\nlow_hp = 0                         # the safety stop\n'
+                        '                                   # ... more of its comment\n\n# the next\n[checks]\nloot = true\n')
+    settings.save({"hunt": {"map": 5}, "guard": {"mode": "off"}, "checks": {"chat_box": False}}, f)
+    assert _text(f) == ('[hunt]\ncharacter = "thief"  # mine\nlow_hp = 0                         # the safety stop\n'
+                        '                                   # ... more of its comment\nmap = 5\n\n# the next\n[checks]\n'
+                        'loot = true\nchat_box = false\n\n[guard]\nmode = "off"\n')
+    g = _file(tmp_path, '[hunt]\ncharacter = "thief"', "g.toml")  # (no line ending at its end)
+    settings.save({"hunt": {"map": 5}}, g)
+    assert _text(g) == '[hunt]\ncharacter = "thief"\nmap = 5\n'
+
+
+def test_a_value_over_several_lines_is_refused_and_nothing_written(tmp_path):
+    f = _file(tmp_path, '[alerts]\nlie_detector = [\n  "pc",\n  "phone",\n]\n')
+    before = f.read_bytes()
+    with pytest.raises(SettingsError, match=r"\[alerts\] lie_detector's value goes on past its line: nothing written"):
+        settings.save({"alerts": {"lie_detector": ["pc"]}}, f)
+    assert f.read_bytes() == before
+    settings.save({"alerts": {"guard": []}}, f)  # (another key of its table: under the header, the list left whole)
+    assert _text(f) == '[alerts]\nguard = []\nlie_detector = [\n  "pc",\n  "phone",\n]\n'
+    assert settings.load(f).alerts == replace(DEFAULT.alerts, lie_detector=("pc", "phone"), guard=())
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"hunt": {"mapp": 5}}, "[hunt] has unknown key(s) ['mapp']"),
+    ({"hunt": {"map": "x"}}, "[hunt] map must be a map id"),
+    ({"alerts": {"lie_detector": []}}, "[alerts] lie_detector can't be switched off"),
+    ({"hunter": {"x": 1}}, "unknown table(s) or key(s) ['hunter']"),
+    ({"version": 2}, "changes are {table: {key: value}}"),
+])
+def test_a_change_that_doesnt_validate_writes_nothing(tmp_path, change, message):
+    f = _file(tmp_path, settings.template())
+    before = f.read_bytes()
+    with pytest.raises(SettingsError) as e:
+        settings.save(change, f)
+    assert message in str(e.value) and f.read_bytes() == before
+
+
+def test_a_file_that_doesnt_validate_takes_no_change(tmp_path):
+    f = _file(tmp_path, '[hunt]\nmap = "x"\n')
+    with pytest.raises(SettingsError, match=r'\[hunt\] map must be a map id .*: nothing written \(mend it by hand first\)'):
+        settings.save({"pet": {"care": False}}, f)
+    assert _text(f) == '[hunt]\nmap = "x"\n'
+
+
+def test_nothing_is_written_unless_it_reads_back_as_asked(tmp_path, monkeypatch):
+    f = _file(tmp_path, 'version = 1\nhunt.character = "thief"\n')  # (a dotted key: no [hunt] header to patch under)
+    assert settings.load(f).hunt.character == "thief"
+    with pytest.raises(SettingsError, match="the change wouldn't read back as asked: nothing written"):
+        settings.save({"hunt": {"map": 5}}, f)
+    assert _text(f) == 'version = 1\nhunt.character = "thief"\n'
+    g = _file(tmp_path, settings.template(), "g.toml")
+    before = g.read_bytes()
+    real = settings._literal
+    monkeypatch.setattr(settings, "_literal", lambda v: real(v + " ") if isinstance(v, str) else real(v))
+    with pytest.raises(SettingsError, match="wouldn't read back as asked"):
+        settings.save({"hunt": {"character": "magician"}}, g)
+    assert g.read_bytes() == before
+
+
+def test_a_value_already_as_asked_isnt_rewritten(tmp_path):
+    f = _file(tmp_path, "[hunt]\ncharacter = 'thief'   # a literal string\n")
+    st = f.stat()
+    assert settings.save({"hunt": {"character": "thief"}}, f).hunt.character == "thief"
+    assert _text(f) == "[hunt]\ncharacter = 'thief'   # a literal string\n" and f.stat().st_mtime_ns == st.st_mtime_ns
+
+
+def test_its_line_endings_and_a_bom_stay(tmp_path):
+    f = tmp_path / "settings.toml"
+    f.write_bytes(b"\xef\xbb\xbf" + settings.template().replace("\n", "\r\n").encode("utf-8"))
+    assert settings.load(f) == DEFAULT  # (a BOM is no part of it)
+    got = settings.save({"guard": {"mode": "off"}, "hunt": {"minutes": 30.5}, "imported": {"note": "by hand"}}, f)
+    raw = f.read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf") and raw.count(b"\r\n") == raw.count(b"\n") == settings.template().count(
+        "\n") + 1
+    assert got.guard.mode == "off" and got.hunt.minutes == 30.5 and settings.load(f) == got
+
+
+def test_text_round_trips_whatever_it_holds(tmp_path):
+    f = _file(tmp_path, "[hunt]\n")
+    odd = 'a "quoted" \\ back\tslash \u00e9 \x7f \u2028 \U0001f600'
+    settings.save({"hunt": {"character": odd}}, f)
+    assert settings.load(f).hunt.character == odd
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows refuses to replace a read-only file")
+def test_a_file_that_cant_be_written_is_refused_as_a_change_is(tmp_path, monkeypatch, capsys):
+    """The review of C19: a settings file Windows wouldn't replace (read-only) came out of `save` as PermissionError,
+    and `gamelab character use` ended in a traceback. It's a SettingsError like the other refusals now: the file as it
+    was, no file of its own left, and the command's "error: ..." (exit 2)."""
+    from gamelab import __main__ as cli
+    monkeypatch.setattr(settings, "WRITE_RETRY_S", 0.0)  # (refused at once, not tried again for half a second)
+    f = paths.SETTINGS  # (the test's own: conftest)
+    f.write_text(settings.template(), encoding="utf-8")
+    before = f.read_bytes()
+    os.chmod(f, stat.S_IREAD)
+    try:
+        with pytest.raises(SettingsError, match=r"can't be written \(PermissionError: .*\): nothing written$"):
+            settings.save({"hunt": {"character": "magician"}})
+        assert cli.main(["character", "use", "magician"]) == 2
+    finally:
+        os.chmod(f, stat.S_IREAD | stat.S_IWRITE)
+    said = capsys.readouterr().out
+    assert said.startswith(f"error: {f} can't be written (PermissionError: ") and said.endswith("nothing written\n")
+    assert f.read_bytes() == before and not list(tmp_path.glob("settings.toml.*.tmp"))
+
+
+# --- the first start: ensure ------------------------------------------------------------------------------------------
+
+def test_the_first_start_imports_the_old_switches_once(tmp_path):
+    lab = tmp_path / "lab"
+    lab.mkdir()
+    (lab / "guard_mode.txt").write_text("alert", encoding="utf-8")
+    (lab / "character.json").write_text(json.dumps({"character": "magician"}), encoding="utf-8")
+    _session(lab / "telemetry", "20261105-191441-tour.jsonl", map=10002073, command="tour", **LIVE)
+    _session(lab / "telemetry", "20261106-153132-pet.jsonl", map=10000012, command="pet", **LIVE)
+    said = []
+    f = lab / "settings.toml"
+    got = settings.ensure(f, log=said.append)
+    assert got == replace(DEFAULT, hunt=replace(DEFAULT.hunt, character="magician"))  # (alert: on; the map stays 0)
+    # (said once the file is written, and true before the agent runs the guard: the review of C19)
+    assert said[0] == ("lab/guard_mode.txt (alert) imported as [guard] mode on (decision 5: no alert-only phase); "
+                       "lab/guard_mode.txt is read until the agent runs the guard")
+    assert said[1].startswith(f"{f} written with the defaults: lab/guard_mode.txt: alert (") and len(said) == 2
+    notes = tomllib.loads(_text(f))["imported"]
+    assert notes["guard_mode"].startswith("lab/guard_mode.txt: alert (")
+    assert notes["guard_mode"].endswith("): [guard] mode on, decision 5 (no alert-only phase)")
+    assert re.fullmatch(r"lab/character\.json: magician \(\d{4}-\d\d-\d\d \d\d:\d\d\): \[hunt\] character",
+                        notes["character"])
+    assert notes["last_hunt"] == ("lab/telemetry/20261105-191441-tour.jsonl: thief on map 10002073 ([hunt] map 0 hunts "
+                                  "the last hunt's map)")
+    assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d", notes["written"])
+    assert _text(f).startswith(settings.template(got).split("[imported]")[0])  # (the template, its values imported)
+    # Once: a later start takes the file as it is, imports nothing and says nothing
+    (lab / "guard_mode.txt").write_text("off", encoding="utf-8")
+    before = f.read_bytes()
+    assert settings.ensure(f, log=said.append) == got and f.read_bytes() == before and len(said) == 2
+    # ... and a bad one stops it, saying why (the agent doesn't start: settings.ensure at `gamelab run`'s start)
+    f.write_bytes(b'[hunt]\nattack = "magic"\n')
+    with pytest.raises(SettingsError, match=r"\[hunt\] attack must be one of"):
+        settings.ensure(f, log=said.append)
+
+
+@pytest.mark.parametrize("switch, mode, said", [
+    ("off", "off", False), ("off\r\n", "off", False), ("alert\n", "on", True), ("ALERT", "on", True),
+    ("bogus", "on", False), (None, "on", False),
+])
+def test_the_guards_old_switch_off_is_off_and_anything_else_on(tmp_path, switch, mode, said):
+    if switch is not None:
+        (tmp_path / "guard_mode.txt").write_bytes(switch.encode())
+    log = []
+    assert settings.ensure(tmp_path / "settings.toml", log=log.append).guard.mode == mode
+    assert any("(alert) imported as [guard] mode on" in m for m in log) == said
+    assert ("guard_mode" in tomllib.loads(_text(tmp_path / "settings.toml"))["imported"]) == (switch is not None)
+
+
+def test_who_played_last_and_where_are_noted_not_set(tmp_path):
+    """The last hunt's character and map go into [imported] as notes: [hunt] character is lab/character.json's choice
+    alone (none here: config.toml's default), and [hunt] map stays 0, the last hunt's at each start (decision 8)."""
+    _session(tmp_path / "telemetry", "20261105-191441-tour.jsonl", map=10002073, command="tour",
+             mode="live", physics={"character": "magician"})
+    got = settings.ensure(tmp_path / "settings.toml", log=lambda m: None)
+    assert got.hunt == DEFAULT.hunt and got.guard.mode == "on"
+    notes = tomllib.loads(_text(tmp_path / "settings.toml"))["imported"]
+    assert set(notes) == {"written", "last_hunt"} and notes["last_hunt"].startswith(
+        "lab/telemetry/20261105-191441-tour.jsonl: magician on map 10002073")
+    assert settings.resolve_map(got, tmp_path) == 10002073
+
+
+def test_the_first_save_writes_the_template_with_the_imports_first(tmp_path):
+    (tmp_path / "guard_mode.txt").write_text("off", encoding="utf-8")
+    said = []
+    got = settings.save({"hunt": {"character": "magician"}}, tmp_path / "settings.toml", log=said.append)
+    assert (got.hunt.character, got.guard.mode) == ("magician", "off") and len(said) == 1
+    text = _text(tmp_path / "settings.toml")
+    assert text.startswith(settings._HEAD[0]) and 'character = "magician"             # "": ' in text
+    assert "guard_mode" in tomllib.loads(text)["imported"]
+
+
+def test_a_first_write_refused_says_no_import(tmp_path, monkeypatch):
+    """The review of C19: ensure's first write refused (a lab folder that can't be written) is a SettingsError too,
+    `character use`'s first save with it, and the imports aren't said, as no file took them; a file another start
+    wrote meanwhile is taken as it is, nothing said either."""
+    (tmp_path / "guard_mode.txt").write_text("alert", encoding="utf-8")
+    f, said = tmp_path / "settings.toml", []
+
+    def refused(path, data, over=True):
+        raise PermissionError(13, "Access is denied", str(path))
+    monkeypatch.setattr(settings, "_write", refused)
+    with pytest.raises(SettingsError, match=r"toml can't be written \(PermissionError: .*\): nothing written$"):
+        settings.ensure(f, log=said.append)
+    with pytest.raises(SettingsError, match="can't be written"):
+        settings.save({"hunt": {"character": "magician"}}, f, log=said.append)
+    assert said == [] and not f.exists()
+
+    def raced(path, data, over=True):  # (another start's file there first: os.rename refused)
+        path.write_text('[guard]\nmode = "off"\n', encoding="utf-8")
+        raise FileExistsError(17, "Cannot create a file when that file already exists", str(path))
+    monkeypatch.setattr(settings, "_write", raced)
+    assert settings.ensure(f, log=said.append).guard.mode == "off" and said == []
+
+
+# --- the map a hunt takes ---------------------------------------------------------------------------------------------
+
+def test_the_map_is_the_setting_then_the_last_hunts_then_the_services_else_none(tmp_path):
+    lab = tmp_path
+    assert settings.map_source(DEFAULT, lab) == (None, "none: [hunt] map is 0, no hunt is recorded and no perception "
+                                                       "service names one (set [hunt] map)")  # (owner question 62)
+    (lab / "perceive.json").write_text(json.dumps({"pid": 1, "map": 10000012}), encoding="utf-8")
+    assert settings.map_source(DEFAULT, lab) == (10000012, "the perception service's (lab/perceive.json)")
+    tele = lab / "telemetry"
+    _session(tele, "20261104-000000-hunt-kill.jsonl", map=3, command="hunt-kill", **LIVE)
+    _session(tele, "20261105-191441-tour.jsonl", map=10002073, command="tour", **LIVE)
+    _session(tele, "20261106-080824-perceive.jsonl", map=1, command="perceive", mode="watch")  # (not a hunt)
+    _session(tele, "20261106-153132-pet.jsonl", map=2, command="pet", **LIVE)
+    _session(tele, "20261107-010101-player.jsonl", command="player", mode="live")
+    _session(tele, "20261108-000000-nav.jsonl", map=4, command="nav", mode="sim")  # (not live)
+    (tele / "20261109-000000-tour.jsonl").write_text("not json\n", encoding="utf-8")  # (unreadable: passed over)
+    _session(tele, "20261109-000001-tour.jsonl", map=0, command="tour", **LIVE)  # (no map)
+    assert settings.map_source(DEFAULT, lab) == (10002073, "the last hunt's (lab/telemetry/20261105-191441-tour.jsonl)")
+    _session(tele, "20261110-000000-nav-park-part2.jsonl", map=5, command="nav-park", continues="x", part=2, **LIVE)
+    assert settings.resolve_map(DEFAULT, lab) == 5 and settings.last_hunt(lab)[0]["command"] == "nav-park"
+    assert settings.resolve_map(DEFAULT) == 5  # (the lab: the settings file's folder, conftest's here)
+    assert settings.map_source(replace(DEFAULT, hunt=replace(DEFAULT.hunt, map=10000012)), lab) == (10000012,
+                                                                                                    "[hunt] map")

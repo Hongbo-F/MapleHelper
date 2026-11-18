@@ -52,11 +52,12 @@ HERS_NOT_YET = {"lock": "its lock measurements are the thief's throws (her Magic
                 "combo": "its combos are the thief's (jump throws and jump-back shots: Magic Claw isn't cast mid-jump)"}
 # Commands that look at the game or act in it. Until her bottom bar is read (the design's S0g: nothing tells a running
 # process who plays) each plays another character than the thief only when she's named (--character, before or after
-# the command's name, or GAMELAB_CHARACTER): under `character use`'s file or [characters] default alone the thief plays
-# it, and says so (_unnamed); but the perception service and the pet feeder (FOLLOW_CHOICE) and the commands that hunt
-# play the one chosen (the babysitter starts the first two with no --character: `character use` and their restart
-# switch them), and a command that hunts refuses a service perceiving another character than hers (_perceives_her). On
-# saved frames (`perceive --frames`, its own pipe, offline) it's anyone's.
+# the command's name, or GAMELAB_CHARACTER): under `character use`'s setting (lab/settings.toml [hunt] character) or
+# [characters] default alone the thief plays it, and says so (_unnamed); but the perception service and the pet feeder
+# (FOLLOW_CHOICE) and the commands that hunt play the one chosen (the babysitter starts the first two with no
+# --character: `character use` and their restart switch them), and a command that hunts refuses a service perceiving
+# another character than hers (_perceives_her). On saved frames (`perceive --frames`, its own pipe, offline) it's
+# anyone's.
 IN_GAME = GAME_COMMANDS | {"pet", "perceive", "watch", "save-recent", "spot"}
 FOLLOW_CHOICE = {"perceive", "pet"}
 LIE_DETECTOR_EXIT = 3   # exit code after the Lie Detector stopped a command (the safety stop's: behavior.safety.EXIT,
@@ -563,11 +564,12 @@ def _stats_calibrate(args) -> int:
 
 def cmd_character(args) -> int:
     """Who plays (gamelab.character): her profiles, the one a command plays and why; `use <id>`: the one played when
-    neither --character nor GAMELAB_CHARACTER names one (lab/character.json); `check`: what the game's bottom bar shows,
-    which isn't read yet (perception.whoami, to come): nothing is looked at."""
+    neither --character nor GAMELAB_CHARACTER names one (lab/settings.toml's [hunt] character: gamelab.settings);
+    `check`: what the game's bottom bar shows, which isn't read yet (perception.whoami, to come): nothing is looked at."""
     from maplehelper.config import ConfigError
 
     from . import character
+    from .settings import SettingsError
     try:
         if args.action == "use":
             if not args.id:
@@ -575,7 +577,7 @@ def cmd_character(args) -> int:
                 return 2
             klass = character.load(args.id).klass  # (one whose table doesn't parse isn't chosen: why is said)
             path = character.choose(args.id)
-            print(f"{args.id} plays from now on when nothing names another ({path}; --character and "
+            print(f"{args.id} plays from now on when nothing names another ({path} [hunt] character; --character and "
                   f"{character.ENV} still come first)")
             if klass != "thief":
                 print(f"  the perception service and the pet feeder play her once they start again (perceive and pet "
@@ -601,7 +603,7 @@ def cmd_character(args) -> int:
                 lines = [f"{cid}: {e}"]
             for i, line in enumerate(lines):
                 print(("* " if cid == which and i == 0 else "  ") + line)
-    except ConfigError as e:
+    except (ConfigError, SettingsError) as e:  # (a settings file `use` can't write: nothing written, why said)
         print(f"error: {e}")
         return 2
     print("what the game shows: not read (`character check` is to come)")
@@ -635,8 +637,8 @@ def _saved_frames(args) -> bool:
 
 
 def _unnamed(args) -> str | None:
-    """A command in the game (IN_GAME) with another character than the thief chosen only by `character use`'s file or
-    [characters] default, none named: the thief plays it (ENV set, for its children too) unless it attacks
+    """A command in the game (IN_GAME) with another character than the thief chosen only by `character use`'s setting
+    or [characters] default, none named: the thief plays it (ENV set, for its children too) unless it attacks
     (_refused_as says why not). What it says of that, or None."""
     from maplehelper.config import ConfigError
 
@@ -3031,8 +3033,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--test-bark", action="store_true", help="send one critical alert through lab/bark.json")
     s.set_defaults(func=cmd_notify)
     s = sub.add_parser("character", help="who plays: her profiles, the one a command plays and why; `use ID` plays ID "
-                                         "when nothing names another (lab/character.json); `check`: her bottom bar "
-                                         "(not read yet). Offline: no game, no keys")
+                                         "when nothing names another (lab/settings.toml [hunt] character); `check`: "
+                                         "her bottom bar (not read yet). Offline: no game, no keys")
     s.add_argument("action", nargs="?", choices=["use", "check"])
     s.add_argument("id", nargs="?", help="with `use`: the character (thief, magician, or a [characters.<id>]'s)")
     s.set_defaults(func=cmd_character)

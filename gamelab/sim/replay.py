@@ -75,6 +75,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from .. import character
 from . import baseline
 
 REPO = Path(__file__).resolve().parents[2]
@@ -87,12 +88,16 @@ REPLAYS_NOT_KEYED = ("GAMELAB_REPLAYS", "GAMELAB_GOLDEN_CLIPS")  # where the dum
 MAIN_DATA = Path("D:/MapleHelper/gamedata/data")  # the game data, where a commit's export has none of its own
 LOCAL = datetime.timezone(datetime.timedelta(hours=-8))  # the recordings' local time (Pacific, standard)
 # The lab files the frame step reads, which git doesn't see (each checkout's copy): her calibration and name tags at
-# each size, who plays, her stat window's place (the scene's cover), her plate and pose models (the locator's), the
-# map's art (mapart: the camera's registration and the spawn watch). By content; a dump that opened any other lab file
-# isn't kept (replay_run's audit: add it here).
-LAB_INPUTS = ("character.json", "calibration*.json", "tag_template*.npy", "stat_window.json", "plate*.npz",
-              "poses*.npz", "mapart/*.npz", "characters/*/calibration*.json", "characters/*/tag_template*.npy",
-              "characters/*/plate*.npz", "characters/*/poses*.npz")
+# each size, her stat window's place (the scene's cover), her plate and pose models (the locator's), the map's art
+# (mapart: the camera's registration and the spawn watch). By content; a dump that opened any other lab file isn't kept
+# (replay_run's audit: add it here).
+LAB_INPUTS = ("calibration*.json", "tag_template*.npy", "stat_window.json", "plate*.npz", "poses*.npz", "mapart/*.npz",
+              "characters/*/calibration*.json", "characters/*/tag_template*.npy", "characters/*/plate*.npz",
+              "characters/*/poses*.npz")
+# ... and who plays there (lab_inputs' entry by this name, no file's): character.active_id over the lab's
+# settings.toml, the environment aside, not the file by its content, which every alert's switch would change. The
+# frame step plays the recording's character (GAMELAB_CHARACTER, child_env) and never opens the file.
+WHO = "who"
 TURN_S = 0.080  # a throw from the ground that turns her first: its key after the arrow's tap (MOVEMENT.tap_turn_ms 50
                 # + actions.TURN_SETTLE_MS 30)
 STANCE_S = 1.2  # a throw's side from the fight's stance at most this long before its attack record (kplace's replay)
@@ -267,8 +272,9 @@ def cache_root() -> Path:
 
 
 def lab_inputs(lab: Path) -> dict:
-    """LAB_INPUTS under `lab`: {relative path: 16 hex of its content}, character.json None where it's absent."""
-    out = {"character.json": None}
+    """LAB_INPUTS under `lab`: {relative path: 16 hex of its content}, and WHO: who plays there (character.active_id
+    over its settings.toml, the environment aside)."""
+    out = {WHO: character.active_id({}, settings_file=lab / "settings.toml")}
     for pattern in LAB_INPUTS:
         for p in sorted(lab.glob(pattern)):
             if p.is_file():
@@ -303,7 +309,7 @@ def tree(ref: str, lab_from: Path = REPO / "gamelab" / "lab") -> tuple[Path, str
         for dll in build.glob("*.dll"):
             shutil.copy2(dll, tmp / "gamelab" / "build" / dll.name)
     for rel, digest in inputs.items():
-        if digest is not None:
+        if rel != WHO and digest is not None:
             (tmp / "gamelab" / "lab" / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(lab_from / rel, tmp / "gamelab" / "lab" / rel)
     (tmp / ".ready").write_text(json.dumps({"commit": sha, "code": code, "lab": inputs}, indent=1), encoding="utf-8")

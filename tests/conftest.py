@@ -128,8 +128,10 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(gcstats, "report_every", lambda *a, **k: None)
     monkeypatch.setattr(alarm, "page", refuse("gamelab.control.alarm.page"))
     # Nor `gamelab stop`'s request, the guard's notes and what the phone's been told: a suite in the main checkout read
-    # them live, a hunt's stop among them.
-    for name in ("VITALS", "HUNT", "STOP_HUNT", "PARK_NOTE", "PARKED", "GUARD", "GUARD_MODE"):
+    # them live, a hunt's stop among them. Nor the settings (lab/settings.toml: gamelab.settings), `gamelab character
+    # use`'s choice of who plays among them: the tests play the thief unless they say otherwise, and a test that writes
+    # a setting writes its own file.
+    for name in ("VITALS", "HUNT", "STOP_HUNT", "PARK_NOTE", "PARKED", "GUARD", "GUARD_MODE", "SETTINGS"):
         monkeypatch.setattr(paths, name, tmp_path / getattr(paths, name).name)
     from gamelab.behavior import guard
     monkeypatch.setattr(guard, "LOOP_STOP", tmp_path / "loop_STOP")
@@ -140,11 +142,9 @@ def offline(monkeypatch, tmp_path):
     from gamelab.control import window_size
     monkeypatch.setattr(window_size, "WINDOW_TRIES", tmp_path / "window_tries.json")
     monkeypatch.setattr(window_size, "LOCK", f"Local\\gamelab-window-fix-test-{os.getpid()}-{tmp_path.name}")
-    # Nor `gamelab character use`'s choice of who plays (the tests play the thief unless they say otherwise), and
-    # who plays as a test resolves her is its own: the process's is the thief's, her physics loaded as hers first.
+    # Who plays as a test resolves her is its own: the process's is the thief's, her physics loaded as hers first.
     from gamelab import character
     from gamelab.motion import physics  # noqa: F401 (character.active: the thief, whatever a test plays later)
-    monkeypatch.setattr(character, "CHOSEN", tmp_path / "character.json")
     monkeypatch.setattr(character, "_ACTIVE", list(character._ACTIVE))
     # Nor her touches as her HP number measured them live (lab/touches.jsonl: the safety stop's reserve rises with them):
     # a test's hunter has none but its own.

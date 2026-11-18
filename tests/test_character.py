@@ -9,7 +9,7 @@ import pytest
 from maplehelper import config
 from maplehelper.combos import COMBOS
 
-from gamelab import character
+from gamelab import character, paths, settings
 from gamelab.classes import magician
 
 NAMES = [c.name for c in COMBOS]
@@ -114,7 +114,7 @@ def test_a_broken_table_never_stops_the_thief(tmp_path):
     player too (config.parse, physics' stats at import): now it's hers alone."""
     path = _toml(tmp_path, '[character]\nspeed = 125\n[characters.magician.keys]\nleft = "left"\nright = "right"\n'
                            'jump = "alt"\nattack = "ctrl"\nlucky_seven = "shift"\n')
-    chosen = tmp_path / "character.json"
+    chosen = tmp_path / "settings.toml"
     assert character.active_id({}, path, chosen) == "thief"
     assert character.stats(path, {}) == config.Character(speed=125)
     assert character.load("thief", path, {}).stats.speed == 125.0
@@ -136,20 +136,23 @@ def test_characters_alone_for_before_anything_loads(tmp_path):
 
 def test_who_plays_first_match(tmp_path):
     path = _toml(tmp_path, '[characters]\ndefault = "magician"\n')
-    chosen = tmp_path / "character.json"
+    chosen = tmp_path / "settings.toml"
     assert character.active_id({}, path, chosen) == "magician"            # config.toml's default
-    chosen.write_text(json.dumps({"character": "thief"}))
-    assert character.active_id({}, path, chosen) == "thief"               # `gamelab character use` over it
+    chosen.write_text('[hunt]\ncharacter = "thief"\n')
+    assert character.active_id({}, path, chosen) == "thief"               # `gamelab character use`'s, over it
     assert character.active_id({character.ENV: "magician"}, path, chosen) == "magician"  # --character / the env
-    assert character.active_id({}, tmp_path / "nope.toml", tmp_path / "none.json") == "thief"  # the default
-    chosen.write_text("not json")
-    assert character.active_id({}, path, chosen) == "magician"            # a file that can't be read: as none
+    assert character.active_id({}, tmp_path / "nope.toml", tmp_path / "none.toml") == "thief"  # the default
+    chosen.write_text("not toml")
+    assert character.active_id({}, path, chosen) == "thief"               # a file gone bad: its last good one
+    bad = tmp_path / "bad.toml"
+    bad.write_text("not toml")
+    assert character.active_id({}, path, bad) == "magician"               # one that never read: as none
 
 
 def test_under_fixed_stats_only_the_environment_counts(tmp_path):
     path = _toml(tmp_path, '[characters]\ndefault = "magician"\n')
-    chosen = tmp_path / "character.json"
-    chosen.write_text(json.dumps({"character": "magician"}))
+    chosen = tmp_path / "settings.toml"
+    chosen.write_text('[hunt]\ncharacter = "magician"\n')
     fixed = {character.FIXED_STATS: "1"}
     assert character.active_id(fixed, path, chosen) == "thief"
     assert character.active_id({**fixed, character.ENV: "magician"}, path, chosen) == "magician"
@@ -161,12 +164,14 @@ def test_the_tests_play_the_thief():
     assert character.active_id() == "thief" and character.active().klass == "thief"
 
 
-def test_choose_writes_the_lab_file(tmp_path):
-    chosen = tmp_path / "lab" / "character.json"
-    character.choose("magician", chosen, tmp_path / "nope.toml")
-    assert json.loads(chosen.read_text()) == {"character": "magician"}
+def test_choose_writes_the_setting(tmp_path):
+    f = tmp_path / "lab" / "settings.toml"
+    assert character.choose("magician", f, tmp_path / "nope.toml") == f
+    assert settings.load(f).hunt.character == "magician"
+    assert character.how_chosen({}, tmp_path / "nope.toml", f) == f"{f} [hunt] character (`gamelab character use`)"
     with pytest.raises(config.ConfigError, match="no character 'bishop'"):
-        character.choose("bishop", chosen, tmp_path / "nope.toml")
+        character.choose("bishop", f, tmp_path / "nope.toml")
+    assert settings.load(f).hunt.character == "magician"
 
 
 def test_known_characters(tmp_path):
@@ -416,7 +421,7 @@ def test_the_character_command(monkeypatch, capsys, tmp_path):
     assert out.startswith("plays: thief") and "* thief (thief)" in out and "magician (magician)" in out
     assert "placeholders still" in out
     assert cli.main(["character", "use", "magician"]) == 0
-    assert json.loads(character.CHOSEN.read_text()) == {"character": "magician"}  # (the test's own: conftest)
+    assert settings.load(paths.SETTINGS).hunt.character == "magician"  # (the test's own: conftest)
     out = capsys.readouterr().out  # (the review's: what the choice doesn't do yet, and what keeps running)
     assert "plays her only when named" in out and "perceive and pet processes running now keep" in out
     assert "the perception service and the pet feeder play her once they start again" in out
