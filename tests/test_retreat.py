@@ -1060,6 +1060,69 @@ def test_a_cancel_is_taken_at_her_next_look_glance_or_plan_and_her_last_look_sti
     assert "hold_back" not in vars(h.actions) and "hold_back" in vars(made["actions"])  # (her retreat's alone)
 
 
+@pytest.mark.parametrize("first", ["look", "glance", "plan", "a chain or watched move", "her last look"])
+def test_alarm_ends_a_park_or_a_stops_retreat_at_her_next_look_glance_or_plan_once_the_alarm_is_up(monkeypatch,
+                                                                                                     first):
+    """retreat_to_safety's `alarm_ends` (the agent's parks and stops' retreats: gamelab.agent's Supervisor, which makes
+    her retreat from the Lie Detector next): the player takes their plans (kind RETREAT) all through the alarm's
+    window, so the Lie Detector's alarm come up while one runs is asked by the cancel's one check, after the cancel, at
+    her looks and glances and before her plans: the first of them that finds it up ends it, "stopped: the Lie Detector
+    alarm is up", nothing sent from it, her last look going through and saying where she is; first at that last look
+    (her go over before it came), how it went stands. Without it (run_once's), and for the Lie Detector's own terms, the
+    alarm stops nothing here, as before. Her looks, her navigator and its go faked as the cancel's test has them."""
+    sent, said = [], []
+    monkeypatch.setattr(client, "send", lambda events, **kw: sent.append(kw.get("name")))
+    monkeypatch.setattr(client, "submit", lambda events, **kw: sent.append(kw.get("name")))
+    senses, made, up = SimpleNamespace(checks=[], glance_checks=[]), {}, {}
+
+    def look(**kw):  # her look (on 26 at x 120), its checks after it
+        s = SimpleNamespace(where=SimpleNamespace(platform=SimpleNamespace(id=26), x=120.0), monsters=[],
+                            t=time.monotonic(), mode="ground", confidence=0.99)
+        for check in senses.checks:
+            check(s)
+        return s
+
+    def go(*a, **kw):  # her go: the alarm up on her way, then her next look, glance or plan; or none, and it's over
+        up["alarm"] = {"reason": "lie_detector", "retreat_s": 9.0}
+        if first == "look":
+            look()
+        elif first == "glance":
+            for check in senses.glance_checks:
+                check(SimpleNamespace(dot=(1.0, 1.0), hp=1.0))
+        elif first == "plan":
+            made["actions"].play([[0, "left", "down"], [40, "left", "up"]], "walk")
+        elif first == "a chain or watched move":  # (as Navigator.follow and Mover._watched hand theirs over)
+            made["actions"].hold_back([[0, "left", "down"], [40, "left", "up"]])
+            client.send([[0, "left", "down"], [40, "left", "up"]], name="flow")
+        return SimpleNamespace(result="arrived", short="")
+    nav = SimpleNamespace(mover=SimpleNamespace(locate=look), model=SimpleNamespace(ropes=[]), go=go,
+                          _onto_platform=lambda s: s)
+
+    def navigator(senses_, actions, model, **kw):
+        made["actions"] = actions  # (her retreat's: Actions.moves_only)
+        return nav
+    monkeypatch.setattr(retreat, "Navigator", navigator)
+    monkeypatch.setattr(retreat, "choose", lambda h, nav, s, left, hang=True: Place(26, None, "a safe platform", 2.0))
+    h = SimpleNamespace(actions=Actions(SIM_KEYS_PET), senses=senses, model=None, log=said.append, danger=None,
+                        memory=None)
+    ports = _Ports()
+    ports.alarm = SimpleNamespace(info=lambda: up.get("alarm"))
+    session = SimpleNamespace(hunter=h, log=said.append, rng=random.Random(1), ports=ports)
+    terms = dataclasses.replace(retreat.SAFETY, tries=1)  # (one go: after it, her last look)
+    out = retreat.retreat_to_safety(session, terms, retreat.Cancel(), alarm_ends=True)
+    result = "arrived" if first == "her last look" else "stopped: the Lie Detector alarm is up"
+    assert out.outcome == result and out.retreat.where == (26, 120.0) and out.there, (first, out, said)
+    assert sent == [] and said[-1].startswith(f"SAFETY STOP: retreat over ({result}): on platform 26 at x 120"), said
+    assert senses.checks == [] and senses.glance_checks == [] and h.actions.before_play is None
+
+    if first == "look":  # (without it, or for the Lie Detector's own: its go goes on as before)
+        for terms, ends in ((terms, False), (dataclasses.replace(retreat.LIE_DETECTOR, tries=1), True)):
+            up.clear()
+            out = retreat.retreat_to_safety(session, terms, retreat.Cancel(), since=time.monotonic(),
+                                            alarm_ends=ends)
+            assert out.outcome == "arrived", (terms.label, out)
+
+
 def test_a_cancel_ends_a_park_hanging_on_a_rope_at_her_next_glance(monkeypatch):
     """The review of C16: while her park hangs under a rope's top for the way up to clear (control.navigator's
     ROPE_HANG: up to HANG_S on glances alone, then the climb, `hang_up`), no look comes, so a cancel taken at looks

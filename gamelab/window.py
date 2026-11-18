@@ -1,5 +1,5 @@
 """Finding the game window, its client area, whether it's full screen, and bringing it to the front; moving the mouse
-pointer along a human-like trail.
+pointer along a human-like trail; whether the desktop is locked, and the PC kept awake while she hunts (gamelab.agent).
 
 The elevated key player imports this: keep its imports to the standard library and maplehelper's input helpers.
 """
@@ -366,6 +366,49 @@ def last_input_age() -> float | None:
         return ((ctypes.windll.kernel32.GetTickCount() - info.time) & 0xFFFFFFFF) / 1000.0
     except (AttributeError, OSError):
         return None
+
+
+# keep_awake: SetThreadExecutionState's flags (the state stands until the same thread asks again with ES_CONTINUOUS,
+# or ends)
+ES_CONTINUOUS, ES_SYSTEM_REQUIRED, ES_DISPLAY_REQUIRED = 0x80000000, 0x00000001, 0x00000002
+kernel32.SetThreadExecutionState.argtypes = (wintypes.DWORD,)
+kernel32.SetThreadExecutionState.restype = wintypes.DWORD
+# desktop_locked: the input desktop opened to read its name (UOI_NAME), and closed
+DESKTOP_READOBJECTS, UOI_NAME = 0x0001, 2
+USER_DESKTOP = "default"  # the user's own desktop's name (lower case); Winlogon's (locked, Ctrl+Alt+Del) or a UAC
+                          # prompt's are others
+user32.OpenInputDesktop.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+user32.OpenInputDesktop.restype = wintypes.HANDLE
+user32.GetUserObjectInformationW.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                             ctypes.POINTER(wintypes.DWORD))
+user32.GetUserObjectInformationW.restype = wintypes.BOOL
+user32.CloseDesktop.argtypes = (wintypes.HANDLE,)
+user32.CloseDesktop.restype = wintypes.BOOL
+
+
+def keep_awake(on: bool) -> bool:
+    """The PC and its display kept awake (`on`: while she hunts, gamelab.agent), or left to sleep by Windows' own
+    settings again (off), for the calling thread: SetThreadExecutionState with ES_CONTINUOUS, which stands until that
+    thread asks again or ends, and changes no setting. Whether Windows took it."""
+    flags = ES_CONTINUOUS | (ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED if on else 0)
+    return bool(kernel32.SetThreadExecutionState(flags))
+
+
+def desktop_locked() -> bool | None:
+    """Whether the desktop that takes input isn't the user's ("Default"): the PC locked or at Ctrl+Alt+Del (Winlogon's
+    secure desktop), or a UAC prompt up, where nothing of the game is seen (the capture's desktop duplication is lost
+    there: capture). One that can't be opened counts as locked (a program can't open the secure desktop); None if its
+    name can't be read."""
+    desk = user32.OpenInputDesktop(0, False, DESKTOP_READOBJECTS)
+    if not desk:
+        return True
+    try:
+        name, needed = ctypes.create_unicode_buffer(256), wintypes.DWORD(0)
+        if not user32.GetUserObjectInformationW(desk, UOI_NAME, name, ctypes.sizeof(name), ctypes.byref(needed)):
+            return None
+        return name.value.lower() != USER_DESKTOP
+    finally:
+        user32.CloseDesktop(desk)
 
 
 def bring_to_front(title: str, wait: float = 0.0) -> bool:

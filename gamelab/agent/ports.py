@@ -1,26 +1,32 @@
 """What the agent knows of the world outside a hunt, as ports: the game's window (`window`: present, minimized,
-in_front), the Lie Detector alarm (`alarm.info`: its record, None while it isn't up), the key player (`input.up`), the
-clock (`clock`: monotonic, time, sleep) and whoever is paged (`notifier`: page, flush). The Supervisor
-(agent.supervisor) pages through them, and the parker it runs (behavior.retreat.retreat_to_safety) asks them before it
-sends anything. LivePorts are the live ones, for the game window's title; the simulator's are sim.fakes.SimPorts
-(duck-typed: the simulator imports nothing of the agent for them).
+in_front), the Lie Detector alarm (`alarm.info`: its record, None while it isn't up), the key player (`input`: up, and
+cut_running), the clock (`clock`: monotonic, time, sleep), whoever is paged (`notifier`: page, flush), and the desktop
+(`desktop`: locked, keep_awake). The Supervisor (agent.supervisor) pages through them, and the parker it runs
+(behavior.retreat.retreat_to_safety) asks them before it sends anything; the input's `cut_running` and the desktop are
+the agent's loop's alone (a stop's cut; the desktop locked, the PC kept awake while she hunts). LivePorts are the live
+ones, for the game window's title; the simulator's are sim.fakes.SimPorts (duck-typed: the simulator imports nothing
+of the agent for them, and never runs the loop).
 
 A page goes on a thread of its own (Notifier), so it never delays her moves: control.alarm.page beeps for about 1.2 s
-before its toast. `flush` waits for the pages so far, as an activity's end does before it goes on. Until the settings
-send each kind of alert to its channels ([alerts] in lab/settings.toml), every page goes to the PC (control.alarm.page),
-as before.
+before its toast. `flush` waits for the pages so far, as an activity's end does before it goes on. Each kind of alert
+goes to the channels lab/settings.toml's [alerts] gives it (gamelab.settings.current, read at each page: a change made
+while the agent runs is followed): "pc" the PC's beeps and toast (control.alarm.page), "phone" a push (control.notify.
+phone: critical as the page is), "text" a mail to the user's text address (control.notify.mail); a kind [alerts] doesn't
+know goes where a hunt's stop does (HUNT_STOP). A channel that fails is said, and the others still go.
 """
 
 import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from dataclasses import fields
 from typing import Protocol
 
-from .. import window
-from ..control import alarm, client
+from .. import settings, window
+from ..control import alarm, client, notify
 
-HUNT_STOP = "hunt_stop"  # (gamelab.settings.Alerts) a page's kind when its caller names none
+HUNT_STOP = "hunt_stop"  # (gamelab.settings.Alerts) a page's kind when its caller names none, or one it doesn't know
+KINDS = frozenset(f.name for f in fields(settings.Alerts))  # the kinds of alert [alerts] knows
 
 
 class WindowPort(Protocol):
@@ -40,9 +46,12 @@ class AlarmPort(Protocol):
 
 
 class InputPort(Protocol):
-    """The key player: whether it's running (None: couldn't be told)."""
+    """The key player: whether it's running (None: couldn't be told); `cut_running`, every plan it plays or is yet to
+    take cut short (control.client.cut_running: a stop's; the agent's loop's alone)."""
 
     def up(self) -> bool | None: ...
+
+    def cut_running(self) -> None: ...
 
 
 class ClockPort(Protocol):
@@ -64,6 +73,16 @@ class NotifierPort(Protocol):
     def flush(self, timeout: float | None = None) -> bool: ...
 
 
+class DesktopPort(Protocol):
+    """The desktop (the agent's loop's alone): whether it's locked (window.desktop_locked; None: couldn't be told), and
+    the PC kept awake while she hunts, or let sleep again (window.keep_awake, for the calling thread: whether it
+    took)."""
+
+    def locked(self) -> bool | None: ...
+
+    def keep_awake(self, on: bool) -> bool: ...
+
+
 class Ports(Protocol):
     """What the agent asks of the world outside a hunt (see the top)."""
     window: WindowPort
@@ -71,6 +90,7 @@ class Ports(Protocol):
     input: InputPort
     clock: ClockPort
     notifier: NotifierPort
+    desktop: DesktopPort
 
 
 class Notifier:
@@ -115,6 +135,37 @@ class Notifier:
             return self._lock.wait_for(lambda: self._pending == 0, timeout)
 
 
+def channels(kind: str) -> tuple[str, ...]:
+    """The channels alert `kind` goes to, by lab/settings.toml's [alerts] as it is now (gamelab.settings.current); a
+    kind it doesn't know goes where a hunt's stop does (HUNT_STOP)."""
+    alerts = settings.current().alerts
+    return alerts.to(kind if kind in KINDS else HUNT_STOP)
+
+
+def routed(log: Callable[[str], None] = print) -> Callable[[str, str, bool, str], None]:
+    """A Notifier's send that pages each kind of alert by its channels (`channels`: "pc" control.alarm.page, "phone"
+    control.notify.phone, critical as the page is, "text" control.notify.mail through lab/smtp.json's account), each
+    channel's failure said through `log`, the others still sent; [alerts] that can't be read at all, the PC's alone
+    (a page is never lost to the settings)."""
+    def send(title: str, text: str, critical: bool, kind: str) -> None:
+        try:
+            chosen = channels(kind)
+        except Exception as e:
+            log(f"page: [alerts] not read ({type(e).__name__}: {e}): {title} to the PC alone")
+            chosen = ("pc",)
+        for channel in chosen:
+            try:
+                if channel == "pc":
+                    alarm.page(title, text)
+                elif channel == "phone":
+                    notify.phone(title, text, critical, log=log)
+                elif channel == "text":
+                    notify.mail(notify.load_mail(), title, text, log=log)
+            except Exception as e:  # (a channel lost is said; the others still go)
+                log(f"page: not sent to {channel} ({type(e).__name__}: {e}): {title}")
+    return send
+
+
 class _GameWindow:
     """The game's window, looked up by its title at each question; None where Windows couldn't tell."""
 
@@ -151,22 +202,34 @@ class _Alarm:
 
 
 class _Player:
-    """Whether the key player is running (control.client.player_up)."""
+    """Whether the key player is running (control.client.player_up), and every plan it has cut short
+    (control.client.cut_running)."""
 
     def up(self) -> bool:
         return client.player_up()
 
+    def cut_running(self) -> None:
+        client.cut_running()
 
-def _to_the_pc(title: str, text: str, critical: bool, kind: str) -> None:
-    """Every page to the PC (control.alarm.page: alert sounds and a Windows notification), as before the settings'
-    channels."""
-    alarm.page(title, text)
+
+class _Desktop:
+    """Whether the desktop is locked (window.desktop_locked; None where Windows couldn't tell), and the PC kept awake
+    (window.keep_awake)."""
+
+    def locked(self) -> bool | None:
+        try:
+            return window.desktop_locked()
+        except OSError:
+            return None
+
+    def keep_awake(self, on: bool) -> bool:
+        return window.keep_awake(on)
 
 
 class LivePorts:
     """The live ports, for the game window titled `title`: its window looked up by its title at each question, the
-    alarm's file, the player's, the process's clock, and a Notifier that pages the PC (see the top); `log` says a page
-    that couldn't be sent."""
+    alarm's file, the player's, the process's clock, a Notifier that pages each kind of alert by its channels (see the
+    top) and the desktop; `log` says a page that couldn't be sent."""
 
     def __init__(self, title: str, log: Callable[[str], None] = print):
         self.title = title
@@ -174,4 +237,5 @@ class LivePorts:
         self.alarm = _Alarm()
         self.input = _Player()
         self.clock = time
-        self.notifier = Notifier(_to_the_pc, log=log)
+        self.notifier = Notifier(routed(log), log=log)
+        self.desktop = _Desktop()

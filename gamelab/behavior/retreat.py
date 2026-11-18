@@ -255,6 +255,12 @@ class Cancelled(Exception):
     """A look, a glance or a plan of a retreat found its Cancel set (`retreat_to_safety`): it ends where she is."""
 
 
+class AlarmUp(Cancelled):
+    """(retreat_to_safety's `alarm_ends`) A look, a glance or a plan of a park or a stop's retreat found the Lie
+    Detector's alarm up: it ends where she is, as at its cancel, "stopped: <it>"; her retreat from it is whoever runs
+    it's to make next."""
+
+
 class Cancel:
     """Asks, from any thread, that a retreat or a park end where she is (gamelab.agent's: a hunt asked for while she
     parks, a stop): once it's set, `retreat_to_safety` raises Cancelled at her next look or glance (a chain's watch, a
@@ -372,7 +378,8 @@ def retreat(h, log: Callable[[str], None] | None = None, rng: random.Random | No
     return away(h, seen, lie_detector_terms(window_s, form, closed), log, rng)
 
 
-def retreat_to_safety(session, terms: Why, cancel: Cancel | None = None, *, since: float | None = None) -> Outcome:
+def retreat_to_safety(session, terms: Why, cancel: Cancel | None = None, *, since: float | None = None,
+                      alarm_ends: bool = False) -> Outcome:
     """Her retreat or park by `terms` (`away`), for whoever drives her from outside a hunt (gamelab.agent: a park, a
     stop's or the Lie Detector's retreat): `session` is anything with the `hunter` that knows her map (its senses,
     danger model, actions), the `log` and `rng` her trips go by, and the `ports` it asks first (`_blocked`). Unless
@@ -382,16 +389,23 @@ def retreat_to_safety(session, terms: Why, cancel: Cancel | None = None, *, sinc
     (a Senses.checks and glance_checks entry: a chain's watch and a hang on a rope glance for seconds with no look), or
     before the next plan her retreat's actions hand the player, once her attack lock is waited out (a move, a chain, a
     watched move: `_asked_before_plans`), whichever comes first, and she stays where her next look has her
-    ("cancelled"). From `since` (time.monotonic: the sighting, the stop; by default now), which the Lie Detector's
-    terms can't go without: their time runs from the sighting, and from now it would never be too late, so without it
-    nothing is sent ("when the Lie Detector was seen isn't known", as control.player.alarm_refusal refuses such a
-    retreat). It writes no file: what came of it is the Outcome's."""
+    ("cancelled"). With `alarm_ends` (the agent's), a park or a stop's retreat (any terms but the Lie Detector's own)
+    ends there too once the Lie Detector alarm is up (`ports.alarm.info()`, asked after the cancel by the same one
+    check: AlarmUp, "stopped: the Lie Detector alarm is up"): the player takes its plans (kind alarm.RETREAT, as her
+    retreat from the Lie Detector) all through that retreat's window and the navigator doesn't look at the alarm for
+    them, so it would go on for its own place, however far, till the window's end cut it; ended at once, her retreat
+    from it, whoever runs it's to make next, has what's left of the window. From `since` (time.monotonic: the
+    sighting, the stop; by default now), which the Lie Detector's terms can't go without: their time runs from the
+    sighting, and from now it would never be too late, so without it nothing is sent ("when the Lie Detector was seen
+    isn't known", as control.player.alarm_refusal refuses such a retreat). It writes no file: what came of it is the
+    Outcome's."""
     h = session.hunter
     why = _blocked(session.ports, terms, cancel, since)
     if why is not None:
         (session.log or h.log)(f"{terms.label}: nothing sent: {why}")
         return Outcome(False, None, f"blocked: {why}", 0.0)
-    check = None if cancel is None else _cancel_check(cancel)
+    alarm_up = session.ports.alarm.info if alarm_ends and terms.kind != "lie_detector" else None
+    check = None if cancel is None and alarm_up is None else _cancel_check(cancel, alarm_up)
     hooks = () if check is None else (h.senses.checks, h.senses.glance_checks)
     for hook in hooks:
         hook.append(check)
@@ -429,18 +443,25 @@ def _blocked(ports, terms: Why, cancel: Cancel | None, since: float | None = Non
     return None
 
 
-def _cancel_check(cancel: Cancel) -> Callable[..., None]:
+def _cancel_check(cancel: Cancel | None, alarm_up: Callable[[], object] | None = None) -> Callable[..., None]:
     """`cancel` as one check, at a look (a Senses.checks entry), at a glance (a Senses.glance_checks entry) and before a
     plan (`_asked_before_plans`): Cancelled at the first of them that finds it set, once (`_away` ends the retreat
     there, and her last look, `_end`'s, which says where she is, goes through; if that look is the first, `_end` says
-    "cancelled" and takes it again)."""
+    "cancelled" and takes it again). With `alarm_up` (retreat_to_safety's `alarm_ends`: the Lie Detector alarm's
+    record, None while it isn't up), AlarmUp at the first of them that finds it up, the cancel not set: once,
+    whichever (at `_end`'s look the first, how her retreat went stands, and the look is taken again)."""
     raised = False
 
     def check(*_) -> None:
         nonlocal raised
-        if not raised and cancel.is_set():
+        if raised:
+            return
+        if cancel is not None and cancel.is_set():
             raised = True
             raise Cancelled("the retreat was cancelled")
+        if alarm_up is not None and alarm_up() is not None:
+            raised = True
+            raise AlarmUp("the Lie Detector alarm is up")
     return check
 
 
@@ -569,8 +590,8 @@ def _away(h, seen: float, why: Why, log: Callable[[str], None] | None = None,
                 break
     except client.LieDetectorAlarm as e:  # a plan past the player's window, or one it refused
         out.result = f"stopped: {e}"
-    except Cancelled:  # (retreat_to_safety's cancel, at the look, glance or plan after it was set: she stays there)
-        out.result = "cancelled"
+    except Cancelled as e:  # (retreat_to_safety's cancel, at the look, glance or plan after it was set, or the alarm
+        out.result = f"stopped: {e}" if isinstance(e, AlarmUp) else "cancelled"  # found up then, AlarmUp: she stays)
     except client.PlayerError as e:  # (its words can name another window: the log's, not what's said on the phone)
         log(f"{why.label}: retreat: {e}")
         out.result = "stopped: the player refused a plan"
@@ -820,13 +841,16 @@ def _end(out: Retreat, seen: float, log, nav: Navigator | None, s: Scene | None 
          why: Why = LIE_DETECTOR) -> Retreat:
     """The retreat over: her last look (`s`, or one taken now), from the sighting (or the stop) to it (`took`), said.
     A look taken now that's the first to find `retreat_to_safety`'s cancel set (set after the last look of the retreat
-    before it: Cancelled, once) ends it "cancelled", and is taken again: where she is is still known."""
+    before it: Cancelled, once) ends it "cancelled", and is taken again: where she is is still known. One that's the
+    first to find the Lie Detector alarm up (AlarmUp: her trips over before it came) is taken again, how it went
+    standing."""
     try:
         if nav is not None and s is None:
             try:
                 s = nav.mover.locate(tries=LOCATE_TRIES)
-            except Cancelled:  # (the cancel's check is spent by it: the look goes through now)
-                out.result = "cancelled"
+            except Cancelled as e:  # (the cancel's check is spent by it: the look goes through now)
+                if not isinstance(e, AlarmUp):
+                    out.result = "cancelled"
                 s = nav.mover.locate(tries=LOCATE_TRIES)
     except Exception:  # (no dot: where she is isn't known)
         s = None

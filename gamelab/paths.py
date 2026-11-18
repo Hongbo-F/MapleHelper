@@ -56,6 +56,8 @@ GUARD = LAB / "guard.json"       # the guard's state across the pet feeder's res
 GUARD_MODE = LAB / "guard_mode.txt"  # the guard's switch: "off" or "alert" (`gamelab guard`); none: on
 SETTINGS = LAB / "settings.toml"  # gamelab's switches (gamelab.settings): the hunt policy, her pet's care, the guard's
                                   # mode, the alerts' channels, the recording and the hunt's checks; who plays among them
+SESSION = LAB / "session.json"   # the agent's crash marker: what it's doing, written at each of its loop's transitions
+                                 # (gamelab.agent.marker: an agent that died hunting or parking leaves an urgent park)
 GROUNDS = LAB / "grounds.json"   # per map and hunting platform: visits, and the EXP they gave
 DAMAGE = LAB / "damage.json"     # her attacks' damage as the monsters' bars showed it, learned as she hunts
                                  # (behavior.damage: the reads and each attack's fit)

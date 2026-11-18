@@ -1,5 +1,5 @@
-"""The agent's states (the plan's S1 table): what it's doing (State), why it's halted (Halt), and a snapshot of it for
-whoever asks how it is (Snapshot). Nothing here does anything."""
+"""The agent's states (the plan's S1 table): what it's doing (State), why it's halted (Halt), the park it wants
+(WantedPark), and a snapshot of it for whoever asks how it is (Snapshot). Nothing here does anything."""
 
 import enum
 from dataclasses import dataclass
@@ -19,16 +19,32 @@ class State(enum.Enum):
 
 class Halt(enum.Enum):
     """Why the agent is halted: the Lie Detector's alarm is up (until it clears), a Truth Booth (until it's cleared and
-    her map confirmed), or an error it can't go on from (until it's told to)."""
+    her map confirmed), an error it can't go on from (until it's told to), or stopped by hand (the hard stop: `ctl stop
+    --now`, `stop-player`, a lab/STOP the agent didn't write; until `ctl resume`)."""
     LIE_DETECTOR = "lie detector"
     TRUTH_BOOTH = "truth booth"
     ERROR = "error"
+    STOPPED = "stopped"
+
+
+@dataclass(frozen=True)
+class WantedPark:
+    """A park wanted and not made (the Supervisor's wanted_park, in place of lab/park_note.json): her retreat didn't get
+    her to a safe place, or none was made. Why, in words (Outcome.said: how it came out); whether it's urgent (nobody's
+    asking: a hunt that died); when it was wanted (wall time); and for whom her retreat was (Outcome.by: the Lie
+    Detector, the stop), or who wants it ("lie detector" after one, "crash" for an agent that died)."""
+    why: str
+    urgent: bool
+    t: float
+    by: str
 
 
 @dataclass(frozen=True)
 class Snapshot:
     """The agent at a moment: its state and why it's halted (None: it isn't), its hunt's summary, how her last park or
-    retreat came out, the park it wants, the guard's mode, and the Lie Detector alarm's record (None: not up)."""
+    retreat came out, the park it wants, the guard's mode, the Lie Detector alarm's record (None: not up), the map it
+    watches, why it waits, is halted or its hunt stands still (in words: "waiting for the game (...)"), and what runs
+    (an activity's telemetry name)."""
     state: State
     halt: Halt | None = None
     session: dict | None = None
@@ -36,3 +52,13 @@ class Snapshot:
     wanted_park: dict | None = None
     guard_mode: str | None = None
     alarm: dict | None = None
+    map: int | None = None
+    why: str | None = None
+    activity: str | None = None
+
+    def as_dict(self) -> dict:
+        """Plain JSON data (`ctl status`): the state and the halt by their values."""
+        return {"state": self.state.value, "halt": None if self.halt is None else self.halt.value,
+                "session": self.session, "last_outcome": self.last_outcome, "wanted_park": self.wanted_park,
+                "guard_mode": self.guard_mode, "alarm": self.alarm, "map": self.map, "why": self.why,
+                "activity": self.activity}

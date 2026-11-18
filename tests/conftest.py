@@ -99,9 +99,10 @@ def offline(monkeypatch, tmp_path):
     for name in ("send_mouse_button", "send_mouse_move"):
         monkeypatch.setattr(win32, name, refuse(f"maplehelper.win32.{name}"))
     monkeypatch.setattr(win32, "foreground_title", refuse("maplehelper.win32.foreground_title"))
+    # ... nor keep the PC awake or ask whether its desktop is locked (gamelab.agent's loop: its ports' desktop)
     for name in ("bring_to_front", "move_cursor", "send_mouse_move", "find_game", "client_rect", "foreground_title",
                  "shows", "minimized", "on_screen", "over", "overs", "describe", "window_rect", "inset", "monitor_of",
-                 "full_screen"):
+                 "full_screen", "keep_awake", "desktop_locked"):
         monkeypatch.setattr(window, name, refuse(f"gamelab.window.{name}"))
     monkeypatch.setattr(capture, "Dxgi", refuse("gamelab.capture.Dxgi (desktop duplication)"))
     monkeypatch.setattr(capture, "_open_mss", refuse("gamelab.capture's mss"))
@@ -130,8 +131,9 @@ def offline(monkeypatch, tmp_path):
     # Nor `gamelab stop`'s request, the guard's notes and what the phone's been told: a suite in the main checkout read
     # them live, a hunt's stop among them. Nor the settings (lab/settings.toml: gamelab.settings), `gamelab character
     # use`'s choice of who plays among them: the tests play the thief unless they say otherwise, and a test that writes
-    # a setting writes its own file.
-    for name in ("VITALS", "HUNT", "STOP_HUNT", "PARK_NOTE", "PARKED", "GUARD", "GUARD_MODE", "SETTINGS"):
+    # a setting writes its own file. Nor the agent's crash marker (lab/session.json: gamelab.agent.marker), which a
+    # test's agent loop writes and reads.
+    for name in ("VITALS", "HUNT", "STOP_HUNT", "PARK_NOTE", "PARKED", "GUARD", "GUARD_MODE", "SETTINGS", "SESSION"):
         monkeypatch.setattr(paths, name, tmp_path / getattr(paths, name).name)
     from gamelab.behavior import guard
     monkeypatch.setattr(guard, "LOOP_STOP", tmp_path / "loop_STOP")
