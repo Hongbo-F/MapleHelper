@@ -47,19 +47,20 @@ GAME_COMMANDS = {"player", "calibrate", "window", "snap", "act", "do", "lock", "
 # them (_refused_as): the magician hunts (`hunt`, `nav`, `tour`: her Magic Claw, gamelab.attack.magic, from 2026-10-29),
 # the rest stay the thief's (HERS_NOT_YET)
 ATTACKING = {"lock", "combo", "hunt", "nav", "tour"}
-HUNTS_AS_ANY = {"hunt", "nav", "tour"}
+HUNTS_AS_ANY = {"hunt", "nav", "tour", "run"}  # (`run`: the agent hunts in its own process, as the one chosen)
 HERS_NOT_YET = {"lock": "its lock measurements are the thief's throws (her Magic Claw's lock is L1's to measure)",
                 "combo": "its combos are the thief's (jump throws and jump-back shots: Magic Claw isn't cast mid-jump)"}
 # Commands that look at the game or act in it. Until her bottom bar is read (the design's S0g: nothing tells a running
 # process who plays) each plays another character than the thief only when she's named (--character, before or after
 # the command's name, or GAMELAB_CHARACTER): under `character use`'s setting (lab/settings.toml [hunt] character) or
-# [characters] default alone the thief plays it, and says so (_unnamed); but the perception service and the pet feeder
-# (FOLLOW_CHOICE) and the commands that hunt play the one chosen (the babysitter starts the first two with no
-# --character: `character use` and their restart switch them), and a command that hunts refuses a service perceiving
-# another character than hers (_perceives_her). On saved frames (`perceive --frames`, its own pipe, offline) it's
-# anyone's.
-IN_GAME = GAME_COMMANDS | {"pet", "perceive", "watch", "save-recent", "spot"}
-FOLLOW_CHOICE = {"perceive", "pet"}
+# [characters] default alone the thief plays it, and says so (_unnamed); but the agent, the perception service and the
+# pet feeder (FOLLOW_CHOICE) and the commands that hunt play the one chosen (the agent, `python -m gamelab run`, plays
+# the one chosen as it starts and names her to its children, GAMELAB_CHARACTER; the babysitter started the last two
+# with no --character: `character use` and their restart switch them), and a command that hunts refuses a service
+# perceiving another character than hers (_perceives_her). On saved frames (`perceive --frames`, its own pipe, offline)
+# it's anyone's. `run` isn't a GAME_COMMAND: it starts with the Lie Detector's alarm up too, halted on it.
+IN_GAME = GAME_COMMANDS | {"pet", "perceive", "watch", "save-recent", "spot", "run"}
+FOLLOW_CHOICE = {"perceive", "pet", "run"}
 LIE_DETECTOR_EXIT = 3   # exit code after the Lie Detector stopped a command (the safety stop's: behavior.safety.EXIT,
                         # out of darts': behavior.darts.EXIT)
 
@@ -122,6 +123,14 @@ def cmd_player(args) -> int:
         return 1
     print(f"player starting as administrator; log: {PLAYER_LOG}")
     return 0
+
+
+def cmd_run(args) -> int:
+    """`run`: the agent (gamelab.agent.main, imported here alone: the elevated player's process never loads it), with
+    perceive, the key player and the viewer as its children and her hunts, parks and care between hunts in its own
+    process, the hunters built with this module's helpers (_MainParts)."""
+    from .agent.main import cmd_run as run
+    return run(args, _MainParts())
 
 
 def cmd_stop(args) -> int:
@@ -580,9 +589,10 @@ def cmd_character(args) -> int:
             print(f"{args.id} plays from now on when nothing names another ({path} [hunt] character; --character and "
                   f"{character.ENV} still come first)")
             if klass != "thief":
-                print(f"  the perception service and the pet feeder play her once they start again (perceive and pet "
-                      f"processes running now keep the character they started as: stop them, the babysitter starts "
-                      f"them again), and `tour`, `hunt` and `nav` play her (refusing a service perceiving another); "
+                print(f"  the agent, the perception service and the pet feeder play her once they start again (the "
+                      f"agent, perceive and pet processes running now keep the character they started as: `python -m "
+                      f"gamelab run` again, once the agent's stopped, starts its children as her), and `tour`, `hunt` "
+                      f"and `nav` play her (refusing a service perceiving another); "
                       f"until her bottom bar is read (the design's S0g) any other command in the game plays her only "
                       f"when named (`python -m gamelab --character {args.id} ...`), and `lock` and `combo` "
                       f"are the thief's")
@@ -990,7 +1000,8 @@ def _minimap_picture(model):
     return None
 
 
-_PERCEPTION: list = []  # this command's clients of the perception service, closed when it ends
+_PERCEPTION: list = []  # this command's clients of the perception service, closed when it ends (but those closed
+                        # before, let go of as each new one is made: _perception)
 PERCEPTION_WAIT_S = 20.0  # s a command waits at its start for the perception service (started by it if none runs: its
                           # first state comes about 2 s after it starts) before it goes on without (its looks stand
                           # still until it comes)
@@ -1003,25 +1014,32 @@ def _perception(model, title: str, name: str, acts: bool, throws: bool = False, 
     """This command's client of the perception service (localization.service: the game looked at all the time, by one
     process; started detached if none runs), named `name`, deciding on map `model`: `acts` (it sends keys: the game is
     brought forward for it, and its map is the one looked at), `throws` (it tells her throws: hunting). Closed when the
-    command ends. `ensure` and `server_pid` as the client has them (service.ServiceClient): by default service.ensure
-    starts one if none runs, and any server is taken; the agent's hunters start none (None) and take only its own
-    perceive's pipe (its pid)."""
+    command ends, or now if it raises (another command holds the service on another map, it perceives someone else);
+    those closed before it (the agent's, whose hunters' clients are closed as each is let go of) let go of from
+    _PERCEPTION as it's made, so a command that lives long (`run`) doesn't keep each client it ever made. `ensure` and
+    `server_pid` as the client has them (service.ServiceClient): by default service.ensure starts one if none runs, and
+    any server is taken; the agent's hunters start none (None) and take only its own perceive's pipe (its pid)."""
     from .localization import service
     perception = service.ServiceClient(name, acts=acts, throws=throws, map_id=model.id, title=title, log=_log,
                                        ensure=service.ensure if ensure is _ENSURE else ensure, server_pid=server_pid)
+    _PERCEPTION[:] = [kept for kept in _PERCEPTION if not getattr(kept, "closed", False)]
     _PERCEPTION.append(perception)
     started = time.monotonic()
-    if perception.ready(PERCEPTION_WAIT_S):  # (raises RuntimeError if another command holds it on another map)
-        w = perception.welcome
-        _log(f"perception: the service (pid {w['pid']}, run {w['epoch']}, map {w['map']}) in "
-             f"{time.monotonic() - started:.1f} s")
-        _perceives_her(w, throws)
-        if w["map"] != model.id:  # (a viewer, while a command that acts holds it on its own map)
-            _log(f"perception: it looks at map {w['map']} for another command, not {model.id}: what it places is on "
-                 f"{w['map']}")
-    else:
-        _log(f"perception: {perception.why}; " + ("it's started if none runs, and " if ensure is not None else "")
-             + "this command stands still until it comes")
+    try:
+        if perception.ready(PERCEPTION_WAIT_S):  # (raises RuntimeError if another command holds it on another map)
+            w = perception.welcome
+            _log(f"perception: the service (pid {w['pid']}, run {w['epoch']}, map {w['map']}) in "
+                 f"{time.monotonic() - started:.1f} s")
+            _perceives_her(w, throws)
+            if w["map"] != model.id:  # (a viewer, while a command that acts holds it on its own map)
+                _log(f"perception: it looks at map {w['map']} for another command, not {model.id}: what it places is "
+                     f"on {w['map']}")
+        else:
+            _log(f"perception: {perception.why}; " + ("it's started if none runs, and " if ensure is not None else "")
+                 + "this command stands still until it comes")
+    except BaseException:  # (nothing else holds it: the agent's, open, would take every state for its whole life)
+        perception.close()
+        raise
     return perception
 
 
@@ -1035,8 +1053,9 @@ def _perceives_her(welcome: dict, hunts: bool) -> None:
     if theirs == mine:
         return
     why = (f"the perception service perceives {theirs}, not {mine} who this command plays: `python -m gamelab "
-           f"character use {mine}`, then stop the service (its pid in {service.info_path(False)}; the babysitter starts "
-           f"it again as {mine}), or start it as `python -m gamelab perceive --character {mine} --map <map>`")
+           f"character use {mine}`, then start the agent again (`python -m gamelab run`: its perceive plays her), or "
+           f"stop the service (its pid in {service.info_path(False)}) and start it as `python -m gamelab perceive "
+           f"--character {mine} --map <map>`")
     if hunts:
         raise RuntimeError(why)
     _log(f"perception: {why}")
@@ -1044,7 +1063,8 @@ def _perceives_her(welcome: dict, hunts: bool) -> None:
 
 class _MainParts:
     """The parts a hunter is built with here (gamelab.agent.build.Parts), each this module's helper looked up when it's
-    called: her_setup, _log, _perception, _size_fix, _fit_start and _eyes. So a test's monkeypatch of one of them on
+    called: her_setup, _log, _perception, _size_fix, _fit_start and _eyes (and _calibrated, the agent's care
+    features'). So a test's monkeypatch of one of them on
     this module (cli._eyes, cli._fit_start, cli._calibrated through _fit_start) reaches the hunter built, and
     _PERCEPTION is still the list _perception keeps this command's clients in. The agent gets them from the top
     (`python -m gamelab run`): gamelab.agent never imports this module. `fixer`: where its hunters' SizeFix counts
@@ -1069,6 +1089,10 @@ class _MainParts:
 
     def eyes(self, model, title: str, perception, restore: bool):
         return _eyes(model, title, perception, restore=restore)
+
+    def calibrated(self, size: tuple[int, int]) -> bool:
+        """(the agent's care features: agent.care.install's `calibrated`) _calibrated, looked up as it's called."""
+        return _calibrated(size)
 
 
 def _hunter(args, viewer: bool = False, throws: bool = True, fit=None, restore: bool = True,
@@ -2602,7 +2626,7 @@ def cmd_perceive(args) -> int:
     from .attack import reach
     from .localization import feed, service
     from .screen import of_frame
-    on_saved = bool(args.frames)
+    on_saved, map_named = bool(args.frames), args.map is not None  # (no --map: DEFAULT_MAP, said not named)
     sddl = winsec.for_user()
     lock = service.only_one(service.SAVED_MUTEX if on_saved else service.MUTEX, sddl)  # held until the process ends
     if lock is None:
@@ -2651,9 +2675,9 @@ def cmd_perceive(args) -> int:
         print(f"perceiving the game for every command at {service.HZ:g} frames a second; telemetry: {path} (the "
               f"mini-map follows it); " + ("the rolling recording: not kept (--no-record)" if recording is None else
                                            "the rolling recording kept here") + "; Ctrl+C stops", flush=True)
-    svc = service.Service(make, args.map, where, address=service.pipe_address(on_saved),
-                          info=service.info_path(on_saved), log=_log, publish=publish, stuck_s=service.STUCK_S,
-                          glimpse=glimpse, recording=recording, lie_tracking=tracking, sddl=sddl)
+    svc = service.Service(make, args.map if map_named else DEFAULT_MAP, where, map_named=map_named, log=_log, sddl=sddl,
+                          address=service.pipe_address(on_saved), info=service.info_path(on_saved), publish=publish,
+                          stuck_s=service.STUCK_S, glimpse=glimpse, recording=recording, lie_tracking=tracking)
     if (event := os.environ.get(service.STOP_EVENT_ENV)) is not None:
         try:
             service.stop_on_event(svc, int(event))
@@ -2988,6 +3012,23 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("player", help="run the key player (use --elevate: the game runs as admin)")
     s.add_argument("--elevate", action="store_true", help="start it as administrator via a UAC prompt")
     s.set_defaults(func=cmd_player)
+    s = sub.add_parser("run", help="the agent: perceive, the key player and the viewer as its children, kept running, "
+                                   "and her hunts, parks and care between hunts (gamelab.agent); started elevated "
+                                   "through the logon task (no prompt) or one UAC prompt, then it runs on its own "
+                                   "(lab/agent.log)")
+    s.add_argument("--foreground", action="store_true", help="run it in this process, which must be elevated (the "
+                                                             "logon task's and the UAC relaunch's way); Ctrl+C stops it")
+    s.add_argument("--no-controller", action="store_true", help="its children alone: nothing it does sends a plan")
+    s.add_argument("--map", type=int, help="the map between hunts and perceive's (default: lab/settings.toml's [hunt] "
+                                           "map, else the last hunt's)")
+    s.add_argument("--hunt", type=float, metavar="MINUTES", help="a hunt of this many minutes (0: until stopped) as "
+                                                                 "soon as it's idle")
+    s.add_argument("--guard", choices=["off", "alert", "on"], help="the guard's mode for this run alone (default: "
+                                                                    "lab/settings.toml's [guard] mode)")
+    s.add_argument("--install-task", action="store_true", help="register the logon task gamelab/agent (30 s after "
+                                                               "logon, elevated, no prompt; one prompt now)")
+    s.add_argument("--remove-task", action="store_true", help="delete the logon task")
+    s.set_defaults(func=cmd_run)
     sub.add_parser("stop", help="stop the running hunt: no attack after it, she parks on a safe place of the map she's "
                                 "on and it says where (behavior.guard); with no hunt running, she parks").set_defaults(
         func=cmd_stop)
@@ -3187,7 +3228,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("perceive", help="the perception service: the game looked at every frame at all times, for "
                                         "every command and the mini-map; one at a time, never sends keys or brings "
                                         "the game forward")
-    s.add_argument("--map", type=int, default=DEFAULT_MAP, help="the map it looks at until a command names another")
+    s.add_argument("--map", type=int, help=f"the map it looks at until a command names another (none: {DEFAULT_MAP}, "
+                                           "which lab/perceive.json says wasn't named: no hunt takes it for hers)")
     s.add_argument("--frames", help="a folder of saved frames (PNG, the game's whole client area, all of one size) "
                                     "looked at instead of the game, round and round (offline)")
     s.add_argument("--hold", type=int, default=30, help="--frames: each looked at this many times in a row")

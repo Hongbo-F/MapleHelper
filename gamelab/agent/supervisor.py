@@ -167,6 +167,7 @@ ONE_HUNT = "a hunt asked for before this one goes first: one hunt at a time (`ct
 # her hunt stands still in its segment meanwhile (Senses.regain), its status "waiting for the game (<these>)"
 GAME_AWAY = {"gone": "no game window", "minimized": "the game is minimized", "offscreen": "the game is partly off the "
              "screen", "size": "the game's client is another size", "window": "the game isn't in front"}
+READ_AT_START = object()  # (Supervisor's `previous` by default) the crash marker before read from its file at the start
 
 
 def alert_of(stop: HuntStop) -> str:
@@ -375,16 +376,19 @@ class Supervisor:
     `on_start(marker)`, `hunt_began()`, `on_stood_down(by)` and `status()` where they have them: agent.care's),
     `by_hand()` (whether someone plays her now: the guard's check; None, or its answer None: not known, so no retreat of
     its own from the Lie Detector come while she idles or waits), `map_id` (the map it watches between hunts; None:
-    lab/settings.toml's, gamelab.settings.resolve_map's at the loop's start, and with none no idle hunter) and
-    `telemetry(name, map_id)` (an idle stretch's and a park's own telemetry file: telemetry_activity; None: none)."""
+    lab/settings.toml's, gamelab.settings.resolve_map's at the loop's start, and with none no idle hunter),
+    `telemetry(name, map_id)` (an idle stretch's and a park's own telemetry file: telemetry_activity; None: none) and
+    `previous` (the crash marker of the agent before, as the agent's process read it before it wrote its own, None
+    with none: the file's pid would be this process's by the loop's start, alive; READ_AT_START: the file's then)."""
 
     def __init__(self, ports, settings=None, *, agent: bool = False,
                  on_outcome: Callable[[Outcome, str], None] | None = None, log: Callable[[str], None] = print,
                  build: Callable[[int], object] | None = None,
                  session_for: Callable[[HuntPolicy], HuntSession] | None = None, features: Iterable = (),
                  by_hand: Callable[[], bool] | None = None, map_id: int | None = None,
-                 telemetry: Callable[[str, int | None], object] | None = None):
+                 telemetry: Callable[[str, int | None], object] | None = None, previous=READ_AT_START):
         self.ports, self.settings, self.agent = ports, settings, agent
+        self.previous = previous  # (the crash marker before: `_start`)
         self.on_outcome, self.log = on_outcome, log
         self.done: Done | None = None  # what the last activity's end came to (run_once)
         self.last_outcome: Outcome | None = None  # how her last retreat came out, with its wall time and for whom
@@ -1111,13 +1115,14 @@ class Supervisor:
         """The loop's start: the map it watches between hunts if it wasn't given one (`_resolve_map`), the crash marker
         of the agent before (an urgent park wanted if it died hunting, parking or retreating: marker.left_behind), the
         features' `on_start(marker)`, the gc report started once (with telemetry), then HALTED on the Lie Detector if
-        its alarm is up, else WAITING, said and marked."""
+        its alarm is up, else WAITING, said and marked (a hard stop the agent before was in ended with it: owner
+        question 73's "while the agent runs")."""
         clock = self.ports.clock
         self._created, self._started = client.started(self._pid), clock.time()
         if not self.map_id:
             self._resolve_map()
-        previous = marker.read()
-        left = marker.left_behind(previous, clock.time())
+        previous = marker.read() if self.previous is READ_AT_START else self.previous
+        left = marker.left_behind(previous or {}, clock.time())  # (none: none left behind, the file not read again)
         if left is not None:
             self.wanted_park = left
             self.log(f"agent: {left.why}: an urgent park wanted, the guard's")

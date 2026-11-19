@@ -412,9 +412,10 @@ CONSOLE_KEEP = 20_000  # pieces of text waiting for the console at most (the new
 
 
 class Console:
-    """Text for the process's console streams (sys.stdout, sys.stderr: the service's go to lab/perceive.log or the
-    babysitter's file), written in order by a thread of its own every FLUSH_S and flushed: a `print(..., flush=True)`
-    returns at once, whatever the disk does. `drain` writes what's waiting now (the process's end, the watchdog's)."""
+    """Text for the process's console streams (sys.stdout, sys.stderr: the service's go to lab/perceive.log, as the
+    agent's child or as ensure started it), written in order by a thread of its own every FLUSH_S and flushed: a
+    `print(..., flush=True)` returns at once, whatever the disk does. `drain` writes what's waiting now (the process's
+    end, the watchdog's)."""
 
     def __init__(self, keep: int = CONSOLE_KEEP):
         self.keep, self.dropped = keep, 0

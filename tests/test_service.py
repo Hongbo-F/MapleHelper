@@ -1197,3 +1197,45 @@ def test_a_hunter_built_with_the_agents_perception_options_starts_none_and_takes
     finally:
         cli._PERCEPTION.clear()
     assert [(kw["ensure"], kw["server_pid"]) for kw in made] == [(None, os.getpid), (service.ensure, None)]
+
+
+def test_a_command_lets_go_of_the_perception_clients_closed_before_each_new_one(monkeypatch):
+    """_perception keeps a command's clients to close at its end (_PERCEPTION), but not those closed already: the
+    agent's (`run`, building hunters for days: each hunter it lets go of has its client closed, agent.supervisor's
+    `_let_go`) are let go of as each new one is made, so it doesn't keep every client it ever made, each with its last
+    states and the events it took. One whose start raises (another command holds the service on another map) is closed
+    then: nothing else holds it, and an agent's would take every state, open, for its whole life."""
+    from gamelab import __main__ as cli
+    made = []
+
+    class Client:
+        def __init__(self, name, **kw):
+            made.append(self)
+            self.welcome, self.why, self.closes = {"pid": 1, "epoch": 1, "map": kw["map_id"]}, "", 0
+
+        def ready(self, timeout):
+            if len(made) == 4:
+                raise RuntimeError("the perception service looks at map 10000012 for `tour`")
+            return True
+
+        @property
+        def closed(self) -> bool:
+            return self.closes > 0
+
+        def close(self):
+            self.closes += 1
+    monkeypatch.setattr(service, "ServiceClient", Client)
+    model = SimpleNamespace(id=10002073)
+    try:
+        first, second = (cli._perception(model, "MapleStory", "agent", acts=True) for _ in range(2))
+        assert cli._PERCEPTION == [first, second]
+        first.close()  # (her idle hunter let go of: replaced by a session's)
+        third = cli._perception(model, "MapleStory", "tour", acts=True, throws=True)
+        assert cli._PERCEPTION == [second, third] and first.closes == 1
+        with pytest.raises(RuntimeError, match="for `tour`"):
+            cli._perception(model, "MapleStory", "agent", acts=True)
+        assert made[3].closes == 1 and cli._PERCEPTION == [second, third, made[3]]
+        fifth = cli._perception(model, "MapleStory", "agent", acts=True)
+        assert cli._PERCEPTION == [second, third, fifth] and [c.closes for c in made] == [1, 0, 0, 1, 0]
+    finally:
+        cli._PERCEPTION.clear()

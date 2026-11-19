@@ -9,6 +9,8 @@ import random
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from gamelab.agent import build
 from gamelab.agent.session import HuntPolicy
 
@@ -108,6 +110,62 @@ def test_hunter_for_calls_only_its_parts(monkeypatch):
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.ImportFrom):
             assert "__main__" not in (node.module or ""), "gamelab.agent.build imports gamelab.__main__"
+
+
+
+def test_a_build_that_fails_once_its_perception_client_is_made_closes_that_client(monkeypatch):
+    """A hunter whose build fails once its perception client is made (her eyes not calibrated for the client's size,
+    a map too strong for her, ...) has that client closed before the failure goes on: nothing else holds it, and the
+    agent, which builds her idle hunter again BUILD_AGAIN_S after a failure, would keep each one open, taking every
+    state the service sends, for its whole life. One that won't close is said, the failure going on as it was; one
+    built isn't closed."""
+    made, clients = [], []
+    _fakes(monkeypatch, made)
+
+    class Client(SimpleNamespace):
+        def close(self):
+            self.closes += 1
+            if self.name == "stuck":
+                raise OSError("its pipe won't close")
+
+    class Clients(Parts):
+        def __init__(self, uncalibrated: bool, name: str = "agent"):
+            super().__init__()
+            self.uncalibrated, self.name = uncalibrated, name
+
+        def perception(self, model, title, name, acts, throws=False, **kw):
+            super().perception(model, title, name, acts, throws, **kw)
+            clients.append(Client(name=self.name, closes=0))
+            return clients[-1]
+
+        def eyes(self, model, title, perception, restore):
+            if self.uncalibrated:
+                raise RuntimeError("not calibrated at 3840x2160 yet")
+            return super().eyes(model, title, perception, restore)
+    idle = build.BuildArgs(10002073, "agent")
+    with pytest.raises(RuntimeError, match="not calibrated"):
+        build.hunter_for(idle, Clients(uncalibrated=True), throws=False, restore=False)
+    assert [c.closes for c in clients] == [1] and made == []
+    parts = Clients(uncalibrated=True, name="stuck")
+    with pytest.raises(RuntimeError, match="not calibrated"):
+        build.hunter_for(idle, parts, throws=False, restore=False)
+    said = ("log", "its perception client not closed (OSError: its pipe won't close)")
+    assert clients[-1].closes == 1 and said in parts.calls
+    h = build.hunter_for(idle, Clients(uncalibrated=False), throws=False, restore=False)
+    assert h is made[-1] and h.feed is clients[-1] and clients[-1].closes == 0
+    # Refused once built (a map too strong for her: behavior.safety.TooStrong, here a stand-in): closed the same.
+    from gamelab.behavior import hunter as hunter_mod
+    refused, built = RuntimeError("too strong for her"), hunter_mod.Hunter
+    tour = build.BuildArgs(10002073, "tour", None, None, takes_low_hp=True, loop=True)
+
+    def strong(*args, **kw):
+        h = built(*args, **kw)
+        h.too_strong = lambda: refused
+        return h
+    monkeypatch.setattr(hunter_mod, "Hunter", strong)
+    with pytest.raises(RuntimeError, match="too strong"):
+        build.hunter_for(tour, Clients(uncalibrated=False, name="tour"))
+    assert clients[-1].closes == 1
 
 
 def test_hunt_stack_is_tour_loops_stack_for_the_policy(monkeypatch):

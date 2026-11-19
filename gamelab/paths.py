@@ -14,7 +14,8 @@ LAB = ROOT / "lab"
 SHOTS = LAB / "shots"            # the pictures commands save (snap, act, hunt look, map, ...)
 INBOX = LAB / "inbox"            # plans waiting for the player
 OUTBOX = LAB / "outbox"          # player results
-STOP = LAB / "STOP"              # create this file to stop the player
+STOP = LAB / "STOP"              # create this file to stop the player (`stop-player`; the agent writes it as it stops
+                                 # its player, and its leash as the agent goes: control.player._leash)
 ALARM = LAB / "ALARM.json"       # the Lie Detector was seen; nothing runs until it's cleared
 ALARM_KEYS = LAB / "alarm_keys.json"  # her moves' and pet food's keys as the running commands follow them: the player's
                                       # allowance with the alarm up (control.alarm.AlarmKeys)
@@ -58,6 +59,10 @@ SETTINGS = LAB / "settings.toml"  # gamelab's switches (gamelab.settings): the h
                                   # mode, the alerts' channels, the recording and the hunt's checks; who plays among them
 SESSION = LAB / "session.json"   # the agent's crash marker: what it's doing, written at each of its loop's transitions
                                  # (gamelab.agent.marker: an agent that died hunting or parking leaves an urgent park)
+AGENT_LOG = LAB / "agent.log"    # the agent's own log (`python -m gamelab run`: gamelab.agent.main), its stack's lines
+                                 # too under pythonw; moved to agent.log.1 as it starts past 5 MB
+PLAYER_CONSOLE = LAB / "player-console.log"  # the agent's key player's stdout and stderr (its own log: PLAYER_LOG)
+VIEWER_LOG = LAB / "viewer.log"  # the agent's viewer's console (`web` or `minimap`: [agent] viewer)
 GROUNDS = LAB / "grounds.json"   # per map and hunting platform: visits, and the EXP they gave
 DAMAGE = LAB / "damage.json"     # her attacks' damage as the monsters' bars showed it, learned as she hunts
                                  # (behavior.damage: the reads and each attack's fit)

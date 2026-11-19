@@ -1,0 +1,248 @@
+"""The controller as the agent's process sees it (the plan's S1, [AGT] 10): what runs on the agent-controller thread and
+sends every plan, behind an interface that keeps the process's code (agent.main, agent.children) off the stack.
+
+- `Controller`: `run(stop)` (the thread's body: the Supervisor's loop, returning once `shutdown`), `post(cmd)` (a
+  command from the control pipe, its reply), `hard_stop(by)` (the Keeper's: a player stopped by a lab/STOP the agent
+  didn't write; posted, not waited for), `snapshot()`, `notice(event)` (the desktop's), `perception_heard_at()` (when
+  its perception client last heard from perceive: the Keeper kills a perceive silent too long), `map_id()` (perceive's
+  --map at each start), `page(title, text, critical)` and `shutdown(why)`.
+- `AgentPort`: what the controller may ask of the process: `restart(child, why)` (none asked yet: [AGT] 5.3's restart
+  of a player whose plans keep timing out isn't wired), `quit(why)`, `children()` and `pid(name)` (its perceive's,
+  which its clients' pipe must be: ServiceClient's server_pid).
+- `SupervisorController` and `build_controller`: the live one, a Supervisor (agent.supervisor) on LivePorts for the game
+  window's title, agent=True, with her idle hunter's `build` (agent.build.hunter_for, sending keys but not hunting, a
+  minimized game not brought back), its sessions' (agent.session.HuntSession on agent.build.hunt_stack), each
+  activity's own telemetry file, the crash marker as the process read it before writing its own (`previous`), and the
+  care features (agent.care.install: one Vitals, the guard, her pet). Every hunter it builds reaches the agent's
+  perceive alone: its client starts no perceive (`ensure` None: one started by WMI would be outside the agent's Jobs)
+  and checks the pipe's server is the Keeper's perceive before it unpickles a thing (`server_pid`). The parts are
+  gamelab.__main__'s (_MainParts, handed in from the top: this layer never imports gamelab.__main__), their window
+  fixer the agent's (control.window_size.FIXER: the hour's Alt+Enter tries counted in memory).
+- `NullController` (`run --no-controller`, and tests): nothing sends a plan; every command but a status is refused.
+"""
+
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import replace
+from typing import Protocol
+
+from .. import settings as settings_file
+from .desktop import SessionEvent
+
+NO_CONTROLLER = "no controller (run --no-controller): nothing sends a plan"
+IDLE_NAME = "agent"  # her idle hunter's command name (its perception client's)
+PAGE_KIND = "guard"  # the process's pages' kind of alert ([alerts] guard: the phone): perception failing blinds it
+
+
+class Controller(Protocol):
+    def run(self, stop: threading.Event) -> None: ...
+
+    def post(self, cmd): ...
+
+    def hard_stop(self, by: str) -> None: ...
+
+    def snapshot(self) -> dict: ...
+
+    def notice(self, event: SessionEvent) -> None: ...
+
+    def perception_heard_at(self) -> float | None: ...
+
+    def map_id(self) -> int | None: ...
+
+    def page(self, title: str, text: str, critical: bool) -> None: ...
+
+    def shutdown(self, why: str) -> None: ...
+
+
+class AgentPort(Protocol):
+    def restart(self, child: str, why: str) -> None: ...
+
+    def quit(self, why: str) -> None: ...
+
+    def children(self) -> dict: ...
+
+    def pid(self, name: str) -> int | None: ...
+
+
+def policy_of(features, map_id: int | None, minutes: float | None):
+    """A hunt session's policy (agent.session.HuntPolicy) by lab/settings.toml's [hunt] (`features`): its resume after a
+    Lie Detector, the wait for its answer, the shortest segment, the attack mix and the safety stop's low HP (0: her
+    reserve), on `map_id` (None or 0: the agent's) for `minutes` (None or 0: until stopped)."""
+    from .session import HuntPolicy
+    hunt = features.hunt
+    return HuntPolicy(map_id or 0, minutes or None, resume=hunt.resume_after_lie_detector,
+                      shortest_segment_s=hunt.min_segment_s, alarm_wait_s=hunt.lie_detector_wait_s, attack=hunt.attack,
+                      low_hp=hunt.low_hp or None)
+
+
+def map_of(supervisor) -> int | None:
+    """The map the agent watches now: its session's while one runs, else its own between hunts (None: not resolved
+    yet, or none)."""
+    session = supervisor.session
+    return session.policy.map_id if session is not None else supervisor.map_id
+
+
+class SupervisorController:
+    """A Controller over a Supervisor (see the top): its `ports` the Supervisor's, `settings` lab/settings.toml's as
+    the agent reads them (a callable), `log` its lines."""
+
+    def __init__(self, supervisor, settings: Callable | None = None, log: Callable[[str], None] = print):
+        self.supervisor, self.settings, self.log = supervisor, settings or settings_file.current, log
+
+    def run(self, stop: threading.Event) -> None:
+        self.supervisor.loop()
+
+    def post(self, cmd):
+        """`cmd`'s reply (Supervisor.post); a mode `ctl guard` set ends `run --guard`'s over lab/settings.toml
+        (GuardOver), so the mode its reply says is the one in effect."""
+        from .supervisor import Guard
+        reply = self.supervisor.post(cmd)
+        if isinstance(cmd, Guard) and cmd.mode is not None and reply.ok and isinstance(self.settings, GuardOver):
+            self.settings.drop()
+        return reply
+
+    def hard_stop(self, by: str) -> None:
+        from .supervisor import HardStop
+        self.supervisor.submit(HardStop(by))
+
+    def snapshot(self) -> dict:
+        return self.supervisor.snapshot().as_dict()
+
+    def notice(self, event: SessionEvent) -> None:
+        self.log(f"agent: the desktop: {event.kind}")
+
+    def perception_heard_at(self) -> float | None:
+        """When the newest of its hunters' perception clients last heard from perceive (ServiceClient.heard): her idle
+        hunter's, and a session's while one runs; None while none has."""
+        sup = self.supervisor
+        session = sup.session
+        heard = [getattr(getattr(getattr(h, "senses", None), "feed", None), "heard", None)
+                 for h in (sup.hunter, None if session is None else session.hunter)]
+        heard = [t for t in heard if t is not None]
+        return max(heard) if heard else None
+
+    def map_id(self) -> int | None:
+        """perceive's map: the agent's now, else lab/settings.toml's (gamelab.settings.resolve_map) before its loop has
+        resolved one."""
+        map_id = map_of(self.supervisor)
+        if map_id:
+            return map_id
+        try:
+            return settings_file.resolve_map(self.settings())
+        except Exception as e:
+            self.log(f"agent: no map for perceive ({type(e).__name__}: {e})")
+            return None
+
+    def page(self, title: str, text: str, critical: bool) -> None:
+        self.supervisor.ports.notifier.page(title, text, critical, PAGE_KIND)
+
+    def shutdown(self, why: str) -> None:
+        self.supervisor.shutdown(why)
+
+
+def build_controller(port: AgentPort, settings: Callable, args, parts, *, previous=None,
+                     log: Callable[[str], None] = print) -> SupervisorController:
+    """The live controller (see the top) for `run`'s `args` (its --map, the map between hunts; --hunt MINUTES, a hunt
+    session asked at once, as `ctl hunt` would: it starts once the agent is IDLE) with `parts` (gamelab.__main__'s
+    _MainParts) and `settings` (a callable: lab/settings.toml as the agent reads it, `run --guard`'s mode over it until
+    `ctl guard` sets one: GuardOver).
+    `previous`: the crash marker of the agent before, as the process read it before it wrote its own (None: none)."""
+    from ..control import window_size
+    from . import care
+    from .build import BuildArgs, hunt_stack, hunter_for
+    from .ports import LivePorts
+    from .session import HuntSession
+    from .supervisor import Hunt, Supervisor, telemetry_activity
+    title = parts.setup()[0].game_window_title
+    parts.fixer = window_size.FIXER
+    perception_kw = {"ensure": None, "server_pid": lambda: port.pid("perceive")}
+    ports = LivePorts(title, log=log)
+
+    def record(name: str, map_id: int | None):
+        return telemetry_activity(name, map_id, log)
+
+    def idle(map_id: int):
+        return hunter_for(BuildArgs(map_id, IDLE_NAME), parts, throws=False, restore=False,
+                          perception_kw=perception_kw)
+
+    def session_for(policy) -> HuntSession:
+        return HuntSession(policy, lambda p: hunt_stack(p, parts, log, perception_kw=perception_kw), log=log,
+                           telemetry=record)
+
+    supervisor = Supervisor(ports, settings, agent=True, log=log, build=idle, session_for=session_for,
+                            map_id=getattr(args, "map", None) or None, telemetry=record,
+                            previous=previous)
+    care.install(supervisor, title, calibrated=getattr(parts, "calibrated", None), log=log)
+    if getattr(args, "hunt", None) is not None:
+        supervisor.submit(Hunt(policy_of(settings(), getattr(args, "map", None), args.hunt)))
+    return SupervisorController(supervisor, settings, log)
+
+
+class GuardOver:
+    """lab/settings.toml as `settings()` reads it, with [guard] mode `mode` over it (`run --guard`, this run only)
+    until `ctl guard` sets a mode (`drop`: SupervisorController.post): the file's then, which the Supervisor wrote
+    and says."""
+
+    def __init__(self, settings: Callable, mode: str):
+        self.settings, self.mode = settings, mode
+
+    def __call__(self):
+        features, mode = self.settings(), self.mode
+        return features if mode is None else replace(features, guard=replace(features.guard, mode=mode))
+
+    def drop(self) -> None:
+        self.mode = None
+
+
+def guard_over(settings: Callable, mode: str | None) -> Callable:
+    """lab/settings.toml as `settings()` reads it, with [guard] mode `mode` over it until `ctl guard` sets one
+    (GuardOver: `run --guard`, this run only); None: as it is."""
+    return settings if mode is None else GuardOver(settings, mode)
+
+
+class NullController:
+    """No controller (`run --no-controller`; tests): the children and the process alone. Nothing sends a plan: every
+    command but a status is refused; pages go to the phone (control.notify.phone); perceive's map is `map_id` or
+    lab/settings.toml's."""
+
+    def __init__(self, log: Callable[[str], None] = print, map_id: int | None = None, settings: Callable | None = None):
+        self.log, self._map_id, self.settings = log, map_id, settings or settings_file.current
+        self._stop = threading.Event()
+
+    def run(self, stop: threading.Event) -> None:
+        while not (self._stop.is_set() or stop.is_set()):
+            self._stop.wait(1.0)
+
+    def post(self, cmd):
+        from .supervisor import Reply, Status
+        if isinstance(cmd, Status):
+            return Reply(True, NO_CONTROLLER, self.snapshot())
+        return Reply(False, NO_CONTROLLER)
+
+    def hard_stop(self, by: str) -> None:
+        self.log(f"agent: a hard stop ({by}): no controller, nothing to stop")
+
+    def snapshot(self) -> dict:
+        return {"state": "no controller", "why": NO_CONTROLLER, "map": self.map_id(), "t": time.time()}
+
+    def notice(self, event: SessionEvent) -> None:
+        self.log(f"agent: the desktop: {event.kind}")
+
+    def perception_heard_at(self) -> float | None:
+        return None
+
+    def map_id(self) -> int | None:
+        if self._map_id:
+            return self._map_id
+        try:
+            return settings_file.resolve_map(self.settings())
+        except Exception:
+            return None
+
+    def page(self, title: str, text: str, critical: bool) -> None:
+        from ..control import notify
+        notify.phone(title, text, critical, log=self.log)
+
+    def shutdown(self, why: str) -> None:
+        self._stop.set()

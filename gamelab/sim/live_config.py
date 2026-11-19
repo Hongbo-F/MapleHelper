@@ -74,6 +74,10 @@ CONFIGURED = {"gamelab.localization.locate.ON": ("config.toml [perception] scene
 ENV = {
     "GAMELAB_AGENT_CHILD": ("internal", "the agent's pid, in each of its children's environment: one of them starts no "
                                         "perceive of its own (winsec.agent_child)", "keep (internal)"),
+    "GAMELAB_AGENT_HANDLE": ("internal", "the agent's process handle, inherited by the key player it starts, which its "
+                                         "leash waits on (control.player._leash); set, the player keeps a lab/STOP "
+                                         "it finds as it starts (the agent deleted the one before)",
+                             "keep (internal)"),
     "GAMELAB_BASELINES": ("path", "the harness's baseline cache (sim.baseline.ROOT)", "keep (offline)"),
     "GAMELAB_BASE_FILL": ("path", "the script that fills a base's missing seeds (sim.harness ab --fill)",
                           "keep (offline)"),

@@ -7,9 +7,14 @@ dead hunt's lab/hunt.json).
 Its fields, the union of the specs' (one file, one writer at a time): `pid` and `created` (the agent's process, and
 when Windows says it started: a pid given again later isn't it), `started` (the agent's start, wall time), `state` and
 `halt` (agent.states' values), `activity` (what runs: its telemetry name) and `command` (who asked for it), `map`, and
-`t` (the write's wall time); and the process's own, which `python -m gamelab run` writes: `elevated`, `clean` (its end
-was clean), `children` and `character`. `update` merges fields into what's there and puts the file in place whole
-(os.replace: a reader never sees half of it); `read` gives it (None: none, or one that can't be read)."""
+`t` (the write's wall time); and the process's own, which `python -m gamelab run` writes (agent.main, [AGT] 6.2):
+`elevated`, `clean` (false from its start, true once its shutdown is over), `children` ({name: {pid, created}}, at each
+child's start) and `character`; at its start it writes the Supervisor's fields afresh too (none of the agent before's
+kept: an agent's start is a fresh one, a hard stop lasting while the agent runs). `update` merges fields into what's
+there and puts the file in place whole (os.replace: a reader never sees half of it); `read` gives it (None: none, or one
+that can't be read). An agent whose marker isn't clean and whose process is gone died (`died`): its next start adopts
+the key player it left running (agent.oldstack) or lets go of the keys its player may have held (agent.keys), and its
+Supervisor wants her parked if it died hunting, parking or retreating (`left_behind`)."""
 
 import json
 import os
@@ -69,6 +74,13 @@ def alive(record: dict) -> bool:
     if pid == os.getpid():
         return created is None or created == client.started(pid)
     return client._alive(pid) and (created is None or created == client.started(pid))
+
+
+def died(record: dict | None) -> bool:
+    """Whether the agent a marker names (`record`, as read before this agent wrote its own) died: an agent's pid in it,
+    its end not clean, and its process gone (`alive`). False with no marker."""
+    return (isinstance(record, dict) and isinstance(record.get("pid"), int) and record.get("clean") is not True
+            and not alive(record))
 
 
 def left_behind(record: dict | None = None, now: float | None = None) -> WantedPark | None:

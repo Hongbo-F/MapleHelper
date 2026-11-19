@@ -475,15 +475,18 @@ class Service:
     size (perception.frames.glimpse), for a `full` ask that takes any size while the frames aren't fit to read for a
     fault Alt+Enter mends (framecheck.FIX_KINDS); None: such an ask is answered as any. `sddl`: the security of its
     pipe (remote clients rejected too: winsec.SecureListener) and of its rings (`perceive`'s: winsec.for_user()); None,
-    Windows' default and any client (the tests', serve_saved's)."""
+    Windows' default and any client (the tests', serve_saved's). `map_named`: whether its start map was named (said in
+    `info` as `map_named`): False, `perceive` with no --map, on its own default map, which no hunt takes for hers
+    (gamelab.settings.map_source: no fallback to it, owner question 62)."""
 
     def __init__(self, make: Callable[[int, Geometry], Runner], map_id: int,
                  geometry: Callable[[], tuple[Geometry | None, Problem | None]], *, address: str = ADDRESS,
                  authkey: bytes | None = None, info: Path | None = None, log: Callable[[str], None] = print,
                  publish: "Publisher | None" = None, hz: float = HZ, stuck_s: float | None = None,
                  glimpse: Callable[[], np.ndarray | None] | None = None, recording=None, lie_tracking=None,
-                 sddl: str | None = None):
+                 sddl: str | None = None, map_named: bool = True):
         self.make, self.map_id, self.geometry, self.log = make, map_id, geometry, log
+        self.map_named = map_named
         self.glimpse = glimpse
         self.address, self.authkey = address, authkey or secrets.token_bytes(32)
         self.sddl = sddl
@@ -518,15 +521,16 @@ class Service:
     # --- clients ---------------------------------------------------------------------------------------------
 
     def listen(self) -> None:
-        """Open the pipe (with `sddl`, if it has one), say how to reach it (`info`), and accept clients on a thread of
-        its own."""
+        """Open the pipe (with `sddl`, if it has one), say how to reach it (`info`: its start map too, and whether it
+        was named), and accept clients on a thread of its own."""
         if self.sddl is not None:
             self._listener = winsec.SecureListener(self.address, self.sddl, authkey=self.authkey)
         else:
             self._listener = multiprocessing.connection.Listener(self.address, family="AF_PIPE", authkey=self.authkey)
         if self.info is not None:
             write_info(self.info, {"pid": os.getpid(), "address": self.address, "authkey": self.authkey.hex(),
-                                   "started": time.time(), "map": self.map_id, "character": _who()})
+                                   "started": time.time(), "map": self.map_id, "map_named": self.map_named,
+                                   "character": _who()})
         threading.Thread(target=self._accept, name="perceive-accept", daemon=True).start()
 
     def _accept(self) -> None:
@@ -1598,3 +1602,9 @@ class ServiceClient(Feed):
             if ring is not None:
                 ring.close()
         self.ring = self.full_ring = None
+
+    @property
+    def closed(self) -> bool:
+        """Whether it's been closed (`close`): it connects no more, and a command lets it go (gamelab.__main__'s
+        _perception: the agent's, whose hunters' clients are closed as each is let go of)."""
+        return self._closing

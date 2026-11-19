@@ -1,0 +1,1109 @@
+"""The agent's process (gamelab.agent.main, the plan's S1, [AGT] 4, 6, 7, 10, 11): `python -m gamelab run` relaunched
+elevated through one UAC prompt with the character it resolved, or through the logon task; the task's XML and its
+schtasks calls; one agent at a time; the stack before it refused, an agent that died followed by its keys let go of and
+its orphan player adopted; its shutdown's order (and with the alarm up, a player that won't stop, Windows' session
+ending); the keys it lets go of; its controller (agent.host) and its desktop's window (agent.desktop). With fakes: no
+process is started, no UAC prompt, no task registered, no key read or sent."""
+
+import ctypes
+import os
+import sys
+import threading
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from maplehelper.keys import Key
+
+from gamelab import __main__ as cli
+from gamelab import character, paths, settings, winsec
+from gamelab.agent import children, desktop, elevate, host, jobs, keys, main, marker, oldstack, task
+from gamelab.agent.elevate import relaunch_elevated as REAL_RELAUNCH  # (before conftest's refusal takes its place)
+from gamelab.agent.supervisor import Hunt, HardStop, Status
+from gamelab.control import client, window_size
+from gamelab.localization import service
+from test_agent_keeper import Clock, Spawns, _hand_stop
+
+UP = {"pid": 77, "created": 1, "character": "magician", "elevated": True, "clean": False,
+      "children": {"perceive": {"pid": 78, "created": 2}}}
+MAKE_KEEPER = main.Agent._make_keeper  # (the agent's own, before a test's stand-in takes its place: `_keeping`)
+
+
+def _args(*argv: str):
+    return cli.build_parser().parse_args(list(argv))
+
+
+def _shell(monkeypatch, rc: int) -> list:
+    """ShellExecuteW faked (relaunch_elevated the real one again): its calls kept, `rc` returned."""
+    calls = []
+    monkeypatch.setattr(elevate, "relaunch_elevated", REAL_RELAUNCH)
+    monkeypatch.setattr(elevate, "_shell32", lambda: SimpleNamespace(ShellExecuteW=lambda *a: calls.append(a) or rc))
+    return calls
+
+
+# --- starting: `python -m gamelab run` ---------------------------------------------------------------------------
+
+def test_run_unelevated_relaunches_pythonw_runas_with_the_resolved_character(monkeypatch, capsys):
+    shell = _shell(monkeypatch, 42)
+    monkeypatch.setattr(task, "installed", lambda: False)
+    monkeypatch.setattr(character, "active_id", lambda: "magician")
+    waited = []
+    monkeypatch.setattr(elevate, "wait_until_up", lambda timeout: waited.append(timeout) or UP)
+    assert main.cmd_run(_args("run", "--map", "10002073", "--guard", "off", "--hunt", "30"), None) == 0
+    [(hwnd, verb, file, params, folder, show)] = shell
+    assert (hwnd, verb, file, folder, show) == (None, "runas", str(Path(sys.executable).with_name("pythonw.exe")),
+                                                str(paths.REPO), 7)  # (SW_SHOWMINNOACTIVE: no window over the game)
+    assert params == ("-X utf8 -m gamelab --character magician run --foreground --map 10002073 --hunt 30 "
+                      "--guard off")
+    out = capsys.readouterr().out
+    assert waited == [main.AGENT_UP_WAIT_S] and "the agent: pid 77, magician, elevated" in out
+    assert "its children: perceive (pid 78)" in out
+    # The switches the prompt doesn't carry are said (the tests' own two here); the character is passed instead.
+    assert "not carried across the UAC prompt" in out and "GAMELAB_NO_PUSH" in out
+    assert elevate.uncarried_env({"GAMELAB_CHARACTER": "thief", "GAMELAB_SCREEN": "0", "PATH": "x",
+                                  "GAMELAB_TARGET": ""}) == ["GAMELAB_SCREEN"]
+
+
+def test_run_uses_the_task_when_installed_and_no_flags_given(monkeypatch, capsys):
+    calls = []
+    monkeypatch.delenv(character.ENV, raising=False)
+    monkeypatch.setattr(task, "schtasks", lambda *a: calls.append(a) or SimpleNamespace(returncode=0))
+    monkeypatch.setattr(elevate, "wait_until_up", lambda timeout: UP)
+    assert main.cmd_run(_args("run"), None) == 0
+    assert calls == [("/Query", "/TN", task.TASK), ("/Run", "/TN", task.TASK)]
+    out = capsys.readouterr().out
+    assert "through the logon task" in out
+    # The switches set here that its agent won't have are said on this path too (the tests' own two here).
+    assert "not carried to the agent the logon task starts" in out and "GAMELAB_NO_PUSH" in out
+    # A flag the task's fixed arguments don't carry, or a character named (--character, or GAMELAB_CHARACTER set
+    # here): the UAC relaunch instead, the character named passed on.
+    shell = _shell(monkeypatch, 42)
+    calls.clear()
+    assert main.cmd_run(_args("run", "--no-controller"), None) == 0
+    assert main.cmd_run(_args("--character", "thief", "run"), None) == 0
+    monkeypatch.setenv(character.ENV, "magician")
+    assert main.cmd_run(_args("run"), None) == 0
+    assert calls == [] and [a[3].split(" run ")[1] for a in shell] == ["--foreground --no-controller", "--foreground",
+                                                                       "--foreground"]
+    assert shell[2][3].startswith("-X utf8 -m gamelab --character magician run")
+
+
+def test_a_declined_uac_prompt_says_so_and_exits_1(monkeypatch, capsys):
+    _shell(monkeypatch, 5)
+    monkeypatch.setattr(task, "installed", lambda: False)
+    monkeypatch.setattr(elevate, "wait_until_up", lambda timeout: pytest.fail("nothing to wait for"))
+    assert main.cmd_run(_args("run"), None) == 1
+    assert "couldn't start the agent as administrator: error 5 (the UAC prompt was declined)" in \
+        capsys.readouterr().out
+
+
+def test_run_with_an_agent_up_prints_its_status(monkeypatch, capsys):
+    held, existed = winsec.create_mutex(winsec.AGENT_MUTEX)  # (this test's own name: conftest)
+    assert not existed
+    try:
+        marker.update(pid=os.getpid(), created=client.started(os.getpid()), elevated=True, character="thief",
+                      clean=False, state="idle", children={"player": {"pid": 11, "created": 3}})
+        assert main.cmd_run(_args("run"), None) == 0
+        out = capsys.readouterr().out
+        assert "an agent runs already:" in out and f"the agent: pid {os.getpid()}, thief, elevated, idle" in out
+        assert "its children: player (pid 11)" in out
+        assert elevate.status_now()["pid"] == os.getpid()
+        marker.update(clean=True)  # (one that ended cleanly isn't up)
+        assert elevate.status_now() is None
+    finally:
+        winsec.close_handle(held)
+    assert not winsec.agent_running() and elevate.status_now() is None
+
+
+def test_run_refuses_gamelab_perceive_saved(monkeypatch, capsys):
+    monkeypatch.setenv(service.WHICH, "saved")
+    assert main.cmd_run(_args("run"), None) == 1
+    assert "the agent is live only" in capsys.readouterr().out
+    monkeypatch.delenv(service.WHICH)
+    monkeypatch.setattr(winsec, "is_elevated", lambda: False)  # (--foreground here: this process must be elevated)
+    assert main.cmd_run(_args("run", "--foreground"), None) == 1
+    assert "must be elevated" in capsys.readouterr().out
+
+
+def test_wait_until_up_looks_every_half_second_until_its_timeout():
+    clock, said = Clock(0.0), iter([None, None, None, UP])
+    assert elevate.wait_until_up(30.0, status=lambda: next(said), clock=clock, sleep=clock.sleep) == UP
+    assert clock.t == 1.5
+    clock = Clock(0.0)
+    assert elevate.wait_until_up(3.0, status=lambda: None, clock=clock, sleep=clock.sleep) is None and clock.t == 3.0
+
+
+def test_run_is_a_command_in_the_game_as_the_one_chosen_that_starts_with_the_alarm_up():
+    """`run` plays the character chosen (its children named her: GAMELAB_CHARACTER) and hunts as any (the magician's
+    Magic Claw set up in its process); it isn't one of the commands refused with the Lie Detector's alarm up (it starts
+    halted on it); and `run`'s module is loaded by the command alone (the elevated player's import test holds)."""
+    assert {"run"} <= cli.IN_GAME & cli.FOLLOW_CHOICE & cli.HUNTS_AS_ANY and "run" not in cli.GAME_COMMANDS
+    assert cli._unnamed(_args("run")) is None and cli._refused_as(_args("run")) is None
+    assert _args("run").func is cli.cmd_run
+
+
+# --- the logon task -----------------------------------------------------------------------------------------------
+
+def test_the_task_xml_runs_elevated_at_logon_without_time_limit_at_normal_priority():
+    text = task.task_xml("DESKTOP-1\\Admin", "D:\\conda-envs\\maplehelper314\\pythonw.exe", task.ARGUMENTS,
+                         "D:\\MapleHelper")
+    root = ET.fromstring(text.encode("utf-16"))
+    ns = {"t": task.NS}
+
+    def one(path: str) -> str:
+        return root.find(path, ns).text
+    assert one("t:Triggers/t:LogonTrigger/t:UserId") == "DESKTOP-1\\Admin"
+    assert one("t:Triggers/t:LogonTrigger/t:Delay") == "PT30S"  # (owner question 70)
+    assert one("t:Principals/t:Principal/t:UserId") == "DESKTOP-1\\Admin"
+    assert one("t:Principals/t:Principal/t:LogonType") == "InteractiveToken"
+    assert one("t:Principals/t:Principal/t:RunLevel") == "HighestAvailable"
+    assert one("t:Settings/t:ExecutionTimeLimit") == "PT0S" and one("t:Settings/t:Priority") == "5"
+    assert one("t:Settings/t:MultipleInstancesPolicy") == "IgnoreNew"
+    assert one("t:Settings/t:DisallowStartIfOnBatteries") == one("t:Settings/t:StopIfGoingOnBatteries") == "false"
+    assert root.find("t:Settings/t:RestartOnFailure", ns) is None  # (decision 6 is S3's)
+    assert one("t:Actions/t:Exec/t:Command") == "D:\\conda-envs\\maplehelper314\\pythonw.exe"
+    assert one("t:Actions/t:Exec/t:Arguments") == "-X utf8 -m gamelab run --foreground"
+    assert one("t:Actions/t:Exec/t:WorkingDirectory") == "D:\\MapleHelper"
+    assert "&lt;" in task.task_xml("a<b", "c", "d", "e")  # (its values escaped)
+
+
+def test_install_task_calls_schtasks_create_xml_force(monkeypatch, tmp_path, capsys):
+    seen = []
+
+    def schtasks(*a):
+        if a[0] == "/Create":
+            xml = Path(a[4])
+            seen.append((a, xml.read_bytes()[:2], ET.fromstring(xml.read_bytes()).tag))
+        else:
+            seen.append((a,))
+        return SimpleNamespace(returncode=0)
+    monkeypatch.setattr(task, "schtasks", schtasks)
+    assert task.install(tmp_path, command="X:\\pythonw.exe") == 0
+    [(called, bom, tag)] = seen
+    assert called == ("/Create", "/TN", "\\gamelab\\agent", "/XML", str(tmp_path / "agent-task.xml"), "/F")
+    assert bom == b"\xff\xfe" and tag == f"{{{task.NS}}}Task"  # (UTF-16 with its BOM)
+    assert not (tmp_path / "agent-task.xml").exists()  # (deleted once registered)
+    seen.clear()
+    assert task.remove() == 0 and task.start() == 0 and task.installed() is True
+    assert [s[0] for s in seen] == [("/Delete", "/TN", task.TASK, "/F"), ("/Run", "/TN", task.TASK),
+                                    ("/Query", "/TN", task.TASK)]
+    # `run --install-task` from an unelevated shell: itself relaunched elevated for that alone, then waited for.
+    shell = _shell(monkeypatch, 42)
+    monkeypatch.setattr(winsec, "is_elevated", lambda: False)
+    assert main.cmd_run(_args("run", "--install-task"), None) == 0
+    assert [a[3] for a in shell] == ["-X utf8 -m gamelab run --install-task"]
+    assert "registered" in capsys.readouterr().out
+
+
+# --- one agent; the stack before it; an agent that died ---------------------------------------------------------
+
+class Parts:
+    """gamelab.__main__._MainParts' stand-in: her config's game window title."""
+    fixer = None
+
+    def setup(self):
+        return SimpleNamespace(game_window_title="MapleStory"), None, None
+
+
+def test_a_second_agent_exits_0_on_the_mutex(monkeypatch):
+    held, _ = winsec.create_mutex(winsec.AGENT_MUTEX)
+    try:
+        agent = main.Agent(_args("run", "--foreground"), Parts())
+        assert agent.startup() == 0
+        assert "an agent runs already: this one ends" in paths.AGENT_LOG.read_text(encoding="utf-8")
+        assert agent.keeper is None and agent.controller is None and agent._mutex is None
+    finally:
+        winsec.close_handle(held)
+
+
+def test_foreign_stack_refuses_a_hand_started_player_a_service_a_hunt_and_the_babysitter(monkeypatch, tmp_path):
+    (tmp_path / "player.json").write_text('{"pid": 31}', encoding="utf-8")  # (paths.PLAYER_INFO: conftest's)
+    monkeypatch.setattr(service, "info_path", lambda saved_frames=None: tmp_path / "perceive.json")
+    lines = [(11, "powershell.exe -NoProfile -File C:\\live\\babysit3.ps1"),
+             (12, "python.exe -m gamelab --character magician pet --every 1 --map 10002073"),
+             (13, "python.exe C:/loops/grind_loop_thief.py"),
+             (14, "python.exe -u -m gamelab recorder"),
+             (15, "python.exe -m pytest -q"), (16, "pythonw.exe -X utf8 -m gamelab run --foreground"),
+             (17, "python.exe -m gamelab petrol")]
+    found = oldstack.foreign_stack(None, player_running=lambda: True, service_running=lambda: True,
+                                   hunting=lambda: {"pid": 21, "command": "tour"}, lines=lambda: lines)
+    assert [(f.pid, f.what) for f in found] == [
+        (31, "a key player started by hand"), (None, "a perception service (lab/perceive.json)"),
+        (21, "`tour` hunting"), (11, "the babysitter (babysit3.ps1)"),
+        (12, "a pet feeder (-m gamelab --character magician pet)"), (13, "a grind loop (grind_loop_thief.py)"),
+        (14, "an old recorder (-m gamelab recorder)")]
+    assert found[0].how == "`python -m gamelab stop-player`"
+    assert oldstack.foreign_stack(None, player_running=lambda: False, service_running=lambda: False,
+                                  hunting=lambda: None, lines=lambda: lines[4:6]) == []
+    # The key player an agent that died left running is its orphan: adopted, not refused.
+    monkeypatch.setattr(client, "_alive", lambda pid: pid == 31)
+    monkeypatch.setattr(client, "started", lambda pid: 9)
+    previous = {"pid": 4242, "created": 1, "clean": False, "children": {"player": {"pid": 31, "created": 9}}}
+    assert oldstack.orphan_player(previous) == {"pid": 31, "created": 9}
+    assert oldstack.foreign_stack(previous, player_running=lambda: True, service_running=lambda: False,
+                                  hunting=lambda: None, lines=lambda: []) == []
+    assert oldstack.orphan_player({**previous, "clean": True}) is None  # (it ended cleanly: a player of another's)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows' process list")
+def test_command_lines_reads_this_process_s_own():
+    mine = dict(oldstack.command_lines((Path(sys.executable).name,)))
+    assert os.getpid() in mine and mine[os.getpid()]
+
+
+class Controller:
+    """agent.host's Controller faked: what it's asked kept; `run` ends at its shutdown."""
+
+    def __init__(self, events: list, previous=None):
+        self.events, self.previous, self.ended = events, previous, threading.Event()
+
+    def run(self, stop):
+        self.ended.wait(10.0)
+
+    def shutdown(self, why):
+        self.events.append("controller.shutdown")
+        self.ended.set()
+
+    def hard_stop(self, by):
+        self.events.append(("hard stop", by))
+
+    def map_id(self):
+        return 10002073
+
+    def perception_heard_at(self):
+        return None
+
+    def snapshot(self):
+        return {"state": "idle"}
+
+    def notice(self, event):
+        self.events.append(("notice", event.kind))
+
+    def page(self, title, text, critical):
+        self.events.append(("page", title))
+
+
+class Desktop:
+    """agent.desktop.SessionWatch faked: `run` until `close`."""
+
+    def __init__(self, notice, end, log, events=None):
+        self.closed, self.events = threading.Event(), events
+
+    def run(self):
+        self.closed.wait(10.0)
+
+    def close(self):
+        if self.events is not None:
+            self.events.append("desktop stop")
+        self.closed.set()
+
+
+def _startable(monkeypatch, events: list) -> dict:
+    """An Agent's start made safe: its priority left alone, nothing of the stack before it found, its controller,
+    Keeper and desktop stand-ins (what's made kept)."""
+    made = {}
+    monkeypatch.setattr(main, "normal_priority", lambda log: events.append("priority"))
+    monkeypatch.setattr(oldstack, "foreign_stack", lambda previous: [])
+    monkeypatch.setattr(desktop, "SessionWatch", lambda notice, end, log: made.setdefault("desktop", Desktop(
+        notice, end, log)))
+
+    def controller(self, previous):
+        made["controller"] = Controller(events, previous)
+        return made["controller"]
+
+    def keeper(self):
+        made["keeper"] = SimpleNamespace(
+            start=lambda name: events.append(("start", name)), pids=lambda: {"perceive": {"pid": 5, "created": 6}},
+            tick=lambda now: False, stop_player=lambda wait: events.append("stop player"),
+            stop_viewer=lambda: None, stop_perceive=lambda wait: None, close=lambda: events.append("jobs closed"),
+            snapshot=lambda: {}, pid=lambda name: None)
+        return made["keeper"]
+    monkeypatch.setattr(main.Agent, "_make_controller", controller)
+    monkeypatch.setattr(main.Agent, "_make_keeper", keeper)
+    return made
+
+
+def test_an_unclean_marker_releases_keys_and_adopts_an_orphan_player(monkeypatch):
+    events = []
+    made = _startable(monkeypatch, events)
+    released, adopted = [], []
+    monkeypatch.setattr(keys, "release_held", lambda log: released.append(True) or [])
+    real_adopt = oldstack.adopt_orphan_player
+    monkeypatch.setattr(oldstack, "adopt_orphan_player", lambda previous, log, **kw: adopted.append(previous) or
+                        real_adopt(previous, log=log, release=lambda log: released.append("adopted"), **kw))
+    monkeypatch.setattr(client, "_alive", lambda pid: False)  # (the agent before is gone, its player too)
+    before = {"pid": 4242, "created": 1, "clean": False, "state": "hunting", "children": {}}
+    marker.update(**before)
+    agent = main.Agent(_args("run", "--foreground"), Parts())
+    try:
+        assert agent.startup() is None
+        assert adopted == [before] and released == [True]  # (no orphan: its keys let go of here)
+        assert made["controller"].previous == before  # (the Supervisor reads the marker as it was: its urgent park)
+        record = marker.read()
+        assert (record["pid"], record["clean"], record["character"], record["children"]) == (
+            os.getpid(), False, character.active_id(), {"perceive": {"pid": 5, "created": 6}})
+        # Nothing of the agent before's Supervisor kept in its record: `run`'s status never says this one hunts (nor
+        # does it the whole run of a `run --no-controller` agent, whose fields nothing writes), nor does the start
+        # after an end of this one's without its shutdown want her parked for the hunt before.
+        assert [record[k] for k in ("state", "halt", "activity", "command", "map", "t")] == [None] * 6
+        assert record["started"] == agent.started and "hunting" not in main.status_lines(record)[0]
+        assert marker.left_behind({**record, "pid": 4243}) is None
+        assert [e for e in events if isinstance(e, tuple) and e[0] == "start"] == [
+            ("start", "perceive"), ("start", "player"), ("start", "viewer")]
+        assert "the agent before (pid 4242) ended without its shutdown" in paths.AGENT_LOG.read_text(encoding="utf-8")
+    finally:
+        agent.shutdown("the test's end")
+    assert marker.read()["clean"] is True and not winsec.agent_running()
+    # Its player still running: stopped (STOP, its plans cut), and its keys let go of by the adoption, as its end
+    # wasn't clean (its log's last line a traceback's, not "player stopped").
+    released.clear()
+    monkeypatch.setattr(client, "_alive", lambda pid: False)
+    monkeypatch.setattr(client, "started", lambda pid: 9)
+    paths.PLAYER_LOG.write_text("12:00:00 player started; ...\n12:00:01 Traceback (most recent call last):\n",
+                                encoding="utf-8")
+    marker.update(pid=4242, created=1, clean=False, children={"player": {"pid": 77, "created": 9}})
+    alive = {77}
+    monkeypatch.setattr(client, "_alive", lambda pid: pid in alive)
+    monkeypatch.setattr(client, "cut_running", lambda: alive.discard(77))  # (it stops at its next look)
+    agent = main.Agent(_args("run", "--foreground"), Parts())
+    try:
+        assert agent.startup() is None
+        assert released == ["adopted"] and paths.STOP.exists()
+    finally:
+        agent.shutdown("the test's end")
+
+
+@pytest.mark.parametrize("end, alarm, released", [
+    ("crashed", False, True), ("killed", False, True), ("stopped", False, False), ("crashed", True, True),
+    ("killed", True, True), ("stopped", True, False), ("refused", True, False), ("refused", False, False),
+    ("served after a refusal", False, True), ("served after a refusal", True, True)])
+def test_an_unclean_start_lets_go_of_the_keys_only_after_its_player_ended_uncleanly(monkeypatch, end, alarm, released):
+    """An agent that died, no player of its left running: its start lets go of the keys when its player's log says it
+    ended uncleanly (a traceback last: crashed; no line since it served: killed with the agent, its retreat's key held
+    as the Lie Detector came, say), the Lie Detector's alarm up or not (owner question 75: an unclean agent start;
+    [AGT] 7.2: a key or button someone holds then is let go of too); not when it ends "player stopped" (as its leash
+    stops it once the agent's gone: its `finally` let go of what it held, and what's down is the person's), nor when
+    only refusals to start came after that clean stop (the agent before started during a Lie Detector, its player
+    refusing with the alarm up, or beside another player: a player that never served took no plan, the Keeper's own
+    rule, so what's down is whoever answers the test's), unless a player served after them: said."""
+    events = []
+    _startable(monkeypatch, events)
+    let_go = []
+    monkeypatch.setattr(keys, "release_held", lambda log: let_go.append(True) or [])
+    monkeypatch.setattr(client, "_alive", lambda pid: False)  # (the agent before is gone, its player too)
+    monkeypatch.setattr(client, "alarm_up", lambda: alarm)
+    stopped = ["player started; ...", "ran hunt_1: ok", "the agent has gone: stopping", "player stopped"]
+    refusals = ["refusing to start: a Lie Detector alarm hasn't been cleared (python -m gamelab clear-alarm)",
+                "refusing to start: another player is running (pid 77); `python -m gamelab stop-player` stops it"]
+    lines = {"crashed": ["player started; ...", "ran hunt_1: ok", "Traceback (most recent call last):"],
+             "killed": ["player started; ...", "ran hunt_1: ok"], "stopped": stopped, "refused": stopped + refusals,
+             "served after a refusal": stopped + refusals + ["player started; ...", "ran hunt_2: ok"]}
+    paths.PLAYER_LOG.write_text("".join(f"12:00:00 {line}\n" for line in lines[end]), encoding="utf-8")
+    marker.update(pid=4242, created=1, clean=False, state="idle", children={"player": {"pid": 77, "created": 9}})
+    agent = main.Agent(_args("run", "--foreground"), Parts())
+    try:
+        assert agent.startup() is None
+    finally:
+        agent.shutdown("the test's end")
+    assert bool(let_go) is released
+    log = paths.AGENT_LOG.read_text(encoding="utf-8")
+    assert ("the keys not let go of: its player stopped cleanly" in log) is not released
+
+
+def test_an_agent_started_with_no_map_resolved_resolves_none_at_its_next_start_either(monkeypatch, tmp_path):
+    """[hunt] map 0 (the template's) and no hunt recorded (a fresh lab): no map resolves, so the agent starts perceive
+    with no --map, on perceive's own default (10000012), and that perceive's lab/perceive.json says its map wasn't
+    named. So neither the loop's look once it's up nor the next start (the logon task's, any `run`) takes that map:
+    none resolves, perceive is started with no --map again, and there's no idle hunter on a map she may not be on, nor
+    a hunt with no map named run there (conflict 13, owner questions 62-63). A perceive started on a map named is the
+    perception service's map as before."""
+    import multiprocessing.connection
+    lab = paths.SETTINGS.parent  # (the lab map_source reads: the settings file's folder, the test's)
+    ctl = host.NullController(lambda line: None)  # (perceive's map at each start: map_id(), as the live controller's)
+    assert settings.map_source(settings.current()) == (None, "none: [hunt] map is 0, no hunt is recorded and no "
+                                                             "perception service names one (set [hunt] map)")
+    argv = children.specs(settings.current(), ctl.map_id)["perceive"].argv()
+    assert argv == ["perceive"]
+    # perceive started so: its --map not named, its own default its map (cmd_perceive, on saved frames here: its map's
+    # the same line's), said in lab/perceive.json as its Service writes it at its start (Service.listen, its info file
+    # the lab's lab/perceive.json as the live perceive's is; its pipe a stand-in, its accept thread over at once).
+    args = cli.build_parser().parse_args(argv)
+    assert args.map is None
+    made = []
+
+    class Service(service.Service):
+        def __init__(self, make, map_id, geometry, **kw):
+            made.append((map_id, kw["map_named"]))
+            super().__init__(make, map_id, geometry, info=lab / "perceive.json", log=lambda line: None,
+                             map_named=kw["map_named"])
+
+        def serve(self, until=None):
+            self.stop()  # (its accept thread ends at its first look)
+            self.listen()
+
+        def status(self):
+            return {}
+    monkeypatch.setattr(service, "Service", Service)
+    monkeypatch.setattr(service, "only_one", lambda name=service.MUTEX, sddl=None: 1)
+    monkeypatch.setattr(service, "settle", lambda: None)
+    monkeypatch.setattr(multiprocessing.connection, "Listener", lambda *a, **k: SimpleNamespace(close=lambda: None))
+    monkeypatch.delenv(service.STOP_EVENT_ENV, raising=False)
+    frames = tmp_path / "frames"
+    frames.mkdir()
+    from PIL import Image
+    Image.new("RGB", (1366, 768)).save(frames / "a.png")
+    assert cli.main([*argv, "--frames", str(frames), "--minutes", "0.01"]) == 0  # (saved frames: no game looked at)
+    assert made == [(cli.DEFAULT_MAP, False)]
+    info = service.read_info(lab / "perceive.json")
+    assert (info["map"], info["map_named"]) == (cli.DEFAULT_MAP, False)
+    # The next start: none resolved again, perceive started with no --map again.
+    assert settings.resolve_map(settings.current()) is None and ctl.map_id() is None
+    assert children.specs(settings.current(), ctl.map_id)["perceive"].argv() == ["perceive"]
+    # A perceive started on a map named (the agent's with one resolved, a `perceive --map` of the person's): taken.
+    made.clear()
+    assert cli.main(["perceive", "--map", "10002073", "--frames", str(frames), "--minutes", "0.01"]) == 0
+    assert made == [(10002073, True)]
+    assert settings.map_source(settings.current()) == (10002073, "the perception service's (lab/perceive.json)")
+    assert children.specs(settings.current(), ctl.map_id)["perceive"].argv() == ["perceive", "--map", "10002073"]
+
+
+def test_the_supervisor_sees_the_marker_as_the_agent_read_it_before_writing_its_own(monkeypatch):
+    """The agent writes its own pid into lab/session.json before its controller's loop starts ([AGT] 6, step 6), so the
+    loop is handed the marker as the process read it first: an agent that died hunting is an urgent park wanted
+    (marker.left_behind), though the file names this live process by then. Read from the file at the loop's start
+    (the default, the tests' and the simulator's Supervisors), it's this process's: nothing left behind."""
+    from test_supervisor import World, _agent, _grinds, _run
+    monkeypatch.setattr(client, "_alive", lambda pid: pid == os.getpid())
+    previous = {"pid": 4242, "created": 7, "state": "hunting", "activity": "tour", "clean": False}
+    marker.update(**previous)
+    marker.update(pid=os.getpid(), created=client.started(os.getpid()), clean=False)  # (the agent's own, merged in)
+    _grinds(monkeypatch, world := World())
+    sup = _agent(world, previous=previous)
+    _run(sup, world, 1003.0)
+    assert sup.wanted_park is not None and (sup.wanted_park.by, sup.wanted_park.urgent) == ("crash", True)
+    assert sup.wanted_park.why == "the agent ended while she was hunting (tour)"
+    marker.update(state="hunting", activity="tour")  # (the file again as the agent left it at its start)
+    sup = _agent(world := World())
+    _run(sup, world, 1003.0)
+    assert sup.wanted_park is None
+
+
+def _keeping(monkeypatch, tmp_path, events: list, made: dict, clock: Clock) -> Spawns:
+    """An Agent's start with a real Keeper, the agent's own (Agent._make_keeper: told lab/STOP's time as the agent took
+    its mutex), with `_startable`'s other stand-ins: its children's spawn, Jobs and handles stand-ins, on `clock`; the
+    cut and the keys' release kept in `events`. The spawns."""
+    spawns = Spawns([])
+    monkeypatch.setattr(service, "log_path", lambda: tmp_path / "perceive.log")
+    monkeypatch.setattr(children, "port_free", lambda host, port: True)
+    monkeypatch.setattr(jobs, "inheritable_event", lambda: 501)
+    monkeypatch.setattr(jobs, "inheritable_self", lambda: 502)
+    monkeypatch.setattr(jobs, "close", lambda h: None)
+    monkeypatch.setattr(jobs, "set_event", lambda h: True)
+    monkeypatch.setattr(client, "started", lambda pid: 7)
+    monkeypatch.setattr(client, "cut_running", lambda: events.append("cut_running"))
+
+    def keeper(self):
+        made["keeper"] = MAKE_KEEPER(self, spawn=spawns, release=lambda log: events.append("release"),
+                                     python="python.exe", clock=clock, sleep=clock.sleep)
+        return made["keeper"]
+    monkeypatch.setattr(main.Agent, "_make_keeper", keeper)
+    return spawns
+
+
+@pytest.mark.parametrize("clean", [True, False])
+def test_a_hard_stop_ends_with_the_agent_and_the_next_start_is_a_fresh_one(monkeypatch, tmp_path, clean):
+    """A hard stop lasts while the agent runs (owner question 73: until `ctl resume` or the agent's end). The agent
+    before ended in HALTED(STOPPED) (`stop-player`, then `ctl stop --quit`, a crash, the PC restarted and the logon
+    task's start), its end clean or not: the next agent's start is a fresh one. Its marker's Supervisor fields written
+    afresh (`run`'s status says nothing of the agent before's), its player started with the lab/STOP there as it takes
+    its mutex deleted first (not by hand: no hard stop posted), and its Supervisor, handed that marker, starts WAITING,
+    then IDLE, and takes a hunt."""
+    from test_supervisor import MAP, World, _agent, _grinds, _moves, _run
+    from gamelab.agent.session import HuntPolicy
+    from gamelab.agent.supervisor import Reply
+    events, clock = [], Clock(0.0)
+    made = _startable(monkeypatch, events)
+    spawns = _keeping(monkeypatch, tmp_path, events, made, clock)
+    monkeypatch.setattr(client, "_alive", lambda pid: False)  # (the agent before is gone)
+    monkeypatch.setattr(keys, "release_held", lambda log: events.append("keys let go of") or [])
+    paths.STOP.touch()  # (the person's `stop-player`, touched again by that agent's shutdown)
+    before = {"pid": 4242, "created": 1, "clean": clean, "state": "halted", "halt": "stopped", "command": "lab/STOP",
+              "activity": None, "map": 10002073, "started": 5.0, "t": 9.0, "children": {}}
+    marker.update(**before)
+    agent = main.Agent(_args("run", "--foreground"), Parts())
+    try:
+        assert agent.startup() is None
+        player = agent.keeper.children["player"]
+        assert sorted(s.proc.name for s in spawns.started) == ["perceive", "player", "viewer"]
+        assert player.state == children.UP and not paths.STOP.exists()
+        assert agent.controller.previous == before
+        record = marker.read()
+        assert [record[k] for k in ("state", "halt", "activity", "command", "map", "t")] == [None] * 6
+        assert record["clean"] is False and "halted" not in main.status_lines(record)[0]
+        clock.t += 1.0
+        agent.keeper.tick()
+        assert ("hard stop", "lab/STOP") not in events and player.state == children.UP
+        assert "hard stop" not in paths.AGENT_LOG.read_text(encoding="utf-8")
+    finally:
+        agent.shutdown("the test's end")
+    assert marker.read()["clean"] is True
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _agent(world, previous=before)
+    t = _run(sup, world, 1100.0, [(1005.0, Hunt(HuntPolicy(0, 1.0)))])
+    assert "agent: waiting: starting" in sup.said and not [line for line in sup.said if line.startswith("agent: halt")]
+    assert t[0].reply == Reply(True, f"hunting on map {MAP} for 1 min") and len(sup.sessions) == 1
+
+
+@pytest.mark.parametrize("when", ["its controller built", "its scans before an orphan's adoption",
+                                  "an orphan's adoption", "none (the adoption's own STOP)"])
+def test_a_stop_by_hand_while_the_agent_starts_holds_its_player_and_tells_the_controller(monkeypatch, tmp_path,
+                                                                                         when):
+    """lab/STOP touched by someone once the agent holds its mutex (winsec.agent_running: C27's `stop-player` falls back
+    to touching it while the agent's control pipe isn't served yet) and before its Keeper is made: as its controller is
+    built (seconds of imports and its parts' setup), as it scans for the stack before it (before an orphan player's
+    adoption touches STOP itself: that touch doesn't make the person's its own), or during the adoption's wait (35 s at
+    most). The agent read lab/STOP's time as it took its mutex, so that STOP is by hand all the same, as once the agent
+    runs: its first start of the player holds the player by hand and tells the controller (HardStop: the Supervisor's
+    loop, not started yet, halts at its first tick), the STOP kept, no key let go of; `ctl resume` alone starts it. The
+    adoption's own STOP, with none by hand, is deleted before the player starts, as the agent before's is."""
+    events, clock = [], Clock(0.0)
+    made = _startable(monkeypatch, events)
+    spawns = _keeping(monkeypatch, tmp_path, events, made, clock)
+    monkeypatch.setattr(keys, "release_held", lambda log: events.append("keys let go of") or [])
+    monkeypatch.setattr(oldstack, "POLL_S", 0.01)
+    paths.STOP.touch()  # (the agent before's: there as this one takes its mutex, not by hand)
+    by_hand = not when.startswith("none")
+    if when == "its controller built":
+        monkeypatch.setattr(client, "_alive", lambda pid: False)  # (no player of the agent before's left running)
+        stand_in, seen = main.Agent._make_controller, []
+
+        def controller(self, previous):
+            seen.append(winsec.agent_running())  # (its mutex held: an agent runs, as `stop-player` sees it)
+            _hand_stop()  # (the person's `stop-player`)
+            return stand_in(self, previous)
+        monkeypatch.setattr(main.Agent, "_make_controller", controller)
+    else:  # (the agent before died, its player, pid 77, still running: adopted, stopping at its fourth look)
+        looks = []
+
+        def alive(pid):
+            if pid != 77:
+                return False
+            looks.append(pid)
+            if when == "an orphan's adoption" and len(looks) == 3:
+                _hand_stop()  # (the person's `stop-player` while the agent waits for its orphan to stop)
+            if len(looks) == 4:
+                with open(paths.PLAYER_LOG, "a", encoding="utf-8") as f:
+                    f.write("12:00:09 player stopped\n")
+            return len(looks) < 4
+        monkeypatch.setattr(client, "_alive", alive)
+        paths.PLAYER_LOG.write_text("12:00:00 player started; ...\n", encoding="utf-8")
+        if when == "its scans before an orphan's adoption":
+            monkeypatch.setattr(oldstack, "foreign_stack", lambda previous: _hand_stop() or [])
+        marker.update(pid=4242, created=1, clean=False, state="idle", children={"player": {"pid": 77, "created": 7}})
+    agent = main.Agent(_args("run", "--foreground"), Parts())
+    try:
+        assert agent.startup() is None
+        log = paths.AGENT_LOG.read_text(encoding="utf-8")
+        if when == "its controller built":
+            assert seen == [True]
+        else:
+            assert "the key player the agent before left (pid 77) is stopped" in log and len(looks) >= 4
+            assert "its keys not let go of: it stopped cleanly" in log
+        player = agent.keeper.children["player"]
+        assert sorted(s.proc.name for s in spawns.started) == (["perceive", "viewer"] if by_hand else
+                                                               ["perceive", "player", "viewer"])
+        if not by_hand:
+            assert player.state == children.UP and not paths.STOP.exists() and ("hard stop", "lab/STOP") not in events
+            return
+        assert (player.state, player.hold, player.why) == (children.HELD, children.HOLD_HAND, children.BY_HAND)
+        assert paths.STOP.exists() and events.count(("hard stop", "lab/STOP")) == 1
+        assert "keys let go of" not in events and "release" not in events
+        clock.t += 60.0
+        agent.keeper.tick()
+        assert spawns.count("player") == 0 and events.count(("hard stop", "lab/STOP")) == 1
+        agent.keeper.unhold("player", "ctl resume")  # (C27's route, the Supervisor resumed)
+        clock.t += 1.0
+        agent.keeper.tick()
+        assert spawns.count("player") == 1 and player.state == children.UP and not paths.STOP.exists()
+    finally:
+        agent.shutdown("the test's end")
+
+
+def test_a_hard_stop_posted_before_its_loop_starts_halts_its_first_tick(monkeypatch):
+    """The Keeper's HardStop as the agent starts (a lab/STOP by hand while it started, found at its first start of the
+    player) comes before the controller's thread runs the Supervisor's loop: its first tick halts on it, HALTED(STOPPED)
+    after its start's WAITING, every plan cut as it was posted, nothing sent (a hunt asked refused, the urgent park
+    after the agent before died hunting not made) until `ctl resume`."""
+    from test_supervisor import MAP, World, _agent, _grinds, _moves, _run
+    from gamelab.agent.session import HuntPolicy
+    from gamelab.agent.supervisor import Halt, Reply, Resume, State, BY_HAND
+    monkeypatch.setattr(client, "_alive", lambda pid: False)  # (the agent before is gone)
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    before = {"pid": 4242, "created": 7, "state": "hunting", "activity": "tour", "clean": False}
+    sup = _agent(world, previous=before)
+    posted = sup.submit(HardStop("lab/STOP"))  # (from the agent's main thread, its controller's loop not started)
+    assert world.cuts == [1000.0] and sup.stopping() == "a hard stop (lab/STOP)" and not posted.answered
+    t = _run(sup, world, 1100.0, [(1005.0, Hunt(HuntPolicy(0, 1.0))), (1020.0, Resume()),
+                                  (1025.0, Hunt(HuntPolicy(0, 1.0)))])
+    said = [line for line in sup.said if line.startswith("agent: waiting") or line.startswith("agent: halted")]
+    assert said[:2] == ["agent: waiting: starting",
+                        "agent: halted (stopped): stopped by lab/STOP: nothing is sent until `ctl resume`"]
+    assert posted.reply.ok and t[0].reply == Reply(False, BY_HAND) and t[1].reply.ok
+    assert "agent: the agent ended while she was hunting (tour): an urgent park wanted, the guard's" in sup.said
+    assert not [sent for sent in world.sent if sent[0] < 1025.0]  # (nothing sent until the hunt after the resume)
+    assert t[2].reply == Reply(True, f"hunting on map {MAP} for 1 min") and len(sup.sessions) == 1
+    assert (sup.state, sup.halt) != (State.HALTED, Halt.STOPPED)
+
+
+def test_the_stack_before_it_running_stops_the_agent_with_a_page(monkeypatch):
+    events = []
+    _startable(monkeypatch, events)
+    monkeypatch.setattr(oldstack, "foreign_stack", lambda previous: [
+        oldstack.Found(12, "a pet feeder (-m gamelab pet)", "stop it first")])
+    pages = []
+    monkeypatch.setattr(main.Agent, "page", lambda self, title, text, critical=False: pages.append((title, text)))
+    marker.update(pid=4242, created=1, clean=False, state="hunting")
+    agent = main.Agent(_args("run", "--foreground"), Parts())
+    assert agent.startup() == 1
+    assert pages == [("MapleStory: the agent didn't start",
+                      "the stack before it runs: a pet feeder (-m gamelab pet) (pid 12): stop it first")]
+    assert not winsec.agent_running() and agent.keeper is None
+    assert marker.read() == {"pid": 4242, "created": 1, "clean": False, "state": "hunting"}  # (left for the next)
+    # A start that fails (the process list unreadable, say): said, paged, its mutex let go of, the marker left as it was.
+    pages.clear()
+
+    def unreadable(previous):
+        raise OSError("the process list can't be read")
+    monkeypatch.setattr(oldstack, "foreign_stack", unreadable)
+    agent = main.Agent(_args("run", "--foreground"), Parts())
+    assert agent.startup() == 1
+    assert pages == [("MapleStory: the agent didn't start", "its start failed: OSError: the process list can't be "
+                                                            "read")]
+    assert not winsec.agent_running() and agent._done.is_set()
+    assert marker.read() == {"pid": 4242, "created": 1, "clean": False, "state": "hunting"}
+
+
+def test_an_orphan_player_is_stopped_then_killed_then_keys_released(monkeypatch):
+    """The player an agent that died left running (its leash failed) is adopted: stopped as the agent stops its own
+    (lab/STOP first, which it reads inside a plan too, then its plans cut unless the Lie Detector's alarm is up),
+    killed past PLAYER_STOP_S, and its keys let go of after an unclean end alone (owner question 75), the alarm up or
+    not: killed (its `finally` skipped), or its log's last line not "player stopped" (a crash as it stopped); not after
+    a clean stop at the adoption's STOP, whose `finally` let go of what it held: what's down is the person's (the mouse
+    button on a Lie Detector's answer, say)."""
+    clock, events, said = Clock(0.0), [], []
+    monkeypatch.setattr(client, "_alive", lambda pid: pid == 77)  # (it never stops by itself)
+    monkeypatch.setattr(client, "started", lambda pid: 9 if pid == 77 else None)
+    monkeypatch.setattr(client, "cut_running", lambda: events.append(("cut", paths.STOP.exists())))
+    previous = {"pid": 4242, "created": 1, "clean": False, "children": {"player": {"pid": 77, "created": 9}}}
+    paths.PLAYER_LOG.write_text("12:00:00 player started; ...\n12:00:05 player stopped\n", encoding="utf-8")
+
+    def kill(pid, created) -> bool:
+        events.append(("kill", pid, created, clock.t))
+        return True
+    assert oldstack.adopt_orphan_player(previous, log=lambda line: None, clock=clock, sleep=clock.sleep, kill=kill,
+                                        release=lambda log: events.append(("release", clock.t)))
+    assert events[0] == ("cut", True)  # (lab/STOP touched first)
+    assert events[1][:3] == ("kill", 77, 9) and events[1][3] >= oldstack.PLAYER_STOP_S
+    assert events[2] == ("release", events[1][3])  # (killed: whatever its log says)
+    # With the Lie Detector's alarm up, nothing is cut (her retreat's plans, the test's); killed, its keys let go of.
+    events.clear()
+    monkeypatch.setattr(client, "alarm_up", lambda: True)
+    assert oldstack.adopt_orphan_player(previous, log=lambda line: None, clock=clock, sleep=clock.sleep,
+                                        kill=lambda pid, created: True, release=lambda log: events.append("release"))
+    assert events == ["release"]
+    # One that stops at the adoption's STOP (the agent before died during a Lie Detector, say, and its player was
+    # still recording it): let go of only if its log doesn't end "player stopped", the alarm up or not.
+    monkeypatch.setattr(client, "_alive", lambda pid: pid == 77 and not paths.STOP.exists())
+    for alarm in (True, False):
+        monkeypatch.setattr(client, "alarm_up", lambda: alarm)
+        for last, released in (("player stopped", []), ("Traceback (most recent call last):", ["release"])):
+            events.clear()
+            paths.STOP.unlink(missing_ok=True)
+            paths.PLAYER_LOG.write_text(f"12:00:00 player started; ...\n12:00:05 {last}\n", encoding="utf-8")
+            assert oldstack.adopt_orphan_player(previous, log=said.append, clock=clock, sleep=clock.sleep,
+                                                kill=lambda pid, created: pytest.fail("it stopped"),
+                                                release=lambda log: events.append("release"))
+            assert [e for e in events if e == "release"] == released, (alarm, last)
+            assert ("agent: its keys not let go of: it stopped cleanly (what's down is the person's)" in said) \
+                is not bool(released)
+            said.clear()
+    assert oldstack.adopt_orphan_player({"pid": 4242, "clean": False}, release=lambda log: pytest.fail("no")) is False
+
+
+# --- its shutdown ---------------------------------------------------------------------------------------------------
+
+class Stop:
+    """paths.STOP's stand-in: its touch kept in the events (its time: how many touches), its deletion not (the Keeper
+    moves it aside first: `with_name` a file of its own, whose moves and deletion aren't kept either)."""
+
+    def __init__(self, events: list, name: str = "STOP"):
+        self.events, self.name, self.touched, self.touches = events, name, False, 0
+        self.parent = SimpleNamespace(mkdir=lambda **k: None)
+
+    def touch(self):
+        self.events.append("STOP")
+        self.touched = True
+        self.touches += 1
+
+    def exists(self):
+        return self.touched
+
+    def stat(self):
+        if not self.touched:
+            raise FileNotFoundError(f"lab/{self.name}")
+        return SimpleNamespace(st_mtime_ns=self.touches)
+
+    def unlink(self, missing_ok=False):
+        if not (self.touched or missing_ok):
+            raise FileNotFoundError(f"lab/{self.name}")
+        self.touched = False
+
+    def with_name(self, name: str) -> "Stop":
+        return Stop([], name)
+
+    def replace(self, target: "Stop") -> "Stop":
+        """Moved to `target` (os.replace: its time kept)."""
+        if not self.touched:
+            raise FileNotFoundError(f"lab/{self.name}")
+        target.touched, target.touches, self.touched = True, self.touches, False
+        return target
+
+
+class Thread:
+    """A thread's stand-in for the shutdown's joins: `join` takes its whole timeout on the clock unless it's ended."""
+
+    def __init__(self, clock: Clock, ended: bool = True, events: list | None = None, name: str = ""):
+        self.clock, self.ended, self.events, self.name = clock, ended, events, name
+
+    def join(self, timeout=None):
+        if self.events is not None:
+            self.events.append("join")
+        if not self.ended:
+            self.clock.t += timeout
+
+    def is_alive(self):
+        return not self.ended
+
+
+def _running(monkeypatch, tmp_path, *, player_stops: bool = True, perceive_stops: bool = True,
+             controller_ends: bool = True, alarm: bool = False) -> tuple:
+    """An Agent up with its three children (a real Keeper, its spawn and processes stand-ins), a controller and a
+    desktop whose ends are kept, on a fake clock: (agent, events, clock). The player stops at its first look after
+    STOP (`player_stops`), perceive at its first after its event (`perceive_stops`)."""
+    events, clock = [], Clock()
+    stop = Stop(events)
+    monkeypatch.setattr(paths, "STOP", stop)
+    monkeypatch.setattr(paths, "PLAYER_LOG", tmp_path / "player.log")
+    monkeypatch.setattr(service, "log_path", lambda: tmp_path / "perceive.log")
+    monkeypatch.setattr(client, "alarm_up", lambda: alarm)
+    monkeypatch.setattr(client, "cut_running", lambda: events.append("cut_running"))
+    monkeypatch.setattr(client, "started", lambda pid: 7)
+    monkeypatch.setattr(children, "port_free", lambda host, port: True)
+    monkeypatch.setattr(jobs, "inheritable_event", lambda: 501)
+    monkeypatch.setattr(jobs, "inheritable_self", lambda: 502)
+    monkeypatch.setattr(jobs, "close", lambda h: None)
+    set_events = []
+    monkeypatch.setattr(jobs, "set_event", lambda h: set_events.append(h) or events.append("perceive event") or True)
+    spawns = Spawns([])
+    released = []
+    keeper = children.Keeper(children.specs(settings.DEFAULT, lambda: 10002073), "thief", log=lambda line: None,
+                             spawn=spawns, release=lambda log: released.append(clock.t) or events.append("release"),
+                             python="python.exe", clock=clock, sleep=clock.sleep)
+    for name in children.ORDER:
+        keeper.start(name)
+    with open(paths.PLAYER_LOG, "a", encoding="utf-8") as f:
+        f.write("12:00:00 player started; ...\n")
+    player, viewer, perceive = (spawns.last(name) for name in ("player", "viewer", "perceive"))
+
+    def player_poll():
+        if player.proc.code is None and stop.touched and player_stops:
+            events.append("player wait")
+            with open(paths.PLAYER_LOG, "a", encoding="utf-8") as f:
+                f.write("12:00:01 player stopped\n")
+            player.proc.code = 0
+        return player.proc.code
+    player.proc.poll = player_poll
+
+    def perceive_poll():
+        if perceive.proc.code is None and set_events and perceive_stops:
+            events.append("perceive wait")
+            perceive.proc.code = 0
+        return perceive.proc.code
+    perceive.proc.poll = perceive_poll
+    real_terminate = viewer.job.terminate
+    viewer.job.terminate = lambda code=1: events.append("viewer terminate") or real_terminate(code)
+    real_close = keeper.close
+    keeper.close = lambda: events.append("jobs closed") or real_close()
+    agent = main.Agent(_args("run", "--foreground"), Parts(), clock=clock)
+    agent.keeper, agent.controller = keeper, SimpleNamespace(shutdown=lambda why: events.append("controller.shutdown"))
+    agent._threads = {"agent-controller": Thread(clock, controller_ends, events), "agent-desktop": Thread(clock)}
+    agent._desktop = Desktop(None, None, None, events)
+    agent._mutex, agent._marked = 4242, True
+    monkeypatch.setattr(winsec, "close_handle", lambda h: events.append("mutex closed"))
+    real_update = marker.update
+    monkeypatch.setattr(marker, "update", lambda **f: (events.append("marker clean") if f.get("clean") else None,
+                                                       real_update(**f))[1])
+    agent.released, agent.spawns = released, spawns
+    return agent, events, clock
+
+
+def test_the_shutdown_order(monkeypatch, tmp_path):
+    agent, events, clock = _running(monkeypatch, tmp_path)
+    agent.shutdown("ctl stop --quit")
+    # (lab/STOP before the cut: the player reads it inside a plan too, and a cut that fails stops nothing)
+    assert events == ["controller.shutdown", "join", "STOP", "cut_running", "player wait", "viewer terminate",
+                      "perceive event", "perceive wait", "desktop stop", "jobs closed", "marker clean", "mutex closed"]
+    assert agent.released == []  # (the player stopped cleanly: what's down is the person's)
+    log = paths.AGENT_LOG.read_text(encoding="utf-8")
+    assert "agent stopping: ctl stop --quit" in log and log.rstrip().endswith("agent stopped")
+    assert marker.read()["clean"] is True and agent._done.is_set()
+    agent.shutdown("again")  # (once: a second asker finds it over)
+    assert events.count("controller.shutdown") == 1
+
+
+def test_shutdown_with_the_alarm_up_cuts_nothing(monkeypatch, tmp_path):
+    agent, events, clock = _running(monkeypatch, tmp_path, alarm=True)
+    agent.shutdown("Ctrl+C")
+    assert "cut_running" not in events and events[:4] == ["controller.shutdown", "join", "STOP", "player wait"]
+
+
+def test_a_player_that_doesnt_stop_is_job_killed_and_its_keys_released(monkeypatch, tmp_path):
+    agent, events, clock = _running(monkeypatch, tmp_path, player_stops=False)
+    player = agent.spawns.last("player")
+    start = clock.t
+    agent.shutdown("ctl stop --quit")
+    assert ("terminate", "player", player.proc.pid, threading.current_thread().name) in agent.spawns.events
+    assert agent.released and agent.released[0] - start >= main.PLAYER_STOP_S  # (after its 35 s, then killed)
+    assert events.index("release") < events.index("viewer terminate")
+
+
+def _main_loop(monkeypatch, agent) -> list:
+    """Agent.run as the agent's main thread runs it, its start done already (`_running`'s) and no console handler; the
+    Keeper's calls kept with the thread each came on."""
+    monkeypatch.setattr(agent, "startup", lambda: None)
+    monkeypatch.setattr(agent, "_console_handler", lambda: None)
+    calls = []
+    for name in ("tick", "stop_player", "stop_viewer", "stop_perceive", "close"):
+        real = getattr(agent.keeper, name)
+
+        def kept(*a, _real=real, _name=name, **k):
+            calls.append((_name, threading.current_thread().name))
+            return _real(*a, **k)
+        setattr(agent.keeper, name, kept)
+    return calls
+
+
+def _ended_by_now(agent, go: threading.Event, *threads: threading.Thread) -> None:
+    """(a test's `finally`) The agent's stand-in threads ended before the test's teardown puts the real paths back
+    (conftest's redirects and write guards, and the test's own patches): one left running would go on seconds later on
+    the real lab (its crash marker and agent.log written, lab/STOP touched, the inbox's plans cut) and close or set
+    handles of the worker's own by the fakes' values. So, whatever failed: what it waits on let go of (`go`), the
+    agent's end asked, and each thread started joined."""
+    go.set()
+    agent.request_stop("the test's end")
+    for thread in threads:
+        if thread.ident is not None:  # (started)
+            thread.join(15.0)
+
+
+def test_end_session_shutdown_fits_4_seconds(monkeypatch, tmp_path):
+    """Windows' session ending (WM_ENDSESSION gives about 5 s): the desktop's thread asks the main thread for the fast
+    shutdown and waits for it inside WM_ENDSESSION (the main thread alone changes the children); its waits, a
+    controller that never ends, a player that never stops and a perceive that ignores its event included, fit
+    END_SESSION_S."""
+    agent, events, clock = _running(monkeypatch, tmp_path, player_stops=False, perceive_stops=False,
+                                    controller_ends=False)
+    agent._threads["agent-desktop"].ended = False
+    calls = _main_loop(monkeypatch, agent)
+    start = clock.t
+    desktop_thread = threading.Thread(target=agent._end_session, name="agent-desktop", daemon=True)
+    desktop_thread.start()
+    try:
+        assert agent._stop.wait(5.0) and calls == [] and not agent._done.is_set()  # (asked: nothing done on it)
+        assert agent.run() == 0  # (the main thread: its loop ends, then its fast shutdown)
+    finally:  # (its thread ended before the test's teardown, whatever failed: see _ended_by_now)
+        desktop_thread.join(5.0)
+    assert not desktop_thread.is_alive()  # (WM_ENDSESSION answered once the shutdown was over)
+    assert clock.t - start <= main.END_SESSION_S == 4.0
+    assert agent.released and "perceive event" in events and "perceive wait" not in events
+    assert agent.keeper.children["perceive"].state == children.STOPPING  # (its Job's close kills it)
+    assert events[-3:] == ["jobs closed", "marker clean", "mutex closed"]
+    assert agent.stopping == "Windows' session is ending"
+    assert {thread for _, thread in calls} == {threading.current_thread().name}
+
+
+def test_a_session_end_during_a_tick_stops_the_player_that_tick_started(monkeypatch, tmp_path):
+    """Windows' session ends while the main thread's tick restarts a player that crashed (its start in flight): the
+    shutdown waits for that tick, so its stop finds the new player and stops it (here killed, as it never stops): no
+    player is left running after the agent to play what its inbox still holds."""
+    agent, events, clock = _running(monkeypatch, tmp_path)
+    calls = _main_loop(monkeypatch, agent)
+    first = agent.spawns.last("player")
+    first.proc.poll = lambda: 1  # (crashed: the next tick starts another at once)
+    in_spawn, go, spawn = threading.Event(), threading.Event(), agent.keeper.spawn
+
+    def slow_spawn(*args):
+        in_spawn.set()
+        go.wait(5.0)
+        return spawn(*args)
+    agent.keeper.spawn = slow_spawn
+    main_thread = threading.Thread(target=agent.run, name="MainThread-stand-in", daemon=True)
+    desktop_thread = threading.Thread(target=agent._end_session, name="agent-desktop", daemon=True)
+    main_thread.start()
+    try:
+        assert in_spawn.wait(5.0)
+        desktop_thread.start()
+        assert agent._stop.wait(5.0) and agent.stopping is None  # (asked; its shutdown waits for the tick)
+    finally:
+        _ended_by_now(agent, go, main_thread, desktop_thread)
+    assert not main_thread.is_alive() and not desktop_thread.is_alive() and agent._done.is_set()
+    second = agent.spawns.last("player")
+    assert second is not first and second.proc.code is not None  # (stopped by the shutdown: killed past its wait)
+    assert ("terminate", "player", second.proc.pid, "MainThread-stand-in") in agent.spawns.events
+    assert agent.keeper.children["player"].proc is None and "STOP" in events
+    assert {thread for _, thread in calls} == {"MainThread-stand-in"}
+
+
+# --- the keys it lets go of -----------------------------------------------------------------------------------------
+
+def test_release_held_lets_go_only_of_keys_windows_says_are_down():
+    held = {Key("left", 0x25, True), Key("alt", 0xA4, False)}
+    keymap = {k.name: k for k in (Key("left", 0x25, True), Key("alt", 0xA4, False), Key("a", 0x41, False))}
+    down, sent, said = {0x25, 0xA4, 0x02}, [], []
+
+    def send_key(key, is_down):
+        if key.name == "alt":
+            raise OSError("SendInput refused")
+        sent.append((key.name, is_down))
+    released = keys.release_held(said.append, keys=keymap, down=lambda vk: vk in down, send_key=send_key,
+                                 send_button=lambda name, is_down: sent.append((name, is_down)))
+    assert released == ["left", "rbutton"] and sent == [("left", False), ("rbutton", False)]
+    assert said == ["keys: alt not let go of (OSError: SendInput refused)", "keys: let go of left, rbutton"]
+    assert held  # (Key is hashable: the player's allowance's own)
+    # By default, the player's whole allowance: every key config.toml can name, and both buttons.
+    asked = []
+    keys.release_held(lambda line: None, down=lambda vk: asked.append(vk) or False)
+    assert {0x01, 0x02, 0x25, 0xA4, 0x41} <= set(asked)
+
+
+def test_release_held_with_its_defaults_meets_the_conftest_refusal():
+    """Each sender is looked up as release_held is called, never bound at import: with its defaults it meets
+    tests/conftest.py's refusals, and nothing real is read or sent."""
+    with pytest.raises(AssertionError, match="gamelab.agent.keys.async_down"):
+        keys.release_held()
+    with pytest.raises(AssertionError, match="maplehelper.win32.send_key"):
+        keys.release_held(down=lambda vk: True)
+    with pytest.raises(AssertionError, match="maplehelper.win32.send_mouse_button"):
+        keys.release_held(keys={}, down=lambda vk: True)
+
+
+# --- its controller ---------------------------------------------------------------------------------------------
+
+def test_the_controller_is_the_supervisors_and_reaches_the_agents_perceive_alone(monkeypatch):
+    from gamelab.agent import build
+    built, stacks, lines = [], [], []
+    monkeypatch.setattr(build, "hunter_for", lambda policy, parts, **kw: built.append((policy, kw)) or "hunter")
+    monkeypatch.setattr(build, "hunt_stack", lambda policy, parts, log=None, **kw: stacks.append((policy, kw)))
+    port = SimpleNamespace(pid=lambda name: {"perceive": 4321}.get(name))
+    parts = Parts()
+    read = host.guard_over(lambda: settings.DEFAULT, "off")
+    assert read().guard.mode == "off" and host.guard_over(read, None) is read  # (`run --guard`: this run alone)
+    ctl = host.build_controller(port, read, _args("run", "--map", "10002073", "--hunt", "30"), parts,
+                                previous={"pid": 1, "clean": True}, log=lines.append)
+    sup = ctl.supervisor
+    assert sup.agent and sup.map_id == 10002073 and sup.previous == {"pid": 1, "clean": True} and sup.settings is read
+    assert parts.fixer is window_size.FIXER and sup.telemetry is not None
+    assert [type(f).__name__ for f in sup.features] == ["VitalsTap", "GuardFeature", "PetFeature"]
+    assert sup.by_hand == sup.features[1].by_hand
+    # Her idle hunter: sends keys but doesn't hunt, a minimized game not brought back, the agent's perceive alone.
+    assert sup.build(10002073) == "hunter"
+    policy, kw = built[-1]
+    assert (policy.map, policy.name, kw["throws"], kw["restore"]) == (10002073, "agent", False, False)
+    assert kw["perception_kw"]["ensure"] is None and kw["perception_kw"]["server_pid"]() == 4321
+    # `--hunt 30`: a session asked at once, by [hunt]'s policy; its stack on the agent's perceive alone too.
+    [ticket] = list(sup._queue)
+    assert isinstance(ticket.cmd, Hunt)
+    hunt = ticket.cmd.policy
+    assert (hunt.map_id, hunt.minutes, hunt.attack, hunt.low_hp, hunt.resume, hunt.alarm_wait_s) == (
+        10002073, 30.0, "choice", None, True, 600)
+    session = sup.session_for(hunt)
+    session.build(hunt)
+    assert stacks[-1][1]["perception_kw"]["ensure"] is None and stacks[-1][1]["perception_kw"]["server_pid"]() == 4321
+    # What the process asks of it.
+    assert ctl.map_id() == 10002073 and ctl.perception_heard_at() is None
+    sup.hunter = SimpleNamespace(senses=SimpleNamespace(feed=SimpleNamespace(heard=5.0)))
+    assert ctl.perception_heard_at() == 5.0
+    assert ctl.snapshot()["state"] == "waiting" and ctl.post(Status()).ok
+    ctl.hard_stop("lab/STOP")  # (the Keeper's: posted, not waited for)
+    assert sup.stopping() == "a hard stop (lab/STOP)"
+    assert host.policy_of(settings.DEFAULT, None, 0) == host.policy_of(settings.DEFAULT, 0, None)
+    assert host.policy_of(settings.DEFAULT, None, None).minutes is None
+
+
+@pytest.mark.parametrize("asked", ["alert", "on"])
+def test_ctl_guard_ends_run_guards_mode_over_the_settings(monkeypatch, asked):
+    """`run --guard off` is this run's mode over lab/settings.toml's (host.GuardOver) until `ctl guard` sets one (the
+    file's own mode too, which isn't written again): then the file's, as the Supervisor saved it, is the mode in effect,
+    the one its reply and a later `ctl guard` say."""
+    from gamelab.agent import build
+    from gamelab.agent.supervisor import Guard
+    monkeypatch.setattr(build, "hunter_for", lambda policy, parts, **kw: "hunter")
+    read = host.guard_over(settings.current, "off")
+    assert settings.current().guard.mode == "on" and read().guard.mode == "off"
+    ctl = host.build_controller(SimpleNamespace(pid=lambda name: None), read, _args("run", "--guard", "off"), Parts(),
+                                log=lambda line: None)
+    assert ctl.supervisor.settings is read and ctl.post(Guard()).said == "the guard is off"  # (this run's, in effect)
+    reply = ctl.post(Guard(asked))
+    assert reply.ok and reply.said == f"the guard is {asked} (lab/settings.toml [guard] mode)"
+    assert read().guard.mode == settings.current().guard.mode == asked
+    assert ctl.post(Guard()).said == f"the guard is {asked}"
+
+
+def test_with_no_controller_nothing_sends_a_plan(monkeypatch, tmp_path):
+    monkeypatch.setattr(settings, "resolve_map", lambda features, lab=None: 10000012)
+    null = host.NullController(lambda line: None)
+    assert null.map_id() == 10000012 and host.NullController(lambda line: None, map_id=5).map_id() == 5
+    assert null.post(Status()).ok and null.post(Status()).status["state"] == "no controller"
+    reply = null.post(HardStop("lab/STOP"))
+    assert not reply.ok and reply.said == host.NO_CONTROLLER and null.perception_heard_at() is None
+    stop = threading.Event()
+    runner = threading.Thread(target=null.run, args=(stop,))
+    runner.start()
+    null.shutdown("the test")
+    runner.join(5.0)
+    assert not runner.is_alive()
+
+
+# --- the desktop --------------------------------------------------------------------------------------------------
+
+def test_the_desktop_tells_of_a_lock_the_display_and_the_sessions_end():
+    told, ended = [], []
+    watch = desktop.SessionWatch(told.append, lambda: ended.append(True), log=lambda line: None)
+    assert watch.handle(desktop.WM_QUERYENDSESSION, 0, 0) == 1  # (yes: the agent stops itself in WM_ENDSESSION)
+    assert watch.handle(desktop.WM_ENDSESSION, 0, 0) == 0 and ended == []  # (not ending after all)
+    assert watch.handle(desktop.WM_ENDSESSION, 1, 0) == 0 and ended == [True]
+    watch.handle(desktop.WM_WTSSESSION_CHANGE, desktop.WTS_SESSION_LOCK, 0)
+    watch.handle(desktop.WM_WTSSESSION_CHANGE, desktop.WTS_SESSION_UNLOCK, 0)
+    buf = ctypes.create_string_buffer(ctypes.sizeof(desktop.POWERBROADCAST_SETTING) + 4)
+    setting = desktop.POWERBROADCAST_SETTING.from_buffer(buf)
+    setting.PowerSetting, setting.DataLength = desktop.GUID_CONSOLE_DISPLAY_STATE, 4
+    for state in (0, 1):
+        ctypes.c_uint32.from_buffer(buf, desktop.POWERBROADCAST_SETTING.Data.offset).value = state
+        assert watch.handle(desktop.WM_POWERBROADCAST, desktop.PBT_POWERSETTINGCHANGE, ctypes.addressof(buf)) == 1
+    assert [e.kind for e in told] == ["locked", "unlocked", "display off", "display on"]
+    assert watch.handle(0x0400, 0, 0) is None  # (anything else: Windows' default)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a Windows window")
+def test_the_desktops_hidden_window_runs_until_it_is_closed():
+    watch = desktop.SessionWatch(lambda event: None, lambda: None, log=lambda line: None)
+    thread = threading.Thread(target=watch.run, name="agent-desktop", daemon=True)
+    thread.start()
+    assert watch.ready.wait(5.0) and watch.hwnd
+    watch.close()
+    thread.join(5.0)
+    assert not thread.is_alive() and watch.hwnd is None

@@ -3,7 +3,8 @@ time, the file's own lines, comments and order kept (S1's settings).
 
 What goes in: the hunt policy ([hunt]: who plays, the map, how long, the resume after a Lie Detector and how long it's
 waited for, the shortest segment, the attack mix, the safety stop), her pet's care ([pet]), the guard's mode ([guard]),
-each alert's channels ([alerts]), the rolling recording ([recording]) and the hunt's checks ([checks]). What stays where
+each alert's channels ([alerts]), the rolling recording ([recording]), the hunt's checks ([checks]) and the viewer the
+agent starts beside perceive and the player ([agent]: owner question 71). What stays where
 it is: config.toml (her keys, timing, stats and [characters]: maplehelper.config), the secrets (lab/bark.json,
 smtp.json), the lab's state and what's learned, and the GAMELAB_* switches; GAMELAB_CHARACTER still names who plays
 ahead of [hunt] character (gamelab.character.active_id). The defaults (DEFAULT, the template's values) are today's
@@ -45,6 +46,8 @@ VERSION = 1
 GUARD_MODES = ("on", "alert", "off")  # behavior.guard's: on parks her by itself, with a page (decision 5); alert pages
 ATTACKS = ("choice", "skill", "regular")  # the attack mix, as `tour --attack` (and --skill) has it
 CHANNELS = ("pc", "phone", "text")  # beeps and a toast (control.alarm.page), Bark (control.notify), a text (SMTP)
+VIEWERS = ("web", "minimap", "off")  # what the agent starts beside perceive and the player: the mini-map's page, its
+                                     # window too, or none (owner question 67)
 NEVER_OFF = ("lie_detector", "truth_booth")  # the alerts that always go somewhere
 HUNTS = ("tour", "hunt", "nav")  # a telemetry session's command that hunts, by its first word (hunt-kill, nav-park:
                                  # behavior.guard.HUNTS)
@@ -129,6 +132,16 @@ class Checks:
 
 
 @dataclass(frozen=True)
+class AgentSettings:
+    """[agent]: what `python -m gamelab run` starts beside perceive and the player (read at its start): the viewer
+    (VIEWERS: owner question 67, `web --host 127.0.0.1` as the user runs it by hand today) and where it serves; one whose
+    port is taken (a `gamelab web` of the user's own) waits, unstarted, until the port is free."""
+    viewer: str = "web"
+    viewer_host: str = "127.0.0.1"  # this computer alone; 0.0.0.0 a phone on the network too
+    viewer_port: int = 8765
+
+
+@dataclass(frozen=True)
 class Features:
     """lab/settings.toml as the code takes it: `version`, then a frozen dataclass a table."""
     version: int = VERSION
@@ -138,10 +151,12 @@ class Features:
     alerts: Alerts = Alerts()
     recording: Recording = Recording()
     checks: Checks = Checks()
+    agent: AgentSettings = AgentSettings()
 
 
 DEFAULT = Features()
-TABLES = {"hunt": HuntPolicy, "pet": Pet, "guard": Guard, "alerts": Alerts, "recording": Recording, "checks": Checks}
+TABLES = {"hunt": HuntPolicy, "pet": Pet, "guard": Guard, "alerts": Alerts, "recording": Recording, "checks": Checks,
+          "agent": AgentSettings}
 
 
 # --- what a value may be ----------------------------------------------------------------------------------------------
@@ -178,6 +193,12 @@ def _map_id(where: str, value):
     return value
 
 
+def _port(where: str, value):
+    if type(value) is not int or not 0 < value < 65536:
+        raise SettingsError(f"{where} must be a port, 1 to 65535, got {_shown(value)}")
+    return value
+
+
 def _one_of(*choices: str):
     def check(where: str, value):
         if not isinstance(value, str) or value not in choices:
@@ -210,6 +231,7 @@ RULES = {  # each table's keys and what each may be
     "alerts": {f.name: _channels(f.name in NEVER_OFF) for f in fields(Alerts)},
     "recording": {f.name: _flag for f in fields(Recording)},
     "checks": {f.name: _flag for f in fields(Checks)},
+    "agent": {"viewer": _one_of(*VIEWERS), "viewer_host": _text, "viewer_port": _port},
 }
 
 
@@ -362,8 +384,10 @@ def last_hunt(lab=None) -> tuple[dict, Path] | None:
 
 def map_source(features: Features, lab=None) -> tuple[int | None, str]:
     """The map a hunt takes when none is named, and where it came from in words: [hunt] map unless it's 0; else the
-    last live hunt's (decision 8: `last_hunt`); else the perception service's now (lab/perceive.json); else None, and no
-    hunt until [hunt] map is set: there's no map to fall back on (owner question 62)."""
+    last live hunt's (decision 8: `last_hunt`); else the perception service's now (lab/perceive.json), when its start
+    map was named (`map_named`: a `perceive` with no --map, as the agent starts it with no map resolved, looks at its
+    own default, 10000012, which mustn't come back as the map at the next start); else None, and no hunt until [hunt]
+    map is set: there's no map to fall back on (owner question 62)."""
     if features.hunt.map:
         return features.hunt.map, "[hunt] map"
     lab = _lab(lab)
@@ -373,14 +397,15 @@ def map_source(features: Features, lab=None) -> tuple[int | None, str]:
         info = json.loads((lab / SERVICE_INFO).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         info = None
-    if isinstance(info, dict) and type(info.get("map")) is int and info["map"] > 0:
+    if (isinstance(info, dict) and type(info.get("map")) is int and info["map"] > 0
+            and info.get("map_named") is True):
         return info["map"], f"the perception service's (lab/{SERVICE_INFO})"
     return None, "none: [hunt] map is 0, no hunt is recorded and no perception service names one (set [hunt] map)"
 
 
 def resolve_map(features: Features, lab=None) -> int | None:
-    """The map a hunt takes when none is named (map_source's): [hunt] map, the last hunt's, the perception service's;
-    None: hunts are refused until [hunt] map is set."""
+    """The map a hunt takes when none is named (map_source's): [hunt] map, the last hunt's, the perception service's
+    (its start map named); None: hunts are refused until [hunt] map is set."""
     return map_source(features, lab)[0]
 
 
@@ -432,6 +457,11 @@ _LAYOUT = (
         ("key_check", "her regular attack's key doubted, and the key bindings read"),
         ("out_of_darts", "the out-of-darts and out-of-MP stops"),
         ("window_size_fix", "Alt+Enter twice for a client of the wrong size"),
+    )),
+    ("agent", "what `python -m gamelab run` starts beside perceive and the player", (
+        ("viewer", "web | minimap | off: the mini-map's page, its window too, or none"),
+        ("viewer_host", "127.0.0.1: this computer alone; 0.0.0.0: a phone on the network too"),
+        ("viewer_port", "taken (a `gamelab web` of your own): the agent's waits until it's free"),
     )),
 )
 

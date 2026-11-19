@@ -885,9 +885,10 @@ def test_the_map_between_hunts_is_the_settings_and_with_none_she_has_no_idle_hun
 
 def test_a_hunter_the_agent_drops_or_replaces_has_its_perception_client_closed(monkeypatch, desk, states):
     """Each hunter the agent builds has a perception service client of its own, which nothing else closes before the
-    process ends (gamelab.__main__ keeps them all): one let go of is closed, or it'd take every state for the agent's
-    whole life. Her idle hunter built again for another calibrated size (rebuild), dropped for another map (`ctl resume
-    --map`), or replaced by a session's after it: its client closed, once; the session's, hers now, not."""
+    process ends (gamelab.__main__ closes those still open as it ends): one let go of is closed, or it'd take every
+    state for the agent's whole life. Her idle hunter built again for another calibrated size (rebuild), dropped for
+    another map (`ctl resume --map`), or replaced by a session's after it: its client closed, once; the session's, hers
+    now, not."""
     world = desk.world = World()
     _grinds(monkeypatch, world)
     _trips(monkeypatch, world)

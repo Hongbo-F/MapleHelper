@@ -39,8 +39,14 @@ One runs at a time on the PC (a named mutex, MUTEX, as the perception service's)
 touches the inbox, the log or the running one's plans (it would have taken the first one's plans, its claimed one's
 marker among them, for left over). Its code and key list are loaded once at startup. It exits when gamelab/lab/STOP appears, after 24 idle
 hours (not while it records a Lie Detector) or after a Lie Detector, as above: plans are taken again
-only by a player started again, which takes the user's UAC click. Start it with `python -m gamelab
-player --elevate`; stop it with `python -m gamelab stop-player`.
+only by a player started again, which takes the user's UAC click (or the agent's start of it). Start it with
+`python -m gamelab player --elevate`; stop it with `python -m gamelab stop-player`. The agent (`python -m gamelab run`,
+the plan's S1) starts it as its child, elevated as the agent is (no prompt), and again after it ends, by the agent's
+policy (gamelab.agent.children); it hands it its own process's handle (AGENT_ENV), on which the player's leash waits
+(`_leash`): the agent gone however it went (a crash, Task Manager), the playing plan is cut at its next key, what it
+held let go of in its `finally`, and the player stops as at STOP. A STOP left behind is deleted as the player starts,
+but by the agent's player: the agent deleted it before it started it, so one there was asked since (someone's
+`stop-player` as it started), and it stops at once, as asked.
 
 Of gamelab, this module itself imports only paths, window and control.alarm (its constants: what goes with the alarm
 up), telemetry and gcstats (its telemetry file: gcstats imports the standard library alone, telemetry the standard
@@ -92,6 +98,9 @@ RETREAT_CLOSED = (f"{LIE_DETECTOR_ERROR}: the Lie Detector's test is on screen o
 # time isn't known (decision 1, the user's of 2026-11-16: "at count down exhaustion, stop every input"; owner question
 # 34): alarm_refusal's gate, ahead of their kinds' own checks.
 INPUT_CLOSED = f"{LIE_DETECTOR_ERROR}: the countdown has run out or the test is on screen: no input of any kind"
+# The agent's process handle in the environment of the player it starts (gamelab.agent: inherited, SYNCHRONIZE alone),
+# which the player's leash waits on (`_leash`)
+AGENT_ENV = "GAMELAB_AGENT_HANDLE"
 # An answered Lie Detector (off the screen for lie_recorder.END_S, the Truth Booth never seen in its cycle) clears its
 # own alarm and the player takes plans again, with no start again (the user, 2026-10-29 ~20:00: "Stop requesting uac
 # after a lie detector. Just detect that I manually solved it and carry on"). A cycle that saw the Truth Booth stays
@@ -1669,10 +1678,10 @@ def serve() -> None:
     retreat's moves; the Lie Detector cursor's board move or Violetta answer click; the pass's OK), those only for her
     window (alarm.retreat_window_s, by the form seen first: 9 s from the mini-game's notice, 14 from the countdown's
     box, 27 from the quiz's warning, none from a test) and until a test is on screen, then nothing at all, while the
-    watchdog records it; and it stops once a
-    person has cleared the alarm and the screen has been clear since (Watchdog.cleared): plans are taken again only
-    by a player started again, which takes the user's UAC click, as when it shut down at the alarm. It won't start
-    with the alarm up, takes no plan before the watchdog's first look at the game, and stops if the watchdog does."""
+    watchdog records it; and it stops once a person has cleared the alarm and the screen has been clear since
+    (Watchdog.cleared): plans are taken again only by a player started again, which takes the user's UAC click, as
+    when it shut down at the alarm, or the agent's Keeper's start of it (no prompt). It won't start with the alarm
+    up, takes no plan before the watchdog's first look at the game, and stops if the watchdog does."""
     for d in (LAB, INBOX, OUTBOX):
         d.mkdir(parents=True, exist_ok=True)
     held = only_one(MUTEX)
@@ -1689,7 +1698,9 @@ def serve() -> None:
 def _serve_held() -> None:
     """serve, its mutex held (see serve)."""
     _rotate_log()
-    STOP.unlink(missing_ok=True)
+    agent = os.environ.get(AGENT_ENV)  # (started by the agent: its process handle, the leash's below)
+    if agent is None:  # (the agent's player keeps a STOP it finds: one touched since the agent deleted the one before)
+        STOP.unlink(missing_ok=True)
     if alarm_up():
         _log("refusing to start: a Lie Detector alarm hasn't been cleared (python -m gamelab clear-alarm)")
         return
@@ -1708,6 +1719,11 @@ def _serve_held() -> None:
     pusher = notify.Pusher.from_lab(log=_log)  # the phone's alerts (lab/bark.json, lab/smtp.json, read at each push)
     watchdog = Watchdog(cfg.game_window_title, alarm, pusher=pusher)
     watchdog.start()
+    if agent is not None:  # (started by the agent: leashed to it)
+        try:
+            _leash(int(agent))
+        except ValueError:
+            _log(f"{AGENT_ENV}={agent!r} isn't a handle: no leash to the agent")
     player.allowance()  # (the alarm keys file read and said now, for the line below: whose keys her moves are on)
     windows = ", ".join(f"{retreat_window_s(form):g} s after the {form}" for form in
                         ("mini-game notice", "countdown box", "quiz warning"))
@@ -1735,6 +1751,52 @@ def _serve_held() -> None:
         except Exception as e:
             _log(f"couldn't remove {PLAYER_INFO.name}: {e}")
         telemetry.stop()  # (what's waiting written, its file closed)
+
+
+LEASH_ROUNDS = 10  # the leash's listings of the inbox at most (as control.client.cut_running's CUT_ROUNDS)
+
+
+def _leash(handle: int, wait=None) -> threading.Thread:
+    """The player's leash to the agent that started it (AGENT_ENV: the agent's process handle, inherited): a daemon
+    thread, player-leash, that waits on it; once the agent is gone, however it went, it says so, cuts every plan the
+    player plays or is yet to take (a `.cancel` beside each in the inbox: read before its next key, and its `finally`
+    lets go of what it held) and touches STOP, so the player stops as at `stop-player` and logs "player stopped". The
+    plans waiting are listed before those playing, and the inbox again once their cancel files are made, until it shows
+    none not cut yet (LEASH_ROUNDS at most), as control.client.cut_running does: a plan the serve loop took between the
+    two listings (its .json, then its .running) had been in neither, and a splice that took over as the cancel files
+    were made (its own .running new) had played whole. The player's Job isn't killed with the agent (its `finally`
+    would be skipped with keys held, and nobody left to let go of them). `wait(handle)`: True once the agent is gone
+    (by default WaitForSingleObject, no time limit); False: it can't be waited on, said, and the player runs on
+    unleashed."""
+    def run() -> None:
+        if not (wait or _gone)(handle):
+            _log(f"the agent's handle ({handle}) can't be waited on: no leash to the agent")
+            return
+        _log("the agent has gone: stopping")
+        cut: set[str] = set()
+        for _ in range(LEASH_ROUNDS):
+            found = {path.stem for path in [*INBOX.glob("*.json"), *INBOX.glob("*.running")]} - cut
+            if not found:
+                break
+            for stem in sorted(found):
+                try:
+                    (INBOX / f"{stem}.cancel").touch()
+                except OSError:
+                    pass
+            cut |= found
+        STOP.touch()
+    thread = threading.Thread(target=run, name="player-leash", daemon=True)
+    thread.start()
+    return thread
+
+
+def _gone(handle: int) -> bool:
+    """Whether the process `handle` is to has ended, waited for with no time limit (False: it can't be waited on)."""
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.WaitForSingleObject.restype = wintypes.DWORD
+    k32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    return k32.WaitForSingleObject(handle, 0xFFFFFFFF) == 0  # (INFINITE; WAIT_OBJECT_0)
 
 
 def _telemetry() -> None:

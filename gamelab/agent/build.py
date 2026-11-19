@@ -87,11 +87,11 @@ def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws:
     refused, but `--low-hp` in HP (over 1) needs her max HP too: it's waited for as without it. `loop` (or
     `policy.loop`): the hunt loop's, a put-off of her chat box's collapse or her stat window's read tried again in it.
     `perception_kw`: `parts.perception`'s further options (the agent's). `kw`: the Hunter's (low_hp, potion_hp,
-    attack)."""
-    from ..behavior.hunter import Hunter
+    attack). A build that fails once its perception client is made closes that client (`_close_client`): nothing else
+    holds it, and the agent, which builds again after a failure (her idle hunter every BUILD_AGAIN_S), would keep it
+    open, taking every state the service sends, for its whole life."""
     from ..control import keymap
     from ..localization import mapdata
-    from ..screen import GAME_VIEW
     cfg, _, _ = parts.setup()
     start = keymap.at_start(cfg.keys)  # (the binding last read off the game's window, else config.toml's [keys])
     keys = start.keys
@@ -100,6 +100,22 @@ def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws:
     model = mapdata.load(policy.map)
     perception = parts.perception(model, title, policy.name, acts=not viewer, throws=throws and not viewer,
                                   **(perception_kw or {}))
+    try:
+        return _hunter_on(perception, policy, parts, cfg, keys, model, viewer=viewer, throws=throws, fit=fit,
+                          restore=restore, loop=loop, **kw)
+    except BaseException:
+        _close_client(perception, parts.log)
+        raise
+
+
+def _hunter_on(perception, policy: BuildArgs, parts: Parts, cfg, keys, model, *, viewer: bool, throws: bool, fit,
+               restore: bool, loop: bool, **kw):
+    """hunter_for's hunter once its perception client (`perception`) is made: for her config `cfg` (its game window's
+    title), her `keys` and the map (`model`), the rest as hunter_for has them."""
+    from ..behavior.hunter import Hunter
+    from ..control import keymap
+    from ..screen import GAME_VIEW
+    title = cfg.game_window_title
     fix = parts.size_fix(title, perception) if throws and not viewer else None
     if fix is not None:
         parts.fit_start(title, fix)
@@ -143,6 +159,18 @@ def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws:
     if fix is not None and eyes.geo.client == GAME_VIEW:  # (Alt+Enter sets the game's own size, not the stretched one)
         hunter.senses.window_fix = fix
     return hunter
+
+
+def _close_client(perception, log) -> None:
+    """A perception client closed (its `close`, if it has one) after the build it was made for failed; one that won't
+    close is said (`log`)."""
+    close = getattr(perception, "close", None)
+    if close is None:
+        return
+    try:
+        close()
+    except Exception as e:
+        log(f"its perception client not closed ({type(e).__name__}: {e})")
 
 
 def hunt_stack(policy, parts: Parts, log=None, *, perception_kw: dict | None = None) -> tuple:

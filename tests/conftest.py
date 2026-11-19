@@ -115,8 +115,10 @@ def offline(monkeypatch, tmp_path):
     for mod in (paths, alarm, client, player):
         monkeypatch.setattr(mod, "ALARM", tmp_path / "ALARM.json")
     # ... nor its STOP (`stop-player`'s, left in the lab when no player was running to take it): the player reads it
-    # inside a plan too, and every plan a test played would stop at its first key.
+    # inside a plan too, and every plan a test played would stop at its first key. (The agent's Keeper touches and
+    # reads paths.STOP: the same file.)
     monkeypatch.setattr(player, "STOP", tmp_path / "STOP")
+    monkeypatch.setattr(paths, "STOP", tmp_path / "STOP")
     # Nor the real player's mutex: a served player in a test would refuse to start beside a live one, or beside
     # another test's (a parallel worker's, or one left hung by a test before) (control.player.only_one).
     monkeypatch.setattr(player, "MUTEX", f"Local\\gamelab-player-test-{os.getpid()}-{tmp_path.name}")
@@ -137,9 +139,22 @@ def offline(monkeypatch, tmp_path):
     # them live, a hunt's stop among them. Nor the settings (lab/settings.toml: gamelab.settings), `gamelab character
     # use`'s choice of who plays among them: the tests play the thief unless they say otherwise, and a test that writes
     # a setting writes its own file. Nor the agent's crash marker (lab/session.json: gamelab.agent.marker), which a
-    # test's agent loop writes and reads.
-    for name in ("VITALS", "HUNT", "STOP_HUNT", "PARK_NOTE", "PARKED", "GUARD", "GUARD_MODE", "SETTINGS", "SESSION"):
+    # test's agent loop writes and reads, its process's logs (lab/agent.log, its player's console and its viewer's),
+    # and the running player's file and log as the agent reads them (lab/player.json: its orphan player,
+    # gamelab.agent.oldstack; lab/player.log: how the player before ended, the keys let go of or not).
+    for name in ("VITALS", "HUNT", "STOP_HUNT", "PARK_NOTE", "PARKED", "GUARD", "GUARD_MODE", "SETTINGS", "SESSION",
+                 "AGENT_LOG", "PLAYER_CONSOLE", "VIEWER_LOG", "PLAYER_INFO", "PLAYER_LOG"):
         monkeypatch.setattr(paths, name, tmp_path / getattr(paths, name).name)
+    # Nor does a test start a child of the agent's (its Job, a real process), register or run its logon task, relaunch
+    # anything elevated (a UAC prompt), read the keyboard's and the mouse's state for the keys it lets go of, or kill
+    # an orphan player: gamelab.agent's only calls of each kind. A test that drives one fakes it (the refusals' names
+    # are looked up as they're called: agent.keys.release_held's senders, the Keeper's spawn).
+    from gamelab.agent import elevate, jobs, keys, oldstack, task
+    monkeypatch.setattr(jobs, "spawn", refuse("gamelab.agent.jobs.spawn (a child of the agent started)"))
+    monkeypatch.setattr(task, "schtasks", refuse("gamelab.agent.task.schtasks (the logon task)"))
+    monkeypatch.setattr(elevate, "relaunch_elevated", refuse("gamelab.agent.elevate.relaunch_elevated (a UAC prompt)"))
+    monkeypatch.setattr(keys, "async_down", refuse("gamelab.agent.keys.async_down (the keyboard's state read)"))
+    monkeypatch.setattr(oldstack, "terminate", refuse("gamelab.agent.oldstack.terminate (a process killed)"))
     from gamelab.behavior import guard
     monkeypatch.setattr(guard, "LOOP_STOP", tmp_path / "loop_STOP")
     from gamelab.localization import service

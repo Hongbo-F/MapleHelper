@@ -1,0 +1,575 @@
+"""The agent's process: `python -m gamelab run` (the plan's S1, [AGT] 3-7, 11), in place of the babysitter. One agent
+at a time (winsec.AGENT_MUTEX), elevated once, with perceive, the key player and the viewer as its children in Jobs
+(agent.children: kept running by policy) and the controller (agent.host: the Supervisor's loop, the only thread that
+sends plans) on a thread of its own.
+
+`cmd_run` (gamelab.__main__'s `run`, unelevated or not): refused off Windows and with GAMELAB_PERCEIVE=saved (the agent
+is live only); with an agent up, says how it is; `--foreground` runs it here (this process must be elevated); else it
+starts it through the logon task when there's one and neither a flag nor a character named (--character,
+GAMELAB_CHARACTER) asks for anything the task's fixed arguments don't (agent.task: no prompt), or relaunches itself
+elevated under pythonw through one UAC prompt (agent.elevate), and waits AGENT_UP_WAIT_S for it to be up; either way
+it says the GAMELAB_* switches set here that the agent won't have. `--install-task`, `--remove-task`: the logon task
+(elevated: a prompt from an unelevated shell). (Until the control pipe, an agent is said to be up, and waited for, by
+its mutex and crash marker (elevate.status_now): `ctl status` takes their place there, and `run --restart` comes, with
+the pipe.)
+
+Its threads: MainThread (`Agent.run`: its start, then the Keeper's tick every KEEP_S, then its shutdown: the only
+thread that changes the children), agent-controller (`controller.run`), agent-desktop (agent.desktop.SessionWatch: the
+session's end, the screen's lock, the display), and the controller's perception clients.
+
+`Agent.startup` ([AGT] 6): its mutex (another agent's: it ends, 0), then lab/STOP's time read (`_stop_known`: a STOP
+there then is the agent before's, deleted before its player starts; one touched since, while it starts, is by hand:
+its Keeper's first start of the player holds the player and tells the controller, whose loop's first tick halts on
+it); its log (lab/agent.log, moved to .1 past 5 MB; under pythonw the stack's prints and tracebacks into it too);
+lab/settings.toml (gamelab.settings.ensure: a bad file and it doesn't start); normal priority if a task left it below;
+the stack before it refused (agent.oldstack: it pages what runs and how to stop each, and ends, 1); after an agent that
+died (lab/session.json unclean, its process gone), its orphan player adopted (its keys let go of unless it stopped
+cleanly: agent.oldstack), or with none the keys let go of unless its player's log says it stopped cleanly and none
+served since (`_keys_after_a_death`; the Lie Detector's alarm up or not: owner question 75); the crash marker's
+process fields (`clean` false), and the Supervisor's afresh (none of the agent before's kept: a start is a fresh one, a
+hard stop lasting while the agent runs, owner question 73); the controller made (it reads the marker as it was before
+this agent's), the children started (perceive first: its first state comes about 2 s later), the controller's and the
+desktop's threads. Its main loop ticks the Keeper and writes the marker's children when one starts or ends.
+
+`Agent.shutdown(why, fast)` ([AGT] 11), once, on the main thread as its loop ends (Ctrl+C there; the console's close
+and Windows' session end ask it from their own threads, `request_stop`, and wait for it), or at once from a start that
+failed: `stopping`; the controller's end, its thread joined (CONTROLLER_STOP_S; overdue, said, and the player's stop
+cuts its plans anyway); the player stopped (lab/STOP, its plans cut unless the alarm is up, a wait, else its Job
+killed and its keys let go of); the viewer killed; perceive stopped on its event (its recording's saves written),
+killed past PERCEIVE_STOP_S; the desktop's thread ended; every Job handle closed (perceive's and the viewer's kill
+what's left); the marker clean, the mutex let go of. The player goes before perceive (the controller needs perception
+until its end, the player doesn't), perceive last (its recording's queued saves). `fast` fits END_SESSION_S: Windows
+gives WM_ENDSESSION about 5 s.
+"""
+
+import ctypes
+import os
+import sys
+import threading
+import time
+import traceback
+from collections.abc import Callable
+from ctypes import wintypes
+
+from .. import character, paths, settings, winsec
+from . import elevate, marker, task
+
+KEEP_S = 1.0               # s between the Keeper's ticks
+CONTROLLER_STOP_S = 15.0   # s the controller's thread is given to end at the shutdown
+PLAYER_STOP_S = 35.0       # ... the player (agent.children.PLAYER_STOP_S)
+PERCEIVE_STOP_S = 30.0     # ... perceive (agent.children.PERCEIVE_STOP_S)
+THREADS_STOP_S = 2.0       # ... the desktop's thread
+END_SESSION_S = 4.0        # what a fast shutdown fits (WM_ENDSESSION gets about 5 s)
+NORMAL = {"controller": CONTROLLER_STOP_S, "player": PLAYER_STOP_S, "perceive": PERCEIVE_STOP_S,
+          "threads": THREADS_STOP_S}
+FAST = {"controller": 1.0, "player": 2.5, "perceive": 0.0, "threads": 0.25}  # (within END_SESSION_S in all, the
+                                                     # player's last poll's overshoot too; perceive's Job's close kills it)
+AGENT_UP_WAIT_S = 30.0     # s `run` waits for the agent it started to be up
+TASK_WAIT_S = 30.0         # s an unelevated `run --install-task` waits for its elevated self to register it
+LOG_MAX_BYTES = 5 * 1024 * 1024
+NOT_UP = f"the agent hasn't answered in {AGENT_UP_WAIT_S:g} s: see lab/agent.log"
+IDLE_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS = 0x40, 0x4000, 0x20
+CTRL_C_EVENT, CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT = 0, 1, 2, 5, 6
+HANDLER_ROUTINE = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.DWORD)
+
+
+def run_flags(args) -> list[str]:
+    """The flags of `run` that the logon task's fixed arguments don't carry (--no-controller, --map, --hunt, --guard),
+    as an argv: what the elevated relaunch passes on."""
+    flags = []
+    if getattr(args, "no_controller", False):
+        flags.append("--no-controller")
+    if getattr(args, "map", None) is not None:
+        flags += ["--map", str(args.map)]
+    if getattr(args, "hunt", None) is not None:
+        flags += ["--hunt", f"{args.hunt:g}"]
+    if getattr(args, "guard", None) is not None:
+        flags += ["--guard", args.guard]
+    return flags
+
+
+def status_lines(status: dict | None) -> list[str]:
+    """How the agent is, in lines (its crash marker's record: elevate.status_now)."""
+    if not status:
+        return ["the agent: no word of it yet (lab/session.json)"]
+    head = (f"the agent: pid {status.get('pid')}, {status.get('character') or '?'}, "
+            + ("elevated" if status.get("elevated") else "not elevated")
+            + (f", {status['state']}" + (f" ({status['halt']})" if status.get("halt") else "")
+               if status.get("state") else ""))
+    kids = status.get("children") or {}
+    return [head, "its children: " + (", ".join(f"{name} (pid {kid.get('pid')})" for name, kid in kids.items()
+                                               if isinstance(kid, dict)) or "none running")]
+
+
+def cmd_run(args, parts) -> int:
+    """`python -m gamelab run` (see the top); `parts`: gamelab.__main__'s _MainParts, which the agent builds its hunters
+    with."""
+    if sys.platform != "win32":
+        print("the agent runs on Windows alone")
+        return 1
+    from ..localization import service
+    if service.saved():
+        print(f"refused: {service.WHICH}=saved names the perception service on saved frames; the agent is live only")
+        return 1
+    if getattr(args, "install_task", False) or getattr(args, "remove_task", False):
+        return _task(bool(getattr(args, "install_task", False)))
+    if winsec.agent_running():
+        print("an agent runs already:")
+        for line in status_lines(elevate.status_now()):
+            print(f"  {line}")
+        return 0
+    if getattr(args, "foreground", False):
+        if not winsec.is_elevated():
+            print("`run --foreground` runs the agent in this process, which must be elevated: `python -m gamelab run` "
+                  "starts it elevated (one UAC prompt, or the logon task)")
+            return 1
+        return Agent(args, parts).run()
+    flags = run_flags(args)
+    uncarried = elevate.uncarried_env(os.environ)
+    # (a character named, by --character or GAMELAB_CHARACTER set here, isn't the task's: its arguments are fixed)
+    if not flags and not getattr(args, "character", None) and not character.named() and task.installed():
+        rc = task.start()
+        if rc != 0:
+            print(f"the logon task {task.TASK} didn't run (schtasks: {rc})")
+            return 1
+        if uncarried:
+            print("not carried to the agent the logon task starts (set them in your user's environment, or not at "
+                  "all): " + ", ".join(uncarried))
+        print(f"the agent is starting through the logon task {task.TASK} (no prompt); its log: {paths.AGENT_LOG}")
+    else:
+        if uncarried:
+            print("not carried across the UAC prompt (set them in your user's environment, or not at all): "
+                  + ", ".join(uncarried))
+        rc = elevate.relaunch_elevated(["--character", character.active_id(), "run", "--foreground", *flags])
+        if rc <= 32:
+            print(f"couldn't start the agent as administrator: error {rc} "
+                  f"({elevate.SHELL_ERRORS.get(rc, 'see ShellExecute docs')})")
+            return 1
+        print(f"the agent is starting as administrator; its log: {paths.AGENT_LOG}")
+    status = elevate.wait_until_up(AGENT_UP_WAIT_S)
+    if status is None:
+        print(NOT_UP)
+        return 1
+    for line in status_lines(status):
+        print(line)
+    return 0
+
+
+def _task(install: bool) -> int:
+    """`run --install-task` / `--remove-task`: done here when elevated; from an unelevated shell, by this command
+    relaunched elevated for that alone (one prompt), waited for TASK_WAIT_S."""
+    what = "--install-task" if install else "--remove-task"
+    if not winsec.is_elevated():
+        rc = elevate.relaunch_elevated(["run", what])
+        if rc <= 32:
+            print(f"couldn't run `run {what}` as administrator: error {rc} "
+                  f"({elevate.SHELL_ERRORS.get(rc, 'see ShellExecute docs')})")
+            return 1
+        deadline = time.monotonic() + TASK_WAIT_S
+        while time.monotonic() < deadline:
+            if task.installed() is install:
+                print(f"the logon task {task.TASK} " + ("registered" if install else "deleted"))
+                return 0
+            time.sleep(elevate.POLL_S)
+        print(f"the logon task {task.TASK} not " + ("registered" if install else "deleted")
+              + f" in {TASK_WAIT_S:g} s")
+        return 1
+    rc = task.install() if install else task.remove()
+    print(f"the logon task {task.TASK}: " + (("registered" if install else "deleted") if rc == 0 else
+                                            f"schtasks failed ({rc})"))
+    return 0 if rc == 0 else 1
+
+
+def normal_priority(log: Callable[[str], None]) -> None:
+    """This process at normal priority if it's below (a task with Task Scheduler's default priority: its children
+    would inherit it, and perceive runs at normal)."""
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    k32.GetPriorityClass.restype, k32.GetPriorityClass.argtypes = wintypes.DWORD, (wintypes.HANDLE,)
+    k32.SetPriorityClass.restype, k32.SetPriorityClass.argtypes = wintypes.BOOL, (wintypes.HANDLE, wintypes.DWORD)
+    me = k32.GetCurrentProcess()
+    if k32.GetPriorityClass(me) in (IDLE_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS):
+        if k32.SetPriorityClass(me, NORMAL_PRIORITY_CLASS):
+            log("agent: its priority was below normal: set to normal")
+
+
+class Agent:
+    """The agent's process (see the top), for `run`'s `args` and gamelab.__main__'s `parts`. `clock` (monotonic) its
+    shutdown's waits go by. It's the controller's AgentPort too: `restart`, `quit`, `children`, `pid`."""
+
+    def __init__(self, args, parts, *, clock: Callable[[], float] = time.monotonic):
+        self.args, self.parts, self.clock = args, parts, clock
+        self.process_id, self.started = os.getpid(), time.time()
+        self.character: str | None = None
+        self.elevated: bool | None = None
+        self.title = "MapleStory"
+        self.features = None
+        self.controller = None
+        self.keeper = None
+        self.stopping: str | None = None  # why the agent is stopping, once it is
+        self._mutex = None
+        self._stop = threading.Event()   # the main loop's end asked
+        self._done = threading.Event()   # its shutdown over
+        self._why: str | None = None
+        self._fast = False
+        self._shut = False
+        self._lock = threading.Lock()
+        self._log_lock = threading.Lock()
+        self._console = sys.stdout is not None  # (its lines mirrored there too; not under pythonw)
+        self._threads: dict[str, threading.Thread] = {}
+        self._desktop = None
+        self._handler = None
+        self._said: set = set()
+        self._marked = False  # its own fields in the crash marker (only then is its end marked clean)
+        self._stop_known: int | None = None  # lab/STOP's time as it took its mutex, then its own touch's (its Keeper's)
+
+    # --- the controller's AgentPort --------------------------------------------------------------------------------
+
+    def restart(self, child: str, why: str) -> None:
+        if self.keeper is not None:
+            self.keeper.restart(child, why)
+
+    def quit(self, why: str) -> None:
+        self.request_stop(why)
+
+    def children(self) -> dict:
+        return {} if self.keeper is None else self.keeper.snapshot()
+
+    def pid(self, name: str) -> int | None:
+        return None if self.keeper is None else self.keeper.pid(name)
+
+    # --- its life --------------------------------------------------------------------------------------------------
+
+    def run(self) -> int:
+        """Its start, then the Keeper's tick every KEEP_S until its end is asked (Ctrl+C too), then its shutdown. Its
+        exit code: 0, or its start's (another agent: 0; the stack before it, a bad settings file: 1)."""
+        code = self.startup()
+        if code is not None:
+            return code
+        self._console_handler()
+        try:
+            while not self._stop.is_set():
+                try:
+                    if self.keeper.tick(self.clock()):
+                        self._mark_children()
+                except Exception as e:  # (said once a kind: the children are left as they are)
+                    self._say_once(("tick", type(e)), "agent: the Keeper's tick failed: " + _trace(e))
+                self._stop.wait(KEEP_S)
+        except KeyboardInterrupt:
+            self.request_stop("Ctrl+C")
+        finally:
+            with self._lock:
+                why, fast = self._why or "its main loop ended", self._fast
+            self.shutdown(why, fast)
+        return 0
+
+    def startup(self) -> int | None:
+        """Its start (see the top): None once it's up, else its exit code (another agent runs: 0; the stack before it,
+        a bad settings file, a start that failed: 1)."""
+        handle, existed = winsec.create_mutex(winsec.AGENT_MUTEX, winsec.for_user())
+        if existed:
+            self.log("an agent runs already: this one ends")
+            return 0
+        self._mutex = handle
+        try:
+            return self._startup()
+        except Exception as e:
+            self.log("agent: its start failed: " + _trace(e))
+            self.page("MapleStory: the agent didn't start", f"its start failed: {type(e).__name__}: {e}", False)
+            self.shutdown(f"its start failed ({type(e).__name__}: {e})", fast=True)
+            return 1
+
+    def _startup(self) -> int | None:
+        from . import desktop, oldstack
+        from .children import ORDER, stop_time
+        # lab/STOP as it took its mutex, before anything else (winsec.agent_running is true from then on: C27's
+        # `stop-player` falls back to touching STOP while the control pipe isn't served yet): one there now is the
+        # agent before's, not by hand; any time since but its own touch's is by hand (its Keeper holds the player)
+        self._stop_known = stop_time()
+        self._open_log()
+        self.elevated = winsec.is_elevated()
+        try:
+            self.character = character.active_id()
+        except Exception as e:
+            self.character = character.DEFAULT
+            self.log(f"agent: who plays not read ({type(e).__name__}: {e}): {self.character}")
+        self.log(f"agent starting (pid {self.process_id}, {self.character}, "
+                 + ("elevated" if self.elevated else "not elevated") + f", {sys.executable}, {paths.REPO})")
+        try:
+            self.features = settings.ensure(log=lambda line: self.log(f"settings: {line}"))
+        except settings.SettingsError as e:
+            self.log(f"agent: {e}: it doesn't start (mend lab/settings.toml first)")
+            self.page("MapleStory: the agent didn't start", f"{e}: mend lab/settings.toml first", False)
+            self._let_go()
+            return 1
+        normal_priority(self.log)
+        previous = marker.read()
+        found = oldstack.foreign_stack(previous)
+        if found:
+            said = "; ".join(f"{f.what}" + (f" (pid {f.pid})" if f.pid else "") + f": {f.how}" for f in found)
+            self.log(f"agent: the stack before it runs, so it doesn't start: {said}")
+            self.page("MapleStory: the agent didn't start", f"the stack before it runs: {said}", False)
+            self._let_go()
+            return 1
+        if marker.died(previous):
+            self.log(f"agent: the agent before (pid {previous.get('pid')}) ended without its shutdown")
+            if not oldstack.adopt_orphan_player(previous, log=self.log, touch=self._touch_stop):
+                self._keys_after_a_death()
+        # Its own record: none of the agent before's Supervisor's fields (what it did, its map, a hard stop it was in)
+        # kept: its Supervisor writes them at its loop's start.
+        marker.update(pid=self.process_id, created=_created(self.process_id), elevated=self.elevated,
+                      character=self.character, clean=False, children={}, started=self.started, state=None, halt=None,
+                      activity=None, command=None, map=None, t=None)
+        self._marked = True
+        try:
+            self.title = self.parts.setup()[0].game_window_title
+        except Exception as e:
+            self.log(f"agent: config.toml not read ({type(e).__name__}: {e}): the game window's title "
+                     f"{self.title!r}")
+        self.controller = self._make_controller(previous)
+        self.keeper = self._make_keeper()
+        for name in ORDER:
+            self.keeper.start(name)
+        self._mark_children()
+        self._thread("agent-controller", self._control)
+        self._desktop = desktop.SessionWatch(self._notice, self._end_session, self.log)
+        self._thread("agent-desktop", self._desktop.run)
+        return None
+
+    def _keys_after_a_death(self) -> None:
+        """After an agent that died, no player of its left running: the keys let go of (agent.keys), as its player may
+        have ended with some held (killed with the agent, crashed), the Lie Detector's alarm up or not (owner question
+        75: an unclean agent start; [AGT] 7.2: a key or button someone holds then is let go of too, as after the
+        player died), but not if its log says its last player stopped cleanly and none served since
+        (children.none_served_since_a_clean_end: "player stopped", as its leash stops it once the agent's gone, its
+        own `finally` letting go of what it held, with no "player started" after it: only refusals to start, as when
+        the agent before started during a Lie Detector, whose player took no plan, the Keeper's own rule), so what's
+        down is the person's (the mouse button on the test's answer, say)."""
+        from .children import none_served_since_a_clean_end, tail
+        if none_served_since_a_clean_end(tail(paths.PLAYER_LOG)):
+            self.log("agent: the keys not let go of: its player stopped cleanly, and none served since (what's down "
+                     "is the person's)")
+            return
+        from .keys import release_held
+        release_held(self.log)
+
+    def _touch_stop(self) -> None:
+        """lab/STOP touched by the agent itself as it starts (an orphan player's adoption: agent.oldstack), the time
+        its touch gave it then known as its own (`_stop_known`: its Keeper deletes that STOP before its player starts),
+        unless one by hand came since it took its mutex (another time there): that one is left as it is, by hand (it
+        stops the orphan all the same; its Keeper holds the player and tells the controller)."""
+        from .children import stop_time
+        there = stop_time()
+        if there is not None and there != self._stop_known:
+            return
+        paths.STOP.parent.mkdir(parents=True, exist_ok=True)
+        paths.STOP.touch()
+        self._stop_known = stop_time()
+
+    def _make_controller(self, previous):
+        """The controller: the Supervisor's (agent.host.build_controller), or none with --no-controller; lab/settings.toml
+        as it reads it, with `run --guard`'s mode over it (this run only, until `ctl guard` sets one: host.GuardOver)."""
+        from . import host
+        read = host.guard_over(lambda: settings.current(log=lambda line: self.log(f"settings: {line}")),
+                               getattr(self.args, "guard", None))
+        if getattr(self.args, "no_controller", False):
+            return host.NullController(self.log, getattr(self.args, "map", None), read)
+        return host.build_controller(self, read, self.args, self.parts, previous=previous, log=self.log)
+
+    def _make_keeper(self, **fakes):
+        """Its children's Keeper (agent.children), told lab/STOP's time as the agent took its mutex (`_stop_known`, its
+        own touch's since): any other is by hand. `fakes`: its stand-ins (the tests' spawn, release, clock...)."""
+        from .children import Keeper, specs
+        return Keeper(specs(self.features, self.controller.map_id, self.title), self.character, log=self.log,
+                      page=self.page, hard_stop=self.controller.hard_stop, heard_at=self.controller.perception_heard_at,
+                      stop_known=self._stop_known, **fakes)
+
+    def _thread(self, name: str, body: Callable[[], None]) -> threading.Thread:
+        def run():
+            try:
+                body()
+            except BaseException as e:  # (said: the agent goes on without it)
+                self.log(f"agent: its {name} thread failed: " + _trace(e))
+        thread = threading.Thread(target=run, name=name, daemon=True)
+        self._threads[name] = thread
+        thread.start()
+        return thread
+
+    def _control(self) -> None:
+        self.controller.run(self._stop)
+        if not self.stopping:  # (its loop ended by itself: nothing sends a plan from here on)
+            self.log("agent: its controller ended before the agent: nothing sends a plan now")
+
+    def request_stop(self, why: str, fast: bool = False) -> None:
+        """The agent's end asked (from any thread): its main loop ends and runs the shutdown (`fast`: Windows' session
+        ends, the console closes)."""
+        with self._lock:
+            if self._why is None:
+                self._why, self._fast = why, fast
+        self._stop.set()
+
+    def shutdown(self, why: str, fast: bool = False) -> None:
+        """Its shutdown (see the top), once: a second asker waits for the first's to be over (END_SESSION_S at most
+        when `fast`). Each step that fails is said and the rest go on."""
+        with self._lock:
+            busy, self._shut = self._shut, True
+            if not busy:
+                self.stopping = why
+        if busy:
+            self._done.wait(END_SESSION_S if fast else None)
+            return
+        waits = FAST if fast else NORMAL
+        self._stop.set()
+        self.log(f"agent stopping: {why}" + (" (fast)" if fast else ""))
+        try:
+            if self.controller is not None:
+                self._step("the controller's end", lambda: self.controller.shutdown(why))
+                self._join("agent-controller", waits["controller"])
+            if self.keeper is not None:
+                self._step("the player's stop", lambda: self.keeper.stop_player(waits["player"]))
+                self._step("the viewer's stop", self.keeper.stop_viewer)
+                self._step("perceive's stop", lambda: self.keeper.stop_perceive(waits["perceive"]))
+            if self._desktop is not None:
+                self._step("the desktop's end", self._desktop.close)
+            self._join("agent-desktop", waits["threads"])
+            if self.keeper is not None:
+                self._step("its Jobs' close", self.keeper.close)
+            if self._marked:  # (a start that failed before it: the marker before is left as it was, for the next)
+                self._step("the marker", lambda: marker.update(clean=True, children={}))
+        finally:
+            self._let_go()
+            self.log("agent stopped")
+            self._done.set()
+
+    def _step(self, what: str, fn: Callable[[], object]) -> None:
+        try:
+            fn()
+        except Exception as e:
+            self.log(f"agent: {what} failed: {type(e).__name__}: {e}")
+
+    def _join(self, name: str, timeout: float) -> None:
+        thread = self._threads.get(name)
+        if thread is None or thread is threading.current_thread():
+            return
+        thread.join(timeout)
+        if thread.is_alive():
+            self.log(f"agent: its {name} thread hasn't ended in {timeout:g} s (it sends nothing more)")
+
+    def _let_go(self) -> None:
+        """Its mutex let go of (another agent may start)."""
+        handle, self._mutex = self._mutex, None
+        if handle is not None:
+            winsec.close_handle(handle)
+
+    def _end_session(self) -> None:
+        """(the desktop's thread, inside WM_ENDSESSION, which Windows ends the session after) The fast shutdown asked
+        of the main thread, the only one that changes the children (it runs it once its tick is over), and waited for
+        END_SESSION_S, as the console's close is."""
+        self.request_stop("Windows' session is ending", fast=True)
+        self._done.wait(END_SESSION_S)
+
+    def _notice(self, event) -> None:
+        if self.controller is not None:
+            self.controller.notice(event)
+
+    def _console_handler(self) -> None:
+        """With a console (foreground, python.exe): its close, Ctrl+Break, a logoff or shutdown run the fast shutdown,
+        waited for END_SESSION_S; Ctrl+C is Python's own (KeyboardInterrupt in the main loop)."""
+        try:
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.GetConsoleWindow.restype = wintypes.HWND
+            if not k32.GetConsoleWindow():
+                return
+
+            def on_event(kind: int) -> bool:
+                if kind == CTRL_C_EVENT:
+                    return False
+                self.request_stop("the console closed" if kind == CTRL_CLOSE_EVENT else f"console event {kind}",
+                                  fast=True)
+                self._done.wait(END_SESSION_S)
+                return True
+            self._handler = HANDLER_ROUTINE(on_event)
+            k32.SetConsoleCtrlHandler.argtypes = (HANDLER_ROUTINE, wintypes.BOOL)
+            k32.SetConsoleCtrlHandler(self._handler, True)
+        except (OSError, AttributeError) as e:
+            self.log(f"agent: no console handler ({type(e).__name__}: {e})")
+
+    # --- what it says ----------------------------------------------------------------------------------------------
+
+    def _open_log(self) -> None:
+        """lab/agent.log moved to agent.log.1 past LOG_MAX_BYTES (the one before goes); under pythonw (no console)
+        the stack's prints and tracebacks go into it too."""
+        path = paths.AGENT_LOG
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            if path.stat().st_size > LOG_MAX_BYTES:
+                path.replace(path.with_name(path.name + ".1"))
+        except OSError:
+            pass
+        if sys.stdout is None or sys.stderr is None:
+            stream = open(path, "a", encoding="utf-8", buffering=1)  # (kept open for the process's life)
+            sys.stdout = sys.stdout or stream
+            sys.stderr = sys.stderr or stream
+            self._console = False
+
+    def log(self, line: str) -> None:
+        """A line in lab/agent.log, with its time (and on the console in the foreground)."""
+        text = f"{time.strftime('%Y-%m-%d %H:%M:%S')} {line}"
+        with self._log_lock:
+            try:
+                paths.AGENT_LOG.parent.mkdir(parents=True, exist_ok=True)
+                with open(paths.AGENT_LOG, "a", encoding="utf-8") as f:
+                    f.write(text + "\n")
+            except OSError:
+                pass
+        if self._console:
+            try:
+                print(text, flush=True)
+            except (OSError, ValueError, AttributeError):
+                pass
+
+    def _say_once(self, key, line: str) -> None:
+        if key not in self._said:
+            self._said.add(key)
+            self.log(line)
+
+    def page(self, title: str, text: str, critical: bool = False) -> None:
+        """A page of the process's (the Keeper's: "Perception keeps failing"; the stack before it): through the
+        controller's notifier, or the phone (control.notify.phone) with none; said, and a page lost stops nothing."""
+        self.log(f"agent: page: {title}: {text}")
+        try:
+            if self.controller is not None:
+                self.controller.page(title, text, critical)
+            else:
+                from ..control import notify
+                notify.phone(title, text, critical, log=self.log)
+        except Exception as e:
+            self.log(f"agent: page not sent ({type(e).__name__}: {e}): {title}")
+
+    def status(self) -> dict:
+        """The agent now ([AGT] 9.1): itself, its controller's snapshot and its children."""
+        try:
+            controller = None if self.controller is None else self.controller.snapshot()
+        except Exception as e:
+            controller = {"error": f"{type(e).__name__}: {e}"}
+        return {"agent": {"pid": self.process_id, "started": self.started, "elevated": self.elevated,
+                          "character": self.character, "interpreter": sys.executable,
+                          "no_controller": bool(getattr(self.args, "no_controller", False)),
+                          "stopping": self.stopping},
+                "controller": controller, "children": self.children()}
+
+    def _mark_children(self) -> None:
+        try:
+            marker.update(children=self.keeper.pids())
+        except OSError as e:
+            self._say_once(("marker", type(e)), f"agent: the crash marker not written ({type(e).__name__}: {e})")
+
+
+def _created(pid: int) -> int | None:
+    """When Windows says process `pid` started (control.client.started: a pid given again later isn't it)."""
+    from ..control import client
+    return client.started(pid)
+
+
+def _trace(e: BaseException) -> str:
+    return "".join(traceback.format_exception(type(e), e, e.__traceback__)).rstrip()

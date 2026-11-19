@@ -59,6 +59,9 @@ def test_the_template_holds_every_setting_once_with_todays_defaults(tmp_path):
     assert all(getattr(DEFAULT.checks, f.name) is True for f in fields(settings.Checks))
     assert DEFAULT.alerts.to("lie_detector") == ("pc", "phone", "text") and DEFAULT.alerts.truth_booth == ("phone", "text")
     assert DEFAULT.alerts.lie_detector_gone == ("phone",) and DEFAULT.alerts.safety_stop == ("pc", "phone")
+    # The agent's viewer: the mini-map's page on this computer alone, as the user runs it by hand (owner questions
+    # 67, 71)
+    assert DEFAULT.agent == settings.AgentSettings("web", "127.0.0.1", 8765)
     lines = text.splitlines()
     assert 'character = ""                     # "": config.toml\'s [characters] default (the thief). Or thief, ' \
            'magician, an id' in lines
@@ -92,6 +95,10 @@ def test_a_file_names_only_what_it_changes(tmp_path):
     ({"alerts": {"truth_booth": []}}, "[alerts] truth_booth can't be switched off"),
     ({"pet": "on"}, '[pet] must be a table, got "on"'),
     ({"checks": {"loot": "yes"}}, '[checks] loot must be true or false, got "yes"'),
+    ({"agent": {"viewer": "window"}}, '[agent] viewer must be one of web | minimap | off, got "window"'),
+    ({"agent": {"viewer_port": 0}}, "[agent] viewer_port must be a port, 1 to 65535, got 0"),
+    ({"agent": {"viewer_port": 8765.0}}, "[agent] viewer_port must be a port"),
+    ({"agent": {"viewer_host": 127}}, "[agent] viewer_host must be text in quotes, got 127"),
     ({"version": 2}, "version must be 1, got 2"),
     ({"imported": {"written": 1}}, "[imported] written must be text"),
 ])
@@ -413,7 +420,13 @@ def test_the_map_is_the_setting_then_the_last_hunts_then_the_services_else_none(
     lab = tmp_path
     assert settings.map_source(DEFAULT, lab) == (None, "none: [hunt] map is 0, no hunt is recorded and no perception "
                                                        "service names one (set [hunt] map)")  # (owner question 62)
-    (lab / "perceive.json").write_text(json.dumps({"pid": 1, "map": 10000012}), encoding="utf-8")
+    # The perception service's map only when its start map was named: a `perceive` with no --map (the agent's, with
+    # no map resolved) looks at its own default, never a map to fall back on (owner question 62), nor one of a file
+    # from before it said so.
+    for unnamed in ({"map_named": False}, {}):
+        (lab / "perceive.json").write_text(json.dumps({"pid": 1, "map": 10000012, **unnamed}), encoding="utf-8")
+        assert settings.map_source(DEFAULT, lab)[0] is None
+    (lab / "perceive.json").write_text(json.dumps({"pid": 1, "map": 10000012, "map_named": True}), encoding="utf-8")
     assert settings.map_source(DEFAULT, lab) == (10000012, "the perception service's (lab/perceive.json)")
     tele = lab / "telemetry"
     _session(tele, "20261104-000000-hunt-kill.jsonl", map=3, command="hunt-kill", **LIVE)

@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "2e86f85b7bbc66519e9de4f80dd932e2ee0cbd97"
+  "commit": "8e4856358ac16927a170aded325b5668da411c71"
  },
  "config_toml": {
   "capture.fence": true,
@@ -19,6 +19,17 @@
    "name": "GAMELAB_AGENT_CHILD",
    "read_at": [
     "gamelab/winsec.py:359"
+   ]
+  },
+  {
+   "default": null,
+   "fate": "keep (internal)",
+   "kind": "internal",
+   "live": {},
+   "means": "the agent's process handle, inherited by the key player it starts, which its leash waits on (control.player._leash); set, the player keeps a lab/STOP it finds as it starts (the agent deleted the one before)",
+   "name": "GAMELAB_AGENT_HANDLE",
+   "read_at": [
+    "gamelab/control/player.py:1701"
    ]
   },
   {
@@ -241,7 +252,7 @@
    "means": "the handle of an event the agent hands the perceive it starts, which stops on it as on Ctrl+C (localization.service.stop_on_event)",
    "name": "GAMELAB_STOP_EVENT",
    "read_at": [
-    "gamelab/__main__.py:2657"
+    "gamelab/__main__.py:2681"
    ]
   },
   {
@@ -2020,7 +2031,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/control/player.py:100",
+   "at": "gamelab/control/player.py:109",
    "category": "tests",
    "default": true,
    "freeze": "yes",
