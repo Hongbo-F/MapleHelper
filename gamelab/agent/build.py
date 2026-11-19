@@ -13,6 +13,14 @@ import random
 from dataclasses import dataclass
 from typing import Protocol
 
+from ..behavior import hunt as _hunt
+from ..motion import route as _route
+
+# The route's ways and the grounds' tie the process has of its own (route.ROUTES, behavior.hunt.GROUND_TIE as they
+# are when this is first imported, before any session's): a session whose policy names none hunts with these, so a
+# session's `--ways` or `--ground-tie` never carries into the next (the agent's process runs one after another)
+OWN_WAYS, OWN_GROUND_TIE = _route.ROUTES, _hunt.GROUND_TIE
+
 
 class Parts(Protocol):
     """What a hunter is built with, live (gamelab.__main__'s _MainParts): `setup()` (her config, as her_setup gives it:
@@ -177,16 +185,13 @@ def hunt_stack(policy, parts: Parts, log=None, *, perception_kw: dict | None = N
     """A hunt session's stack (agent.session.HuntSession's build), as `tour --loop` made it: her hunter for the
     policy's map as a command that hunts (hunter_for: its low HP, potion HP and attack the policy's), a fighting
     navigator and the tour, both with the policy's seed (the route choices too, as the simulator does), the tour's
-    kinds worth hunting the policy's (None: the tour's own), and the route's ways and the grounds' tie the policy's when
-    it gives them (`tour --ways`, `--ground-tie`: route.ROUTES and behavior.hunt.GROUND_TIE, set for the process, as
-    those flags set them). `log`: the tour's (None: `parts.log`). (hunter, nav, tour)."""
-    from ..behavior import hunt
+    kinds worth hunting the policy's (None: the tour's own), and the route's ways and the grounds' tie the policy's,
+    or the process's own when it gives none (OWN_WAYS, OWN_GROUND_TIE: `tour --ways`, `--ground-tie`, route.ROUTES and
+    behavior.hunt.GROUND_TIE, are set for the process as those flags set them, so each session sets both, and one's
+    never carries into the next). `log`: the tour's (None: `parts.log`). (hunter, nav, tour)."""
     from ..behavior.tour import Tour
-    if policy.ways is not None:
-        from ..motion import route
-        route.ROUTES = policy.ways
-    if policy.ground_tie is not None:
-        hunt.GROUND_TIE = policy.ground_tie
+    _route.ROUTES = OWN_WAYS if policy.ways is None else policy.ways
+    _hunt.GROUND_TIE = OWN_GROUND_TIE if policy.ground_tie is None else policy.ground_tie
     hunter = hunter_for(BuildArgs.hunt(policy), parts, low_hp=policy.low_hp, potion_hp=policy.potion_hp,
                         attack=policy.attack, perception_kw=perception_kw)
     nav = hunter.navigator(fighting=True, rng=random.Random(policy.seed))

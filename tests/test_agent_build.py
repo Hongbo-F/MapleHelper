@@ -192,3 +192,24 @@ def test_hunt_stack_is_tour_loops_stack_for_the_policy(monkeypatch):
     assert nav.fighting and nav.rng.random() == random.Random(7).random() and t.h is hunter and t.nav is nav
     assert t.rng.random() == random.Random(7).random() and t.log == parts.log
     assert t.worth == {"green-mushroom"} and route.ROUTES == 3 and hunt.GROUND_TIE == 0.2
+
+
+def test_a_sessions_ways_and_ground_tie_never_carry_into_the_next(monkeypatch):
+    """route.ROUTES and behavior.hunt.GROUND_TIE are the process's: each session's stack sets both, the policy's, or
+    the process's own when it names none (OWN_WAYS, OWN_GROUND_TIE: the modules' own, as they were before any
+    session's), so in the agent's long-lived process a hunt that names none after one that did (`ctl hunt --ways 3
+    --ground-tie 0.2`, then `ctl hunt`) hunts as the process does. (They stayed the first one's for every hunt after
+    it.)"""
+    from gamelab.behavior import hunt, tour
+    from gamelab.motion import route
+    monkeypatch.setattr(route, "ROUTES", route.ROUTES)  # (put back after: hunt_stack sets them for the process)
+    monkeypatch.setattr(hunt, "GROUND_TIE", hunt.GROUND_TIE)
+    _fakes(monkeypatch, [])
+    monkeypatch.setattr(tour, "Tour", lambda hunter, nav, log, rng: SimpleNamespace(worth=None))
+    assert (build.OWN_WAYS, build.OWN_GROUND_TIE) == (1, 0.0)  # (the modules' own)
+    build.hunt_stack(HuntPolicy(10002073, 20.0, ways=3, ground_tie=0.2), Parts())
+    assert (route.ROUTES, hunt.GROUND_TIE) == (3, 0.2)
+    build.hunt_stack(HuntPolicy(10002073, 20.0), Parts())
+    assert (route.ROUTES, hunt.GROUND_TIE) == (1, 0.0)
+    build.hunt_stack(HuntPolicy(10002073, 20.0, ground_tie=0.1), Parts())
+    assert (route.ROUTES, hunt.GROUND_TIE) == (1, 0.1)

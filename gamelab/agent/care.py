@@ -21,12 +21,14 @@ stop come between that ask and the plan's write has the plan refused by the gate
   there), whether she's known parked the Supervisor's last outcome, and its park the Supervisor's (`request_park`,
   made after the tick, in-process, on her idle hunter: under a second, where `nav --park --tell` took about 6 s to
   start), its page the critical phone push "Parking her" (owner question 53) and how each of its parks came out
-  pushed after it as `--tell` did ("She's parked", "She can't park"; nothing for one stopped by hand). No pass with
-  no game window (owner question 60: a closed game can't touch her, and a park wanted stays wanted), nor with the
-  client unfit to read (`calibrated` given). Her input (the game in front, Windows' last input, the player's keys) is
-  looked at every tick whatever the state and the mode (`drain`), so whether someone plays her (its passes' check,
-  and the Supervisor's `by_hand` before a retreat of its own from the Lie Detector) goes by all of it: the person come
-  to the game to answer a Lie Detector while it was halted, their keys before a food the player played.
+  pushed after it as `--tell` did ("She's parked", "She can't park"; nothing for one stopped by hand, nor for one
+  the Lie Detector's alarm ended or blocked). No pass with no game window (owner question 60: a closed game can't
+  touch her, and a park wanted stays wanted), nor with the client unfit to read (`calibrated` given). Her input (the
+  game in front, Windows' last input, the player's keys) is looked at every tick whatever the state and the mode
+  (`drain`), so whether someone plays her (its passes' check, and the Supervisor's `by_hand` before a retreat of its
+  own from the Lie Detector) goes by all of it: the person come to the game to answer a Lie Detector while it was
+  halted, their keys before a food the player played. Not looked at all along lately (an activity ran meanwhile), or
+  not told by Windows, `by_hand` can't say nobody plays her (not known: no retreat).
 - PetFeature: the one PetCare (behavior.pet), shared by the idle tick and every hunter the agent builds (`share_pet`, as
   the simulator shares its own), so pet.json has one writer: every PET_EVERY_S her keys followed (`follow_keys`), then
   her pet tended as [pet] has it (with the game away its time not counted; back, `back`), a food the player refuses
@@ -47,7 +49,7 @@ from collections.abc import Callable
 
 from .. import settings as settings_file
 from .. import telemetry, window
-from ..behavior.guard import ALERT, OFF, ON, STATE_AGE_S, Guard, Pass
+from ..behavior.guard import ALERT, BACK_S, OFF, ON, STATE_AGE_S, Guard, Pass
 from ..behavior.pet import WAIT_POLL_S, PetCare, PetWait, due_to_feed
 from ..behavior.vitals import Vitals
 from ..control import client, window_size
@@ -59,9 +61,14 @@ GUARD_TICK_S = 0.5  # s between the guard's passes in the agent (its own until t
                     # 0.5 too: two passes under the stop rule are 0.5-1.0 s, where the pet host's 1.0 s made 1-2 s)
 PET_EVERY_S = 60.0  # s between her pet's tends between hunts (`pet --every 1`'s minute)
 STATES_KEPT = 300   # states the VitalsTap holds between two drains at most (20 s at 15 a second)
-# s within which her input was last looked at (`drain`: every Supervisor tick, 0.25 s) for the guard's check that
-# someone plays her to answer; older (an activity ran meanwhile, a park, a hunt: nothing looks at it then), not known
+# The guard's check that someone plays her says nobody does only on her input looked at all along (`drain`: every
+# Supervisor tick, 0.25 s), each look within HANDS_FRESH_S of the one before, for HANDS_KNOWN_S at least; a longer gap
+# (an activity ran meanwhile, a park, a hunt, her pet's food: nothing looks at it then) starts the looks afresh, and
+# till then it's not known: one look after it can't tell when the game came to the front, nor see the keys the
+# player's have hidden (Windows' last input is anyone's; theirs within guard.KEY_SLACK_S of its last plan's
+# whole-second stamp aren't told from its own), so as after the game's return (guard.BACK_S)
 HANDS_FRESH_S = 1.0
+HANDS_KNOWN_S = BACK_S
 GUARD_BY = "the guard"  # whom the guard's parks are for (Supervisor.request_park's `by`, Outcome.by)
 CANCELLED = ("cancelled", "blocked: cancelled")  # how a park stopped by hand came out (its cancel: `ctl stop`, a hunt
                                                  # asked for, the hard stop, the agent's end): nothing pushed for it
@@ -273,19 +280,19 @@ class GuardFeature:
                            note_done=self._note_done, keep=False)
         self.pass_ = Pass(self.guard, self._latest, self._low, self.title, self.vitals, mode=self._mode,
                           note=self._note, busy=self._busy, parked=self._parked, feed_vitals=False)
-        self._looked_at = float("-inf")  # when her input was last looked at for them (the Supervisor's monotonic)
+        self._looked_at = float("-inf")  # when her input was last looked at for them (the Supervisor's monotonic) ...
+        self._since = float("inf")       # ... and since when it's been looked at all along (`_look`)
 
     # --- what the Supervisor calls ----------------------------------------------------------------------------------
 
     def drain(self) -> None:
         """(the Supervisor's, at every tick in every state, halted too, and at every look at the alarm while a hunt
-        waits on it) Her input looked at (Pass.hands: the game in front and since when, Windows' last input and
-        whether it was the player's keys; nothing sent), whatever the guard's mode and whether a pass is made, so its
-        check that someone plays her goes by all of it, not one look as it's asked: the person come to the game while
-        the Lie Detector's alarm was up (their clicks answering it more than BACK_S after), their keys before a food
-        the player played since (its keys hide what came before them)."""
-        self._looked_at = self.supervisor.ports.clock.monotonic()
-        self.pass_.hands(self.clock())
+        waits on it) Her input looked at (`_look`, Pass.hands: the game in front and since when, Windows' last input
+        and whether it was the player's keys; nothing sent), whatever the guard's mode and whether a pass is made, so
+        its check that someone plays her goes by all of it, not one look as it's asked: the person come to the game
+        while the Lie Detector's alarm was up (their clicks answering it more than BACK_S after), their keys before a
+        food the player played since (its keys hide what came before them)."""
+        self._look(self.supervisor.ports.clock.monotonic())
 
     def tick(self, now: float) -> None:
         """A pass every GUARD_TICK_S (the Supervisor's `now`): none with no game window, or with the client unfit to
@@ -328,8 +335,13 @@ class GuardFeature:
         """How a retreat or a park came out (the Supervisor's `outcome`, for `by`; every one, its last_outcome and
         wanted park the passes' to read): one of the guard's own pushed as `nav --park --tell` did, "She's parked"
         (regular) on a safe place, else "She can't park" (critical, with how it came out); nothing for one stopped by
-        hand (CANCELLED)."""
+        hand (CANCELLED), nor for one that came out with the Lie Detector's alarm up (it ended her park at her next
+        look or plan, or blocked it: her retreat from it is the Supervisor's next, and `--tell` pushed nothing then
+        either, the alarm raised out of its park before its push), said in the log."""
         if by != GUARD_BY or outcome is None or outcome.outcome in CANCELLED:
+            return
+        if self._alarm_up():
+            self.log(f"guard: its park came out with the Lie Detector's alarm up, nothing pushed: {outcome.said()}")
             return
         safe = outcome.there and outcome.place is not None and NO_SAFE_PLACE not in outcome.place.why
         title, said = ("She's parked" if safe else "She can't park"), outcome.said()
@@ -341,14 +353,31 @@ class GuardFeature:
         """Whether someone plays her now, by the guard's check (Pass.hands: input later than the player's own keys, the
         game in front, within HAND_S), on her input as it was looked at all along (`drain`), whatever the guard's mode:
         the Supervisor's `by_hand`, before a retreat of its own from the Lie Detector. None, not known (no retreat
-        then: fail closed), when it wasn't looked at in the HANDS_FRESH_S before (an activity ran meanwhile, a park, a
-        hunt) and doesn't show someone playing now: one look can't tell when the game came to the front, nor see keys
-        the player's have hidden since."""
+        then: fail closed), unless it shows someone playing now, when it hasn't been looked at all along for
+        HANDS_KNOWN_S (each look within HANDS_FRESH_S of the one before: a gap, an activity meanwhile, a park, a hunt,
+        starts them afresh, this tick's look and its own as it's asked among them), or Windows wouldn't tell her input
+        at this look (Pass.hands' None): one look can't tell when the game came to the front, nor see keys the
+        player's have hidden."""
         now = self.supervisor.ports.clock.monotonic()
-        fresh, self._looked_at = now - self._looked_at <= HANDS_FRESH_S, now
-        if self.pass_.hands(self.clock()):
+        played = self._look(now)
+        if played:
             return True
-        return False if fresh else None
+        return None if played is None or now - self._since < HANDS_KNOWN_S else False
+
+    def _look(self, now: float) -> bool | None:
+        """Her input looked at now (Pass.hands; `now` the Supervisor's monotonic), the looks afresh from it after a gap
+        over HANDS_FRESH_S (`_since`): whether someone plays her (None: Windows wouldn't tell)."""
+        if now - self._looked_at > HANDS_FRESH_S:
+            self._since = now
+        self._looked_at = now
+        return self.pass_.hands(self.clock())
+
+    def _alarm_up(self) -> bool:
+        """Whether the Lie Detector's alarm is up now (the Supervisor's ports; one that can't be read: not up)."""
+        try:
+            return self.supervisor.ports.alarm.info() is not None
+        except Exception:
+            return False
 
     def status(self) -> dict:
         """The guard now, for `ctl status`: its mode, its episode (pending, parks made, alerts told), the park wanted,

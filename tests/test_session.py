@@ -153,6 +153,18 @@ def went(monkeypatch):
     return terms
 
 
+def test_a_policys_attack_is_choice_unless_it_names_one_as_her_hunts_today():
+    """A HuntPolicy that names no attack hunts with the attack choice (behavior.attacks: Lucky Seven, the regular
+    attack to finish a monster and with her MP under a cast), as her hunts do today: `tour --loop`'s --attack, which
+    C29 forwards to `ctl hunt` only when it's given, and lab/settings.toml's [hunt] attack, which `ctl hunt` takes
+    without one, both "choice". (It was "regular": the regular attack alone.)"""
+    from gamelab import __main__ as cli
+    from gamelab import settings
+    assert HuntPolicy(10002073).attack == "choice"
+    assert cli.build_parser().parse_args(["tour", "--loop"]).attack == settings.DEFAULT.hunt.attack == "choice"
+    assert HuntPolicy(10002073, attack="regular").attack == "regular"
+
+
 def test_the_hunter_nav_and_tour_are_built_once(monkeypatch, went):
     """A session's stack is built at its start, once: the segment after an answered Lie Detector has the same hunter,
     navigator and tour; a second start is refused; the hunter's stop is the session's."""

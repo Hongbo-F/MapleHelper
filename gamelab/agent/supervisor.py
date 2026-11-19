@@ -144,7 +144,8 @@ STOPPED_NOW = "stopped now"  # (a hard stop: Stop.ask(now=True)) its session's e
 # Each stop's page's kind of alert (gamelab.settings.Alerts, [alerts]), by its telemetry event; any other stop's is
 # "hunt_stop" (out of darts, out of MP, too strong, her HP number not read)
 ALERT_OF = {"safety_stop": "safety_stop", "key_check_stop": "key_check", "stat_window_stop": "stat_window"}
-LIE_DETECTOR_BY = "the Lie Detector"  # for whom a retreat from the Lie Detector was (Outcome.by, WantedPark.by)
+LIE_DETECTOR_BY = "the Lie Detector"  # for whom a retreat from the Lie Detector was (Outcome.by); the park wanted
+                                      # after it is by LIE_DETECTOR_WANTED, as after its clear (one spelling a cause)
 # --- the agent's loop's ---
 STOP_SAY_S = 300.0  # s a stop's or a park's reply waits at most for her park to end (behavior.guard's `gamelab stop`)
 REPLY_S = 60.0      # s any other command's reply is waited for at most (a hunt's start builds her stack: about 6 s)
@@ -157,7 +158,10 @@ CTL_STOP_NOW = "ctl stop --now"  # who asked a hard stop that names nobody else
 FAILURE_BY = "the hunt's failure"  # for whom the park after a hunt that failed is (Outcome.by)
 IDLE_RECORD, PARK_RECORD = "pet", "nav-park"  # the telemetry names of an idle stretch and of a park of the agent's own
 RETREAT_NAME = "retreat"  # the activity name of a retreat from the Lie Detector with no hunt running
-ALARM_UP = "the Lie Detector alarm is up: nothing moves her"  # (HALTED(LIE_DETECTOR)) why, in words
+ALARM_UP = "the Lie Detector alarm is up: nothing moves her"  # (HALTED(LIE_DETECTOR)) why, in words; and once its
+# alarm has cleared, while the agent waits before it goes on (RESUME_SETTLE_S, a test never seen in its cycle:
+# `_cleared`)
+ALARM_CLEARED = "the Lie Detector's alarm has cleared: nothing moves her until the agent goes on, shortly"
 BY_HAND = "stopped by hand: `ctl resume` first"  # (HALTED(STOPPED)) what a hunt or a park asked for is told
 WITHDRAWN = "the hunt asked for while the game was away withdrawn"  # (by a `ctl stop` or `ctl park` since) its reply's
 # (owner question 63) IDLE with no map to watch between hunts: why, in words (the status's, the snapshot's)
@@ -588,8 +592,9 @@ class Supervisor:
 
     def _came_out(self, outcome: Outcome, by: str, urgent: bool = False) -> None:
         """How her retreat came out (`outcome`), for whom (`by`): `done.retreat`, `last_outcome` with its wall time
-        (the ports' clock), a WantedPark unless she's there (none then; `urgent` after a failure), `on_outcome` told,
-        and the features' `parked` (the guard's: how its own parks came out, pushed)."""
+        (the ports' clock), a WantedPark unless she's there (none then; `urgent` after a failure; for whom it was,
+        the Lie Detector's by LIE_DETECTOR_WANTED as after its clear), `on_outcome` told, and the features' `parked`
+        (the guard's: how its own parks came out, pushed)."""
         now = self.ports.clock.time()
         if self.done is None:
             self.done = Done()
@@ -597,7 +602,8 @@ class Supervisor:
         if outcome.retreat is not None:
             self.done.made.append((by, outcome.retreat))
         self.last_outcome = dataclasses.replace(outcome, t=now, by=by)
-        self.wanted_park = None if outcome.there else WantedPark(outcome.said(), urgent, now, by)
+        wanted_by = LIE_DETECTOR_WANTED if by == LIE_DETECTOR_BY else by
+        self.wanted_park = None if outcome.there else WantedPark(outcome.said(), urgent, now, wanted_by)
         if self.on_outcome is not None:
             self.on_outcome(self.last_outcome, by)
         self._hook("parked", self.last_outcome, by)
@@ -1251,6 +1257,8 @@ class Supervisor:
             return
         if info is None:
             return self._cleared()
+        if self._cleared_at is not None:  # (up again in its settle: its words the alarm's again)
+            self._to(State.HALTED, Halt.LIE_DETECTOR, why=ALARM_UP)
         self._cycle_info, self._cleared_at = info, None
         if TRUTH_BOOTH in (info.get("forms") or ()):
             self._to(State.HALTED, Halt.TRUTH_BOOTH, why="the Truth Booth: clear the alarm, then `ctl resume --map M`")
@@ -1262,12 +1270,14 @@ class Supervisor:
         seen in the cycle may be over (`_unseen_until`, owner question 36), no park of the agent's own (the person has
         just answered the test at the keyboard): a park wanted for the guard (AFTER_LIE_DETECTOR, by
         LIE_DETECTOR_WANTED) unless her retreat in that cycle got her there, or none after a session left unanswered
-        (she may not be where she was); then IDLE or WAITING."""
+        (she may not be where she was); then IDLE or WAITING. Meanwhile its words say so (ALARM_CLEARED: the status's,
+        and what a hunt or a park asked for is told), not that the alarm is up."""
         clock = self.ports.clock
         now = clock.monotonic()
         if self._cleared_at is None:
             self._cleared_at = now
             self.log("agent: the Lie Detector's alarm cleared")
+            self._to(State.HALTED, Halt.LIE_DETECTOR, why=ALARM_CLEARED)
         unseen = _unseen_until(self._cycle_info, self._cycle_began)
         if now - self._cleared_at < RESUME_SETTLE_S or (unseen is not None and clock.time() < unseen):
             return
@@ -1313,7 +1323,8 @@ class Supervisor:
 
     def _why_no_retreat(self) -> str | None:
         """Why her retreat from the Lie Detector with no hunt running isn't made (None: it is): `by_hand` not given,
-        failing or answering None (not known) counts as someone playing her (fail closed: nothing sent)."""
+        failing or answering None (not known: her input not looked at all along lately, or not told by Windows)
+        counts as someone playing her (fail closed: nothing sent)."""
         if self.hunter is None:
             return "no idle hunter to drive her with"
         if self.by_hand is None:
@@ -1323,7 +1334,7 @@ class Supervisor:
         except Exception as e:
             return f"whether someone's playing her isn't known ({type(e).__name__}: {e})"
         if played is None:
-            return "whether someone's playing her isn't known (her input not looked at lately)"
+            return "whether someone's playing her isn't known (her input not looked at all along lately, or not told)"
         if played:
             return "someone's playing her"
         front = self.ports.window.in_front()
@@ -1538,19 +1549,33 @@ class Supervisor:
         """A park asked for (request_park) made now if the agent is IDLE; else none is made (WAITING: with no idle
         hunter built, the desktop locked), said, and how it came out told as for a park with no idle hunter: not
         parked, blocked by what the agent waits for, for whom asked (`_came_out`: last_outcome, a park still wanted,
-        the guard's "She can't park" at once, where it was told nothing until its parks were spent)."""
+        the guard's "She can't park" at once, where it was told nothing until its parks were spent, as `nav --park
+        --tell` told a park it had nothing to drive her with). A park asked for that sent nothing (blocked, that way or
+        IDLE) leaves the park wanted it was asked on as it was (a crash's still urgent, for whom it was), but for one
+        stopped by hand (`_park_stopped`): a `ctl stop` landed as it began, or as its end waited for its pages, stood
+        the guard down (`on_stood_down`: the park wanted dropped, none made again on what set it off), and a hunt asked
+        for goes next."""
         with self._lock:
             by, self._park_wanted = self._park_wanted, None
         if by is None:
             return
+        wanted = self.wanted_park
         if self.state is not State.IDLE:
             said = self._state_text()
             self.log(f"agent: the park {by} asked for not made ({said})")
             self.done = Done()
             self._came_out(Outcome(False, None, f"blocked: {said}", 0.0), by)
-            return
-        self._park_now(by)
+            return self._keep_wanted(wanted)
+        out = self._park_now(by)
+        if (out is not None and out.retreat is None and out.outcome.startswith("blocked")
+                and self._park_stopped is None):
+            self._keep_wanted(wanted)
         self._go_on()
+
+    def _keep_wanted(self, wanted: WantedPark | None) -> None:
+        """(a park asked for that sent nothing) The park wanted it was asked on, if there was one, wanted as it was."""
+        if wanted is not None:
+            self.wanted_park = wanted
 
     # --- the loop's commands ------------------------------------------------------------------------------------
 
@@ -1566,10 +1591,11 @@ class Supervisor:
             self._on_resume(ticket)
 
     def _halt_refusal(self) -> str | None:
-        """Why HALTED refuses a hunt or a park (None: an error's halt, which takes them)."""
+        """Why HALTED refuses a hunt or a park (None: an error's halt, which takes them); on the Lie Detector, once its
+        alarm has cleared and the agent waits before it goes on (`_cleared`), that (ALARM_CLEARED)."""
         if self.state is not State.HALTED or self.halt is Halt.ERROR:
             return None
-        return {Halt.STOPPED: BY_HAND, Halt.LIE_DETECTOR: ALARM_UP,
+        return {Halt.STOPPED: BY_HAND, Halt.LIE_DETECTOR: ALARM_UP if self._cleared_at is None else ALARM_CLEARED,
                 Halt.TRUTH_BOOTH: "the Truth Booth: clear the alarm, then `ctl resume --map M`"}[self.halt]
 
     def _on_hunt(self, ticket: Ticket) -> None:
@@ -1596,7 +1622,8 @@ class Supervisor:
             self.wanted_park = WantedPark(f"`{by}` with no hunt running ({self.why})", False, clock.time(), by)
             return ticket.answer(self._withdrawing(Reply(True, f"no hunt is running; {self.why}: a park wanted, the "
                                                                "guard's once it's back")))
-        said = {Halt.LIE_DETECTOR: "no hunt is running, and with the Lie Detector alarm up nothing moves her",
+        said = {Halt.LIE_DETECTOR: "no hunt is running, and with the Lie Detector alarm up nothing moves her"
+                if self._cleared_at is None else f"no hunt is running; {ALARM_CLEARED}",
                 Halt.TRUTH_BOOTH: "halted on the Truth Booth: nothing moves her",
                 Halt.ERROR: "halted on an error: nothing moves her (`ctl resume` first)",
                 Halt.STOPPED: "stopped already: nothing is sent until `ctl resume`"}.get(self.halt, self._state_text())
@@ -1632,7 +1659,9 @@ class Supervisor:
             return ticket.answer(Reply(map_id is None, f"nothing to resume ({self._state_text()})"
                                        + ("" if map_id is None else ": the map between hunts is [hunt] map's")))
         if self.halt is Halt.LIE_DETECTOR:
-            return ticket.answer(Reply(False, "the Lie Detector alarm is up: it goes on by itself once it's cleared"))
+            return ticket.answer(Reply(False, "the Lie Detector alarm is up: it goes on by itself once it's cleared"
+                                       if self._cleared_at is None else
+                                       "the Lie Detector's alarm has cleared: it goes on by itself, shortly"))
         if self.halt is Halt.TRUTH_BOOTH and self.ports.alarm.info() is not None:
             return ticket.answer(Reply(False, "the Truth Booth's alarm is still up: clear it first "
                                               "(`python -m gamelab clear-alarm`)"))
@@ -1741,7 +1770,7 @@ class Supervisor:
         self._no_park_after = False
         self._cycle_info, self._cycle_began, self._cycle_outcome = info, began, self.last_outcome
         self._cleared_at = cleared
-        self._to(State.HALTED, Halt.LIE_DETECTOR, why=ALARM_UP)
+        self._to(State.HALTED, Halt.LIE_DETECTOR, why=ALARM_CLEARED)
         return True
 
     def _cycle(self, info: dict, outcome: Outcome | None) -> None:

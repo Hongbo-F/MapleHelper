@@ -960,7 +960,13 @@ def _dropped(conn, timeout: float = 10.0) -> bool:
 
 
 def test_the_service_loads_every_message_a_client_sends_and_drops_one_that_carries_a_class(tmp_path, monkeypatch):
+    """Every message a command sends loads through `inbound` as it was sent; one that carries a class (not Asks) or is
+    too long drops its client, nothing of it run, the service serving on; and a Service made with an SDDL (perceive's,
+    winsec.for_user) has it on its pipe (winsec.SecureListener's instances) and on both its rings (the looks' and the
+    full frames' sections, as a command opens them)."""
     from gamelab.perception.framecheck import BadLook
+
+    from test_winsec import _for_user_only, section_security
     # What a command sends, as its ServiceClient sends it (multiprocessing's pickles, down a pipe pair here): its hello,
     # an ask, her throws (with her aim, and without), full asks (at any size, and not), status, bye. Each loads through
     # `inbound` as it was sent.
@@ -1014,6 +1020,9 @@ def test_the_service_loads_every_message_a_client_sends_and_drops_one_that_carri
             bad.close()
         assert ran == [] and serving.is_alive() and watch.alive and watch.wait_frame(5.0)
         assert [h.name for h in svc.attached()] == ["watch"] and svc.counts["connected"] == 3
+        _for_user_only(winsec.security_of(svc._listener._listener._handle_queue[0]))  # (its pipe's next instance)
+        for ring in (svc.ring, svc.full_ring):
+            _for_user_only(section_security(ring.name))
     finally:
         watch.close()
         svc.stop()
@@ -1075,6 +1084,55 @@ def test_a_client_refuses_a_server_that_isnt_the_expected_pid(tmp_path, monkeypa
         listener.close()
 
 
+def test_a_server_pid_that_fails_once_is_tried_again_and_the_client_attaches(tmp_path):
+    """The agent's client asks `server_pid` (its Keeper's perceive) as it connects: one that raises (no perceive in
+    the Keeper's table for a moment) counts as not its server, said, the connection closed, and its thread goes on,
+    trying again every RECONNECT_S: its next try attaches. (The thread ended on it for good: no reconnect, `alive`
+    never true.) Pipes and events the test's own; the client closed and its thread joined whatever it finds."""
+    address = rf"\\.\pipe\gamelab-perceive-test-{os.getpid()}-pid-fails-{time.monotonic_ns()}"
+    key = os.urandom(32)
+    info = tmp_path / "perceive.json"
+    service.write_info(info, {"pid": os.getpid(), "address": address, "authkey": key.hex()})
+    listener = multiprocessing.connection.Listener(address, family="AF_PIPE", authkey=key)
+    accepted, asked, said = [], [], []
+
+    def accept() -> None:
+        for _ in range(3):
+            try:
+                accepted.append(listener.accept())
+            except (EOFError, OSError, multiprocessing.AuthenticationError):
+                pass
+    serving = threading.Thread(target=accept, daemon=True)
+    serving.start()
+
+    def server_pid():
+        asked.append(time.monotonic())
+        if len(asked) == 1:
+            raise KeyError("perceive")
+        return os.getpid()
+    c = ServiceClient("tour", acts=True, throws=True, map_id=2, address=address, info=info, ensure=None,
+                      log=said.append, server_pid=server_pid)
+    try:
+        deadline = time.monotonic() + 10 * service.RECONNECT_S
+        while c.connects == 0 and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert c.connects == 1 and c._thread.is_alive() and len(asked) == 2
+        assert asked[1] - asked[0] >= service.RECONNECT_S * 0.9
+        assert said == ["perception: the pipe's server can't be checked (KeyError: 'perceive'): not attached"]
+    finally:
+        c.close()
+        c._thread.join(10.0)
+        try:  # (the accepting thread let go of: it waits for one more client)
+            multiprocessing.connection.Client(address, family="AF_PIPE", authkey=key).close()
+        except (OSError, EOFError, multiprocessing.AuthenticationError):
+            pass
+        serving.join(10.0)
+        for conn in accepted:
+            conn.close()
+        listener.close()
+    assert not c._thread.is_alive()
+
+
 def test_a_clients_heard_moves_with_every_message():
     """`heard`: when the client last heard from the service (time.monotonic), at each message whatever it is (the
     agent kills a perceive it hasn't heard from in 90 s); None until the first."""
@@ -1132,11 +1190,13 @@ def test_the_stop_event_ends_serve_through_close():
                                       f"it would without it"]
 
 
-def test_perceive_secures_its_pipe_rings_and_mutex_and_stops_on_the_agents_event(tmp_path, monkeypatch):
-    """`perceive` makes its mutex, pipe and rings for this user, SYSTEM and the administrators alone at a Medium label
-    (winsec.for_user, the plan's S1); with GAMELAB_STOP_EVENT (the agent's), it stops once that event is set
-    (service.stop_on_event, started before it serves); without it, nothing waits for one, and with one that isn't a
-    handle, it's said."""
+def test_perceive_hands_its_sddl_to_its_mutex_and_service_and_stops_on_the_agents_event(tmp_path, monkeypatch):
+    """`perceive` asks for its mutex, pipe and rings for this user, SYSTEM and the administrators alone at a Medium
+    label (winsec.for_user, the plan's S1): it hands that SDDL to only_one and to its Service (a fake here: that a
+    Service given it secures its pipe and rings is the real Service's test above,
+    test_the_service_loads_every_message_a_client_sends_and_drops_one_that_carries_a_class); with GAMELAB_STOP_EVENT
+    (the agent's), it stops once that event is set (service.stop_on_event, started before it serves); without it,
+    nothing waits for one, and with one that isn't a handle, it's said."""
     from PIL import Image
 
     from gamelab import __main__ as cli

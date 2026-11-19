@@ -48,9 +48,10 @@ Input: Windows' last input (window.last_input_age) moves with the player's injec
 at the median, 500 updates a minute, in a hunt on 2026-11-05), so what counts is input later than the player's last key
 (its log's last line, `player_last_key`), looked at each pass and remembered for HAND_S (the pet's food tap moves it too,
 and would hide a key pressed before it), with the game in front, and more than BACK_S after the game came back (the click
-or Alt+Tab that brought it isn't playing her). Chrome Remote Desktop's host injects its keys the same way from the console
-session (remoting_desktop.exe there, session 1, as the game and the player; read off the process list, not tried: the
-README's live check does)."""
+or Alt+Tab that brought it isn't playing her). A look Windows won't answer (GetLastInputInfo failing) tells nothing of
+her input: no park at that pass (`held`), and whether someone plays her isn't known (Pass.hands: None). Chrome Remote
+Desktop's host injects its keys the same way from the console session (remoting_desktop.exe there, session 1, as the
+game and the player; read off the process list, not tried: the README's live check does)."""
 
 import json
 import os
@@ -138,7 +139,7 @@ class Seen:
     dead: bool = False
     alarm: bool = False
     front: bool = True   # the game in front
-    held: bool = False   # ... only just back (Pass._hands)
+    held: bool = False   # ... only just back, or her input not told by Windows at this pass (Pass._hands): no park now
     player: bool = True  # the player up
     by_hand: bool = False
     hp: str = ""         # her HP in words
@@ -269,17 +270,24 @@ class Pass:
         self.front_at = 0.0             # ... since when, if it's come back since the pass began
         self.input_at = 0.0             # Windows' last input as last seen ...
         self.played_at = 0.0            # ... and the last that was someone playing her
+        self.unknown = False            # Windows wouldn't tell her input at the last look (`_hands`)
         self.blind_at: float | None = None  # no usable state since then
         self.blind_told = False
 
     def _hands(self, now: float) -> None:
         """Each pass, whatever else is going on: when the game came back, and the last input that was someone playing her
-        (see the top)."""
-        front = window.foreground_title() == self.title
+        (see the top); `unknown` when Windows wouldn't tell (the window in front, or the last input:
+        window.last_input_age None, GetLastInputInfo failing), nothing of her input seen at this look."""
+        try:
+            front = window.foreground_title() == self.title
+        except OSError:
+            self.unknown = True
+            return
         if front and self.front is False:
             self.front_at = now
         self.front = front
         age = window.last_input_age()
+        self.unknown = age is None
         if age is None or now - age <= self.input_at + 0.05:  # (GetTickCount's 16 ms steps: no new input)
             return
         self.input_at = now - age
@@ -288,11 +296,15 @@ class Pass:
             if key is None or self.input_at > key + KEY_SLACK_S:
                 self.played_at = self.input_at
 
-    def hands(self, now: float) -> bool:
+    def hands(self, now: float) -> bool | None:
         """Whether someone plays her now (see the top): `_hands` looked at, and input of theirs within HAND_S with the
-        game in front, as a pass has it (the agent's, before a retreat of its own from the Lie Detector)."""
+        game in front, as a pass has it (the agent's, before a retreat of its own from the Lie Detector); None, not
+        known, when there's none known and Windows wouldn't tell her input at this look (`unknown`: fail closed, it
+        can't say nobody does)."""
         self._hands(now)
-        return bool(self.front) and now - self.played_at <= HAND_S
+        if bool(self.front) and now - self.played_at <= HAND_S:
+            return True
+        return None if self.unknown else False
 
     def _parked(self) -> bool:
         """A park or a stop's retreat told she's there (`parked`: paths.PARKED, gone at a hunt's start: `claim`), and
@@ -341,7 +353,9 @@ class Pass:
             if self.busy() is not None:  # (the babysitter's 5 s to stop the pet feeder, or no babysitter)
                 return None
             seen.alarm, seen.player = client.alarm_up(), client.player_up()
-            seen.front, seen.held = self.front, self.front and now < self.front_at + 2 * BACK_S
+            # (her input not told: whether someone plays her isn't known, so no park this pass, the episode kept)
+            seen.front = self.front
+            seen.held = bool(self.front and now < self.front_at + 2 * BACK_S) or self.unknown
             seen.by_hand = self.front and now - self.played_at <= HAND_S
         return self.guard.act(seen, mode)
 

@@ -49,16 +49,17 @@ class HuntPolicy:
     the time halted on a Lie Detector counted; None: until stopped); after an answered Lie Detector it resumes
     (`resume`, decision 2) if `shortest_segment_s` are left at least (the grind loop's MIN_LEFT, a minute), waiting
     `alarm_wait_s` for the answer at most (the grind loop's ALARM_WAIT_S); `grind` (False: --camp, a Hunt); her attack
-    (behavior.attacks.MODES), the safety stop's `low_hp` (None: her reserve), her potion key's `potion_hp`; the seed of
-    its navigator's and tour's choices (None: random), the route ways (`--ways`), the grounds' tie (`--ground-tie`) and
-    the kinds worth hunting (None: the tour's)."""
+    (behavior.attacks.MODES; "choice" by default, as `tour --loop`'s --attack and lab/settings.toml's [hunt] attack
+    have it: what her hunts use today), the safety stop's `low_hp` (None: her reserve), her potion key's `potion_hp`;
+    the seed of its navigator's and tour's choices (None: random), the route ways (`--ways`), the grounds' tie
+    (`--ground-tie`) and the kinds worth hunting (None: the tour's)."""
     map_id: int
     minutes: float | None = None
     resume: bool = True
     shortest_segment_s: float = 60.0
     alarm_wait_s: float = 600.0
     grind: bool = True
-    attack: str = "regular"
+    attack: str = "choice"
     low_hp: float | None = None
     potion_hp: float = 0.45
     seed: int | None = None

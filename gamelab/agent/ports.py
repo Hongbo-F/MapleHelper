@@ -8,11 +8,13 @@ ones, for the game window's title; the simulator's are sim.fakes.SimPorts (duck-
 of the agent for them, and never runs the loop).
 
 A page goes on a thread of its own (Notifier), so it never delays her moves: control.alarm.page beeps for about 1.2 s
-before its toast. `flush` waits for the pages so far, as an activity's end does before it goes on. Each kind of alert
-goes to the channels lab/settings.toml's [alerts] gives it (gamelab.settings.current, read at each page: a change made
-while the agent runs is followed): "pc" the PC's beeps and toast (control.alarm.page), "phone" a push (control.notify.
-phone: critical as the page is), "text" a mail to the user's text address (control.notify.mail); a kind [alerts] doesn't
-know goes where a hunt's stop does (HUNT_STOP). A channel that fails is said, and the others still go.
+before its toast. `flush` waits for the pages so far, as an activity's end does before it goes on, and says whether they
+all went (none failed since the last flush). Each kind of alert goes to the channels lab/settings.toml's [alerts] gives
+it (gamelab.settings.current, read at each page: a change made while the agent runs is followed): "pc" the PC's beeps
+and toast (control.alarm.page), "phone" a push (control.notify.phone: critical as the page is), "text" a mail to the
+user's text address (control.notify.mail); a kind [alerts] doesn't know goes where a hunt's stop does (HUNT_STOP). A
+channel that fails is said, and the others still go. The channels' senders are the ones there as the live ports are
+made (`routed`): a page their thread sends after a test's end goes to that test's fake or refusal, never to the PC.
 """
 
 import threading
@@ -66,7 +68,8 @@ class ClockPort(Protocol):
 
 class NotifierPort(Protocol):
     """Whoever is paged: `page` a title and a line (`critical`; `kind`, the alert's, gamelab.settings.Alerts), and
-    `flush`, which waits up to `timeout` for the pages so far: whether they all went."""
+    `flush`, which waits up to `timeout` for the pages so far: whether they all went (none waiting, and none failed
+    since the last flush)."""
 
     def page(self, title: str, text: str, critical: bool = True, kind: str = HUNT_STOP) -> None: ...
 
@@ -95,15 +98,17 @@ class Ports(Protocol):
 
 class Notifier:
     """Pages on a thread of its own: `send(title, text, critical, kind)` for each page, in turn, so a page never delays
-    her moves. The thread lives while pages wait (a daemon: it never keeps the process up). A page whose send fails is
-    logged and the rest go. `flush(timeout)` waits for every page so far, and says whether they all went in that
-    time."""
+    her moves. The thread lives while pages wait (a daemon: it never keeps the process up). A page whose send fails
+    (raises: logged; or answers False: `routed`'s, a channel that failed, said by it) is counted, and the rest go.
+    `flush(timeout)` waits for every page so far, and says whether they all went in that time: none waiting, and none
+    failed since the last flush (a test's page refused by its conftest among them, whatever logged it)."""
 
-    def __init__(self, send: Callable[[str, str, bool, str], None], log: Callable[[str], None] = print):
+    def __init__(self, send: Callable[[str, str, bool, str], bool | None], log: Callable[[str], None] = print):
         self._send, self._log = send, log
         self._lock = threading.Condition()
         self._waiting: deque = deque()
         self._pending = 0  # pages taken and not sent yet (waiting, or the one sending)
+        self._failed = 0   # pages whose send failed since the last flush
         self._thread: threading.Thread | None = None
 
     def page(self, title: str, text: str, critical: bool = True, kind: str = HUNT_STOP) -> None:
@@ -121,18 +126,22 @@ class Notifier:
                     self._thread = None
                     return
                 title, text, critical, kind = self._waiting.popleft()
+            went = False
             try:
-                self._send(title, text, critical, kind)
-            except Exception as e:  # (a page lost is said; it stops nothing)
+                went = self._send(title, text, critical, kind) is not False
+            except Exception as e:  # (a page lost is said and counted; it stops nothing)
                 self._log(f"page: not sent ({type(e).__name__}: {e}): {title}")
             finally:
                 with self._lock:
                     self._pending -= 1
+                    self._failed += not went
                     self._lock.notify_all()
 
     def flush(self, timeout: float | None = None) -> bool:
         with self._lock:
-            return self._lock.wait_for(lambda: self._pending == 0, timeout)
+            done = self._lock.wait_for(lambda: self._pending == 0, timeout)
+            failed, self._failed = self._failed, 0
+            return done and not failed
 
 
 def channels(kind: str) -> tuple[str, ...]:
@@ -142,27 +151,34 @@ def channels(kind: str) -> tuple[str, ...]:
     return alerts.to(kind if kind in KINDS else HUNT_STOP)
 
 
-def routed(log: Callable[[str], None] = print) -> Callable[[str, str, bool, str], None]:
+def routed(log: Callable[[str], None] = print) -> Callable[[str, str, bool, str], bool]:
     """A Notifier's send that pages each kind of alert by its channels (`channels`: "pc" control.alarm.page, "phone"
     control.notify.phone, critical as the page is, "text" control.notify.mail through lab/smtp.json's account), each
     channel's failure said through `log`, the others still sent; [alerts] that can't be read at all, the PC's alone
-    (a page is never lost to the settings)."""
-    def send(title: str, text: str, critical: bool, kind: str) -> None:
+    (a page is never lost to the settings). The send says whether every channel it chose went. The channels' senders
+    are the ones there as it's made (LivePorts': as the live ports are made), not looked up at each page: a page its
+    thread sends after a test's end goes to that test's fake or refusal, never to the PC's beeps and toast."""
+    page, phone, mail, load_mail = alarm.page, notify.phone, notify.mail, notify.load_mail
+
+    def send(title: str, text: str, critical: bool, kind: str) -> bool:
         try:
             chosen = channels(kind)
         except Exception as e:
             log(f"page: [alerts] not read ({type(e).__name__}: {e}): {title} to the PC alone")
             chosen = ("pc",)
+        went = True
         for channel in chosen:
             try:
                 if channel == "pc":
-                    alarm.page(title, text)
+                    page(title, text)
                 elif channel == "phone":
-                    notify.phone(title, text, critical, log=log)
+                    phone(title, text, critical, log=log)
                 elif channel == "text":
-                    notify.mail(notify.load_mail(), title, text, log=log)
+                    mail(load_mail(), title, text, log=log)
             except Exception as e:  # (a channel lost is said; the others still go)
+                went = False
                 log(f"page: not sent to {channel} ({type(e).__name__}: {e}): {title}")
+        return went
     return send
 
 
@@ -229,7 +245,8 @@ class _Desktop:
 class LivePorts:
     """The live ports, for the game window titled `title`: its window looked up by its title at each question, the
     alarm's file, the player's, the process's clock, a Notifier that pages each kind of alert by its channels (see the
-    top) and the desktop; `log` says a page that couldn't be sent."""
+    top: `routed`, its senders the ones there as these are made) and the desktop; `log` says a page that couldn't be
+    sent."""
 
     def __init__(self, title: str, log: Callable[[str], None] = print):
         self.title = title

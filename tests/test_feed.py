@@ -44,12 +44,13 @@ def test_the_ring_holds_its_slots_frames_and_no_more():
 def test_a_ring_made_with_an_sddl_has_it_and_opens_by_name():
     """The perception service's rings made with its SDDL (gamelab.winsec.for_user: SYSTEM, the administrators and this
     user alone, at a Medium label; the plan's S1): the section has that security, and a command opens it by name as
-    before, its maker's handle closed once the ring's mapping held it."""
-    import ctypes
+    before, its maker's handle closed once the ring's mapping held it: closed, the section is gone (a handle kept
+    would keep every run's rings alive in a long-running perceive)."""
+    from multiprocessing.shared_memory import SharedMemory
 
     from gamelab import winsec
 
-    from test_winsec import _for_user_only
+    from test_winsec import _for_user_only, section_security
     ring = Ring(slots=4, shape=(6, 8, 3), sddl=winsec.for_user())
     try:
         assert ring.name.startswith("wnsm_") and ring.held() == []
@@ -57,18 +58,11 @@ def test_a_ring_made_with_an_sddl_has_it_and_opens_by_name():
         other = Ring(ring.name, slots=4, shape=(6, 8, 3))  # the command's side, by name
         assert other.get(5 % 4, 5)[0, 0, 0] == 5 and other.held() == [5]
         other.close()
-        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        k32.OpenFileMappingW.restype = ctypes.c_void_p
-        k32.OpenFileMappingW.argtypes = (ctypes.c_uint32, ctypes.c_int, ctypes.c_wchar_p)
-        k32.CloseHandle.argtypes = (ctypes.c_void_p,)
-        section = k32.OpenFileMappingW(0x00020000, False, ring.name)  # (READ_CONTROL: its security read)
-        assert section
-        try:
-            _for_user_only(winsec.security_of(section))
-        finally:
-            k32.CloseHandle(section)
+        _for_user_only(section_security(ring.name))
     finally:
         ring.close(unlink=True)
+    with pytest.raises(FileNotFoundError):  # (its last view gone, and no handle of its maker's left: so is the section)
+        SharedMemory(name=ring.name, create=False)
 
 
 def state(seq, t, **kw) -> WorldState:

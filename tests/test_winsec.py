@@ -23,6 +23,7 @@ from test_architecture import PKG, gamelab_imports
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows' own security")
 
+MARKER = winsec.MARKER  # (as the module names it, at its import: conftest gives each test its own)
 ACE = re.compile(r"\(([^;()]*);([^;()]*);([^;()]*);([^;()]*);([^;()]*);([^;()]*)\)")
 
 
@@ -43,15 +44,35 @@ def _for_user_only(sddl: str) -> None:
     assert not {"WD", "AN"} & {who for _, who in allowed}
 
 
+def section_security(name: str) -> str:
+    """The SDDL of the section named `name`, read back (opened by name for its security alone, READ_CONTROL, and
+    closed): a ring's, as a command opens it."""
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenFileMappingW.restype = ctypes.c_void_p
+    k32.OpenFileMappingW.argtypes = (ctypes.c_uint32, ctypes.c_int, ctypes.c_wchar_p)
+    k32.CloseHandle.argtypes = (ctypes.c_void_p,)
+    section = k32.OpenFileMappingW(winsec.READ_CONTROL, False, name)
+    assert section, f"section {name} not opened (error {ctypes.get_last_error()})"
+    try:
+        return winsec.security_of(section)
+    finally:
+        k32.CloseHandle(section)
+
+
 def _pipe_name(what: str) -> str:
     return rf"\\.\pipe\gamelab-winsec-test-{os.getpid()}-{what}-{time.monotonic_ns()}"
 
 
-def test_winsec_imports_nothing_of_gamelab_and_its_marker_is_the_agents():
+def test_winsec_imports_nothing_of_gamelab_and_its_marker_is_the_agents(monkeypatch):
     """Every layer may import it (the elevated player's process too): it imports nothing of gamelab, and names the
-    agent's crash marker (gamelab.paths.SESSION's file) without paths."""
+    agent's crash marker (gamelab.paths.SESSION's file) without paths. In a test the marker it names is the test's own,
+    as paths.SESSION is (conftest), so agent_child() by default reads that one, never the live lab's."""
     assert gamelab_imports(PKG / "winsec.py") == set()
-    assert winsec.MARKER == paths.LAB / "session.json"
+    assert MARKER == paths.LAB / "session.json"
+    assert winsec.MARKER == paths.SESSION and paths.SESSION.parent != paths.LAB
+    paths.SESSION.write_text(json.dumps({"pid": 4242}), encoding="utf-8")
+    monkeypatch.setenv(winsec.AGENT_CHILD_ENV, "4242")
+    assert winsec.agent_child()
 
 
 def test_for_user_names_this_users_sid_and_a_medium_label():

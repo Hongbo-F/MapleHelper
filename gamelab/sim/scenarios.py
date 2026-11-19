@@ -1668,13 +1668,21 @@ def _debounce_of(tr) -> float:
     return DEBOUNCE_S if "HP about " in tr["result"]["stopped"]["text"] else DEBOUNCE_EXACT_S
 
 
+PAGED_S = 0.1  # s from a stop to its page at most (the end handler's first deed: its own lines, then the page)
+
+
 def _paged_first(tr) -> bool:
-    """A stop's page went at the stop, before her retreat's first plan: none sent from the stop's look on before the
-    page (decision 4, 2026-11-16: "send alert and find safety, then stop"; gamelab.agent's Supervisor pages first, on
-    its notifier's thread, and her retreat sets off at once, not held up by it)."""
+    """A stop's page went at the stop, before her retreat's first plan: within PAGED_S of the stop, and none sent from
+    the stop's look on before the page (decision 4, 2026-11-16: "send alert and find safety, then stop"; gamelab.agent's
+    Supervisor pages first, on its notifier's thread, and her retreat sets off at once, not held up by it). The order
+    binds only when her retreat sends a plan (one that stays, on a safe place already, sends none): its time binds
+    whichever."""
     r = tr["result"]
+    if not r["pages"]:
+        return False
+    paged = r["pages"][0][0]
     first = min((p[0] for p in tr["plans"] if p[0] >= r["at"]), default=None)
-    return bool(r["pages"]) and (first is None or r["pages"][0][0] <= first)
+    return r["at"] <= paged <= r["at"] + PAGED_S and (first is None or paged <= first)
 
 
 SAFETY_EXPECTS = (
@@ -1694,7 +1702,7 @@ SAFETY_EXPECTS = (
          "service has them live)"), logs("SAFETY STOP: HP"),
     logs("SAFETY STOP: retreat"),
     check("on a safe place once her retreat is over", lambda tr: tr["result"]["safe"]),
-    check("paged once, about her HP, at the stop: before her retreat's first plan",
+    check("paged once, about her HP, at the stop (within PAGED_S): before her retreat's first plan, if she sends one",
           lambda tr: len(tr["result"]["pages"]) == 1 and "HP stayed low" in tr["result"]["pages"][0][1]
           and _paged_first(tr)),
     check("her moves alone after the stop, no attack and no mouse", _moves_alone),
@@ -1821,7 +1829,8 @@ DARTS_EXPECTS = (
           and tr["result"]["at"] > tr["result"]["out_at"]),
     logs("OUT OF DARTS: "), logs("OUT OF DARTS: retreat"),
     check("on a safe place once her retreat is over", lambda tr: tr["result"]["safe"]),
-    check("paged once, about her darts, at the stop: before her retreat's first plan",
+    check("paged once, about her darts, at the stop (within PAGED_S): before her retreat's first plan, if she sends "
+          "one",
           lambda tr: len(tr["result"]["pages"]) == 1 and "out of darts" in tr["result"]["pages"][0][1]
           and _paged_first(tr)),
     check("the recording's last minutes kept, once", lambda tr: sum(k[2] == "out-of-darts" for k in tr["result"]["kept"]) == 1),  # (her no-hit clips apart)

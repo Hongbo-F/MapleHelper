@@ -1436,6 +1436,21 @@ def test_real_map_scenarios_show_what_they_are_there_for(name):
     assert not scenarios.unmet(trace), (scenarios.unmet(trace), trace["result"])
 
 
+def test_a_stops_page_first_binds_its_time_when_her_retreat_sends_no_plan():
+    """The page-first check (scenarios._paged_first, decision 4): a stop's page at the stop, within PAGED_S of it, and
+    before her retreat's first plan when she sends one. A retreat that stays (out of darts on a safe place) sends none:
+    the page's time still binds there, so a page made late fails it, sent plan or not. (It passed whatever the order
+    with no plan sent.)"""
+    def trace(paged_at, plans=()):
+        return {"result": {"at": 126.478, "pages": [[paged_at, "MapleStory: out of darts"]]},
+                "plans": [[t, "plan"] for t in plans]}
+    assert scenarios._paged_first(trace(126.478))  # (out of darts: paged at the stop, she stays)
+    assert not scenarios._paged_first(trace(126.478 + scenarios.PAGED_S + 0.05))  # (paged late, no plan sent)
+    assert scenarios._paged_first(trace(126.49, plans=[126.6]))
+    assert not scenarios._paged_first(trace(126.55, plans=[126.5]))  # (after her retreat's first plan)
+    assert not scenarios._paged_first({"result": {"at": 126.478, "pages": []}, "plans": []})
+
+
 @REAL
 def test_a_real_map_scenario_is_deterministic():
     assert scenarios.run("nav_tree_evade") == scenarios.run("nav_tree_evade")

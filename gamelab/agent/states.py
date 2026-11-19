@@ -33,8 +33,9 @@ class Halt(enum.Enum):
 class WantedPark:
     """A park wanted and not made (the Supervisor's wanted_park, in place of lab/park_note.json): her retreat didn't get
     her to a safe place, or none was made. Why, in words (Outcome.said: how it came out); whether it's urgent (nobody's
-    asking: a hunt that died); when it was wanted (wall time); and for whom her retreat was (Outcome.by: the Lie
-    Detector, the stop), or who wants it ("lie detector" after one, "crash" for an agent that died)."""
+    asking: a hunt that died); when it was wanted (wall time); and for whom her retreat was (Outcome.by: the stop, the
+    guard; one from the Lie Detector "lie detector", one spelling whichever way it came), or who wants it ("lie
+    detector" after one, "crash" for an agent that died)."""
     why: str
     urgent: bool
     t: float

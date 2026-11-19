@@ -1357,8 +1357,13 @@ class ServiceClient(Feed):
 
     def _not_its_server(self, conn) -> str | None:
         """Why the pipe's server isn't the process `server_pid` says (Windows asked: winsec.pipe_server_pid), or None
-        if it is. Nothing has been read off the pipe yet but the authkey's challenge (bytes)."""
-        expected, server = self._server_pid(), winsec.pipe_server_pid(conn._handle)
+        if it is. Nothing has been read off the pipe yet but the authkey's challenge (bytes). Either lookup failing
+        (the agent's Keeper with no perceive for a moment, a handle gone) counts as not its server, said: the
+        connection is closed and tried again every RECONNECT_S, the client's thread going on (it had ended for good)."""
+        try:
+            expected, server = self._server_pid(), winsec.pipe_server_pid(conn._handle)
+        except Exception as e:
+            return f"the pipe's server can't be checked ({type(e).__name__}: {e})"
         if expected is not None and server == expected:
             return None
         return (f"the pipe's server (pid {server}) isn't the agent's perceive "

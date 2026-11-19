@@ -35,9 +35,9 @@ from gamelab.agent import marker
 from gamelab.agent.ports import LivePorts, Notifier, routed
 from gamelab.agent.session import GAME_GONE_S, HuntPolicy, HuntSession, Over
 from gamelab.agent.states import State
-from gamelab.agent.supervisor import (ALARM_UP, BY_HAND, FLUSH_S, ONE_HUNT, RESUME_SETTLE_S, TICK_S, UNSEEN_TEST_S,
-                                      Done, FnActivity, Guard, HardStop, Hunt, Park, Reply, Resume, Status, Stop,
-                                      Supervisor, WantedPark, telemetry_activity)
+from gamelab.agent.supervisor import (ALARM_CLEARED, ALARM_UP, BY_HAND, FLUSH_S, ONE_HUNT, RESUME_SETTLE_S, TICK_S,
+                                      UNSEEN_TEST_S, Done, FnActivity, Guard, HardStop, Hunt, Park, Reply, Resume,
+                                      Status, Stop, Supervisor, WantedPark, telemetry_activity)
 from gamelab.behavior import darts, retreat
 from gamelab.behavior.darts import OUT_OF_MP_EXIT, OutOfDarts, OutOfMp
 from gamelab.behavior.retreat import Place, Retreat
@@ -102,14 +102,15 @@ def test_run_once_reraises_and_logs_only_what_on_alarm_logged(monkeypatch):
     sends no retreat and pages nobody. Anything else goes on untouched. What came of it is `done`, set before it's
     raised again; how her retreat came out `last_outcome` (its wall time, and for whom), and a park wanted when she
     isn't there. No file is written or taken away: no lab/parked.json, no note for the guard, `gamelab stop`'s request
-    left. An `on_outcome` is told it; gamelab.__main__'s dev commands tell lab/parked.json through it, as before."""
+    left. An `on_outcome` is told it; gamelab.__main__'s dev commands tell lab/parked.json through it, as before. The
+    Supervisor's own lines go where the hunter's do (`said`): it says nothing of its own."""
     order, said, emitted = [], [], []
     monkeypatch.setattr(retreat, "away", _away(order))
     monkeypatch.setattr(alarm, "keep_recent", lambda s, name: order.append(("kept", s, name)) or "kept: lab/recent/x")
     monkeypatch.setattr(telemetry, "emit", lambda record, **kw: emitted.append((record, kw)))
     paths.STOP_HUNT.write_text("{}")
     ports = Ports(order)
-    sup = Supervisor(ports)
+    sup = Supervisor(ports, log=said.append)
     h, rng = SimpleNamespace(log=said.append), random.Random(3)
 
     # By itself: what it returned, and nothing more.
@@ -294,7 +295,8 @@ def test_the_alarm_wins_over_any_other_end(monkeypatch):
     with pytest.raises(StopAsked):
         sup.run_once(FnActivity("tour", h, _raises(StopAsked(later=True))))
     assert order == [("retreat", "LIE DETECTOR", "lie_detector", 14.0, None, None, 1.0), ("flush", FLUSH_S)]
-    # No window known (no payload, the file not read in half a second): she stays, nothing sent, said.
+    # No window known (no payload, the file not read in half a second): she stays, nothing sent, said; the park wanted
+    # after it by "lie detector", as after its clear (one spelling for the one cause; her outcome's for whom as told)
     monkeypatch.setattr(retreat, "lie_detector_window", lambda alarm=None, poll_s=0.5: None)
     del order[:], said[:]
     with pytest.raises(SafetyStop):
@@ -302,6 +304,7 @@ def test_the_alarm_wins_over_any_other_end(monkeypatch):
     assert order == [("page", "MapleStory: her HP stayed low"), ("flush", FLUSH_S)]
     assert said[-1] == "LIE DETECTOR: the Lie Detector's window isn't known: she stays where she is"
     assert not sup.last_outcome.there and sup.wanted_park.why == "not parked: its window not known"
+    assert sup.wanted_park.by == "lie detector" and sup.last_outcome.by == "the Lie Detector"
     # The alarm down: the stop's own retreat, as ever.
     ports.info = None
     del order[:]
@@ -353,9 +356,11 @@ def test_a_lie_detector_end_takes_its_window_from_the_refusal_before_the_file_ex
 def test_the_live_notifier_pages_on_a_thread_of_its_own_and_flush_waits_for_it(monkeypatch):
     """LivePorts' notifier: a page goes on a thread of its own (to its channels; a hunt's stop and the safety stop to
     the PC, control.alarm.page, among them: its beeps take more than a second), so `page` returns at once and her moves
-    aren't held up; `flush` waits for the pages so far and says whether they all went in its time; a page that fails
-    is said, and the next goes."""
-    release, sent, logged = threading.Event(), [], []
+    aren't held up; `flush` waits for the pages so far and says whether they all went in its time, none failed since
+    the last flush; a page that fails is said, and the next goes. Its senders are the ones there as the ports were
+    made: what control.alarm.page is later (the real one, once a test's patches are undone at its end) gets no page
+    of theirs. The test lets its pages go and waits for them whatever it finds, so none outlives it."""
+    release, sent, logged, later = threading.Event(), [], [], []
 
     def page(title, text):
         release.wait(5.0)
@@ -364,20 +369,44 @@ def test_the_live_notifier_pages_on_a_thread_of_its_own_and_flush_waits_for_it(m
         sent.append((title, text, threading.current_thread().name))
     monkeypatch.setattr(alarm, "page", page)
     notifier = LivePorts("MapleStory", log=logged.append).notifier
-    t = time.monotonic()
-    notifier.page("MapleStory: out of darts", "gamelab stopped the hunt", True, "hunt_stop")
-    notifier.page("broken", "x")
-    notifier.page("MapleStory: her HP stayed low", "gamelab stopped the hunt", True, "safety_stop")
-    assert time.monotonic() - t < 0.5 and sent == []
-    assert notifier.flush(0.05) is False  # (all three still to go)
-    release.set()
-    assert notifier.flush(5.0) is True
-    assert sent == [("MapleStory: out of darts", "gamelab stopped the hunt", "gamelab-notifier"),
-                    ("MapleStory: her HP stayed low", "gamelab stopped the hunt", "gamelab-notifier")]
-    assert logged == ["page: not sent to pc (OSError: no toast): broken"]
-    assert notifier.flush(0.0) is True  # (none waiting)
-    notifier.page("MapleStory: the hunt stopped", "again")  # (a thread again for a page after the last went)
-    assert notifier.flush(5.0) is True and sent[-1][0] == "MapleStory: the hunt stopped"
+    monkeypatch.setattr(alarm, "page", lambda title, text: later.append(title))  # (as at the test's end)
+    try:
+        t = time.monotonic()
+        notifier.page("MapleStory: out of darts", "gamelab stopped the hunt", True, "hunt_stop")
+        notifier.page("broken", "x")
+        notifier.page("MapleStory: her HP stayed low", "gamelab stopped the hunt", True, "safety_stop")
+        assert time.monotonic() - t < 0.5 and sent == []
+        assert notifier.flush(0.05) is False  # (all three still to go)
+        release.set()
+        assert notifier.flush(5.0) is False  # (all went their way, "broken" not sent)
+        assert sent == [("MapleStory: out of darts", "gamelab stopped the hunt", "gamelab-notifier"),
+                        ("MapleStory: her HP stayed low", "gamelab stopped the hunt", "gamelab-notifier")]
+        assert logged == ["page: not sent to pc (OSError: no toast): broken"]
+        assert notifier.flush(0.0) is True  # (none waiting, none failed since)
+        notifier.page("MapleStory: the hunt stopped", "again")  # (a thread again for a page after the last went)
+        assert notifier.flush(5.0) is True and sent[-1][0] == "MapleStory: the hunt stopped"
+        assert later == []
+    finally:
+        release.set()
+        notifier.flush(10.0)
+
+
+def test_a_page_a_test_doesnt_fake_is_refused_and_the_test_sees_it(offline):
+    """conftest's `offline` refuses control.alarm.page, and a page refused on the live notifier's thread is seen
+    all the same, though routed's send says what its channel raised and goes on: the notifier's flush says it didn't
+    go, and the refusal is kept for the test's end (`offline`'s), where it fails a test that pages by mistake (this
+    one takes it back after looking at it)."""
+    logged = []
+    notifier = LivePorts("MapleStory", log=logged.append).notifier
+    try:
+        notifier.page("MapleStory: out of darts", "gamelab stopped the hunt", True, "hunt_stop")
+        assert notifier.flush(5.0) is False
+    finally:
+        notifier.flush(10.0)
+    assert logged == ["page: not sent to pc (AssertionError: gamelab.control.alarm.page called in a test): "
+                      "MapleStory: out of darts"]
+    assert offline == [("MapleStory: out of darts", "gamelab stopped the hunt")]
+    offline.clear()
 
 
 def test_the_live_ports_ask_the_game_window_the_alarm_and_the_player(monkeypatch):
@@ -420,7 +449,8 @@ def test_the_notifier_routes_each_kind_by_the_settings_alerts(monkeypatch):
     (control.notify.mail through lab/smtp.json's account); the defaults (the safety stop to the PC and the phone: owner
     question 61; a hunt's stop to the PC; the guard to the phone; the Truth Booth to the phone and a text); a kind
     [alerts] doesn't know goes where a hunt's stop does; a change to the file is followed at the next page; a channel
-    that fails is said, and the others still go."""
+    that fails is said, and the others still go; the send says whether every channel went. Each channel's sender is
+    the one there as the send was made, not looked up at each page."""
     sent, logged = [], []
     monkeypatch.setattr(alarm, "page", lambda title, text: sent.append(("pc", title)))
     monkeypatch.setattr(notify, "phone", lambda title, text, critical=False, log=None: sent.append(
@@ -428,7 +458,7 @@ def test_the_notifier_routes_each_kind_by_the_settings_alerts(monkeypatch):
     monkeypatch.setattr(notify, "load_mail", lambda: {"to": ["text address"]})
     monkeypatch.setattr(notify, "mail", lambda cfg, subject, text, log=None: sent.append(("text", subject, cfg["to"])))
     send = routed(logged.append)
-    send("MapleStory: her HP stayed low", "x", True, "safety_stop")
+    assert send("MapleStory: her HP stayed low", "x", True, "safety_stop") is True
     send("MapleStory: out of darts", "x", True, "hunt_stop")
     send("Parking her", "x", False, "guard")
     send("MapleStory: Truth Booth", "x", True, "truth_booth")
@@ -446,7 +476,11 @@ def test_the_notifier_routes_each_kind_by_the_settings_alerts(monkeypatch):
         raise OSError("no toast")
     monkeypatch.setattr(alarm, "page", broken)
     sent.clear()
-    send("MapleStory: her HP stayed low", "x", True, "safety_stop")
+    assert send("MapleStory: her HP stayed low", "x", True, "safety_stop") is True  # (its PC's as it was made)
+    assert sent == [("pc", "MapleStory: her HP stayed low"), ("phone", "MapleStory: her HP stayed low", True)]
+    send = routed(logged.append)  # (made now: the broken one its PC's)
+    sent.clear()
+    assert send("MapleStory: her HP stayed low", "x", True, "safety_stop") is False
     assert sent == [("phone", "MapleStory: her HP stayed low", True)]
     assert logged == ["page: not sent to pc (OSError: no toast): MapleStory: her HP stayed low"]
 
@@ -455,8 +489,9 @@ def test_the_notifier_routes_each_kind_by_the_settings_alerts(monkeypatch):
         raise RuntimeError("no settings")
     monkeypatch.setattr(alarm, "page", lambda title, text: sent.append(("pc", title)))
     monkeypatch.setattr(settings, "current", unreadable)
+    send = routed(logged.append)
     sent.clear()
-    send("MapleStory: Truth Booth", "x", True, "truth_booth")
+    assert send("MapleStory: Truth Booth", "x", True, "truth_booth") is True
     assert sent == [("pc", "MapleStory: Truth Booth")]
     assert logged[-1] == ("page: [alerts] not read (RuntimeError: no settings): MapleStory: Truth Booth to the PC "
                           "alone")
@@ -1438,6 +1473,8 @@ def test_a_lie_detector_warning_while_idle_retreats_unless_played_by_hand(monkey
     assert "LIE DETECTOR: her window is 9 s from the sighting, the mini-game notice seen first" in sup.said
     for kw, front, why in (({"by_hand": lambda: True}, True, "someone's playing her"),
                            ({"by_hand": None}, True, "whether someone's playing her isn't known"),
+                           ({"by_hand": lambda: None}, True, "whether someone's playing her isn't known (her input not "
+                                                             "looked at all along lately, or not told)"),
                            ({"build": False}, True, "no idle hunter to drive her with"),
                            ({}, False, "the game isn't in front")):
         _grinds(monkeypatch, world := World())
@@ -1449,6 +1486,56 @@ def test_a_lie_detector_warning_while_idle_retreats_unless_played_by_hand(monkey
         _run(sup, world, 1050.0)
         assert went == [] and world.sent == [], why
         assert f"agent: the Lie Detector, no hunt running: she stays where she is, nothing sent ({why})" in sup.said
+
+
+def test_in_its_settle_after_the_clear_the_agent_says_the_alarm_has_cleared(monkeypatch, states):
+    """The Lie Detector's alarm cleared with no session: the agent stays halted on it till RESUME_SETTLE_S (and a test
+    never seen in its cycle) are waited out, nothing moving her, and what it says meanwhile is that the alarm has
+    cleared, not that it's up: its status's why, a hunt or a park asked for (refused), `ctl stop` and `ctl resume`.
+    Up again in the settle, it says so again. With the alarm up, the alarm's words. (They had said the alarm was up
+    all through the settle.)"""
+    worlds = []
+    monkeypatch.setattr(client, "alarm_retreat", lambda: (worlds[-1].t - worlds[-1].alarm_at, 9.0, "mini-game notice"))
+    _grinds(monkeypatch, world := World())
+    worlds.append(world)
+    _moves(monkeypatch, world)
+    sup = _agent(world)
+    world.lie_detector(1010.0, 1030.0)
+    world.lie_detector(1031.6, 1040.0, shown=0.0)  # (up again before the settle's end, 1032.0; its test seen)
+    whys = []
+    for at in (1020.0, 1030.6, 1031.8):
+        world.at(at, lambda: whys.append(sup.snapshot().why))
+    t = _run(sup, world, 1050.0, [(1020.1, Hunt(HuntPolicy(0, 10.0))), (1030.6, Hunt(HuntPolicy(0, 10.0))),
+                                  (1030.61, Park()), (1030.62, Stop()), (1030.63, Resume())])
+    assert whys == [ALARM_UP, ALARM_CLEARED, ALARM_UP]
+    assert [ticket.reply for ticket in t] == [
+        Reply(False, ALARM_UP), Reply(False, ALARM_CLEARED), Reply(False, ALARM_CLEARED),
+        Reply(True, f"no hunt is running; {ALARM_CLEARED}"),
+        Reply(False, "the Lie Detector's alarm has cleared: it goes on by itself, shortly")]
+    assert not sup.sessions and _seq(states)[-2:] == ["halted (lie detector)", "idle"]
+
+
+def test_a_session_over_in_its_wait_once_the_alarm_cleared_says_so_till_idle(monkeypatch, states):
+    """The settle after a clear once a session's wait on the Lie Detector ended it (resume off; under the shortest
+    segment left; `ctl stop` in the session's own settle): HALTED on the cycle the agent took from it (`_take_cycle`)
+    till RESUME_SETTLE_S from the clear, and what it says all that time is that the alarm has cleared, not that it's
+    up: its status's why, and a hunt asked for (refused); then IDLE. (Its why said the alarm was up.)"""
+    for policy, stop, over in ((HuntPolicy(0, 10.0, resume=False), [], Over.LIE_DETECTOR),
+                               (HuntPolicy(0, 1.2), [], Over.TIME_UP),
+                               (HuntPolicy(0, 10.0), [(1050.6, Stop())], Over.STOPPED)):
+        states.clear()
+        _grinds(monkeypatch, world := World())
+        _moves(monkeypatch, world)
+        sup = _agent(world)
+        world.lie_detector(1031.0, 1050.0)
+        seen = []
+        for at in (1051.0, 1051.5, 1051.9, 1052.6):
+            world.at(at, lambda: seen.append((sup.state.value, sup.snapshot().why)))
+        t = _run(sup, world, 1060.0, [(1001.0, Hunt(policy)), *stop, (1051.2, Hunt(HuntPolicy(0, 10.0)))])
+        assert len(sup.sessions) == 1 and sup.sessions[0].over is over and sup.sessions[0].resumes == 0
+        assert seen == [("halted", ALARM_CLEARED)] * 3 + [("idle", None)], (policy, seen)
+        assert t[-1].reply == Reply(False, ALARM_CLEARED), policy
+        assert _seq(states)[-3:] == ["retreating", "halted (lie detector)", "idle"], policy
 
 
 def test_the_lie_detector_while_she_parks_is_followed_by_her_retreat_from_it(monkeypatch, states):

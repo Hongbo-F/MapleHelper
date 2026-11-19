@@ -31,6 +31,8 @@ from gamelab.control.timeline import SIM_KEYS_PET
 from test_sim import tree
 
 TREE = scenarios.TREE
+NO_INPUT_S = 1e6  # s since Windows' last input when nobody's touched the PC for days (window.last_input_age's None is
+                  # "it can't be told")
 
 
 def tree_keys():
@@ -285,6 +287,29 @@ def test_the_pets_food_tap_after_a_key_doesnt_hide_it(monkeypatch, tmp_path):
     assert h.touched_twice() is None and not h.parks
 
 
+def test_her_input_not_told_is_not_known_and_its_park_waits_for_it(monkeypatch, tmp_path):
+    """Windows not telling her last input (window.last_input_age None: GetLastInputInfo failing) tells nothing of who
+    plays her: Pass.hands is None, not known (not False: nobody), and its park waits at each pass (held: no move while
+    it can't tell), the episode kept, nothing pushed; told again, she parks. Input of theirs within HAND_S seen before
+    it stays known. (It counted as nobody playing her: the park went at once.)"""
+    h = Hands(monkeypatch, tmp_path)
+    told = SimpleNamespace(on=False)
+    monkeypatch.setattr(g.window, "last_input_age", lambda: h.now.t - h.input_at if told.on else None)
+    h.run(1)
+    assert h.p.hands(h.now.t) is None
+    assert h.touched_twice() is None and h.run(5) is None and not h.parks and not h.pushes
+    assert h.gd.state.get("pending")
+    told.on = True
+    assert h.run(1) == "park"
+    h = Hands(monkeypatch, tmp_path)
+    monkeypatch.setattr(g.window, "last_input_age", lambda: h.now.t - h.input_at if told.on else None)
+    h.run(1)
+    h.input_at = h.now.t
+    h.run(1)
+    told.on = False
+    assert h.p.hands(h.now.t) is True
+
+
 def test_input_with_the_game_behind_isnt_playing_her(monkeypatch, tmp_path):
     h = Hands(monkeypatch, tmp_path)
     h.foreground = "work"
@@ -469,7 +494,7 @@ def test_a_pass_tells_a_new_touch_from_an_old_one_and_not_one_crowded(monkeypatc
     monkeypatch.setattr(client, "player_up", lambda: True)
     monkeypatch.setattr(g, "running_hunt", lambda: None)
     monkeypatch.setattr(g.window, "foreground_title", lambda: "game")
-    monkeypatch.setattr(g.window, "last_input_age", lambda: None)
+    monkeypatch.setattr(g.window, "last_input_age", lambda: NO_INPUT_S)
     states = [_state(told=5.0), _state(told=5.0), _state(told=6.0, crowded=True), _state(told=7.0), _state(told=47.0),
               _state(told=50.0)]
     p = Pass(gd, lambda: states.pop(0), lambda st: False, "game", Vitals())
@@ -484,7 +509,7 @@ def test_a_pass_needs_her_hp_low_twice_and_with_no_state_it_says_nothing(monkeyp
     monkeypatch.setattr(client, "player_up", lambda: True)
     monkeypatch.setattr(g, "running_hunt", lambda: None)
     monkeypatch.setattr(g.window, "foreground_title", lambda: "game")
-    monkeypatch.setattr(g.window, "last_input_age", lambda: None)
+    monkeypatch.setattr(g.window, "last_input_age", lambda: NO_INPUT_S)
     states = [None, _state(hp=0.1), _state(hp=0.9), _state(hp=0.1), _state(hp=0.1)]
     p = Pass(gd, lambda: states.pop(0), lambda st: st.hp < 0.2, "game", Vitals())
     assert [p.tick() for _ in range(4)] == [None, None, None, None] and not parks
@@ -496,7 +521,7 @@ def test_a_pass_reads_the_switch_each_time_and_a_hunt_running_holds_it(lab, monk
     monkeypatch.setattr(client, "alarm_up", lambda: False)
     monkeypatch.setattr(client, "player_up", lambda: True)
     monkeypatch.setattr(g.window, "foreground_title", lambda: "game")
-    monkeypatch.setattr(g.window, "last_input_age", lambda: None)
+    monkeypatch.setattr(g.window, "last_input_age", lambda: NO_INPUT_S)
     p = Pass(gd, lambda: _state(hp=0.1), lambda st: True, "game", Vitals())
     paths.GUARD_MODE.write_text("off")
     assert g.read_mode() == OFF and p.tick() is None and p.lows == 0
@@ -1012,7 +1037,8 @@ def test_any_stops_retreat_and_the_lie_detectors_are_told(monkeypatch):
     with pytest.raises(client.LieDetectorAlarm):
         sup.run_once(FnActivity("tour", h, _raises(client.LieDetectorAlarm("seen"))))
     assert not json.loads(paths.PARKED.read_text())["there"] and paths.PARK_NOTE.exists()  # (none went: the guard, once it's over)
-    assert not sup.last_outcome.there and sup.wanted_park.by == "the Lie Detector"
+    assert not sup.last_outcome.there and sup.last_outcome.by == "the Lie Detector"
+    assert sup.wanted_park.by == "lie detector"  # (as the park wanted after its clear: one spelling)
 
 
 def test_a_parking_height_keeps_clear_of_the_models_edge():

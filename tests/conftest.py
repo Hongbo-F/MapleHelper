@@ -79,7 +79,8 @@ def offline(monkeypatch, tmp_path):
     """No test may press a key, click or move the mouse, touch the game window, capture the screen (DXGI desktop
     duplication or mss), send a plan to the player, page anyone, or write under the real gamelab/lab (learned stats,
     logs, the Lie Detector alarm). A test that needs one of these replaces it with its own fake, which takes
-    precedence."""
+    precedence. A page refused (control.alarm.page) fails the test at its end whoever caught the refusal (a notifier's
+    thread says what its send raised, and goes on): the pages refused, each (title, text), are what this yields."""
     from maplehelper import win32
 
     from gamelab import capture, paths, window
@@ -87,8 +88,10 @@ def offline(monkeypatch, tmp_path):
     from gamelab.control import client
     from gamelab.sim.fakes import _write_guards
 
-    def refuse(what):
+    def refuse(what, calls=None):
         def fn(*a, **k):
+            if calls is not None:
+                calls.append(a)
             raise AssertionError(f"{what} called in a test")
         return fn
 
@@ -137,7 +140,8 @@ def offline(monkeypatch, tmp_path):
     from gamelab import gcstats, telemetry
     monkeypatch.setattr(telemetry, "FOLDER", tmp_path / "telemetry")
     monkeypatch.setattr(gcstats, "report_every", lambda *a, **k: None)
-    monkeypatch.setattr(alarm, "page", refuse("gamelab.control.alarm.page"))
+    paged = []  # (the pages refused: seen at the test's end, below)
+    monkeypatch.setattr(alarm, "page", refuse("gamelab.control.alarm.page", paged))
     # Nor `gamelab stop`'s request, the guard's notes and what the phone's been told: a suite in the main checkout read
     # them live, a hunt's stop among them. Nor the settings (lab/settings.toml: gamelab.settings), `gamelab character
     # use`'s choice of who plays among them: the tests play the thief unless they say otherwise, and a test that writes
@@ -148,6 +152,8 @@ def offline(monkeypatch, tmp_path):
     for name in ("VITALS", "HUNT", "STOP_HUNT", "PARK_NOTE", "PARKED", "GUARD", "GUARD_MODE", "SETTINGS", "SESSION",
                  "AGENT_LOG", "PLAYER_CONSOLE", "VIEWER_LOG", "PLAYER_INFO", "PLAYER_LOG"):
         monkeypatch.setattr(paths, name, tmp_path / getattr(paths, name).name)
+    # ... the same crash marker as winsec names it without paths (winsec.agent_child's by default): the test's own
+    monkeypatch.setattr(winsec, "MARKER", paths.SESSION)
     # Nor does a test start a child of the agent's (its Job, a real process), register or run its logon task, relaunch
     # anything elevated (a UAC prompt), read the keyboard's and the mouse's state for the keys it lets go of, or kill
     # an orphan player: gamelab.agent's only calls of each kind. A test that drives one fakes it (the refusals' names
@@ -198,6 +204,10 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(locate, "build", _own_lab(locate.build, paths.LAB, tmp_path / "lab"))
     for obj, name, value in _write_guards(paths.LAB):
         monkeypatch.setattr(obj, name, value)
+    yield paged
+    if paged:  # (its refusal caught on the way: a notifier's thread, a handler that says what failed and goes on)
+        pytest.fail(f"gamelab.control.alarm.page called in a test ({len(paged)}, the first {paged[0]!r}), its refusal "
+                    "caught on the way: a test that pages fakes it", pytrace=False)
 
 
 @pytest.fixture(autouse=True)
