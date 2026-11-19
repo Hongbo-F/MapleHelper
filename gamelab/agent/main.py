@@ -4,18 +4,31 @@ at a time (winsec.AGENT_MUTEX), elevated once, with perceive, the key player and
 sends plans) on a thread of its own.
 
 `cmd_run` (gamelab.__main__'s `run`, unelevated or not): refused off Windows and with GAMELAB_PERCEIVE=saved (the agent
-is live only); with an agent up, says how it is; `--foreground` runs it here (this process must be elevated); else it
-starts it through the logon task when there's one and neither a flag nor a character named (--character,
-GAMELAB_CHARACTER) asks for anything the task's fixed arguments don't (agent.task: no prompt), or relaunches itself
-elevated under pythonw through one UAC prompt (agent.elevate), and waits AGENT_UP_WAIT_S for it to be up; either way
-it says the GAMELAB_* switches set here that the agent won't have. `--install-task`, `--remove-task`: the logon task
-(elevated: a prompt from an unelevated shell). (Until the control pipe, an agent is said to be up, and waited for, by
-its mutex and crash marker (elevate.status_now): `ctl status` takes their place there, and `run --restart` comes, with
-the pipe.)
+is live only); with an agent up, says how it is (its control pipe's `ctl status`: agent.ctl; its crash marker while
+the pipe doesn't answer: elevate.status_now), unless `--restart`, which stops it first (`ctl stop --quit`: she parks,
+then it shuts down) and, once the agent has taken that, waits RESTART_WAIT_S for it to be gone (a reply that it
+didn't, busy or failed: not restarted, at once); `--foreground` runs it here (this process must be
+elevated); else it starts it through the logon task when there's one and neither a flag nor a character named
+(--character, GAMELAB_CHARACTER) asks for anything the task's fixed arguments don't (agent.task: no prompt), or
+relaunches itself elevated under pythonw through one UAC prompt (agent.elevate), and waits AGENT_UP_WAIT_S for it to
+answer `ctl status`; either way it says the GAMELAB_* switches set here that the agent won't have. `--install-task`,
+`--remove-task`: the logon task (elevated: a prompt from an unelevated shell).
 
 Its threads: MainThread (`Agent.run`: its start, then the Keeper's tick every KEEP_S, then its shutdown: the only
-thread that changes the children), agent-controller (`controller.run`), agent-desktop (agent.desktop.SessionWatch: the
-session's end, the screen's lock, the display), and the controller's perception clients.
+thread that changes the children), agent-controller (`controller.run`), agent-ctl (agent.control.ControlServer: the
+control pipe, each connection on an agent-ctl-<n> thread of its own, its command routed by `Agent._post`),
+agent-desktop (agent.desktop.SessionWatch: the session's end, the screen's lock, the display), and the controller's
+perception clients.
+
+`Agent._post` (the control pipe's commands, [AGT] 9.1): a status, the agent's own (`status`); while it stops, nothing
+else but the hard stop; the hard stop (`ctl stop --now`, `stop-player`: owner question 73), the controller's first
+(every plan cut at once, the activity cancelled, HALTED(STOPPED)), then the key player held (Keeper.hold_player:
+lab/STOP touched there and then, the player stopped and held at the next tick) until `ctl resume`, which, once the
+controller has resumed, starts it again (Keeper.unhold: the lab/STOP there as it came lifted; one touched by someone
+since, a hard stop of its own); each hard stop counted with its post and hold, the Keeper's too, and a resume's look
+at that count with its post, under one lock, so a hard stop asked while a resume is under way wins; the rest, the
+controller's; `quit` (`ctl stop --quit`, `ctl stop --now --quit`), the agent's end once its reply is in (STOPS_NOW in
+it: `run --restart` waits for the agent's end only then).
 
 `Agent.startup` ([AGT] 6): its mutex (another agent's: it ends, 0), then lab/STOP's time read (`_stop_known`: a STOP
 there then is the agent before's, deleted before its player starts; one touched since, while it starts, is by hand:
@@ -28,18 +41,21 @@ cleanly: agent.oldstack), or with none the keys let go of unless its player's lo
 served since (`_keys_after_a_death`; the Lie Detector's alarm up or not: owner question 75); the crash marker's
 process fields (`clean` false), and the Supervisor's afresh (none of the agent before's kept: a start is a fresh one, a
 hard stop lasting while the agent runs, owner question 73); the controller made (it reads the marker as it was before
-this agent's), the children started (perceive first: its first state comes about 2 s later), the controller's and the
-desktop's threads. Its main loop ticks the Keeper and writes the marker's children when one starts or ends.
+this agent's), the children started (perceive first: its first state comes about 2 s later), the controller's thread,
+the control pipe's (agent-ctl: one that can't be served is said and paged, `ctl` can't reach the agent then and
+`stop-player` stops the player itself) and the desktop's. Its main loop ticks the Keeper and writes the marker's
+children when one starts or ends.
 
-`Agent.shutdown(why, fast)` ([AGT] 11), once, on the main thread as its loop ends (Ctrl+C there; the console's close
-and Windows' session end ask it from their own threads, `request_stop`, and wait for it), or at once from a start that
-failed: `stopping`; the controller's end, its thread joined (CONTROLLER_STOP_S; overdue, said, and the player's stop
-cuts its plans anyway); the player stopped (lab/STOP, its plans cut unless the alarm is up, a wait, else its Job
-killed and its keys let go of); the viewer killed; perceive stopped on its event (its recording's saves written),
-killed past PERCEIVE_STOP_S; the desktop's thread ended; every Job handle closed (perceive's and the viewer's kill
-what's left); the marker clean, the mutex let go of. The player goes before perceive (the controller needs perception
-until its end, the player doesn't), perceive last (its recording's queued saves). `fast` fits END_SESSION_S: Windows
-gives WM_ENDSESSION about 5 s.
+`Agent.shutdown(why, fast)` ([AGT] 11), once, on the main thread as its loop ends (Ctrl+C there; `ctl stop --quit`,
+the console's close and Windows' session end ask it from their own threads, `request_stop`, and the last two wait for
+it), or at once from a start that failed: `stopping` (the control pipe answers a status and the hard stop alone); the
+controller's end, its thread joined (CONTROLLER_STOP_S; overdue, said, and the player's stop cuts its plans anyway);
+the player stopped (lab/STOP, its plans cut unless the alarm is up, a wait, else its Job killed and its keys let go
+of); the viewer killed; perceive stopped on its event (its recording's saves written), killed past PERCEIVE_STOP_S;
+the control pipe's and the desktop's threads ended; every Job handle closed (perceive's and the viewer's kill what's
+left); the marker clean, the mutex let go of. The player goes before perceive (the controller needs perception until
+its end, the player doesn't), perceive last (its recording's queued saves). `fast` fits END_SESSION_S: Windows gives
+WM_ENDSESSION about 5 s.
 """
 
 import ctypes
@@ -54,6 +70,9 @@ from ctypes import wintypes
 from .. import character, paths, settings, winsec
 from . import elevate, marker, task
 
+if sys.platform == "win32":
+    import _winapi
+
 KEEP_S = 1.0               # s between the Keeper's ticks
 CONTROLLER_STOP_S = 15.0   # s the controller's thread is given to end at the shutdown
 PLAYER_STOP_S = 35.0       # ... the player (agent.children.PLAYER_STOP_S)
@@ -65,7 +84,15 @@ NORMAL = {"controller": CONTROLLER_STOP_S, "player": PLAYER_STOP_S, "perceive": 
 FAST = {"controller": 1.0, "player": 2.5, "perceive": 0.0, "threads": 0.25}  # (within END_SESSION_S in all, the
                                                      # player's last poll's overshoot too; perceive's Job's close kills it)
 AGENT_UP_WAIT_S = 30.0     # s `run` waits for the agent it started to be up
+# s `run --restart` waits for the agent it asked to stop (`ctl stop --quit`) to be gone: her park, 180 s at most
+# (behavior.retreat), then its shutdown's waits ([AGT] 4.1)
+RESTART_WAIT_S = 420.0
 TASK_WAIT_S = 30.0         # s an unelevated `run --install-task` waits for its elevated self to register it
+HELD_NOW = "stopped by `ctl stop --now`: held until `ctl resume`"  # the key player's why while the hard stop holds it
+# (`ctl resume`'s reply) a lab/STOP touched by someone since it was asked: a hard stop of its own, which stands
+STOP_SINCE = "lab/STOP touched since `ctl resume` was asked: a stop by hand, the key player held until `ctl resume`"
+STOPS_NOW = "the agent stops now"   # (`ctl stop --quit`'s reply, its end asked: `run --restart` waits for it then)
+STOPPING = "the agent is stopping"  # (any reply but the hard stop's while it stops)
 LOG_MAX_BYTES = 5 * 1024 * 1024
 NOT_UP = f"the agent hasn't answered in {AGENT_UP_WAIT_S:g} s: see lab/agent.log"
 IDLE_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS = 0x40, 0x4000, 0x20
@@ -89,7 +116,8 @@ def run_flags(args) -> list[str]:
 
 
 def status_lines(status: dict | None) -> list[str]:
-    """How the agent is, in lines (its crash marker's record: elevate.status_now)."""
+    """How the agent is, in lines, by its crash marker's record (elevate.status_now: while its control pipe doesn't
+    answer; agent.ctl.say_status says its `ctl status`)."""
     if not status:
         return ["the agent: no word of it yet (lab/session.json)"]
     head = (f"the agent: pid {status.get('pid')}, {status.get('character') or '?'}, "
@@ -113,9 +141,13 @@ def cmd_run(args, parts) -> int:
         return 1
     if getattr(args, "install_task", False) or getattr(args, "remove_task", False):
         return _task(bool(getattr(args, "install_task", False)))
-    if winsec.agent_running():
+    if getattr(args, "restart", False):
+        code = _restart()
+        if code is not None:
+            return code
+    elif winsec.agent_running():
         print("an agent runs already:")
-        for line in status_lines(elevate.status_now()):
+        for line in running_lines():
             print(f"  {line}")
         return 0
     if getattr(args, "foreground", False):
@@ -150,9 +182,61 @@ def cmd_run(args, parts) -> int:
     if status is None:
         print(NOT_UP)
         return 1
-    for line in status_lines(status):
+    from .ctl import say_status
+    for line in say_status(status):
         print(line)
     return 0
+
+
+def running_lines() -> list[str]:
+    """How the agent running is: its control pipe's `ctl status` (agent.ctl.say_status), else, while that doesn't
+    answer (its start, its pipe not served yet; hung), its crash marker's record (status_lines), said so."""
+    from . import ctl
+    status = ctl.status_now()
+    if status is not None:
+        return ctl.say_status(status)
+    return ["its control pipe didn't answer (starting, or hung): lab/session.json says",
+            *status_lines(elevate.status_now())]
+
+
+def quit_taken(reply) -> bool:
+    """Whether the agent's reply to `ctl stop --quit` says it took it: its end asked (STOPS_NOW, which Agent._post adds
+    to the stop's own words, whatever came of the stop), or under way already (STOPPING). A busy reply, a bad request
+    or one it failed to take (agent.control's) says neither: nothing was asked of it."""
+    said = reply.said
+    return f"; {STOPS_NOW} (" in said or said.startswith(f"{STOPPING} (")
+
+
+def _restart(*, clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) \
+        -> int | None:
+    """`run --restart`: the agent running asked to stop (`ctl stop --quit`: she parks, then it shuts down) and, once it
+    has taken that (`quit_taken`), waited for RESTART_WAIT_S at most to be gone (its mutex let go of, looked at every
+    elevate.POLL_S), on `clock` and `sleep`; None to start one then, as `run` does, else the exit code (it didn't
+    answer, didn't take it, or hasn't ended). None at once with no agent running."""
+    if not winsec.agent_running():
+        print("no agent runs: starting one")
+        return None
+    from . import control, ctl
+    start = clock()
+    try:
+        reply = ctl.request("stop", {"quit": True}, min(control.STOP_REPLY_S, RESTART_WAIT_S))
+    except ctl.NoAgent:
+        reply = None
+    if reply is None:
+        print("the agent didn't answer `ctl stop --quit`: not restarted (see lab/agent.log; `ctl stop --now --quit` "
+              "stops it with no park)")
+        return 1
+    print(f"the agent: {reply.said}")
+    if not quit_taken(reply):
+        print("the agent didn't take `ctl stop --quit`: not restarted (`run --restart` again asks it again)")
+        return 1
+    while winsec.agent_running():
+        if clock() - start >= RESTART_WAIT_S:
+            print(f"the agent hasn't ended in {RESTART_WAIT_S:g} s: not restarted (see lab/agent.log)")
+            return 1
+        sleep(elevate.POLL_S)
+    print("the agent has ended: starting it again")
+    return None
 
 
 def _task(install: bool) -> int:
@@ -218,6 +302,12 @@ class Agent:
         self._console = sys.stdout is not None  # (its lines mirrored there too; not under pythonw)
         self._threads: dict[str, threading.Thread] = {}
         self._desktop = None
+        self._ctl = None        # its control pipe (agent.control.ControlServer) ...
+        self._ctl_event = None  # ... and the event that ends its thread (the shutdown sets it)
+        self._hard_stops = 0    # the hard stops asked or told (`_stop_now`, `_post_hard_stop`): a `ctl resume`
+                                # started before one doesn't undo it
+        self._routes = threading.Lock()  # (that count with each hard stop's post and hold, and a resume's look at it
+                                         # with its post, then with its unhold: `_resume`)
         self._handler = None
         self._said: set = set()
         self._marked = False  # its own fields in the crash marker (only then is its end marked clean)
@@ -332,6 +422,7 @@ class Agent:
             self.keeper.start(name)
         self._mark_children()
         self._thread("agent-controller", self._control)
+        self._serve_ctl()
         self._desktop = desktop.SessionWatch(self._notice, self._end_session, self.log)
         self._thread("agent-desktop", self._desktop.run)
         return None
@@ -378,10 +469,11 @@ class Agent:
 
     def _make_keeper(self, **fakes):
         """Its children's Keeper (agent.children), told lab/STOP's time as the agent took its mutex (`_stop_known`, its
-        own touch's since): any other is by hand. `fakes`: its stand-ins (the tests' spawn, release, clock...)."""
+        own touch's since): any other is by hand, its hard stop counted as it's told to the controller
+        (`_hard_stop_told`). `fakes`: its stand-ins (the tests' spawn, release, clock...)."""
         from .children import Keeper, specs
         return Keeper(specs(self.features, self.controller.map_id, self.title), self.character, log=self.log,
-                      page=self.page, hard_stop=self.controller.hard_stop, heard_at=self.controller.perception_heard_at,
+                      page=self.page, hard_stop=self._hard_stop_told, heard_at=self.controller.perception_heard_at,
                       stop_known=self._stop_known, **fakes)
 
     def _thread(self, name: str, body: Callable[[], None]) -> threading.Thread:
@@ -399,6 +491,166 @@ class Agent:
         self.controller.run(self._stop)
         if not self.stopping:  # (its loop ended by itself: nothing sends a plan from here on)
             self.log("agent: its controller ended before the agent: nothing sends a plan now")
+
+    # --- its control pipe ([AGT] 9.1) ------------------------------------------------------------------------------
+
+    def _serve_ctl(self) -> None:
+        """The control pipe (agent.control.ControlServer: `ctl`'s, `stop-player`'s, `run`'s) served on the agent-ctl
+        thread until the shutdown sets its event (`_end_ctl`), each command routed by `_post`. One that can't be served
+        (another process has its name) is said and paged: `ctl` can't reach the agent then, and `stop-player` stops
+        the key player itself (its lab/STOP a stop by hand: the Keeper holds the player, the controller told)."""
+        from . import control
+        self._ctl_event = _winapi.CreateEventW(0, True, False, None)
+        self._ctl = control.ControlServer(self._post, self.log)
+        server, event = self._ctl, self._ctl_event
+
+        def serve() -> None:
+            try:
+                server.serve(event)
+            except Exception as e:
+                self.log("agent: its control pipe isn't served: " + _trace(e))
+                why = f"{type(e).__name__}: {e}"
+                self.page("MapleStory: the agent's control pipe failed",
+                          f"`ctl` can't reach the agent ({why}); `stop-player` still stops the key player", False)
+        self._thread("agent-ctl", serve)
+
+    def _post(self, cmd, flags: dict):
+        """A command from the control pipe (agent.control.parse_request's, on an agent-ctl-<n> thread) and its reply:
+        a status, the agent's (`status`: itself, its controller's snapshot, its children); while the agent stops, any
+        other refused but the hard stop, which still cuts and holds; the hard stop (`_stop_now`); `ctl resume`
+        (`_resume`); the rest, the controller's (a hunt's flags made its Hunt there, agent.host). With `quit` (`ctl stop
+        --quit`, `--now --quit`), the agent's end asked once the reply is in ([AGT] 11: after her park, or none), said
+        in it (STOPS_NOW)."""
+        from .states import Reply
+        from .supervisor import Resume, Status, Stop
+        if isinstance(cmd, Status):
+            said = "the agent runs" if self.stopping is None else f"{STOPPING} ({self.stopping})"
+            return Reply(True, said, self.status())
+        now = isinstance(cmd, Stop) and cmd.now
+        if self.stopping is not None and not now:
+            return Reply(False, f"{STOPPING} ({self.stopping})")
+        if now:
+            reply = self._stop_now(cmd, quitting=bool(flags.get("quit")))
+        elif isinstance(cmd, Resume):
+            reply = self._resume(cmd)
+        else:
+            reply = self.controller.post(cmd)
+        if flags.get("quit"):
+            why = "ctl stop --now --quit" if now else "ctl stop --quit"
+            self.request_stop(why)
+            reply = Reply(reply.ok, f"{reply.said}; {STOPS_NOW} ({why})", reply.status)
+        return reply
+
+    def _stop_now(self, cmd, quitting: bool = False):
+        """The hard stop (`ctl stop --now`, `stop-player`: owner question 73): the controller's first (the Supervisor's
+        `submit`: every plan cut at once, the Lie Detector's alarm up too, the running activity cancelled, she goes
+        nowhere, HALTED(STOPPED) once its loop is back), then the key player held (Keeper.hold_player: lab/STOP touched
+        now, on this thread, so the player stops within its step whatever plan comes after the cut, perceive's lie
+        tracker's and Violetta's among them; stopped and held at the main thread's next tick, its plans cut there
+        again, until `ctl resume`), then the controller's reply, once the activity has ended. Its count, the
+        controller's submit and the hold are taken under one lock (`_routes`), as a resume's look at the count and its
+        post are: the controller and the Keeper see a hard stop and a `ctl resume` in the order the count does. With no
+        controller (`run --no-controller`), the player's hold is the stop. `quitting` (`--now --quit`), or the agent
+        stopping already: the player stops with the agent (its shutdown's stop)."""
+        from .states import Reply
+        with self._routes:  # (counted, posted and held in one: a `ctl resume` is wholly before it or after it)
+            self._hard_stops += 1
+            try:
+                ticket = self.controller.submit(cmd)
+            except Exception as e:  # (said: the player is held all the same)
+                self.log(f"agent: the hard stop not taken by its controller ({type(e).__name__}: {e})")
+                ticket = None
+            held = self._hold_player()
+        reply = Reply(False, "its controller didn't take it") if ticket is None else self.controller.answer(ticket)
+        if not held:
+            return Reply(False, f"{reply.said}; the key player NOT held (see lab/agent.log)")
+        if quitting or self.stopping is not None:  # (its shutdown stops the player next)
+            return Reply(True, f"{reply.said}; the key player stops with the agent")
+        if self._no_controller():
+            return Reply(True, "the key player stopped and held until `ctl resume` (no controller: nothing sends a "
+                               "plan)")
+        return Reply(reply.ok, f"{reply.said}; the key player stopped and held until `ctl resume`")
+
+    def _hold_player(self) -> bool:
+        """The key player held (the hard stop's: Keeper.hold_player, HELD_NOW); whether it was asked."""
+        if self.keeper is None:
+            return False
+        try:
+            self.keeper.hold_player(HELD_NOW)
+        except Exception as e:
+            self.log(f"agent: the key player not held ({type(e).__name__}: {e})")
+            return False
+        return True
+
+    def _resume(self, cmd):
+        """`ctl resume`: lab/STOP's time read as it comes (`seen`: the STOP it lifts, a STOP by hand's too), then the
+        controller's (the Supervisor's Resume: out of HALTED stopped by hand, on an error, or on the Truth Booth once
+        its alarm is cleared), then, once that's done (with no controller, at once), the key player started again
+        (Keeper.unhold with that time, at the main thread's next tick); its reply says so when it was held. A lab/STOP
+        touched by someone since it came (Keeper.stopped_by_hand) is a hard stop of its own (owner question 73: it
+        holds while the agent runs): no unhold, the controller told at once (`_post_hard_stop`), said; one touched
+        after this look, before that tick or after, the Keeper holds by hand and tells. A hard stop asked while it's
+        under way wins: its look at the hard stops' count and its post to the controller are taken under the lock that
+        each hard stop's count, post and hold are (`_routes`), so the controller saw it after any counted before its
+        look, and no player is started after one counted since (none unheld; or the unhold, under that lock, queued
+        before its hold, which the Keeper applies after it); `ctl resume` again starts it."""
+        from .children import DOWN, GIVEN_UP, HELD, PLAYER, STOP_BY_HAND, STOPPING, stop_time
+        from .states import Reply
+        with self._routes:  # (its look at the count and its post in one: the controller's order is the count's)
+            before, seen = self._hard_stops, stop_time()
+            ticket = self.controller.submit(cmd)
+        reply = self.controller.answer(ticket)
+        if self.keeper is None or not (reply.ok or self._no_controller()):
+            return reply
+        state = (self.keeper.snapshot().get(PLAYER) or {}).get("state")
+        with self._routes:
+            if self._hard_stops != before:
+                return Reply(False, f"{reply.said}; a hard stop came as it resumed: the key player stays held (`ctl "
+                                    "resume` again starts it)")
+            by_hand = self.keeper.stopped_by_hand(seen)
+            if by_hand:  # (someone's stop since it came: it stands, the controller halted again on it)
+                self._post_hard_stop(STOP_BY_HAND)
+            else:
+                self.keeper.unhold(PLAYER, "`ctl resume`", seen=seen)
+        if by_hand:
+            return Reply(False, f"{reply.said}; {STOP_SINCE}")
+        if state not in (HELD, STOPPING, GIVEN_UP, DOWN):
+            return reply
+        if not reply.ok:  # (no controller)
+            return Reply(True, "the key player starts again (no controller: nothing sends a plan)")
+        return Reply(True, f"{reply.said}; the key player starts again", reply.status)
+
+    def _hard_stop_told(self, by: str) -> None:
+        """The Keeper's hard stop (a player stopped by a lab/STOP the agent didn't write: HardStop, by `by`, from the
+        main thread's tick), counted and told to the controller under the hard stops' lock, as `ctl stop --now`'s is:
+        a `ctl resume` under way as it's told starts no player after it."""
+        with self._routes:
+            self._post_hard_stop(by)
+
+    def _post_hard_stop(self, by: str) -> None:
+        """(`_routes` held) A hard stop by `by` counted and told to the controller (HardStop: posted, not waited for);
+        one it fails to take is said."""
+        self._hard_stops += 1
+        try:
+            self.controller.hard_stop(by)
+        except Exception as e:  # (said: the player is held all the same)
+            self.log(f"agent: the controller not told of the hard stop ({by}: {type(e).__name__}: {e})")
+
+    def _no_controller(self) -> bool:
+        return bool(getattr(self.args, "no_controller", False))
+
+    def _end_ctl(self) -> None:
+        """The control pipe's end asked (the shutdown's): its event set, so its thread takes no connection more (one
+        still waiting for its reply has the controller's last answer: the agent is stopping)."""
+        if self._ctl_event is not None:
+            _winapi.SetEvent(self._ctl_event)
+
+    def _close_ctl(self) -> None:
+        """The control pipe's event closed once its thread is over (the shutdown's, after its join)."""
+        event, thread = self._ctl_event, self._threads.get("agent-ctl")
+        if event is not None and (thread is None or not thread.is_alive()):
+            self._ctl_event = None
+            _winapi.CloseHandle(event)
 
     def request_stop(self, why: str, fast: bool = False) -> None:
         """The agent's end asked (from any thread): its main loop ends and runs the shutdown (`fast`: Windows' session
@@ -429,9 +681,13 @@ class Agent:
                 self._step("the player's stop", lambda: self.keeper.stop_player(waits["player"]))
                 self._step("the viewer's stop", self.keeper.stop_viewer)
                 self._step("perceive's stop", lambda: self.keeper.stop_perceive(waits["perceive"]))
+            self._step("the control pipe's end", self._end_ctl)
             if self._desktop is not None:
                 self._step("the desktop's end", self._desktop.close)
-            self._join("agent-desktop", waits["threads"])
+            ends = self.clock() + waits["threads"]  # (both threads joined within it)
+            self._join("agent-ctl", max(0.0, ends - self.clock()))
+            self._join("agent-desktop", max(0.0, ends - self.clock()))
+            self._step("the control pipe's close", self._close_ctl)
             if self.keeper is not None:
                 self._step("its Jobs' close", self.keeper.close)
             if self._marked:  # (a start that failed before it: the marker before is left as it was, for the next)

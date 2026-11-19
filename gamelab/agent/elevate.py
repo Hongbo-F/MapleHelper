@@ -6,8 +6,9 @@ console window ever sits over the game, minimized and not activated, in the repo
 
 The prompt doesn't carry the environment (the elevated process gets a fresh one from the user's profile): the
 character is passed as `--character <id>`, resolved on this side, and any other GAMELAB_* switch set here is said as not
-carried (`uncarried_env`). `wait_until_up` then waits for the agent to be up: its mutex held and its crash marker
-naming a live process (until `ctl status` comes with the control pipe).
+carried (`uncarried_env`). `wait_until_up` then waits for the agent to be up: its control pipe answering `ctl status`
+(agent.ctl.status_now), polled every POLL_S. `status_now` is its crash marker's word (its mutex held and the marker
+naming a live process), what `run` says while the pipe doesn't answer.
 """
 
 import ctypes
@@ -56,8 +57,9 @@ def uncarried_env(environ: Mapping[str, str]) -> list[str]:
 
 
 def status_now() -> dict | None:
-    """The agent as it says it is now (until the control pipe: its mutex held, and its crash marker, lab/session.json,
-    naming a process that's alive and hasn't ended cleanly): the marker's record; None while it isn't up."""
+    """The agent as its crash marker says it is now (its mutex held, and lab/session.json naming a process that's
+    alive and hasn't ended cleanly: what `run` says while its control pipe doesn't answer): the marker's record; None
+    while it isn't up."""
     from . import marker
     if not winsec.agent_running():
         return None
@@ -70,9 +72,10 @@ def status_now() -> dict | None:
 def wait_until_up(timeout: float, *, status: Callable[[], dict | None] | None = None,
                   clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) \
         -> dict | None:
-    """The agent's status (`status`: status_now) once it's up, looked for every POLL_S for `timeout` s at most; None
-    if it isn't up by then."""
-    status = status or status_now
+    """The agent's status once it's up (`status`: its control pipe's `ctl status`, agent.ctl.status_now, each look
+    waiting agent.ctl.UP_POLL_S at most for its answer), looked for every POLL_S for `timeout` s at most; None if it
+    isn't up by then."""
+    status = status or _pipe_status
     deadline = clock() + timeout
     while True:
         said = status()
@@ -81,3 +84,9 @@ def wait_until_up(timeout: float, *, status: Callable[[], dict | None] | None = 
         if clock() >= deadline:
             return None
         sleep(POLL_S)
+
+
+def _pipe_status() -> dict | None:
+    """The agent's `ctl status` over its control pipe (None: not up, or no answer in agent.ctl.UP_POLL_S)."""
+    from .ctl import UP_POLL_S, status_now as ask
+    return ask(UP_POLL_S)

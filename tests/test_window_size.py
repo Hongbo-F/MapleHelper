@@ -939,6 +939,18 @@ def test_window_recover_says_the_size_before_and_after(monkeypatch, lab, capsys)
     assert cli.main(["window", "--recover"]) == 1 and len(game.plans) == 7
     assert "no Alt+Enter: a plan is waiting for the player or being played" in capsys.readouterr().out
     assert cli.main(["window"]) == 1 and "give the size" in capsys.readouterr().out
+    # While the agent runs (owner question 55): refused, by `main` (a command that drives the game: the agent alone
+    # sends plans) and by _window_recover itself (the agent sets her client right itself), nothing sent.
+    from gamelab import winsec
+    held, _ = winsec.create_mutex(winsec.AGENT_MUTEX)  # (conftest's name: the test's agent, not the live one's)
+    try:
+        assert cli.main(["window", "--recover", "--force"]) == 1
+        assert "refused: the agent runs and alone sends plans" in capsys.readouterr().out
+        assert cli._window_recover(True) == 1
+        assert "refused: the agent runs and sets her client right itself" in capsys.readouterr().out
+    finally:
+        winsec.close_handle(held)
+    assert len(game.plans) == 7
 
 
 def test_a_command_that_acts_started_on_a_full_screen_client_sets_it_right_and_goes_on(monkeypatch, lab, capsys):

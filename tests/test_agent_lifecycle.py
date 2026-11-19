@@ -26,8 +26,10 @@ from gamelab.control import client, window_size
 from gamelab.localization import service
 from test_agent_keeper import Clock, Spawns, _hand_stop
 
-UP = {"pid": 77, "created": 1, "character": "magician", "elevated": True, "clean": False,
-      "children": {"perceive": {"pid": 78, "created": 2}}}
+UP = {"agent": {"pid": 77, "character": "magician", "elevated": True, "started": 1.0, "no_controller": False,
+                "stopping": None},
+      "controller": {"state": "waiting", "halt": None, "why": "starting", "map": 10002073},
+      "children": {"perceive": {"pid": 78, "state": "up", "up_s": 2.0, "why": None}}}  # (its `ctl status`)
 MAKE_KEEPER = main.Agent._make_keeper  # (the agent's own, before a test's stand-in takes its place: `_keeping`)
 
 
@@ -59,7 +61,7 @@ def test_run_unelevated_relaunches_pythonw_runas_with_the_resolved_character(mon
                       "--guard off")
     out = capsys.readouterr().out
     assert waited == [main.AGENT_UP_WAIT_S] and "the agent: pid 77, magician, elevated" in out
-    assert "its children: perceive (pid 78)" in out
+    assert "it's waiting: starting (map 10002073)" in out and "its children: perceive (pid 78, up 2 s)" in out
     # The switches the prompt doesn't carry are said (the tests' own two here); the character is passed instead.
     assert "not carried across the UAC prompt" in out and "GAMELAB_NO_PUSH" in out
     assert elevate.uncarried_env({"GAMELAB_CHARACTER": "thief", "GAMELAB_SCREEN": "0", "PATH": "x",
@@ -853,10 +855,16 @@ def _running(monkeypatch, tmp_path, *, player_stops: bool = True, perceive_stops
 
 def test_the_shutdown_order(monkeypatch, tmp_path):
     agent, events, clock = _running(monkeypatch, tmp_path)
+    # Its control pipe's thread (agent.control: its event set, the thread joined, the event closed once it's over).
+    monkeypatch.setattr(main, "_winapi", SimpleNamespace(SetEvent=lambda h: events.append("ctl stop"),
+                                                         CloseHandle=lambda h: events.append("ctl closed")))
+    agent._ctl_event, agent._threads["agent-ctl"] = 77, Thread(clock, events=events)
     agent.shutdown("ctl stop --quit")
     # (lab/STOP before the cut: the player reads it inside a plan too, and a cut that fails stops nothing)
     assert events == ["controller.shutdown", "join", "STOP", "cut_running", "player wait", "viewer terminate",
-                      "perceive event", "perceive wait", "desktop stop", "jobs closed", "marker clean", "mutex closed"]
+                      "perceive event", "perceive wait", "ctl stop", "desktop stop", "join", "ctl closed",
+                      "jobs closed", "marker clean", "mutex closed"]
+    assert agent._ctl_event is None
     assert agent.released == []  # (the player stopped cleanly: what's down is the person's)
     log = paths.AGENT_LOG.read_text(encoding="utf-8")
     assert "agent stopping: ctl stop --quit" in log and log.rstrip().endswith("agent stopped")

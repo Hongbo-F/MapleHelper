@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "8e4856358ac16927a170aded325b5668da411c71"
+  "commit": "c6da99b907b7036f0e2c5b23ef40355f41e7db5d"
  },
  "config_toml": {
   "capture.fence": true,
@@ -18,7 +18,7 @@
    "means": "the agent's pid, in each of its children's environment: one of them starts no perceive of its own (winsec.agent_child)",
    "name": "GAMELAB_AGENT_CHILD",
    "read_at": [
-    "gamelab/winsec.py:359"
+    "gamelab/winsec.py:373"
    ]
   },
   {
@@ -252,7 +252,7 @@
    "means": "the handle of an event the agent hands the perceive it starts, which stops on it as on Ctrl+C (localization.service.stop_on_event)",
    "name": "GAMELAB_STOP_EVENT",
    "read_at": [
-    "gamelab/__main__.py:2681"
+    "gamelab/__main__.py:2724"
    ]
   },
   {

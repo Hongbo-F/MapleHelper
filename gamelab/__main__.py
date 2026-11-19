@@ -22,13 +22,13 @@ from PIL import Image
 from maplehelper.combos import COMBOS
 from maplehelper.engine import LEFT, RIGHT
 
-from . import paths, telemetry, window
+from . import paths, telemetry, window, winsec
 from .analysis import analyze, calibration, recordings
 from .analysis.track import airborne, track
 from .control import client
 from .control.timeline import action_events, chain, her_setup
 from .perception.framecheck import BadLook
-from .paths import LAB, PLAYER_LOG, RECORDINGS, REPO, SHOTS, STOP
+from .paths import LAB, PLAYER_LOG, RECORDINGS, REPO, SHOTS
 from .screen import STRETCHED, geometry
 
 DEFAULT_MAP = 10000012  # Victoria Road: Thicket Around the Beach II
@@ -66,6 +66,11 @@ LIE_DETECTOR_EXIT = 3   # exit code after the Lie Detector stopped a command (th
 
 SW_SHOWMINNOACTIVE = 7  # ShellExecute: start the player minimized, not activated
 SHELL_ERRORS = {5: "the UAC prompt was declined", 2: "python not found", 3: "folder not found"}
+STOP_PLAYER_ASK_S = 2.0  # s `stop-player` waits for the agent's answer to its hard stop, then stops the player itself
+# Commands that drive the game besides GAME_COMMANDS (they send it input or bring its window forward): her pet's feeder
+# (its food; her Character Info's read, a double-click on her) and `stop` (it parks her itself, `nav --park`, with no
+# hunt running); refused while the agent runs, as they are (_agent_refusal)
+DRIVES_TOO = {"pet", "stop"}
 
 TAP_MS = 40             # a key tap: down, and up this much later
 SETTLE_S = 0.6          # rest between recorded runs (lock, combo)
@@ -133,6 +138,13 @@ def cmd_run(args) -> int:
     return run(args, _MainParts())
 
 
+def cmd_ctl(args) -> int:
+    """`ctl`: the agent's commands over its control pipe (gamelab.agent.ctl, imported here alone: unelevated, it plays
+    no character and loads nothing of the stack)."""
+    from .agent.ctl import cmd_ctl as ctl
+    return ctl(args)
+
+
 def cmd_stop(args) -> int:
     """`stop`: the running hunt stops and she parks; with none running she parks (behavior.guard.stop)."""
     from .behavior import guard
@@ -140,7 +152,12 @@ def cmd_stop(args) -> int:
 
 
 def cmd_guard(args) -> int:
-    """`guard`: the guard's switch (behavior.guard), read at its next pass; with no word, how it is."""
+    """`guard`: the guard's switch (behavior.guard: lab/guard_mode.txt, the pet host's), read at its next pass; with no
+    word, how it is. While the agent runs, `ctl guard [mode]`'s (agent.ctl): its guard goes by lab/settings.toml's
+    [guard] mode, which this switch's file isn't (C29 makes `guard` an alias of `ctl guard` whatever runs)."""
+    if winsec.agent_running():
+        from .agent.ctl import cmd_ctl as ctl
+        return ctl(SimpleNamespace(verb="guard", mode=args.mode))
     from .behavior import guard
     if args.mode == guard.ON:
         paths.GUARD_MODE.unlink(missing_ok=True)
@@ -151,11 +168,31 @@ def cmd_guard(args) -> int:
 
 
 def cmd_stop_player(args) -> int:
-    LAB.mkdir(parents=True, exist_ok=True)
-    STOP.touch()
+    """`stop-player`: the key player stopped, its "player stopped" waited for. With no agent running, as ever: lab/STOP,
+    which the player reads between plans and inside one. While the agent runs, the hard stop (owner question 73): `ctl
+    stop --now` over its control pipe (every plan cut at once, the Lie Detector's alarm up too, she goes nowhere, the
+    player held until `ctl resume`); with no answer in STOP_PLAYER_ASK_S (the agent hung, or its pipe not served yet as
+    it starts), or one that says it wasn't done (not ok: a request this agent doesn't take, one it failed to take, the
+    player not held), it stops the player here as before (agent.ctl.stop_here), lab/STOP touched and every plan cut
+    (the alarm up too), which the agent's Keeper takes as a stop by hand: the player held, its controller told
+    (HardStop). lab/STOP and the player's log as gamelab.paths has them as it runs (the Keeper's own: one file)."""
+    stop, log = paths.STOP, paths.PLAYER_LOG
+    stop.parent.mkdir(parents=True, exist_ok=True)
+    if winsec.agent_running():
+        from .agent import ctl
+        reply = ctl.hard_stop(STOP_PLAYER_ASK_S)
+        if reply is not None:
+            print(f"the agent: {reply.said}")
+        if reply is None or not reply.ok:
+            print((f"the agent didn't answer in {STOP_PLAYER_ASK_S:g} s" if reply is None else
+                   "the agent didn't do it") + ": lab/STOP touched and every plan cut here (the agent holds the player "
+                                               "until `ctl resume`)")
+            ctl.stop_here()
+    else:
+        stop.touch()
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        if PLAYER_LOG.exists() and PLAYER_LOG.read_text(encoding="utf-8").rstrip().endswith("player stopped"):
+        if log.exists() and log.read_text(encoding="utf-8").rstrip().endswith("player stopped"):
             print("player stopped")
             return 0
         time.sleep(0.2)
@@ -774,10 +811,16 @@ def _window_recover(force: bool) -> int:
     an hour), saying the client's size and place before and after, and how long the window took to settle after each
     Alt+Enter. A client that's 1366x768 already, windowed and drawn where it is (by the perception service's newest
     state), is left as it is, unless `force` (to try it). The Lie Detector is looked for before each Alt+Enter on the
-    service's picture, as a viewer of it (started if none runs)."""
+    service's picture, as a viewer of it (started if none runs). Refused while the agent runs (owner question 55): it
+    sets her client right itself, its hunts' Alt+Enter tries counted (control.window_size.FIXER)."""
     from .control import window_size
     from .localization import service
     from .screen import GAME_VIEW
+    if winsec.agent_running() and not winsec.agent_child(paths.SESSION):
+        pid = _agent_pid()
+        print(f"refused: the agent runs{f' (pid {pid})' if pid else ''} and sets her client right itself (its "
+              "Alt+Enter tries counted): `ctl stop --quit` first to try it by hand")
+        return 1
     title = _game_title()
     hwnd = window.find_game(title)
     area = window.client_rect(hwnd)
@@ -3002,6 +3045,93 @@ def _attack(args) -> str:
     return "skill" if getattr(args, "skill", False) else getattr(args, "attack", "regular")
 
 
+def _ctl_parser(sub) -> None:
+    """`ctl` and its verbs (gamelab.agent.ctl, which this module imports only as `ctl` runs: the elevated player's
+    parser loads none of it)."""
+    s = sub.add_parser("ctl", help="the agent's commands over its control pipe, from any of your processes, "
+                                   "unelevated (gamelab.agent.ctl): status, hunt, stop, park, guard, resume; start "
+                                   "(its logon task) and check (what an unelevated process may open)")
+    verbs = s.add_subparsers(dest="verb", required=True)
+    v = verbs.add_parser("status", help="how the agent is: its state, its hunt, her last park, its children")
+    v.add_argument("--json", action="store_true", help="its status as JSON")
+    v = verbs.add_parser("hunt", help="a hunt session by `tour --loop`'s flags over lab/settings.toml's [hunt]")
+    v.add_argument("--minutes", type=float, help="how long, wall clock (a Lie Detector's wait counted); default: "
+                                                 "[hunt] minutes (0 there: until stopped)")
+    v.add_argument("--map", type=int, help="the map (default: the agent's)")
+    mode = v.add_mutually_exclusive_group()
+    mode.add_argument("--grind", dest="camp", action="store_false", default=False,
+                      help="go round the map in a loop of stops (the default)")
+    mode.add_argument("--camp", dest="camp", action="store_true", help="hunt one ground at a time instead")
+    v.add_argument("--attack", choices=["choice", "skill", "regular"], help="which attack a throw is (default: [hunt] "
+                                                                            "attack)")
+    v.add_argument("--skill", action="store_true", help="the same as --attack skill")
+    v.add_argument("--low-hp", type=float, help="the safety stop's threshold (default: [hunt] low_hp, 0 there her "
+                                                "reserve)")
+    v.add_argument("--potion-hp", type=float, help="drink an HP potion below this while fighting (default 0.45)")
+    v.add_argument("--seed", type=int, help="random seed for the order and the route choices (default: random)")
+    v.add_argument("--ways", type=int, metavar="N", help="each trip chooses among the N best distinct ways")
+    v.add_argument("--ground-tie", type=float, metavar="F", help="with --camp: grounds within this share of the "
+                                                                 "best's score go by the one left longest ago")
+    v.add_argument("--kinds", help="only these monsters, e.g. slime,pig")
+    v.add_argument("--no-resume", action="store_true", help="no resume after a Lie Detector")
+    v.add_argument("--wait", action="store_true", help="follow it to its end, and exit as `tour --loop` did (0; 3 "
+                                                       "after a Lie Detector that ended it; a stop's own code)")
+    v = verbs.add_parser("stop", help="the hunt stops and she parks (with none, she parks; parking or retreating, she "
+                                      "stops where she is); 0 once she's there")
+    v.add_argument("--now", action="store_true", help="the hard stop: every plan cut at once, she goes nowhere, the "
+                                                      "key player held: nothing is sent until `ctl resume`")
+    v.add_argument("--quit", action="store_true", help="then the agent's end (after her park; with --now, none)")
+    v.add_argument("--no-wait", action="store_true", help="asked, its reply not waited for")
+    v = verbs.add_parser("park", help="she parks now (or once the game is back)")
+    v.add_argument("--no-wait", action="store_true", help="asked, its reply not waited for")
+    v = verbs.add_parser("guard", help="the guard's mode (lab/settings.toml [guard] mode): off, alert (a push, no "
+                                       "moves) or on; no word: how it is. With no agent, set for its next start")
+    v.add_argument("mode", nargs="?", choices=["off", "alert", "on"])
+    v = verbs.add_parser("resume", help="out of a hard stop (the key player started again), an error's halt, or the "
+                                        "Truth Booth's once its alarm is cleared")
+    v.add_argument("--map", type=int, help="the map she's on (after the Truth Booth: she may be on another)")
+    verbs.add_parser("start", help="the agent started through its logon task (no prompt), then waited for")
+    verbs.add_parser("check", help="what an unelevated process may open: the control pipe, the agent's mutex, "
+                                   "perceive's pipe and mutex, a look frame out of its ring (sends no key)")
+    s.set_defaults(func=cmd_ctl)
+
+
+def _drives_game(args) -> bool:
+    """Whether the command `args` parsed drives the game: sends it input or brings its window forward. While the agent
+    runs it alone sends plans, so such a command is refused then (`_agent_refusal`, owner question 46). GAME_COMMANDS,
+    but `hunt look` (a viewer) and `hunt shots` (offline); DRIVES_TOO (`pet`, `stop`); `keys --read` and `stats
+    --read`, each opening a window of the game's. Not: `stop-player` (the hard stop while the agent runs), `run`,
+    `ctl`, `clear-alarm`, the viewers (`map`, `watch`, `minimap`, `web`, `spot`), the perception service (its own mutex
+    keeps one), and the offline tools, `stats --calibrate` (a saved frame) and `bench-look --live` (it times a look,
+    never bringing the game forward) among them."""
+    cmd = args.cmd
+    if cmd == "hunt":
+        return getattr(args, "mode", None) not in ("look", "shots")
+    if cmd in GAME_COMMANDS or cmd in DRIVES_TOO:
+        return True
+    return cmd in ("keys", "stats") and bool(getattr(args, "read", False))
+
+
+def _agent_pid() -> int | None:
+    """The running agent's pid, as its crash marker says it (lab/session.json; None: not read)."""
+    try:
+        pid = json.loads(paths.SESSION.read_text(encoding="utf-8")).get("pid")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return pid if isinstance(pid, int) else None
+
+
+def _agent_refusal(args) -> str | None:
+    """Why the command `args` is refused while the agent runs (`main`: owner question 46, the agent's AgentHold not
+    taken), or None: one that drives the game (`_drives_game`) while the agent runs, unless it's one of the agent's
+    own children (its key player: winsec.agent_child, by lab/session.json's pid)."""
+    if not _drives_game(args) or not winsec.agent_running() or winsec.agent_child(paths.SESSION):
+        return None
+    pid = _agent_pid()
+    return (f"refused: the agent runs{f' (pid {pid})' if pid else ''} and alone sends plans: use `python -m gamelab "
+            "ctl`, or `ctl stop --quit` first")
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="python -m gamelab", description="Drive the real game with exact key timelines and measure what happened.")
     p.add_argument("--character", metavar="ID", help="the character this command plays (thief, magician, or a "
@@ -3028,7 +3158,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--install-task", action="store_true", help="register the logon task gamelab/agent (30 s after "
                                                                "logon, elevated, no prompt; one prompt now)")
     s.add_argument("--remove-task", action="store_true", help="delete the logon task")
+    s.add_argument("--restart", action="store_true", help="the agent running stopped first (`ctl stop --quit`: she "
+                                                          "parks, then it shuts down), then started again")
     s.set_defaults(func=cmd_run)
+    _ctl_parser(sub)
     sub.add_parser("stop", help="stop the running hunt: no attack after it, she parks on a safe place of the map she's "
                                 "on and it says where (behavior.guard); with no hunt running, she parks").set_defaults(
         func=cmd_stop)
@@ -3465,6 +3598,9 @@ def _hunt_over() -> None:
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
+    if refused := _agent_refusal(args):  # (the agent alone sends plans while it runs)
+        print(refused)
+        return 1
     # Who plays, before any command loads her physics (gamelab.character); a command that attacks only as the thief.
     if args.character and (refused := _play_as(args.character)):
         print(refused)

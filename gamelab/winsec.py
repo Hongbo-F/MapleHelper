@@ -22,7 +22,7 @@ policy.
   asked from one that isn't) is held by another, never an error.
 - `pipe_server_pid`, `pipe_client_pid`: who is at the other end of a pipe, asked of Windows (a client that unpickles
   what the server sends checks it's the server it expects first: localization.service.ServiceClient's server_pid).
-- `security_of`: an object's DACL and label as SDDL (the tests; `ctl check`).
+- `security_of`, `mutex_security`: an object's DACL and label as SDDL (the tests; `ctl check`).
 - The agent (`python -m gamelab run`): its mutex, AGENT_MUTEX (`agent_running`), its control pipe, AGENT_PIPE, and the
   variable it sets in its children's environment, AGENT_CHILD_ENV (`agent_child`), which every layer may ask about.
 
@@ -52,6 +52,7 @@ MARKER = Path(__file__).resolve().parent / "lab" / "session.json"
 ERROR_ACCESS_DENIED = 5
 ERROR_ALREADY_EXISTS = 183
 SYNCHRONIZE = 0x00100000
+READ_CONTROL = 0x00020000  # (an object's security read: `mutex_security`)
 TOKEN_QUERY = 0x0008
 TOKEN_USER = 1          # GetTokenInformation's classes: TokenUser ...
 TOKEN_ELEVATION = 20    # ... and TokenElevation
@@ -343,6 +344,19 @@ def mutex_held(name: str) -> bool:
         k32.CloseHandle(handle)
         return True
     return ctypes.get_last_error() == ERROR_ACCESS_DENIED
+
+
+def mutex_security(name: str) -> str:
+    """The DACL and label of the named mutex `name` as SDDL (`security_of`, the mutex opened for READ_CONTROL: `ctl
+    check`'s); OSError if it can't be opened (none of that name, or this process denied it)."""
+    k32 = _k32()
+    handle = k32.OpenMutexW(READ_CONTROL | SYNCHRONIZE, False, name)
+    if not handle:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return security_of(handle)
+    finally:
+        k32.CloseHandle(handle)
 
 
 # --- the agent --------------------------------------------------------------------------------------------------

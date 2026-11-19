@@ -35,9 +35,10 @@ gave it; the one there as the agent took its mutex (`stop_known`: the agent befo
 a hard stop's that ended with the agent before) isn't by hand either, nor the agent's own touch as it adopts an orphan
 player (agent.oldstack); any other is, one touched while the agent starts among them (`stop-player` once the agent
 holds its mutex, before its control pipe is served): its first start of the player holds it by hand. `ctl resume`
-(`unhold`) lifts the STOP there as it's asked (its time read then, on the asking thread), for a player a hold is still
-stopping too (started again at its end); one touched after it, before the tick that applies it or after, holds the
-player again by hand, the controller told. The Keeper deletes a STOP that isn't by hand before it starts the player
+(`unhold`) lifts the STOP there as it's asked (its time read as it comes, Agent._resume's, before the controller
+resumes), for a player a hold is still stopping too (started again at its end); one touched after it, before the
+controller's answer (`stopped_by_hand`: no unhold then), before the tick that applies it or after, holds the player
+again by hand, the controller told. The Keeper deletes a STOP that isn't by hand before it starts the player
 (one by hand only at `ctl resume`: the one there as it was asked), deciding on the very file it deletes (moved aside
 first: one touched by hand since it looked is put back, the player held), never while a hold asked is still to be
 applied (its STOP kept, the player not started), and the agent's player keeps a STOP it finds as it starts
@@ -50,8 +51,9 @@ The main thread alone changes a child (`start` at the agent's start): `restart` 
 `hold_player` (the hard stop's: lab/STOP touched at once on the asking thread, so the player stops within its step
 whatever plan comes after the Supervisor's cut, perceive's lie tracker's and Violetta's among them; the player stopped
 and held until `unhold`) and `unhold` (`ctl resume`), from any thread, are applied by its next tick, each on its own
-(one that fails is said, the others applied); `snapshot` and `pid` only read. The Keeper's touches, moves and deletes of
-lab/STOP, and what it knows of it, are under one lock (`_stop_lock`), whichever thread asks.
+(one that fails is said, the others applied); `snapshot`, `pid` and `stopped_by_hand` only read. The Keeper's
+touches, moves and deletes of lab/STOP, and what it knows of it, are under one lock (`_stop_lock`), whichever thread
+asks.
 `stop_player` is [AGT] 7.1, the agent's shutdown's once its main loop has ended: lab/STOP (the Keeper's: the player
 reads it inside a plan too), its plans cut unless the Lie Detector's alarm is up (her retreat's or the test's then; a
 cut that fails is said, the STOP stopping it all the same), a wait, else its Job killed and its keys let go of.
@@ -342,6 +344,7 @@ def stop_time() -> int | None:
 
 
 AS_MADE = object()  # (Keeper's `stop_known` not given: lab/STOP's time as the Keeper is made)
+AS_ASKED = object()  # (Keeper.unhold's `seen` not given: lab/STOP's time as the unhold is asked)
 
 
 def rotate(path: Path, limit: int = LOG_ROTATE_BYTES) -> None:
@@ -391,8 +394,8 @@ class Keeper:
     `sleep` its time's (monotonic). `stop_known`: lab/STOP's time as the agent took its mutex (None: none there),
     or its own touch's since as it adopted an orphan player (Agent._touch_stop): not by hand; by default, the time it
     has as the Keeper is made. Its children are changed on the main thread alone: from another, `restart`,
-    `hold_player` and `unhold` (queued for its next tick: `hold_player` touches lab/STOP at once, and `unhold` reads
-    its time then), `snapshot` and `pid`."""
+    `hold_player` and `unhold` (queued for its next tick: `hold_player` touches lab/STOP at once, and `unhold` is
+    given its time as `ctl resume` came, or reads it then), `snapshot`, `pid` and `stopped_by_hand`."""
 
     def __init__(self, specs: Mapping[str, ChildSpec], character_id: str, *, log: Callable[[str], None] = print,
                  page: Callable[[str, str, bool], None] | None = None, hard_stop: Callable[[str], None] | None = None,
@@ -442,15 +445,23 @@ class Keeper:
                 self.log(f"agent: lab/STOP not touched as the hold was asked ({type(e).__name__}: {e}): the next tick "
                          f"touches it")
 
-    def unhold(self, name: str, why: str) -> None:
+    def unhold(self, name: str, why: str, seen=AS_ASKED) -> None:
         """Child `name` started again once it's held or given up (`ctl resume`), at the main thread's next tick
-        (`_unhold`): the player with the lab/STOP there as it's asked lifted (its time read now, on the asking thread:
-        one touched after it, before that tick or after, holds the player again by hand and tells the controller),
-        one a hold is still stopping at its end."""
+        (`_unhold`): the player with the lab/STOP there as it was asked lifted, `seen` its time then (Agent._resume
+        reads it as `ctl resume` comes, before the controller's resume; not given: read now, on the asking thread).
+        One touched after it, before that tick or after, holds the player again by hand and tells the controller; one
+        a hold is still stopping is started again at its end."""
         with self._stop_lock:
-            seen = stop_time()
+            if seen is AS_ASKED:
+                seen = stop_time()
             with self._lock:
                 self._requests.append(("unhold", name, why, seen))
+
+    def stopped_by_hand(self, seen: int | None) -> bool:
+        """Whether a lab/STOP the Keeper didn't write is there now (from any thread) other than the one there at `seen`
+        (its time as `ctl resume` was asked: the STOP that resume lifts): someone's stop since (`stop-player`, the file
+        touched), a hard stop of its own (Agent._resume: no unhold then)."""
+        return self._stop_by_hand((seen,))
 
     def pid(self, name: str) -> int | None:
         """Child `name`'s pid while it runs (the controller's ServiceClient checks perceive's pipe is its); else None."""

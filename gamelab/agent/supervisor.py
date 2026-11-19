@@ -90,7 +90,8 @@ Each transition is said through `log`, a telemetry event ("agent") and the crash
 lab/session.json): its next start wants an urgent park (WantedPark by "crash"), the guard's to make, if it died
 hunting, parking or retreating. A session keeps the PC awake while it runs (the ports' desktop: window.keep_awake).
 Each idle stretch and park of its own records to its own telemetry file when it's given `telemetry`
-(telemetry_activity: `pet`, `nav-park`; a segment, `tour`, the session's).
+(telemetry_activity: `pet`, `nav-park`; a segment, `tour`, the session's). How its last session ended is in its
+snapshot (`last_hunt`, with the exit code `tour --loop` had for that end: hunt_exit), which `ctl hunt --wait` follows.
 
 What it knows of the world outside the hunt is its ports' (agent.ports: LivePorts; the simulator's sim.fakes.SimPorts),
 and her retreat asks them before it sends anything. run_once and run_session say nothing of their own: the lines above
@@ -117,7 +118,7 @@ from ..control.lie_recorder import TRUTH_BOOTH
 from . import marker
 from .session import (SEGMENT, Failed, HuntPolicy, HuntSession, HuntStopped, LieDetected, Over, SegmentEnd, Stopped,
                       TimeUp)
-from .states import Halt, Snapshot, State, WantedPark
+from .states import Halt, Reply, Snapshot, State, WantedPark  # (Reply: a command's answer, kept with the states)
 
 FLUSH_S = 10.0  # s an activity's end waits for its pages to go before it goes on (control.alarm.page beeps 1.2 s)
 TICK_S = 0.25   # s between the agent's ticks, and between looks at the Lie Detector's alarm while a session waits on it
@@ -168,11 +169,35 @@ ONE_HUNT = "a hunt asked for before this one goes first: one hunt at a time (`ct
 GAME_AWAY = {"gone": "no game window", "minimized": "the game is minimized", "offscreen": "the game is partly off the "
              "screen", "size": "the game's client is another size", "window": "the game isn't in front"}
 READ_AT_START = object()  # (Supervisor's `previous` by default) the crash marker before read from its file at the start
+LIE_DETECTOR_EXIT = 3  # (`ctl hunt --wait`) the exit code after a Lie Detector that ended the hunt: gamelab.__main__'s
+FAILED_EXIT = 1        # ... after a hunt that failed (its stack not built, the game gone, anything else it raised)
 
 
 def alert_of(stop: HuntStop) -> str:
     """The kind of alert `stop`'s page is (ALERT_OF)."""
     return ALERT_OF.get(stop.event, "hunt_stop")
+
+
+def hunt_exit(session: HuntSession, error: BaseException | None = None) -> int:
+    """The exit code `tour --loop` had for how `session` ended (`error`: what its run raised; `ctl hunt --wait` exits
+    with it, as gamelab.__main__'s main did), by why it's over (its first reason: Over): 0 its time up;
+    LIE_DETECTOR_EXIT after a Lie Detector that ended it (answered with no resume, left unanswered, the Truth Booth); a
+    stop's own (Over.SAFETY_STOP, Over.STOP: behavior.safety.HuntStop.exit_code, the safety stop's 4, out of darts' 5, a
+    key check's 6, the stat window's 7, out of MP's 8), a hard stop or the agent's end come in its retreat since
+    changing nothing (`tour --loop` raised the stop again after its retreat, whatever came of that); a stop asked's 9
+    (Over.STOPPED: `ctl stop`, while halted too, and a hard stop that ended its segment or came before one);
+    FAILED_EXIT for a failure (its stack not built, the game gone, anything else raised)."""
+    over = session.over
+    if error is not None or over in (Over.ERROR, Over.GAME_GONE, Over.BUILD_FAILED):
+        return FAILED_EXIT
+    if over in (Over.LIE_DETECTOR, Over.TRUTH_BOOTH, Over.UNANSWERED):
+        return LIE_DETECTOR_EXIT
+    end = session.segments[-1].end if session.segments else None
+    if over in (Over.SAFETY_STOP, Over.STOP) and isinstance(end, HuntStopped):
+        return end.stop.exit_code
+    if over is Over.STOPPED:
+        return StopAsked.exit_code
+    return 0
 
 
 # --- the commands (the control pipe's, `ctl`'s; the agent process's) -----------------------------------------------
@@ -221,15 +246,6 @@ class Resume:
 class HardStop:
     """The agent process's hard stop (its player stopped by a lab/STOP it didn't write): as `Stop(now=True)`."""
     by: str
-
-
-@dataclass(frozen=True)
-class Reply:
-    """A command's answer: whether it did what was asked (`ctl` exits 0 or 1 by it), in words, and the status
-    (`Status`: Snapshot.as_dict)."""
-    ok: bool
-    said: str
-    status: dict | None = None
 
 
 class Ticket:
@@ -403,6 +419,8 @@ class Supervisor:
         self.activity: str | None = None  # what runs: its telemetry name
         self.command: str | None = None   # who asked for it
         self.session: HuntSession | None = None  # the session running (the loop's), at most one
+        self.hunts = 0                    # the sessions the loop ran (started, then over) ...
+        self.last_hunt: dict | None = None  # ... and how the last one ended: its count, why, the exit code (hunt_exit)
         self.hunter = None                # her idle hunter: her parks' and an idle retreat's
         self.hunter_map: int | None = None  # ... the map it's on
         self._lock = threading.RLock()
@@ -863,12 +881,16 @@ class Supervisor:
                 self._cancel.set()
 
     def post(self, cmd, timeout: float | None = None) -> Reply:
-        """A command (`submit`) and its reply, from any thread but the loop's own (the control pipe's): Status and
-        Guard at once, a stop or a park once her park is over (STOP_SAY_S at most, and REPLY_S more), the rest REPLY_S
-        at most; past that, a reply that says what's going on (the command stands)."""
-        ticket = self.submit(cmd)
+        """A command (`submit`) and its reply (`answer`), from any thread but the loop's own (the control pipe's)."""
+        return self.answer(self.submit(cmd), timeout)
+
+    def answer(self, ticket: Ticket, timeout: float | None = None) -> Reply:
+        """A command's reply, its ticket's (`submit`'s; the agent's hard stop submits it, holds its player, then waits
+        here), from any thread but the loop's own: Status and Guard have theirs at once, a stop or a park once her park
+        is over (STOP_SAY_S at most, and REPLY_S more), the rest REPLY_S at most; past that, a reply that says what's
+        going on (the command stands)."""
         if timeout is None:
-            timeout = STOP_SAY_S + REPLY_S if isinstance(cmd, (Stop, Park, HardStop)) else REPLY_S
+            timeout = STOP_SAY_S + REPLY_S if isinstance(ticket.cmd, (Stop, Park, HardStop)) else REPLY_S
         reply = ticket.wait(timeout)
         if reply is None:
             return Reply(False, f"no answer in {timeout:g} s ({self._state_text()}): it stands")
@@ -931,10 +953,12 @@ class Supervisor:
     def snapshot(self) -> Snapshot:
         """The agent now (agent.states.Snapshot), from any thread: its state, its session's summary, how her last
         retreat came out, the park it wants, the guard's mode, the alarm's record, its map, why it waits, is halted or
-        its hunt stands still, what runs, and each feature's `status()` by its name (one that fails says so)."""
+        its hunt stands still, what runs, each feature's `status()` by its name (one that fails says so), how its last
+        session ended and whether a hunt asked for while the game was away waits (`ctl hunt --wait` follows them)."""
         with self._lock:
             state, halt, why, activity = self.state, self.halt, self.why, self.activity
             session, out, want, map_id = self.session, self.last_outcome, self.wanted_park, self._map_now()
+            last_hunt, asked = self.last_hunt, self._queued_hunt is not None
         care = {}
         for feature in self.features:
             status = getattr(feature, "status", None)
@@ -958,7 +982,7 @@ class Supervisor:
             info = None
         return Snapshot(state, halt, summary, None if out is None else out.said(),
                         None if want is None else dataclasses.asdict(want), self._guard_mode(), info, map_id, why,
-                        activity, care or None)
+                        activity, care or None, None if last_hunt is None else dict(last_hunt), asked)
 
     # --- at once, as a command is posted (the lock held) --------------------------------------------------------
 
@@ -1287,7 +1311,8 @@ class Supervisor:
     def _ready_tick(self) -> None:
         """WAITING or IDLE, by the game window (there, not minimized) and the desktop (not locked), her idle hunter
         built once they are (`_idle_hunter`); IDLE with no map to build it on, said (NO_MAP); IDLE, a hunt asked for
-        while the game wasn't there starts."""
+        while the game wasn't there starts, asked (the snapshot's `hunt_asked`) until its session is known as running
+        (`_start_hunt`: in the same hold of the lock) or it's refused: `ctl hunt --wait` never looks between the two."""
         why = self._why_waiting()
         if why is None and self.hunter is None:
             why = self._idle_hunter()
@@ -1302,9 +1327,14 @@ class Supervisor:
             self._record(IDLE_RECORD)
         if state is State.IDLE:
             with self._lock:
-                ticket, self._queued_hunt = self._queued_hunt, None
+                ticket = self._queued_hunt
             if ticket is not None:
-                self._start_hunt(ticket)
+                try:
+                    self._start_hunt(ticket)
+                finally:  # (refused, or failed, before its session was known: asked no more, never tried again)
+                    with self._lock:
+                        if self._queued_hunt is ticket:
+                            self._queued_hunt = None
 
     def _why_waiting(self) -> str | None:
         """Why the agent waits (None: the game is there to act on): no game window, the game minimized, the desktop
@@ -1694,7 +1724,9 @@ class Supervisor:
         park wanted reset, the features told (`hunt_began`), the session made (`session_for`) and known as running,
         HUNTING, before its build, at once (a stop asked from then on is its, as a hunt's), any `ctl stop` queued
         before it made its and any other hunt queued dropped (one at a time: ONE_HUNT), the PC kept awake while it
-        runs, then run_session; its reply once its stack is built."""
+        runs, then run_session; its reply once its stack is built. A hunt asked for while the game was away (the ticket
+        `_queued_hunt`) stops being asked in the hold of the lock that makes its session known as running (or as it's
+        refused: `_ready_tick`), so a snapshot shows one or the other."""
         self._ran = True
         if self.ports.alarm.info() is not None:
             self.log(f"agent: the hunt not started: {ALARM_UP}")
@@ -1716,6 +1748,8 @@ class Supervisor:
             if self._hard is not None or self._quit is not None:
                 return ticket.answer(Reply(False, "stopped before it started"))
             self.session, self.command = session, CTL_HUNT
+            if self._queued_hunt is ticket:  # (asked no more as it's known as running: the snapshot sees one)
+                self._queued_hunt = None
             kept: deque[Ticket] = deque()
             for queued in self._queue:  # (a stop asked before the session was known: it stops this hunt)
                 if isinstance(queued.cmd, Stop) and not queued.cmd.now:
@@ -1735,8 +1769,11 @@ class Supervisor:
             error = e
         finally:
             self._awake(False)
-            with self._lock:
+            with self._lock:  # (how it ended known as it's no longer running: `ctl hunt --wait` sees one or the other)
                 self.session = None
+                self.hunts += 1
+                self.last_hunt = {"n": self.hunts, "over": None if session.over is None else session.over.value,
+                                  "exit": hunt_exit(session, error)}
             senses = getattr(session.hunter, "senses", None)
             for hooks, hook in ((getattr(senses, "waits", None), self._hunt_waits),
                                 (getattr(senses, "listeners", None), self._hunt_saw)):

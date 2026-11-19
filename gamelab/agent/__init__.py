@@ -10,8 +10,9 @@ given (build.py: gamelab.__main__'s, which this package never imports); her care
 The agent's process, `python -m gamelab run` (main.py): one at a time, elevated once (elevate.py: a UAC prompt, or the
 logon task, task.py), its children perceive, the key player and the viewer in Job objects of their own (jobs.py) kept
 running by policy (children.py: the Keeper), the controller behind an interface (host.py: the Supervisor on a thread
-of its own), the desktop's session end, lock and display (desktop.py), the stack before it refused or its orphan player
-adopted (oldstack.py), and the keys it lets go of after its player ended uncleanly (keys.py).
+of its own), its control pipe (control.py: JSON, this user's processes alone) and `python -m gamelab ctl` at its other
+end (ctl.py), the desktop's session end, lock and display (desktop.py), the stack before it refused or its orphan
+player adopted (oldstack.py), and the keys it lets go of after its player ended uncleanly (keys.py).
 
 May import: every layer below (perception, localization, motion, attack, control, behavior), and the shared modules.
 Nothing is imported here: `import gamelab.agent` loads none of it.

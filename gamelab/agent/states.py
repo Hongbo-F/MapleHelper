@@ -1,5 +1,7 @@
 """The agent's states (the plan's S1 table): what it's doing (State), why it's halted (Halt), the park it wants
-(WantedPark), and a snapshot of it for whoever asks how it is (Snapshot). Nothing here does anything."""
+(WantedPark), a snapshot of it for whoever asks how it is (Snapshot), and a command's answer (Reply: here, not in
+agent.supervisor, so `ctl` and `stop-player`, its control pipe's clients, load none of the stack). Nothing here does
+anything."""
 
 import enum
 from dataclasses import dataclass
@@ -44,8 +46,11 @@ class Snapshot:
     """The agent at a moment: its state and why it's halted (None: it isn't), its hunt's summary, how her last park or
     retreat came out, the park it wants, the guard's mode, the Lie Detector alarm's record (None: not up), the map it
     watches, why it waits, is halted or its hunt stands still (in words: "waiting for the game (...)"), what runs
-    (an activity's telemetry name), and its care features' statuses by name (agent.care: the guard, her pet, her
-    vitals; None: none)."""
+    (an activity's telemetry name), its care features' statuses by name (agent.care: the guard, her pet, her vitals;
+    None: none), how its last hunt session ended (`last_hunt`: its count among the sessions this agent ran, `n`, why
+    it's over and the exit code `tour --loop` had for that end, `exit`: `ctl hunt --wait`'s; None: none yet) and
+    whether a hunt asked for while the game was away waits for it (`hunt_asked`: until its session is known as running,
+    `session`, or it's refused; never neither as it starts)."""
     state: State
     halt: Halt | None = None
     session: dict | None = None
@@ -57,10 +62,22 @@ class Snapshot:
     why: str | None = None
     activity: str | None = None
     care: dict | None = None
+    last_hunt: dict | None = None
+    hunt_asked: bool = False
 
     def as_dict(self) -> dict:
         """Plain JSON data (`ctl status`): the state and the halt by their values."""
         return {"state": self.state.value, "halt": None if self.halt is None else self.halt.value,
                 "session": self.session, "last_outcome": self.last_outcome, "wanted_park": self.wanted_park,
                 "guard_mode": self.guard_mode, "alarm": self.alarm, "map": self.map, "why": self.why,
-                "activity": self.activity, "care": self.care}
+                "activity": self.activity, "care": self.care, "last_hunt": self.last_hunt,
+                "hunt_asked": self.hunt_asked}
+
+
+@dataclass(frozen=True)
+class Reply:
+    """A command's answer: whether it did what was asked (`ctl` exits 0 or 1 by it), in words, and the status
+    (`Status`: Snapshot.as_dict; the agent's process's, agent.main.Agent.status)."""
+    ok: bool
+    said: str
+    status: dict | None = None

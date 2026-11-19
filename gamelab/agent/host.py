@@ -2,10 +2,12 @@
 sends every plan, behind an interface that keeps the process's code (agent.main, agent.children) off the stack.
 
 - `Controller`: `run(stop)` (the thread's body: the Supervisor's loop, returning once `shutdown`), `post(cmd)` (a
-  command from the control pipe, its reply), `hard_stop(by)` (the Keeper's: a player stopped by a lab/STOP the agent
-  didn't write; posted, not waited for), `snapshot()`, `notice(event)` (the desktop's), `perception_heard_at()` (when
-  its perception client last heard from perceive: the Keeper kills a perceive silent too long), `map_id()` (perceive's
-  --map at each start), `page(title, text, critical)` and `shutdown(why)`.
+  command from the control pipe, its reply; agent.control's HuntAsk, `ctl hunt`'s flags, made a Hunt by
+  lab/settings.toml's [hunt] as the agent reads it then), `submit(cmd)` and `answer(ticket)` (the same in two steps:
+  the hard stop's, whose player is held between them), `hard_stop(by)` (the Keeper's: a player stopped by a lab/STOP
+  the agent didn't write; posted, not waited for), `snapshot()`, `notice(event)` (the desktop's),
+  `perception_heard_at()` (when its perception client last heard from perceive: the Keeper kills a perceive silent too
+  long), `map_id()` (perceive's --map at each start), `page(title, text, critical)` and `shutdown(why)`.
 - `AgentPort`: what the controller may ask of the process: `restart(child, why)` (none asked yet: [AGT] 5.3's restart
   of a player whose plans keep timing out isn't wired), `quit(why)`, `children()` and `pid(name)` (its perceive's,
   which its clients' pipe must be: ServiceClient's server_pid).
@@ -39,6 +41,10 @@ class Controller(Protocol):
     def run(self, stop: threading.Event) -> None: ...
 
     def post(self, cmd): ...
+
+    def submit(self, cmd): ...
+
+    def answer(self, ticket): ...
 
     def hard_stop(self, by: str) -> None: ...
 
@@ -94,13 +100,33 @@ class SupervisorController:
         self.supervisor.loop()
 
     def post(self, cmd):
-        """`cmd`'s reply (Supervisor.post); a mode `ctl guard` set ends `run --guard`'s over lab/settings.toml
-        (GuardOver), so the mode its reply says is the one in effect."""
-        from .supervisor import Guard
+        """`cmd`'s reply (Supervisor.post; `ctl hunt`'s flags made a Hunt first: `_command`); a mode `ctl guard` set
+        ends `run --guard`'s over lab/settings.toml (GuardOver), so the mode its reply says is the one in effect."""
+        from .supervisor import Guard, Reply
+        try:
+            cmd = self._command(cmd)
+        except Exception as e:  # (lab/settings.toml unreadable as the hunt's policy is made: refused, said)
+            return Reply(False, f"the hunt's policy not made ({type(e).__name__}: {e})")
         reply = self.supervisor.post(cmd)
         if isinstance(cmd, Guard) and cmd.mode is not None and reply.ok and isinstance(self.settings, GuardOver):
             self.settings.drop()
         return reply
+
+    def submit(self, cmd):
+        """`cmd` posted (Supervisor.submit: what can't wait for the loop done at once, a hard stop's cut among them),
+        its ticket for `answer`."""
+        return self.supervisor.submit(self._command(cmd))
+
+    def answer(self, ticket):
+        """A ticket's reply (Supervisor.answer: waited for as `post` waits)."""
+        return self.supervisor.answer(ticket)
+
+    def _command(self, cmd):
+        """`cmd` as the Supervisor takes it: agent.control's HuntAsk (`ctl hunt`'s flags) a Hunt by lab/settings.toml's
+        [hunt] as the agent reads it now (`settings`, `run --guard` aside); any other as it is."""
+        from .control import HuntAsk
+        from .supervisor import Hunt
+        return Hunt(cmd.policy(self.settings())) if isinstance(cmd, HuntAsk) else cmd
 
     def hard_stop(self, by: str) -> None:
         from .supervisor import HardStop
@@ -219,6 +245,16 @@ class NullController:
         if isinstance(cmd, Status):
             return Reply(True, NO_CONTROLLER, self.snapshot())
         return Reply(False, NO_CONTROLLER)
+
+    def submit(self, cmd):
+        """`cmd`'s ticket, answered at once (`post`'s reply)."""
+        from .supervisor import Ticket
+        ticket = Ticket(cmd)
+        ticket.answer(self.post(cmd))
+        return ticket
+
+    def answer(self, ticket):
+        return ticket.reply
 
     def hard_stop(self, by: str) -> None:
         self.log(f"agent: a hard stop ({by}): no controller, nothing to stop")

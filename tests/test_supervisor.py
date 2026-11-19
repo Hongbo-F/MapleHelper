@@ -1905,6 +1905,101 @@ def test_a_session_ends_once_with_one_reason(monkeypatch):
     assert [o for o, took in ended if took] == [Over.ERROR] and sup.sessions[0].over is Over.ERROR
 
 
+def test_the_snapshot_says_how_each_hunt_ended_as_tour_loop_exited(monkeypatch):
+    """`ctl hunt --wait` follows the snapshot: each session the loop ran counted, and how the last one ended
+    (`last_hunt`: why it's over, and the exit code `tour --loop` had for that end, hunt_exit): 0 its time up, a stop's
+    own (`ctl stop` 9, the safety stop 4: also when a hard stop cut its retreat, as `tour --loop` raised the stop again
+    after its retreat whatever came of it), the hard stop 9, a failure 1, a Lie Detector left unanswered 3; known as
+    the session is no longer running. `hunt_asked` while a hunt asked for waits for the game."""
+    import test_session
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    seen = {}
+
+    def look(name):
+        snap = sup.snapshot()
+        seen[name] = (snap.last_hunt, snap.session is not None, snap.hunt_asked)
+    for t, name in ((1005.0, "hunting"), (1040.0, "time up"), (1080.0, "stop"), (1130.0, "safety stop"),
+                    (1140.0, "safety stop cut"), (1180.0, "hard stop"), (1230.0, "failure"), (1251.0, "asked"),
+                    (1900.0, "unanswered")):
+        world.at(t, lambda name=name: look(name))
+    world.at(1110.0, lambda: setattr(world, "failure", SafetyStop(30.0, 5.0, 10, 100.0)))
+    world.at(1136.0, lambda: setattr(world, "failure", SafetyStop(30.0, 5.0, 10, 100.0)))  # (its retreat: 1136-1138)
+    world.at(1210.0, lambda: setattr(world, "failure", test_session._raised_in("gamelab.behavior.hunt",
+                                                                               ValueError("no dot"))))
+    world.at(1250.0, lambda: setattr(world, "present", False))
+    world.at(1255.0, lambda: setattr(world, "present", True))
+    world.lie_detector(1270.0, None)
+    ten = HuntPolicy(0, 10.0)
+    _run(sup, world, 1950.0, [(1001.0, Hunt(HuntPolicy(0, 0.5))), (1050.0, Hunt(ten)), (1060.0, Stop()),
+                              (1100.0, Hunt(ten)), (1132.0, Hunt(ten)), (1137.0, Stop(now=True)), (1142.0, Resume()),
+                              (1150.0, Hunt(ten)), (1160.0, Stop(now=True)), (1170.0, Resume()), (1200.0, Hunt(ten)),
+                              (1250.5, Hunt(ten))])
+    assert seen["hunting"] == (None, True, False)
+    assert seen["time up"] == ({"n": 1, "over": "time up", "exit": 0}, False, False)
+    assert seen["stop"] == ({"n": 2, "over": "stopped", "exit": StopAsked.exit_code}, False, False)
+    assert seen["safety stop"] == ({"n": 3, "over": "safety stop", "exit": SafetyStop.exit_code}, False, False)
+    # A safety stop whose retreat a hard stop cut: the session's over on the safety stop (its first reason), its 4.
+    assert [w[1:] for w in went if 1136.0 <= w[0] < 1140.0] == [("SAFETY STOP", "stop", "cancelled")]
+    assert sup.sessions[3].over is Over.SAFETY_STOP and sup.sessions[3].stop.now
+    assert seen["safety stop cut"] == ({"n": 4, "over": "safety stop", "exit": SafetyStop.exit_code}, False, False)
+    assert seen["hard stop"] == ({"n": 5, "over": "stopped", "exit": 9}, False, False)
+    assert seen["failure"] == ({"n": 6, "over": "error", "exit": 1}, False, False)
+    assert seen["asked"] == ({"n": 6, "over": "error", "exit": 1}, False, True)
+    assert seen["unanswered"] == ({"n": 7, "over": "unanswered", "exit": 3}, False, False)
+    assert sup.snapshot().as_dict()["last_hunt"] == {"n": 7, "over": "unanswered", "exit": 3}
+
+
+def test_a_hunt_asked_for_while_the_game_was_away_is_asked_until_its_session_runs(monkeypatch):
+    """`ctl hunt --wait` follows a hunt asked for while the game was away by the snapshot, and takes a look that shows
+    neither it asked (`hunt_asked`) nor a session running for one that never ran: so the hunt stays asked as it starts
+    once the game is back (the features told, its session made) until its session is known as running, both in one
+    hold of the lock; one refused as it starts (its session not made) is asked no more, and isn't tried again."""
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    looks = []
+
+    class Look:  # (a care feature: its hook told as the hunt starts, between the ticket's take and its session's run)
+        def tick(self, now):
+            pass
+
+        def hunt_began(self):
+            looks.append(("hunt_began", _shown(sup.snapshot())))
+
+    def _shown(snap):
+        return snap.session is not None, snap.hunt_asked
+    sup = _agent(world, features=[Look()])
+    made = sup.session_for
+
+    def session_for(policy):  # (its session made, not known as running yet)
+        looks.append(("session_for", _shown(sup.snapshot())))
+        return made(policy)
+    sup.session_for = session_for
+    world.minimized = True
+    world.at(1010.0, lambda: setattr(world, "minimized", False))
+    world.at(1020.0, lambda: looks.append(("hunting", _shown(sup.snapshot()))))
+    t = _run(sup, world, 1040.0, [(1002.0, Hunt(HuntPolicy(0, 10.0))), (1030.0, Stop())])
+    assert t[0].reply == Reply(True, "the hunt starts once the game is back (the game is minimized)")
+    assert looks == [("hunt_began", (False, True)), ("session_for", (False, True)), ("hunting", (True, False))]
+    assert len(sup.sessions) == 1 and sup.snapshot().hunt_asked is False
+
+    # Refused as it starts (its session not made): asked no more, and not tried again at the next tick.
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup, tried = _agent(world), []
+
+    def broken(policy):
+        tried.append(world.t)
+        raise RuntimeError("no stack")
+    sup.session_for = broken
+    world.minimized = True
+    world.at(1010.0, lambda: setattr(world, "minimized", False))
+    world.at(1015.0, lambda: looks.append(("refused", _shown(sup.snapshot()))))
+    _run(sup, world, 1020.0, [(1002.0, Hunt(HuntPolicy(0, 10.0)))])
+    assert len(tried) == 1 and looks[-1] == ("refused", (False, False)) and sup.state is State.IDLE
+
+
 def test_the_crash_marker_of_a_dead_agent_is_an_urgent_wanted_park(monkeypatch):
     """The crash marker (lab/session.json, agent.marker): an agent that died hunting, parking or retreating (its
     process gone, its end not clean) leaves an urgent park wanted at the next start (by "crash"), and the features are
