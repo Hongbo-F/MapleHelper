@@ -1140,6 +1140,29 @@ def test_a_test_on_the_sighting_s_own_frame_closes_her_window_before_the_alarm_i
     assert dog.recording.join(timeout=10)
 
 
+def test_a_test_on_the_sighting_s_own_frame_files_no_window(alarm_file, monkeypatch, tmp_path):
+    """Her window closed on the sighting's own frame (a test on it), the alarm file it raises says none (its
+    `retreat_s` 0, as one raised again once it's closed: Watchdog._raise_again), and client.alarm_retreat gives none:
+    a retreat raised by check_alarm (no refusal's payload) takes its window from the file. It had the window the form
+    seen first opened (9 s for the notice, the player giving none), and such a retreat planned for 9 s and said so
+    before its first plan was refused (the review of C18). The form seen first is the file's still."""
+    monkeypatch.setattr(alarm, "page", lambda title, text: None)
+    clean = np.zeros((768, 1366, 3), np.uint8)
+    both = clean.copy()
+    both[0, 0, 1] = 7
+    frames = iter([clean] * 8 + [both])
+    flag = Alarm()
+    dog = Watchdog("MapleStory", flag, spotter=_NoticeAndBoard(), grab=lambda: next(frames),
+                   folder=tmp_path / "lie_detector", log=lambda m: None)
+    for look in range(9):
+        dog.tick(look * 0.25)
+    info = json.loads(alarm_file.read_text())
+    assert flag.closed.is_set() and (info["seen_first"], info["retreat_s"]) == ("mini-game notice", 0.0)
+    assert client.alarm_retreat()[1:] == (0.0, "mini-game notice")
+    dog.recording.finish("stopped")
+    assert dog.recording.join(timeout=10)
+
+
 class _NoticeThenBoard(LieDetectorSpotter):
     """The mini-game's notice alone (1.2) on a frame marked so (its first pixel's green 4), its board at its place
     (1.25) on one marked 2: the warning seen first, then its test."""

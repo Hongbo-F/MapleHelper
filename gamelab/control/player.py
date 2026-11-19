@@ -105,7 +105,8 @@ AGENT_ENV = "GAMELAB_AGENT_HANDLE"
 # own alarm and the player takes plans again, with no start again (the user, 2026-10-29 ~20:00: "Stop requesting uac
 # after a lie detector. Just detect that I manually solved it and carry on"). A cycle that saw the Truth Booth stays
 # locked as before, for `clear-alarm` and a start again (she may be on another map); so does one whose alarm file
-# couldn't be written. Seen again after, it's a new cycle: input stops at once (Watchdog.tick).
+# couldn't be written. Seen again after, it's a new cycle: input stops at once (Watchdog.tick; Alarm.set halts a plan
+# let through under the cycle before too).
 AUTO_RESUME = True
 # Past this, the player's log becomes player.log.1 (the one before goes) when the player starts. It writes
 # about 40 bytes a plan, some 150 KB an hour of hunting, and was never cut: 5 MB is about 30 hours.
@@ -300,12 +301,20 @@ LIE_SPLICE = "the Lie Detector cursor's and OK's splices hold no key"
 # the stop (the safety re-review of C17, 2026-11-17: two splices handed over 0.05 and 0.45 s after it, their keys down
 # 0.5-1 s after it).
 STOPPED = "stopped (lab/STOP)"
+# A plan playing stops when the game leaves the foreground while it holds a key or moves the pointer, every key let go
+# (Player.run's `stopping`, and its releaser for the keys: they'd be typed into the window brought forward)
+BEHIND = "game left the foreground; stopped pressing keys"
 # A splice whose id a plan here has already (the plan playing's, or one with a file in the inbox or an answer in the
 # outbox) is dropped, logged, not answered: its answer and its own .running would have been that plan's. The client's
 # ids had 16 random bits, so the navigator's chain and its splice, both "flow", came alike once in 65,536 in the same
 # second: taken, the chain's cut and `gamelab stop` found nothing to cut; refused, the plan playing lost its .running
 # and its answer was the refusal (the review of C18S, 2026-11-18).
 SPLICE_ID_TAKEN = "its id is a plan's the player has already (not answered: the answer would be that plan's)"
+# The plan playing stops at a splice so dropped, or one whose file can't be read (for READ_RETRY_S: another program has
+# it open), with this among its problems: the chain ends there, where the client sees it (client.taken: False). It had
+# played on to its end, and the navigator's cut of the splice was lost, said withdrawn (client.cancel: True) or waited
+# for 120 s for a result that never came (the review of C18S, 2026-11-18).
+SPLICE_DROPPED = "a splice into it was dropped, not answered (its file unreadable, or its id a plan's here): stopped"
 
 # The key thread waits for a key's time in 15 ms steps (the cancel files, lab/STOP, a retreat's window and, with a key
 # held or the pointer moving, the game in front looked at between: Player.run's `wait`, and `hold_on` while a plan that
@@ -313,7 +322,8 @@ SPLICE_ID_TAKEN = "its id is a plan's the player has already (not answered: the 
 # off), and the last FINAL_S before the key as ever (_sleep_until: time.sleep's precise steps, the last 4 ms spun).
 # Every step was _sleep_until's, spun at its end: 0.12 cores while plans ran back to back, about 0.02 so
 # (D:/MapleHelper-scratch/cpu/apply/keywait.py). FINAL_S is more than an alarm wait's lateness (1-2 ms with the 1 ms
-# timer serve asks for, up to a tick of 15.6 ms without).
+# timer serve asks for, up to a tick of 15.6 ms without). The plan's releaser (Player.run's `release`) looks at
+# lab/STOP, the cancel files and, with a key held, the game in front every WAIT_STEP_S too, on its own thread.
 WAIT_STEP_S = 0.015
 FINAL_S = 0.02
 
@@ -342,6 +352,9 @@ def alarm_up() -> bool:
 
 
 UNKNOWN_WHEN = "when the Lie Detector was seen isn't known"
+# Alarm.add_halt's `at` for a plan sent with the alarm down (Player.run's, not let through): its releaser's wake, set at
+# the next sighting whatever its cycle, as every input stops then (decision 1)
+SIGHTING = "sighting"
 
 
 def _filed_retreat_left() -> tuple[float | None, str]:
@@ -371,7 +384,9 @@ class Alarm(threading.Event):
     cursor's and OK's) until `until`: its window, `open`ed by the Watchdog at the sighting with the form seen first
     (`seen_first`) and how long it has (alarm.retreat_window_s; none until it's opened, `until` = `at`). `closed` is
     set once a test is on screen (`close`, with `why`): every plan let through with the alarm up stops then, mid-plan
-    too (Player.run's halt), and none goes after. Its window goes to the client with each refusal (`payload`)."""
+    too (Player.run's halt: `add_halt`), and none goes after; so does one let through under a cycle before, once
+    another is seen (`set` after a `clear`), and every plan sent with the alarm down is let go of at the sighting by its
+    releaser (`add_halt`'s SIGHTING). Its window goes to the client with each refusal (`payload`)."""
 
     def __init__(self):
         super().__init__()
@@ -381,13 +396,52 @@ class Alarm(threading.Event):
         self.opened = False                 # its window opened (`open`: once an alarm)
         self.closed = threading.Event()     # a test on screen: nothing more goes
         self.why: str | None = None         # ... and why (`close`)
+        self._halts: dict[threading.Event, float | None] = {}  # the plans let through playing: their halts, by the
+        self._lock = threading.Lock()                          # cycle they were let through under (`add_halt`)
 
     def set(self) -> None:
-        if self.at is None:
-            at = time.monotonic()
-            self.until = at  # (no window until it's opened)
-            self.at = at
+        with self._lock:
+            again = self.at is None  # (a new cycle)
+            if again:
+                at = time.monotonic()
+                self.until = at  # (no window until it's opened)
+                self.at = at
         super().set()
+        # (every plan sent with the alarm down stops now, its releaser woken; and a plan let through under a cycle
+        # before, as every plan does at a sighting: Player.run)
+        if again:
+            self._halt(lambda seen: seen is SIGHTING or (seen is not None and seen != at))
+        else:
+            self._halt(lambda seen: seen is SIGHTING)
+
+    def add_halt(self, halt: threading.Event, at: float | str | None) -> None:
+        """`halt`, a plan's let through with the alarm up (Player.run's: its key thread and its releaser wait on it),
+        set once nothing more of it goes: her window closed (`close`), or another cycle seen after the one it was let
+        through under (`at`, that one's; None for one let through by the alarm file, this player having seen none: the
+        closing alone, as before); at once if that has come already. Until the plan's end (`drop_halt`). Its halt had
+        been `closed` itself: a warning's sighting after an answered cycle cleared (Watchdog._resume) sets none, and a
+        retreat of the cycle before went on pressing for its window (the review of C18: 12 keys 1.1 s past it), where
+        the simulator's cuts at that sighting (sim.fakes.FakePlayer._cutoff). `at` SIGHTING: the releaser's wake of a
+        plan sent with the alarm down (its key thread waits on the alarm itself), set at the next sighting (`set`), at
+        once if the alarm is up already: every input stops then, whatever its key thread is doing."""
+        with self._lock:
+            now = self.is_set() if at is SIGHTING else self.closed.is_set() or (at is not None and self.at != at)
+            if now:
+                halt.set()
+            else:
+                self._halts[halt] = at
+
+    def drop_halt(self, halt: threading.Event) -> None:
+        """The plan `halt` was added for is over (`add_halt`)."""
+        with self._lock:
+            self._halts.pop(halt, None)
+
+    def _halt(self, which) -> None:
+        """The halts added whose cycle's `at` `which` takes set (`add_halt`)."""
+        with self._lock:
+            halts = [halt for halt, at in self._halts.items() if which(at)]
+        for halt in halts:
+            halt.set()
 
     def open(self, seen_first: str | None, window_s: float) -> bool:
         """Her window: `window_s` s from the sighting, `seen_first` the form seen first. Once an alarm (True: it took):
@@ -399,10 +453,14 @@ class Alarm(threading.Event):
         return True
 
     def close(self, why: str) -> None:
-        """A test on screen (`why`): her window closed, nothing more goes, mid-plan too."""
-        if not self.closed.is_set():
+        """A test on screen (`why`): her window closed, nothing more goes, mid-plan too (every halt added of a plan let
+        through; one sent with the alarm down was let go of at the sighting, `set`)."""
+        with self._lock:
+            if self.closed.is_set():
+                return
             self.why = why
             self.closed.set()
+        self._halt(lambda at: at is not SIGHTING)
 
     def retreat_left(self, now: float | None = None) -> tuple[float | None, str]:
         """The seconds of her window left at `now` (time.monotonic(); by default now), and why there are none: 0 and
@@ -430,9 +488,12 @@ class Alarm(threading.Event):
                 "seen_first": self.seen_first, "closed": self.closed.is_set()}
 
     def clear(self) -> None:
-        self.at = self.until = self.seen_first = self.why = None
-        self.opened = False
-        self.closed.clear()
+        """An answered cycle over (Watchdog._resume): no alarm, no window. The halts added stay, those of the cycle
+        cleared set at the next one's sighting (`set`)."""
+        with self._lock:
+            self.at = self.until = self.seen_first = self.why = None
+            self.opened = False
+            self.closed.clear()
         super().clear()
 
 
@@ -565,7 +626,8 @@ class Watchdog(threading.Thread):
         self.booth_ends: list[float] = []      # the cycle's stay's end, by each look that read the booth's clock
         self.booth_first: float | None = None  # the cycle's first sight of the Truth Booth (time.time's clock)
         self.cycle_forms: set[str] = set()    # the forms seen in the cycle in progress (the spotter's names)
-        self.filed_retreat_s: float | None = None  # her window as the alarm file has it (from its `at`: _raise_again)
+        self.filed_retreat_s: float | None = None  # her window as the alarm file has it (from its `at`: _raise_again;
+                                                   # none once it's closed, the sighting's own frame showing a test)
         self.resumed = 0                      # answered Lie Detectors whose alarm it cleared (_resume)
         self.stopped = threading.Event()
         self.looked = threading.Event()       # its first look is done: the player takes no plan before (serve)
@@ -646,6 +708,9 @@ class Watchdog(threading.Thread):
             self.form = max(scores, key=scores.get)
             self._open_window(frame, scores, now)  # her retreat's window, by the form seen first, and closed at once
             closed_by = self._test_shown(frame, scores, say=False)  # by a test on this frame too (not after paging)
+            closed = getattr(self.alarm, "closed", None)
+            if closed is not None and closed.is_set():  # (the alarm file says none, as _raise_again's: its window had
+                self.filed_retreat_s = 0.0             # gone into it, 9 s, and the retreats it raised planned for it)
             self.cause = self.unknown_cause if not tested and not self.in_stay(first_seen) else None
             info = self._raise(frame)  # the alarm, its screenshot, paging: before anything of the recording
             self.cycle_t0 = now
@@ -1005,7 +1070,8 @@ class Player:
     """Plays one plan at a time: presses its keys on time (on a thread of their own) while recording
     the game's client area, and stops at once when the alarm goes off, the plan is cancelled or the player is stopped
     (lab/STOP), every key it holds let go then and there (a plan that records too, not at its recording's end), as when
-    the game leaves the foreground with a key held or the pointer moving. With the alarm up it
+    the game leaves the foreground with a key held or the pointer moving: by the plan's releaser, on a thread of its
+    own, whatever its key thread is doing then (Player.run's `release`). With the alarm up it
     plays only what alarm_refusal lets through, for her retreat's window (Alarm.retreat_left), by `keys` (her bindings:
     config.toml's at its start), or with `keys_file` by those keys with the file's over her moves (alarm.AlarmKeys,
     read again whenever it changes, none of `unsafe`: where the running commands follow them to, control.keymap), and
@@ -1050,12 +1116,16 @@ class Player:
         any problems, and the frames (saved beside the result) if it records. With the alarm up already, only a
         plan alarm_refusal lets through: never brought to the front, and played to its end or her window's (the cut
         there, `cutoff`: her retreat's a problem, RETREAT_OVER; the Lie Detector cursor's and OK's an error,
-        RETREAT_CLOSED), not stopped by the alarm it came in but by a test on screen (`halt`: Alarm.closed; the error
-        RETREAT_CLOSED: decision 1, every input stops then, mid-plan too). A plan of a kind that goes with the alarm up
-        (alarm.PLAN_KINDS) is held to the same with the alarm file up though this player hasn't seen the Lie Detector
-        (`watch --lie-detector` raised it), its window the file's (its `at` and `retreat_s`): such a plan gets past the
-        client's check of the file (client.send), and had played as any, the game brought to the front while the test
-        was being answered.
+        RETREAT_CLOSED), not stopped by the alarm it came in but by a test on screen (`halt`, its own, which the alarm
+        sets as Alarm.closed is: the error RETREAT_CLOSED; decision 1, every input stops then, mid-plan too) or another
+        cycle's sighting (LIE_DETECTOR_ERROR, as any plan then). Every plan has a releaser of its own (`release`): every
+        key it holds is let go as it stops, whatever its key thread is doing then (a splice's read, a file written, a
+        log line): at the alarm's sighting (one sent with the alarm down), her window's end or closing (one let
+        through), lab/STOP, a cancel, or the game out of the foreground. A plan of a kind that
+        goes with the alarm up (alarm.PLAN_KINDS) is held to the same with the alarm file up though this player hasn't
+        seen the Lie Detector (`watch --lie-detector` raised it), its window the file's (its `at` and `retreat_s`): such
+        a plan gets past the client's check of the file (client.send), and had played as any, the game brought to the
+        front while the test was being answered.
         A plan played has its times in its result (`clock`, for the client's `plan` record): `asked` (the client's,
         handed back), `taken` (the plan's `taken`, serve's claim of its file; else this call's start), `t0` (its clock's
         start) and `first_key` (its first key sent; None if none was), all time.perf_counter's."""
@@ -1075,8 +1145,10 @@ class Player:
             self.log(f"refused {plan.get('id', '?')} ({kind}): {why}")
             return {"error": why}
         cutoff = None  # (perf_counter) when her window ends: what was let through with the alarm up stops there
+        cycle = None  # (monotonic) the sighting of the cycle it was let through under (Alarm.at; None: the file's)
         if during or filed:
             measured = time.perf_counter()  # (the instant `left` is from: her window's end is that far from it)
+            cycle = None if filed else getattr(self.alarm, "at", None)
             left, over = _filed_retreat_left() if filed else self.retreat_left()  # (a plain Event: none known)
             if (refused := self._with_alarm(plan, left, over, filed)) is not None:
                 return refused
@@ -1112,25 +1184,52 @@ class Player:
         # sent and its problems; `pending`, a splice taken (its file claimed) to take over at its time; `answered`, the
         # plans spliced away, answered as they're left. `taken` and `first_key`: its times for its `clock`. `moving`:
         # the pointer on its way (window.move_cursor's trail, the game in front looked at every step: `stopping`).
+        # `released`: the releaser has let go of every key, and why (none goes down after: `stop_seen`'s); `over`: the
+        # plan's end, its releaser done; `again`: stopped by another cycle's sighting than the one it was let through
+        # under.
         cur = {"plan": plan, "t0": t0, "sent": sent, "problems": problems, "pending": None, "taken": taken,
-               "first_key": None, "closed": False, "moving": False}
+               "first_key": None, "closed": False, "moving": False, "released": False, "over": False, "again": False}
         # Set once its recording is over (none: at once): keys it holds past its last event are held until then, as
         # ever, and let go at a stop meanwhile (`hold_on`).
         recorded = threading.Event()
         if not (fps and duration):
             recorded.set()
-        # Let through with the alarm up, it plays on, but not once a test is on screen (Alarm.closed; a plain Event
-        # alarm has none: a private one nothing sets), whatever its kind, the Lie Detector cursor's and OK's too: at
-        # the countdown's end every input stops (decision 1, owner question 34). Else the alarm stops it.
-        halt = (getattr(self.alarm, "closed", None) or threading.Event()) if during else self.alarm
+        # Let through with the alarm up, it plays on, but not once a test is on screen or another cycle is seen: its
+        # own halt, set by the alarm then (Alarm.add_halt; a plain Event alarm has none: nothing sets it), whatever its
+        # kind, the Lie Detector cursor's and OK's too: at the countdown's end every input stops (decision 1, owner
+        # question 34). Else the alarm stops it.
+        halt = threading.Event() if during else self.alarm
+        # The releaser's wake (`release`): that halt where it's the plan's own (set by the alarm, and by `run` at the
+        # plan's end); for a plan sent with the alarm down, an Event of its own the alarm sets at its sighting
+        # (Alarm.add_halt's SIGHTING) and `run` at the plan's end: never the alarm itself.
+        wake = halt if during else threading.Event()
         windowed = cutoff is not None and kind == RETREAT  # (her retreat first: a splice of hers is held to its window)
+        # The keys and buttons held (`held`) are pressed and let go under this lock, by the key thread and by the plan's
+        # releaser (`release`), which lets go of all of them as the plan stops (the alarm, her window's end or closing,
+        # lab/STOP, a cancel, the game out of the foreground) whatever the key thread is doing then.
+        keys_lock = threading.Lock()
+        # The keys the releaser couldn't let go of (SendInput refusing), said among the plan's problems at its end,
+        # after why it stopped (the key thread's, as it finds the stop or the releaser's mark)
+        unreleased: list[str] = []
+        # Why the releaser let go (`released`) where the key thread says it as `wait` does: the plan's halt, her
+        # window's end; else the problem itself (STOPPED, "cancelled", BEHIND)
+        HALTED, ENDED = "halted", "her window's end"
+
+        def again() -> bool:
+            """Whether another cycle than the one it was let through under has been seen since (Alarm.at)."""
+            at = getattr(self.alarm, "at", None)
+            return cycle is not None and at is not None and at != cycle
 
         def stopped_by(why: str) -> None:
             """The plan playing stopped by the alarm (LIE_DETECTOR_ERROR) or, let through with it up, by her window's
-            closing (`halt`: RETREAT_CLOSED, its result's error then too)."""
-            if during:
+            closing (`halt`: RETREAT_CLOSED, its result's error then too), or by another cycle's sighting (`halt` too:
+            as any plan at a sighting, LIE_DETECTOR_ERROR, its result's error then too)."""
+            if during and not again():
                 cur["problems"].append(RETREAT_CLOSED)
                 cur["closed"] = True
+            elif during:
+                cur["problems"].append(LIE_DETECTOR_ERROR)
+                cur["again"] = True
             else:
                 cur["problems"].append(why)
 
@@ -1142,10 +1241,13 @@ class Player:
         def splice_taken():
             """A splice into the plan playing: the one taken already, or one waiting now, claimed and checked as any
             plan, and refused once the player is stopping (lab/STOP: STOPPED) (a refusal is answered under its id and
-            it's dropped), or one whose id a plan here has already dropped unanswered (SPLICE_ID_TAKEN); None if none.
-            Its claim (`{id}.spliced`) stays until its own .running is written or it's answered, so client.cancel tells
-            it from a splice never taken (deleted at the plan's end): gone once read, a cancel of one never taken had
-            left a cancel file never read and said to wait for a result that never came (the review of C18S)."""
+            it's dropped); None if none. One claimed that can't be answered, its file unreadable (for READ_RETRY_S) or
+            its id a plan's here (SPLICE_ID_TAKEN), is dropped unanswered and said, and the plan playing stops there
+            (False: SPLICE_DROPPED among its problems), so the chain ends where the client sees it (client.taken: False,
+            the plan's result not SPLICED). Its claim (`{id}.spliced`) stays until its own .running is written or it's
+            answered, so client.cancel tells it from a splice never taken (deleted at the plan's end): gone once read, a
+            cancel of one never taken had left a cancel file never read and said to wait for a result that never came
+            (the review of C18S)."""
             if cur["pending"] is not None:
                 return cur["pending"]
             path = INBOX / f"{cur['plan']['id']}.splice"
@@ -1160,8 +1262,11 @@ class Player:
                 taken = time.perf_counter()  # (its `clock`'s)
                 try:
                     new = _read_plan(claimed)
-                except (OSError, ValueError):
-                    return None
+                except (OSError, ValueError) as e:
+                    self.log(f"couldn't read the splice into {cur['plan']['id']} ({type(e).__name__}: {e}): dropped, "
+                             "not answered; the plan stops there")
+                    cur["problems"].append(SPLICE_DROPPED)
+                    return False
                 new_id = "".join(ch for ch in str(new.get("id", "")) if ch.isalnum() or ch in "-_")[:64] or "spliced"
                 new["id"] = new_id
                 new["taken"] = taken
@@ -1169,7 +1274,8 @@ class Player:
                         p.exists() for p in (INBOX / f"{new_id}.running", INBOX / f"{new_id}.json",
                                              OUTBOX / f"{new_id}.json")):
                     self.log(f"refused the splice {new_id} into {cur['plan']['id']}: {SPLICE_ID_TAKEN}")
-                    return None
+                    cur["problems"].append(SPLICE_DROPPED)
+                    return False
                 # (none after `stop-player`, STOPPED, come as it was claimed and read: the chain ends with the plan
                 # playing)
                 refused = STOPPED if STOP.exists() else self._splice_refusal(new, during, windowed=windowed)
@@ -1211,29 +1317,36 @@ class Player:
 
         def stopping() -> bool:
             """Whether the plan playing stops now, why among its problems: cancelled or the player stopped (`cut`), her
-            window over, or the game out of the foreground while a key is held or the pointer moves, as press_keys
-            looks before each key: a walk's arrow had stayed down 1.4 s in the window brought forward, until the walk's
-            next key (the safety re-review of C17, 2026-11-17), and a pointer's trail had gone on over it to its end
-            (the review of C18S, 2026-11-18)."""
+            window over, the releaser having let go of every key (`released_why`: why it did, the game out of the
+            foreground among them), or the game out of the foreground while a key is held or the pointer moves, as
+            press_keys looks before each key: a walk's arrow had stayed down 1.4 s in the window brought forward, until
+            the walk's next key (the safety re-review of C17, 2026-11-17), and a pointer's trail had gone on over it to
+            its end (the review of C18S, 2026-11-18)."""
             if cut() or window_over():
                 return True
+            if cur["released"]:  # (as the releaser saw it: what it let go of held nothing for the look below)
+                released_why()
+                return True
             if (held or cur["moving"]) and win32.foreground_title() != self.title:  # (let go, or not moved on, now)
-                cur["problems"].append("game left the foreground; stopped pressing keys")
+                cur["problems"].append(BEHIND)
                 return True
             return False
 
         def wait(due: float):
             """Until `due` (True), unless the plan stops (`stopping`, every step: a cancel, the player stopped, her
-            window's end, the game out of the foreground with a key held or the pointer moving; or the alarm going off,
-            or her window closing) (False), or a splice taken comes before it ("splice", at its time). Her window's end
-            and its closing, and a cancel or the stop, are looked at again right before either is said: a splice's
-            check (its file read, its log line, a refusal's answer) may have taken past them (the second review of C18:
-            a log line of 0.6 s, her key down 0.3 s past her window's end), and a cancel or the stop come meanwhile, or
-            in the last spin, stops the plan before its key, not after it."""
+            window's end, the releaser's mark, the game out of the foreground with a key held or the pointer moving; or
+            the alarm going off, or her window closing; or a splice claimed and dropped unanswered) (False), or a splice
+            taken comes before it ("splice", at its time). Her window's end and its closing, and a cancel or the stop,
+            are looked at again right before either is said: a splice's check (its file read, its log line, a refusal's
+            answer) may have taken past them (the second review of C18: a log line of 0.6 s, her key down 0.3 s past her
+            window's end; what's held then is let go as the plan stops by the releaser, `release`, not here), and a
+            cancel or the stop come meanwhile, or in the last spin, stops the plan before its key, not after it."""
             while True:
                 if stopping():
                     return False
                 pending = splice_taken()
+                if pending is False:  # (dropped unanswered: the plan stops there, SPLICE_DROPPED)
+                    return False
                 to = min(due, pending[1]) if pending is not None else due
                 end = min(to, cutoff) if cutoff is not None else to
                 left = end - time.perf_counter()
@@ -1258,43 +1371,80 @@ class Player:
 
         def blocked() -> bool:
             """Whether a splice's held keys can't go down now, the plan playing stopped with why (as at its own next
-            key): halted (RETREAT_CLOSED once `halt` is her window's closing, as `wait` has it), her window over, or
-            the game not in front."""
+            key): halted (`stopped_by`, as `wait` has it: the alarm, her window's closing, another cycle's sighting),
+            her window over, or the game not in front."""
             if halt.is_set():
                 stopped_by(LIE_DETECTOR_ERROR)
                 return True
             if window_over():
                 return True
             if win32.foreground_title() != self.title:
-                cur["problems"].append("game left the foreground; stopped pressing keys")
+                cur["problems"].append(BEHIND)
                 return True
             return False
 
+        def press(name: str, down: bool) -> bool:
+            """A key or button pressed or let go now, `held` kept with it, under the keys' lock; nothing once the
+            releaser has let go of every key (False: the plan stops there, `released_why`)."""
+            with keys_lock:
+                if cur["released"]:
+                    return False
+                _press(self.allowed, name, down)
+                (held.add if down else held.discard)(name)
+            return True
+
+        def released_why() -> None:
+            """The releaser has let go of every key (`release`): why among the problems of the plan playing, as the key
+            thread says it when it finds it itself: halted (`stopped_by`, as `wait` has it: the alarm, her window's
+            closing, another cycle's sighting), her window over, the player stopped, cancelled, or the game out of the
+            foreground."""
+            why = cur["released"]
+            if why == HALTED:
+                stopped_by(LIE_DETECTOR_ERROR)
+            elif why == ENDED:
+                if not window_over():  # (not reached: it let go at her window's end)
+                    stopped_by(LIE_DETECTOR_ERROR)
+            else:
+                cur["problems"].append(why)
+
         def switch() -> bool:
-            """The splice taken takes over now: the keys held that it doesn't hold let go, the plan left answered
-            (SPLICED: the new id, its at_ms, how late it took over), those it holds that aren't pressed pressed, and
+            """The splice taken takes over now: the keys held that it doesn't hold let go and those it holds that
+            aren't pressed pressed, the plan left answered (SPLICED: the new id, its at_ms, how late it took over), and
             the new one plays from its time (its clock's start: the splice's time, so a key due already goes at once).
-            A key it holds goes down only as any plan's key does, with the game in front, nothing halting the plan and
-            her window not over (`blocked`): else nothing more is pressed, the plan playing stops with why (as at its
-            own next key) and the splice is left to be answered as one never reached (False). Its held arrow had gone
-            down in the window brought forward (the review of C17, 2026-11-17). The answer and its log line come
-            before the keys go down, and `blocked` is asked again after them (then of the new plan, which stops with
-            why): no file is written between a key pressed and the next look at her window (the second review of C18:
-            its held arrow down 0.3 s past her window's end, and held there 0.6 s more). A cancel is acted on, never
-            deleted unread: one come as the splice was claimed and read, or in the last spin before its time, has
-            stopped the plan playing already, the splice answered as one never reached (`wait` looks again right
-            before it says "splice"); one of the plan left come while that's answered cuts the new plan, nothing of it
-            pressed (False), as does one of the new plan's or the stop (lab/STOP) come by the time its held keys would
-            go down (`cut`). A cancel made as a splice already due was claimed (client.cut_running: the splice's own
-            .running not written yet) had been deleted here, and the splice played whole (the safety re-review of C17,
-            2026-11-17)."""
+            A key it holds goes down only as any plan's key does, with the game in front, nothing halting the plan, her
+            window not over (`blocked`) and its keys not let go of by the releaser (`release`): else nothing more is
+            pressed, the plan playing stops with why (as at its own next key) and the splice is left to be answered as
+            one never reached (False). Its held arrow had gone down in the window brought forward (the review of C17,
+            2026-11-17). The keys go down before the answer and its log line, as they did before C18 (a navigator's
+            replan had its new arrow pressed only after a file and a log line: the review of C18): what's held through
+            them (a busy disk's 0.8 s) is let go by the plan's releaser as the plan stops, whatever this thread is doing
+            then: her window's end or closing, the alarm's sighting, lab/STOP, a cancel, the game out of the foreground.
+            An arrow the splice kept held had stayed down 0.4 s past her window's end (the reviews of C18), and with a
+            releaser for a plan let through with the alarm up alone and at those two alone, a new one 0.65 s after the
+            sighting, the stop or a cancel, where the order before (the answer and its line, then `cut` and `blocked`)
+            had pressed none (the review of S1S-player). A cancel is acted on, never deleted unread: one come as the
+            splice was claimed and read, or in the last spin before its time, has stopped the plan playing already, the
+            splice answered as one never reached (`wait` looks again right before it says "splice"); one of the plan
+            left come while that's answered cuts the new plan here (False), its keys let go then, as one of the new
+            plan's or the stop (lab/STOP) come by then does at its first step (`cut`). A cancel made as a splice already
+            due was claimed (client.cut_running: the splice's own .running not written yet) had been deleted here, and
+            the splice played whole (the safety re-review of C17, 2026-11-17)."""
             new, at = cur["pending"]
             now = time.perf_counter()
             want = {k for k in new.get("held", []) if k in self.allowed}
-            for name in sorted(held - want):
-                _press(self.allowed, name, False)
-                held.discard(name)
-            if (press := sorted(want - held)) and blocked():
+            if (pressing := sorted(want - held)) and blocked():
+                return False
+            with keys_lock:
+                released = cur["released"]
+                if not released:  # (none of it, the releaser having let go of every key: the plan stopped)
+                    for name in sorted(held - want):
+                        _press(self.allowed, name, False)
+                        held.discard(name)
+                    for name in pressing:
+                        _press(self.allowed, name, True)
+                        held.add(name)
+            if released:
+                released_why()
                 return False
             old = cur["plan"]["id"]
             late = round(max(0.0, now - at) * 1000, 1)
@@ -1316,12 +1466,6 @@ class Player:
             if carried:
                 cur["problems"].append("cancelled")
                 return False
-            # (the answer and its line may have taken past her window's end, or its closing, a cancel or the stop)
-            if press and (cut() or blocked()):
-                return False
-            for name in press:
-                _press(self.allowed, name, True)
-                held.add(name)
             return True
 
         def press_keys():
@@ -1339,7 +1483,7 @@ class Player:
                     if not got:
                         return
                     if win32.foreground_title() != self.title:
-                        cur["problems"].append("game left the foreground; stopped pressing keys")
+                        cur["problems"].append(BEHIND)
                         return
                     if event[1] == "mouse":
                         x, y = event[2], event[3]
@@ -1375,8 +1519,9 @@ class Player:
                             cur["problems"].append(f"another window is under the pointer; the {button} not clicked")
                             return
                         if not (kind == "down" and name in held):  # (held already: a splice's held key, left down)
-                            _press(self.allowed, name, kind == "down")
-                            (held.add if kind == "down" else held.discard)(name)
+                            if not press(name, kind == "down"):  # (the releaser let go of every key: none goes now)
+                                released_why()
+                                return
                     now = time.perf_counter()
                     cur["sent"].append([round((now - cur["t0"]) * 1000, 1), *event[1:]])
                     if cur["first_key"] is None:  # (its `clock`'s: its SendInput, or its mouse move, done)
@@ -1394,7 +1539,9 @@ class Player:
                         return
                 # Over: a splice taken, or one there now, carries it on from its time with no key let go between (the
                 # keys held until then).
-                if (pending := splice_taken()) is not None:
+                if (pending := splice_taken()) is False:  # (dropped unanswered: SPLICE_DROPPED)
+                    return
+                if pending is not None:
                     got = wait(pending[1])
                     if got == "splice":
                         if not switch():
@@ -1408,33 +1555,98 @@ class Player:
             """Played to its end with keys held while it records: they stay down until its recording is over
             (`recorded`; `run` lets go of them then, as ever: `gamelab act right+ 1500` holds her arrow so), but not
             past a stop come meanwhile, looked at as `wait` looks (`stopping`; the alarm, or her window's closing:
-            `halt`): False then, why among its problems."""
+            `halt`), or one the releaser saw first, letting go of them (`released`): False then, why among its
+            problems."""
             while held and not recorded.is_set():
                 if stopping():
                     return False
                 if halt.wait(WAIT_STEP_S):
                     stopped_by(LIE_DETECTOR_ERROR)
                     return False
+            if cur["released"]:  # (let go of by the releaser between two looks: a stop come as it played)
+                released_why()
+                return False
             return True
 
-        def let_go() -> None:
-            """Every key and button held let go, each on its own: one SendInput refuses (win32.send_key raises) is
-            logged and said among the plan's problems, and the rest are let go all the same. One refused had left every
-            later one down, and the rest of `run`'s cleanup undone (the review of C18S, 2026-11-18)."""
-            for name in sorted(held):
-                held.discard(name)
-                try:
-                    _press(self.allowed, name, False)
-                except Exception as e:
-                    self.log(f"couldn't let go of {name} ({cur['plan']['id']}): {type(e).__name__}: {e}")
-                    cur["problems"].append(f"couldn't let go of {name} ({type(e).__name__}: {e})")
+        def let_go(released: str | None = None) -> bool:
+            """Every key and button held let go, each on its own, under the keys' lock: one SendInput refuses
+            (win32.send_key raises) is logged and said among the plan's problems once the rest are let go (the
+            releaser's at the plan's end, after why it stopped: `unreleased`). One refused had left every later one
+            down, and the rest of `run`'s cleanup undone (the review of C18S, 2026-11-18). `released`: the releaser's
+            (`release`), and why, after which nothing goes down (`press`, `switch`), unless the plan is over (`over`:
+            `run` let go of what it held) or, for the game out of the foreground (BEHIND), nothing is held (a plan
+            holding none waits on, as the key thread's own look has it): False then, nothing done."""
+            failed = []
+            with keys_lock:
+                if released is not None:
+                    if cur["over"] or (released == BEHIND and not held):
+                        return False
+                    cur["released"] = released
+                for name in sorted(held):
+                    held.discard(name)
+                    try:
+                        _press(self.allowed, name, False)
+                    except Exception as e:
+                        failed.append((name, e))
+            for name, e in failed:  # (said once every key is let go: the log may be slow)
+                self.log(f"couldn't let go of {name} ({cur['plan']['id']}): {type(e).__name__}: {e}")
+                (cur["problems"] if released is None else unreleased).append(
+                    f"couldn't let go of {name} ({type(e).__name__}: {e})")
+            return True
+
+        def stop_seen() -> str | None:
+            """Why every key held is let go now, as the releaser looks (`release`), or None: the plan's halt (the
+            alarm's sighting for a plan sent with it down: its `wake`; her window's closing or another cycle's sighting
+            for one let through: HALTED), her window's end (ENDED), the plan playing or the splice taken cancelled
+            (client.cancel, client.cut_running: "cancelled"), the player stopped (lab/STOP: STOPPED), or the game out of
+            the foreground with a key held (BEHIND), as the key thread looks (`stopping`, `cut`)."""
+            if halt.is_set() or wake.is_set():
+                return HALTED
+            if cutoff is not None and time.perf_counter() >= cutoff:
+                return ENDED
+            pending = cur["pending"]
+            ids = [cur["plan"]["id"]] + ([pending[0]["id"]] if pending is not None else [])
+            if any((INBOX / f"{i}.cancel").exists() for i in ids):
+                return "cancelled"
+            if STOP.exists():
+                return STOPPED
+            if held and win32.foreground_title() != self.title:
+                return BEHIND
+            return None
+
+        def release() -> None:
+            """The plan's releaser, on a thread of its own: as the plan stops (`stop_seen`), it lets go of every key and
+            button held, and none goes down after (`released`: `press`, `switch`; the key thread stops at its next
+            look, `stopping`), whatever the key thread is doing then: a splice's claim, read (retried for up to
+            READ_RETRY_S), check, log line or answer, or switch's answer and its line. Woken at once by the plan's halt
+            (`wake`: the alarm's sighting, Alarm.add_halt's SIGHTING, for a plan sent with it down; her window's
+            closing or another cycle's sighting for one let through) and at her window's end (`cutoff`, to its time as
+            a key's: the last FINAL_S spun); lab/STOP, the cancel files and the game in front looked at every
+            WAIT_STEP_S. The key thread let go of them only once it was back in `wait`: a splice's read held up 0.5 s
+            had her arrow down 0.38 s after the test showed, and a log line of 0.8 s her arrow 0.34-0.4 s past her
+            window's end, one a splice kept held among them (the reviews of C18, 2026-11-17: decision 1, every input
+            stops at her window's end and when the test shows); a plan sent with the alarm down had no releaser, its
+            arrow held 0.37 s after a test seen first, and 0.38-0.65 s after `stop-player` or a cancel, any plan's (the
+            review of S1S-player). Woken at the plan's end (`over`, `wake` set by `run`), it lets go of nothing."""
+            while not cur["over"]:
+                if (why := stop_seen()) is not None and let_go(released=why):
+                    return
+                step = WAIT_STEP_S
+                if cutoff is not None:
+                    left = cutoff - time.perf_counter()
+                    if left <= FINAL_S:
+                        _sleep_until(cutoff, wake)
+                        continue
+                    step = min(step, left - FINAL_S)
+                wake.wait(step)
 
         def play() -> None:
             """The key thread: press_keys, then hold_on. Stopped short (a cancel, the player stopped, her window's end
             or closing, the alarm, the game leaving the foreground, a key that couldn't be sent), it lets go of every
-            key held here and now: they had been let go only by `run`, once the plan's recording was over, up to 20 s
-            on (a walk's arrow held 1.3 s past `stop-player`, a cancel or another window brought forward: the review
-            of C18S, 2026-11-18). Played to its end, what it holds still is `run`'s to let go of, as ever."""
+            key held here and now (the releaser may have, as the stop came: `release`): they had been let go only by
+            `run`, once the plan's recording was over, up to 20 s on (a walk's arrow held 1.3 s past `stop-player`, a
+            cancel or another window brought forward: the review of C18S, 2026-11-18). Played to its end, what it holds
+            still is `run`'s to let go of, as ever."""
             over = False
             try:
                 over = press_keys() is True and hold_on()
@@ -1446,9 +1658,14 @@ class Player:
                     let_go()
 
         presser = threading.Thread(target=play, name="key-player")
+        releaser = threading.Thread(target=release, name="key-releaser", daemon=True)
+        add_halt = getattr(self.alarm, "add_halt", None)
+        if add_halt is not None:  # (its halt the alarm's to set, let through with it up; else the releaser's wake)
+            add_halt(wake, cycle if during else SIGHTING)
         frames, times = [], []
-        presser.start()
         try:
+            releaser.start()
+            presser.start()
             if fps and duration:
                 with mss.MSS() as sct:
                     start = t0 - lead_ms / 1000
@@ -1460,8 +1677,18 @@ class Player:
                         frames.append(shot.copy())
         finally:
             recorded.set()  # (its keys held past its last event let go now: `hold_on`)
-            presser.join()
+            if presser.ident is not None:  # (started)
+                presser.join()
             let_go()  # (what it holds still: played to its end. Stopped short, the key thread let go of them)
+            with keys_lock:  # (the releaser, woken, lets go of nothing now: the plan is over)
+                cur["over"] = True
+            wake.set()  # (its own: never the alarm)
+            if releaser.ident is not None:
+                releaser.join()
+            drop_halt = getattr(self.alarm, "drop_halt", None)
+            if drop_halt is not None:
+                drop_halt(wake)
+            cur["problems"].extend(unreleased)  # (after why it stopped)
             # (whatever happens to one of these, the rest are done: each on its own)
             _remove(INBOX / f"{cur['plan']['id']}.cancel")
             if cur["pending"] is not None:  # (taken, never reached: cut short first) answered, nothing pressed
@@ -1480,7 +1707,7 @@ class Player:
             result["trail"] = cur["trail"]
         if cur["plan"] is not plan:  # spliced: this is the last plan's result (serve answers it under its id)
             result["id"] = cur["plan"]["id"]
-        if self.alarm.is_set() and not during:
+        if self.alarm.is_set() and not during or cur["again"]:  # (as at a sighting: another cycle's, `again`)
             result.update(self._refused(LIE_DETECTOR_ERROR))
         elif cur["closed"]:  # (halted by her window's closing, or the cursor's or OK's at its end: client.wait raises)
             result.update(self._refused(RETREAT_CLOSED))

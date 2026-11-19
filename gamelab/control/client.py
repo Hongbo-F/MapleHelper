@@ -425,8 +425,8 @@ def cancel(plan_id: str) -> bool:
     will come), else the player stops pressing and lets go of every key it holds (wait for its
     result as usual). A plan that is over already is left as it is: no cancel file is made for it. A splice the player
     hasn't taken yet is withdrawn and the plan it was to take over from, still running, is cut short (its result read by
-    `taken`); one it has claimed is cut as a plan it took, and one it never took (the plan it was for over first) is
-    withdrawn (`_cancel_claimed`)."""
+    `taken`); one it has claimed is cut as a plan it took, the plan it was for with it, and one it never took (the plan
+    it was for over first, or it claimed and dropped it unanswered) is withdrawn (`_cancel_claimed`)."""
     if plan_id in _NEVER:
         return True
     parent = _SPLICES.get(plan_id)
@@ -453,6 +453,9 @@ def cancel(plan_id: str) -> bool:
 # The player answers a plan by deleting its .running and then writing its result (player._answer): a splice seen in
 # neither is looked at again for this long before it's taken for one never taken (`_cancel_claimed`).
 ANSWER_GAP_S = 0.1
+# A splice the player has claimed (`{parent}.spliced`) is read, retried for up to its READ_RETRY_S (0.5 s) while Windows
+# refuses the file, and checked: `_cancel_claimed` follows the claim for up to this long to see what comes of it.
+CLAIM_S = 2.0
 
 
 def _cancel_claimed(plan_id: str, parent: str) -> bool:
@@ -460,22 +463,41 @@ def _cancel_claimed(plan_id: str, parent: str) -> bool:
     deleted it never taken (the plan it was for over first: control.player's Player.run). Claimed, it's
     `{parent}.spliced` while the player reads and checks it, then its own .running until it's answered: its cancel file
     is made, which the player reads as the splice taken's or the plan playing's, unless it's answered already (False:
-    wait for its result). Seen in none of these (for ANSWER_GAP_S), it was never taken and never will be: withdrawn, as
-    `taken` withdraws one (True). Its cancel file had been made all the same, never read, and its False had the
-    navigator's cut wait 120 s for a result that never came (the review of C18S, 2026-11-18); and made only once its
-    .running was there, a cancel of one claimed had been lost, and the replanned chain played whole (the safety
-    re-review of C17, 2026-11-17)."""
+    wait for its result). Seen claimed, the cancel file of the plan it was for is made too, and the claim followed (for
+    CLAIM_S at most) to what comes of it: taken or answered (False), or dropped unanswered (its file unreadable, its id
+    a plan's there: the player stops the plan it was for then, player.SPLICE_DROPPED), which is one never taken (True,
+    its cancel file taken away). Seen in none of these (for ANSWER_GAP_S), it was never taken and never will be:
+    withdrawn, as `taken` withdraws one (True). Its cancel file had been made all the same, never read, and its False
+    had the navigator's cut wait 120 s for a result that never came (the review of C18S, 2026-11-18), as one claimed
+    then dropped had too, the plan it was for playing on (the review of C18S's fix); and made only once its .running
+    was there, a cancel of one claimed had been lost, and the replanned chain played whole (the safety re-review of
+    C17, 2026-11-17)."""
+    cut = INBOX / f"{plan_id}.cancel"
     end = time.monotonic() + ANSWER_GAP_S
+    claimed = None  # (when it was first seen claimed)
     while True:
         # (in the player's order: its claim, then its .running written before the claim goes, then its answer)
-        if (INBOX / f"{parent}.spliced").exists() or (INBOX / f"{plan_id}.running").exists():
-            (INBOX / f"{plan_id}.cancel").touch()
+        if (INBOX / f"{plan_id}.running").exists():
+            cut.touch()
             return False
         if done(plan_id):
             return False
-        if time.monotonic() >= end:
+        if (INBOX / f"{parent}.spliced").exists():
+            if claimed is None:  # (cut whatever comes of it: the splice taken, the plan it was for)
+                claimed = time.monotonic()
+                cut.touch()
+                (INBOX / f"{parent}.cancel").touch()
+            if time.monotonic() - claimed >= CLAIM_S:
+                return False  # (still claimed: its result waited for)
+            end = time.monotonic() + ANSWER_GAP_S
+        elif time.monotonic() >= end:
             break
         time.sleep(POLL_S)
+    if claimed is not None:  # (dropped unanswered: never read)
+        try:
+            cut.unlink(missing_ok=True)
+        except OSError:
+            pass  # (the player's next start takes it away)
     _NEVER.add(plan_id)
     _SENT.pop(plan_id, None)
     return True

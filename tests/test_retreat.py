@@ -770,8 +770,12 @@ def test_in_the_simulator_with_the_alarm_up_a_splice_holds_only_what_its_kind_pr
     """As the real player has it (control.player's Player._splice_refusal): with the alarm up, the keys a splice holds as
     it takes over are among its presses, so her retreat's are her moves, let go by its end, or it's never taken and
     nothing of it is pressed; the Lie Detector cursor's and OK's hold none (player.LIE_SPLICE: a move or a click alone);
-    and her retreat isn't taken over from a plan but hers (player.RETREAT_SPLICE): the Lie Detector cursor's."""
+    and her retreat isn't taken over from a plan but hers (player.RETREAT_SPLICE): the Lie Detector cursor's, a
+    Violetta answer click its own check lets through, which plays on past the splice's time. The cursor plan C18 put
+    here was one its own check refuses (two moves), over at its start: the splice went untaken for that alone, the
+    rule never asked (the review of C18)."""
     from gamelab.control.alarm import LIE_OK
+    from gamelab.control.player import RETREAT_SPLICE
     R, L, J = SIM_KEYS_PET.right.name, SIM_KEYS_PET.left.name, SIM_KEYS_PET.jump.name
     attack = SIM_KEYS_PET.attack.name
     clock, w, player = _cycles()
@@ -795,13 +799,15 @@ def test_in_the_simulator_with_the_alarm_up_a_splice_holds_only_what_its_kind_pr
     clock, w, player = _cycles()
     s = player.lie_detector(clock.now + 0.1, "mini-game notice")
     clock.advance_to(s.at + 1.0)
-    cursor = player.send([[0, "mouse", 309, 182], [200, "mouse", 400, 300]], lead_ms=0, name="lie_cursor",
-                         kind=LIE_CURSOR)
+    answer = [[0, "mouse", 527, 505], [1000, "lbutton", "down"], [1080, "lbutton", "up"]]  # (on its first button)
+    cursor = player.send(answer, lead_ms=0, name="lie_cursor", kind=LIE_CURSOR)
     flow = player.splice(cursor, [[0, R, "down"], [1500, R, "up"]], at_ms=20, name="flow", kind=RETREAT)
     assert player.taken(flow) is False
+    assert RETREAT_SPLICE in player._refused_at(player.plans[flow], s.at + 1.05)
     clock.advance_to(s.at + 30.0)
     w.advance(clock.now)
     assert w.held == {} and flow not in player.played
+    assert [e[1:] for e in player.played[cursor][1]] == [e[1:] for e in answer]  # (played whole, the splice untaken)
 
 
 def test_in_the_simulator_a_splice_refused_only_as_it_is_scheduled_lets_go_of_the_keys_it_held():
