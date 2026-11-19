@@ -284,7 +284,10 @@ class Hunter:
         self.senses = Senses(eyes, model, band=(LOOK_UP, LOOK_DOWN), feed=feed, shape=profile.shape)
         self.senses.log = eyes.log = log  # looks that failed their checks, said in her log (localization.senses)
         self.senses.waits.append(self._stop_waiting)  # (`gamelab stop` with no look to read it at)
-        self.senses.hands_off = lambda: self.retreating or (self.stoppable and self.stop_asked())
+        # (nor the game brought forward or set right for her looks while the agent's hard stop holds every input: its
+        # start's looks too, before she's stoppable; client.stop_all)
+        self.senses.hands_off = lambda: (self.retreating or (self.stoppable and self.stop_asked())
+                                         or client.stopped() is not None)
         self.senses.checks.append(self._stop_now)  # (the safety stop at the look it's due at: STOP_ON_LOOK) ...
         self.senses.glance_checks.append(self._glanced)  # ... and at a glance (a chain's watch: no look for seconds)
         mode = attack or ("skill" if skill else "regular")

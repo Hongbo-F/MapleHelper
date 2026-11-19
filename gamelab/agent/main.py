@@ -543,10 +543,11 @@ class Agent:
 
     def _stop_now(self, cmd, quitting: bool = False):
         """The hard stop (`ctl stop --now`, `stop-player`: owner question 73): the controller's first (the Supervisor's
-        `submit`: every plan cut at once, the Lie Detector's alarm up too, the running activity cancelled, she goes
-        nowhere, HALTED(STOPPED) once its loop is back), then the key player held (Keeper.hold_player: lab/STOP touched
-        now, on this thread, so the player stops within its step whatever plan comes after the cut, perceive's lie
-        tracker's and Violetta's among them; stopped and held at the main thread's next tick, its plans cut there
+        `submit`: the process's gate shut, client.stop_all, so nothing of this process is handed over to the player till
+        `ctl resume`, then every plan cut at once, the Lie Detector's alarm up too, the running activity cancelled, she
+        goes nowhere, HALTED(STOPPED) once its loop is back), then the key player held (Keeper.hold_player: lab/STOP
+        touched now, on this thread, so the player stops within its step whatever plan comes after the cut, perceive's
+        lie tracker's and Violetta's among them; stopped and held at the main thread's next tick, its plans cut there
         again, until `ctl resume`), then the controller's reply, once the activity has ended. Its count, the
         controller's submit and the hold are taken under one lock (`_routes`), as a resume's look at the count and its
         post are: the controller and the Keeper see a hard stop and a `ctl resume` in the order the count does. With no

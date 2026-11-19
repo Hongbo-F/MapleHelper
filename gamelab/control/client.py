@@ -12,10 +12,17 @@ Every plan the player played is recorded as its result is read (from 2026-11-17:
 time it was handed over (`asked`, written into the plan) to the player's own times in its result (`clock`: when it took
 the plan, started its clock and sent its first key), all on time.perf_counter, the PC's clock and not a process's own.
 The Lie Detector's plans (alarm.LIE_CURSOR, LIE_OK) go as they are, with no record.
+
+The agent's hard stop (`ctl stop --now`, `stop-player`, a lab/STOP it didn't write: gamelab.agent's Supervisor) shuts
+this process's gate before its cut (`stop_all`): from then until `ctl resume` (`resume_all`) every send, submit and
+splice is refused here (HardStopped), whatever asks (a hunt's start reads, a retreat, a park, her pet's food, the Lie
+Detector's kinds too: owner question 73). A plan's check and its file's write are one under the gate's lock, as its
+shutting is, so the cut that follows it finds every plan handed over before it.
 """
 
 import json
 import os
+import threading
 import time
 import uuid
 
@@ -48,6 +55,50 @@ class LieDetectorAlarm(PlayerError):
     def __init__(self, message: str = "", alarm: dict | None = None):
         super().__init__(message)
         self.alarm = alarm
+
+
+class HardStopped(PlayerError):
+    """A plan refused as it's handed over: the agent's hard stop holds every input until `ctl resume` (`stop_all`)."""
+
+
+class _Gate:
+    """The hard stop's gate (`stop_all`): who shut it (None: open), and the lock its shutting and each plan's handing
+    over (`send`, `splice`: the check and the file's write) take."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.by: str | None = None
+
+
+_GATE = _Gate()
+
+
+def stop_all(by: str) -> None:
+    """The hard stop (`by`: who asked it) before its cut: every send, submit and splice of this process refused from
+    now until `resume_all` (HardStopped). Taken under the lock a plan's handing over holds, so a plan being handed over
+    is in the inbox before this returns, for the cut after it to find; the first asker's kept."""
+    with _GATE.lock:
+        if _GATE.by is None:
+            _GATE.by = by
+
+
+def resume_all() -> None:
+    """The gate open again (`ctl resume`, the agent's end): plans handed over as before."""
+    with _GATE.lock:
+        _GATE.by = None
+
+
+def stopped() -> str | None:
+    """Why nothing is handed over now (the hard stop, by whom), or None while the gate is open."""
+    by = _GATE.by
+    return None if by is None else f"a hard stop ({by})"
+
+
+def refuse_stopped() -> None:
+    """HardStopped while the gate is shut (`stop_all`), else nothing: what isn't a plan (the game brought forward, a
+    start's wait) asks it before it acts."""
+    if (why := stopped()) is not None:
+        raise HardStopped(f"{why}: nothing is sent until `ctl resume`")
 
 
 def check_alarm() -> None:
@@ -113,7 +164,8 @@ def send(events=(), *, fps=0, duration_ms=0, crop=None, scale=1, focus=True, lea
     alarm.PLAN_KINDS (her retreat's moves, the Lie Detector cursor, the pass's OK), which goes out with the Lie
     Detector alarm up too, for the player to take or refuse by what the kind allows and her window (player.
     alarm_refusal); any other plan is refused here then, and any other kind always (ValueError: `pet_food` among them,
-    since 2026-11-16 no kind: her pet's food is a plan as any)."""
+    since 2026-11-16 no kind: her pet's food is a plan as any). Every plan is refused while the hard stop's gate is
+    shut (HardStopped: `stop_all`), checked as it's written, under the gate's lock."""
     asked = time.perf_counter()  # (its `plan` record's start: `_stamp`)
     if kind is None:
         check_alarm()
@@ -134,11 +186,14 @@ def send(events=(), *, fps=0, duration_ms=0, crop=None, scale=1, focus=True, lea
         plan["window_client"] = [int(v) for v in window_client]
     if kind is not None:
         plan["kind"] = kind
-        _KINDS.add(plan_id)
-    _stamp(plan_id, plan, asked, name, kind, spliced=False)
-    tmp = INBOX / f"{plan_id}.tmp"
-    tmp.write_text(json.dumps(plan), encoding="utf-8")
-    tmp.replace(INBOX / f"{plan_id}.json")
+    with _GATE.lock:  # (its check and its write in one: the hard stop's cut, after its gate, finds it)
+        refuse_stopped()
+        if kind is not None:
+            _KINDS.add(plan_id)
+        _stamp(plan_id, plan, asked, name, kind, spliced=False)
+        tmp = INBOX / f"{plan_id}.tmp"
+        tmp.write_text(json.dumps(plan), encoding="utf-8")
+        tmp.replace(INBOX / f"{plan_id}.json")
     return plan_id
 
 
@@ -346,7 +401,8 @@ def splice(running_id: str, events=(), at_ms: int = 0, held=(), *, end_ms: int |
     `{running_id}.splice` (not a `*.json`, so the player never takes it as a plan of its own), replacing one not taken
     yet. The player answers the running plan with the problem SPLICED (and `spliced`: the new id, at_ms, how late it
     took it) and the new one as any. A splice the player never took (the running plan was over first: its result has
-    no SPLICED) is withdrawn with `unsplice`. Refused with the Lie Detector alarm up as `send` is (`kind` as its)."""
+    no SPLICED) is withdrawn with `unsplice`. Refused with the Lie Detector alarm up as `send` is (`kind` as its), and
+    while the hard stop's gate is shut as `send` is (HardStopped)."""
     asked = time.perf_counter()  # (its `plan` record's start: `_stamp`)
     if kind is None:
         check_alarm()
@@ -362,11 +418,14 @@ def splice(running_id: str, events=(), at_ms: int = 0, held=(), *, end_ms: int |
         plan["end_ms"] = end_ms
     if kind is not None:
         plan["kind"] = kind
-        _KINDS.add(plan_id)
-    _stamp(plan_id, plan, asked, name, kind, spliced=True)
-    tmp = INBOX / f"{running_id}.splice.tmp"
-    tmp.write_text(json.dumps(plan), encoding="utf-8")
-    tmp.replace(INBOX / f"{running_id}.splice")
+    with _GATE.lock:  # (its check and its write in one, as `send`'s)
+        refuse_stopped()
+        if kind is not None:
+            _KINDS.add(plan_id)
+        _stamp(plan_id, plan, asked, name, kind, spliced=True)
+        tmp = INBOX / f"{running_id}.splice.tmp"
+        tmp.write_text(json.dumps(plan), encoding="utf-8")
+        tmp.replace(INBOX / f"{running_id}.splice")
     for child, parent in list(_SPLICES.items()):  # (one into the same plan not taken yet: replaced, never taken)
         if parent == running_id:
             del _SPLICES[child]

@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "0ddea5b0b87e9792a954f3dc9c3530b47917db2f"
+  "commit": "50e5e6f0547e62eaa420ad9ddf1423a5e8889fe9"
  },
  "config_toml": {
   "capture.fence": true,
@@ -252,7 +252,7 @@
    "means": "the handle of an event the agent hands the perceive it starts, which stops on it as on Ctrl+C (localization.service.stop_on_event)",
    "name": "GAMELAB_STOP_EVENT",
    "read_at": [
-    "gamelab/__main__.py:2724"
+    "gamelab/__main__.py:2727"
    ]
   },
   {

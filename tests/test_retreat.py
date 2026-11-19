@@ -1129,6 +1129,98 @@ def test_alarm_ends_a_park_or_a_stops_retreat_at_her_next_look_glance_or_plan_on
             assert out.outcome == "arrived", (terms.label, out)
 
 
+def test_a_cancel_set_while_her_looks_fail_ends_it_there_and_no_window_fix_goes(monkeypatch):
+    """The review of C16: the cancel was asked at a look that passed (Senses.checks), a glance and a plan, not while her
+    looks fail their checks (Senses.look takes them again for LOST_S, 3 s, longer while the window fix's first try is
+    due), where the window fix (control.window_size.SizeFix: the game brought forward, Alt+Enter twice) ran unasked:
+    a cancel set 0.1 s into a size fault had the game brought forward and Alt+Enter handed to the player after it, the
+    park ending "stopped: LookLost" 3 s on. Now the cancel is asked at each failing look too (a Senses.waits entry),
+    and no window fix goes while her hands are off (Senses.hands_off: her retreat), its last look's neither: it ends
+    "cancelled" at the failing look after it, nothing brought forward or sent, her last look (where she is) given up
+    at LOST_S as before. The real Senses.look loop and SizeFix (its STEADY_S 0.3 s), the window and the player faked,
+    every look failing."""
+    from gamelab import window
+    from gamelab.control import window_size
+    from gamelab.localization.senses import Senses
+    from gamelab.perception.framecheck import Problem
+    events, cancel, t0 = [], retreat.Cancel(), time.monotonic()
+
+    def at(what):
+        events.append((round(time.monotonic() - t0, 3), what, cancel.is_set()))
+
+    class Feed:  # (no state to act on: the client another size, a fault the window fix mends)
+        def look(self, senses, mobs, wide, loot, mesos_only, at_):
+            if not cancel.is_set() and time.monotonic() - t0 >= 0.1:
+                cancel.set()  # (the stop, 0.1 s into the fault)
+                at("cancel set")
+            return None
+
+        def problem(self):
+            return Problem("size", "the client is 1920x1080, not 1366x768")
+
+        def bring_forward(self, problem):
+            at("bring_forward")
+
+    s = object.__new__(Senses)  # (the real Senses.look loop, its feed faked)
+    s._feed, s.waits, s.hands_off = Feed(), [], lambda: h.retreating
+    s._set_right = s.settled = s._looked = -1e18
+    s.failed, s._failing, s.log, s.regains = {"looks": 0, "lost": 0}, None, lambda m: at("senses: " + m), False
+    s.keyed = s.shows = (lambda: -1e18)
+    s.checks, s.glance_checks, s.listeners = [], [], []
+    monkeypatch.setattr(window_size, "STEADY_S", 0.3)
+    monkeypatch.setattr(window, "find_game", lambda title: 1)
+    monkeypatch.setattr(window, "minimized", lambda hwnd: False)
+    monkeypatch.setattr(window, "client_rect", lambda hwnd: {"left": 0, "top": 0, "width": 1920, "height": 1080})
+    monkeypatch.setattr(window, "full_screen", lambda hwnd, area=None: False)
+    monkeypatch.setattr(window, "foreground_title", lambda: "Chrome")
+    monkeypatch.setattr(window, "bring_to_front", lambda title, wait=0.0: at("window.bring_to_front") or True)
+
+    def submit(events_, **kw):
+        at(f"client.submit {kw.get('name')}")
+        raise client.PlayerError("not played")
+    monkeypatch.setattr(client, "submit", submit)
+    monkeypatch.setattr(client, "send", lambda *a, **k: at("client.send") or "x")
+    s.window_fix = window_size.SizeFix("MapleStory", log=lambda m: at("fix: " + m), spot=lambda: None)
+    nav = SimpleNamespace(mover=SimpleNamespace(locate=lambda **kw: s.look(mobs=kw.get("mobs", False),
+                                                                           wide=kw.get("wide", False))),
+                          model=SimpleNamespace(ropes=[]), _onto_platform=lambda sc: sc)
+    monkeypatch.setattr(retreat, "Navigator", lambda *a, **k: nav)
+    h = SimpleNamespace(actions=Actions(SIM_KEYS_PET), senses=s, model=None, log=lambda m: at("h: " + m),
+                        danger=None, memory=None, retreating=False)
+    session = SimpleNamespace(hunter=h, log=lambda m: at("log: " + m), rng=random.Random(1), ports=_Ports())
+    out = retreat.retreat_to_safety(session, retreat.SAFETY, cancel)
+    took = time.monotonic() - t0
+    sent = [e for e in events if e[1].startswith(("window.bring_to_front", "client.", "bring_forward"))]
+    assert sent == [], events  # (nothing brought forward or sent: hands off all along, after the cancel too)
+    assert out.outcome == "cancelled" and not out.there and out.retreat.where is None, (out, events)
+    assert took < 3.5, events  # (her last look given up at LOST_S, from the first that failed)
+    assert s.waits == [] and s.checks == [] and s.glance_checks == []  # (the cancel's check gone with it)
+
+
+def test_a_sighting_time_to_come_or_of_another_clock_sends_nothing(monkeypatch):
+    """The review of C16: retreat_to_safety refused the Lie Detector's terms with no sighting time (`since`), but one to
+    come, or a wall clock's (time.time() where time.monotonic is meant: an alarm record's `at` unconverted) passed:
+    `away`'s "too late" never came (its start negative) and her trips' deadline was the window past it, so nothing but
+    the player's cutoff bounded her moves. Now a `since` that isn't a time this clock has come to blocks any terms,
+    nothing chosen or sent (fail closed, as for none); one of the past goes as before."""
+    went, said = [], []
+    monkeypatch.setattr(retreat, "away", lambda h, seen, why, log=None, rng=None, *, before_play=None: (
+        went.append((seen, why.kind)) or retreat.Retreat(0.0, None, "too late")))
+    h = SimpleNamespace(senses=SimpleNamespace(checks=[], glance_checks=[], waits=[]), log=said.append)
+    session = SimpleNamespace(hunter=h, log=said.append, rng=random.Random(1), ports=_Ports())
+    ld = retreat.lie_detector_terms(9.0, "mini-game notice")
+    for since in (time.monotonic() + 10.0, time.time(), math.inf, math.nan, "12.5"):
+        for terms, why in ((ld, "when the Lie Detector was seen isn't known"),
+                           (retreat.SAFETY, "when it began isn't known")):
+            out = retreat.retreat_to_safety(session, terms, retreat.Cancel(), since=since)
+            assert out == retreat.Outcome(False, None, f"blocked: {why}", 0.0), (since, terms.kind, out)
+            assert said[-1] == f"{terms.label}: nothing sent: {why}"
+    assert went == []
+    seen = time.monotonic() - 1.0
+    retreat.retreat_to_safety(session, ld, retreat.Cancel(), since=seen)
+    assert went == [(seen, "lie_detector")]  # (a time of the past: as before)
+
+
 def test_a_cancel_ends_a_park_hanging_on_a_rope_at_her_next_glance(monkeypatch):
     """The review of C16: while her park hangs under a rope's top for the way up to clear (control.navigator's
     ROPE_HANG: up to HANG_S on glances alone, then the climb, `hang_up`), no look comes, so a cancel taken at looks

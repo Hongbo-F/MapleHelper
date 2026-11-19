@@ -298,13 +298,14 @@ def _press(title: str, area: dict, out: Refit, spot: Callable[[], object] | None
            log: Callable[[str], None], stopped: Callable[[], str | None] | None = None) -> tuple[dict, bool]:
     """One Alt+Enter once nothing stands in its way, and the window waited for to change and settle: (the client area
     then, whether it changed); out.why says what stopped it (out.held: before anything was done to the game), `stopped`
-    among them (asked first, after a plan's waited for, and right before its keys)."""
+    among them (asked first, after a plan's waited for, and right before its keys), and the agent's hard stop with it
+    (client.stopped: the process's gate shut, the game not brought forward for a key it would refuse)."""
     def stop(why: str) -> tuple[dict, bool]:
         out.why, out.held = why, not out.pressed and not fronted
         return area, False
 
     def halted() -> str | None:
-        return None if stopped is None else stopped()
+        return client.stopped() or (None if stopped is None else stopped())
 
     fronted = False
     if (why := halted()) is not None:  # (the agent's hard stop or its end: nothing more sent, the game not brought up)

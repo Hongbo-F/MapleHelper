@@ -35,7 +35,8 @@ right again, is logged and sent as telemetry events.
 
 A fault Alt+Enter twice mends (framecheck.FIX_KINDS: the client another size, the game drawing off it) is handed to
 `window_fix` where the command gave one (control.window_size.SizeFix: the commands that act), at every look that has
-nothing to act on for it: it makes its tries once the fault has stood a while, the hunt loop's while it stands still
+nothing to act on for it, unless hands are off (`hands_off`: her retreat, a stop asked, the agent's hard stop, as for
+bringing the game forward): it makes its tries once the fault has stood a while, the hunt loop's while it stands still
 (`regains`, Hunt.run); any other command's looks wait for its first try before LookLost. Once it has set the client
 right, the looks after have LOST_S afresh, and no look or glance is of a frame shown before the window settled.
 """
@@ -186,8 +187,9 @@ class Senses:
         # Whether LookLost is met by standing still and looking again (`regain`: the hunt loop, Hunt.run), where the
         # fix makes its tries; if not, a look with nothing to act on for its fault waits for its first try first.
         self.regains = False
-        # What a look with nothing to act on tells first (the hunter's: a stop asked for waits, and ends), and whether the
-        # game may be brought forward for it now (the hunter's: not for her retreat, nor once a stop's asked).
+        # What a look with nothing to act on tells first (the hunter's: a stop asked for waits, and ends; a retreat's
+        # cancel, behavior.retreat), and whether the game may be brought forward or set right for it now (Feed.
+        # bring_forward, `window_fix`: the hunter's, not for her retreat, nor once a stop's asked, nor in a hard stop).
         self.waits: list[Callable[[Problem], None]] = []
         self.hands_off: Callable[[], bool] = lambda: False
 
@@ -220,14 +222,17 @@ class Senses:
                 break
             problem = self.feed.problem() or Problem("perception", "no state from perception in time")
             # The game brought forward first (once a second at most): after LOST_S every look raises at once, and a hunt
-            # standing still on a game not in front (`regain`) would never bring it forward again otherwise.
+            # standing still on a game not in front (`regain`) would never bring it forward again otherwise. With hands
+            # off (her retreat, a stop asked, the hard stop), neither that nor the window fix (its Alt+Enter brings the
+            # game forward too), nor a wait past LOST_S for its first try.
             for wait in self.waits:
                 wait(problem)
-            if not self.hands_off():
+            off = self.hands_off()
+            if not off:
                 self.feed.bring_forward(problem)
-            if self._mend(problem):
+            if not off and self._mend(problem):
                 continue  # (set right: the next look is of a frame shown after the window settled)
-            self._failed(problem, hold=self._fixing(problem))  # (raises LookLost after LOST_S)
+            self._failed(problem, hold=not off and self._fixing(problem))  # (raises LookLost after LOST_S)
             time.sleep(RETRY_GAP_S)
         self._passed()
         self.counts["looks"] += 1

@@ -109,6 +109,9 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(capture, "_SHARED", None)  # no grabber outlives its test
     monkeypatch.setattr(client, "INBOX", tmp_path / "inbox")  # plans go nowhere a player looks
     monkeypatch.setattr(client, "OUTBOX", tmp_path / "outbox")
+    # ... and the hard stop's gate is the test's own (client.stop_all: a test's agent shuts it, and a later test's plans
+    # in the same worker would all be refused)
+    monkeypatch.setattr(client, "_GATE", client._Gate())
     # Nor is the lab's own Lie Detector alarm read: a worktree whose lab was copied while the alarm was up had every
     # plan a test sent refused (and serve() refused to start).
     from gamelab.control import player

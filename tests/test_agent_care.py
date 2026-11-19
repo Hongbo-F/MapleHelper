@@ -753,6 +753,52 @@ def test_a_hard_stop_or_the_agents_end_in_her_pets_check_sends_nothing_more(monk
             assert _seq(states) == ["waiting", "idle", "halted (stopped)"], name
 
 
+class _Handed(_Plays):
+    """_Plays whose plans are handed over as the player's are (control.client.send: the test's inbox) once their gate
+    (before_play) has passed."""
+
+    def _send(self, name: str) -> None:
+        if self.before_play is not None:
+            self.before_play()
+        client.send([[0, "f6", "down"], [80, "f6", "up"]], name=name)
+
+
+def test_a_hard_stop_come_between_her_pets_gate_and_its_plan_has_that_plan_refused(monkeypatch, desk, states):
+    """The review of C24: her pet's gate (the Supervisor's `stopping`, asked before each plan of its tend) passed, then
+    the plan handed over; a hard stop from the pipe's thread in between found the inbox without it (its cut), so the
+    plan went after `ctl stop --now`, uncut, and played. The plan's handing over asks the process's gate, which the hard
+    stop shuts before its cut (control.client.stop_all), under one lock with its write: refused (HardStopped), nothing
+    written, her care cut short there and said so (not "tried again at the next tick"); then HALTED(STOPPED). Her
+    pet's first tend (a check: the double-click on her first), the hard stop asked at its plan's look at the alarm."""
+    world = desk.world = World()
+    game = _Game(9)
+    monkeypatch.setattr(pet_module, "time", SimpleNamespace(sleep=world.sleep, time=time.time,
+                                                            monotonic=time.monotonic))
+    paths.PET.write_text("{}", encoding="utf-8")  # (never read)
+    sup = _agent(world, Feed(world))
+
+    def build(map_id):
+        h = _hunter(world, sup.said, Feed(world))
+        h.actions, h.senses.eyes = _Handed(world, game), _Eyes()
+        sup.hunters.append(h)
+        return h
+    sup.build = build
+    sup.pet.care._ocr = game
+    asked = []
+
+    def check_alarm():  # (send's, its pet's gate passed: the pipe thread's hard stop now, once)
+        if not asked:
+            asked.append(world.t)
+            sup.submit(Stop(now=True))
+    monkeypatch.setattr(client, "check_alarm", check_alarm)
+    _run(sup, world, 1010.0)
+    assert asked == [1000.0] and world.cuts == [1000.0]
+    assert not client.INBOX.exists() or not any(client.INBOX.iterdir())  # (nothing handed over for the player)
+    assert ("pet: its care cut short, nothing more sent: a hard stop (ctl stop --now): nothing is sent until "
+            "`ctl resume`") in sup.said
+    assert _seq(states) == ["waiting", "idle", "halted (stopped)"]
+
+
 def test_a_hard_stop_or_the_agents_end_in_her_pets_alt_enter_try_sends_nothing_more(monkeypatch, desk, states):
     """Her pet due a food while the client is another size: its PetWait's one bounded try, Alt+Enter twice with a
     hold between (control.window_size.refit, on test_window_size's fake game and clock). A hard stop or the agent's end

@@ -386,9 +386,10 @@ def retreat_to_safety(session, terms: Why, cancel: Cancel | None = None, *, sinc
     all's well there (the cancel not set, the Lie Detector alarm not up but for its own retreat, the game window there,
     not minimized and in front: nothing here brings it forward, the player up), nothing is chosen or sent: "blocked:
     <why>", said in the log. While it runs, `cancel` set (from any thread) raises Cancelled at her next look or glance
-    (a Senses.checks and glance_checks entry: a chain's watch and a hang on a rope glance for seconds with no look), or
-    before the next plan her retreat's actions hand the player, once her attack lock is waited out (a move, a chain, a
-    watched move: `_asked_before_plans`), whichever comes first, and she stays where her next look has her
+    (a Senses.checks and glance_checks entry: a chain's watch and a hang on a rope glance for seconds with no look; and
+    a Senses.waits one: a look failing its checks takes them again for LOST_S, its window fix not made then, hands off),
+    or before the next plan her retreat's actions hand the player, once her attack lock is waited out (a move, a chain,
+    a watched move: `_asked_before_plans`), whichever comes first, and she stays where her next look has her
     ("cancelled"). With `alarm_ends` (the agent's), a park or a stop's retreat (any terms but the Lie Detector's own)
     ends there too once the Lie Detector alarm is up (`ports.alarm.info()`, asked after the cancel by the same one
     check: AlarmUp, "stopped: the Lie Detector alarm is up"): the player takes its plans (kind alarm.RETREAT, as her
@@ -397,8 +398,9 @@ def retreat_to_safety(session, terms: Why, cancel: Cancel | None = None, *, sinc
     from it, whoever runs it's to make next, has what's left of the window. From `since` (time.monotonic: the
     sighting, the stop; by default now), which the Lie Detector's terms can't go without: their time runs from the
     sighting, and from now it would never be too late, so without it nothing is sent ("when the Lie Detector was seen
-    isn't known", as control.player.alarm_refusal refuses such a retreat). It writes no file: what came of it is the
-    Outcome's."""
+    isn't known", as control.player.alarm_refusal refuses such a retreat); nor with one that isn't a time of this
+    clock's past (one to come, a wall clock's time, not a number), whose window would never close. It writes no file:
+    what came of it is the Outcome's."""
     h = session.hunter
     why = _blocked(session.ports, terms, cancel, since)
     if why is not None:
@@ -406,7 +408,9 @@ def retreat_to_safety(session, terms: Why, cancel: Cancel | None = None, *, sinc
         return Outcome(False, None, f"blocked: {why}", 0.0)
     alarm_up = session.ports.alarm.info if alarm_ends and terms.kind != "lie_detector" else None
     check = None if cancel is None and alarm_up is None else _cancel_check(cancel, alarm_up)
-    hooks = () if check is None else (h.senses.checks, h.senses.glance_checks)
+    # (a failing look's too, Senses.waits: it loops for seconds, LOST_S, with no look passed to ask it at)
+    hooks = () if check is None else tuple(hook for hook in (h.senses.checks, h.senses.glance_checks,
+                                                             getattr(h.senses, "waits", None)) if hook is not None)
     for hook in hooks:
         hook.append(check)
     try:
@@ -421,16 +425,18 @@ def retreat_to_safety(session, terms: Why, cancel: Cancel | None = None, *, sinc
 
 def _blocked(ports, terms: Why, cancel: Cancel | None, since: float | None = None) -> str | None:
     """Why `retreat_to_safety` sends nothing (None: nothing stands in the way): its cancel set, the Lie Detector's
-    terms with no sighting to go from (`since`), or by `ports` (gamelab.agent's, the simulator's): `alarm.info()` (the
-    Lie Detector alarm's record, None while it isn't up), `window.present()`, `window.minimized()`, `window.in_front()`
-    (the game window's), `input.up()` (the key player running). Each of those four lets her go only on a plain True
-    (minimized(): False); the other bool blocks with its words, and any other answer (None: the port couldn't tell)
-    blocks too, saying it isn't known (fail closed: a minimized game can still be the window in front, so in_front()
-    doesn't stand in for an unknown minimized())."""
+    terms with no sighting to go from (`since`), a `since` that isn't a time this clock has come to (`_past`: one to
+    come, a wall clock's time, not a number: from it her window would never close, nor would it be too late), or by
+    `ports` (gamelab.agent's, the simulator's): `alarm.info()` (the Lie Detector alarm's record, None while it isn't
+    up), `window.present()`, `window.minimized()`, `window.in_front()` (the game window's), `input.up()` (the key player
+    running). Each of those four lets her go only on a plain True (minimized(): False); the other bool blocks with its
+    words, and any other answer (None: the port couldn't tell) blocks too, saying it isn't known (fail closed: a
+    minimized game can still be the window in front, so in_front() doesn't stand in for an unknown minimized())."""
     if cancel is not None and cancel.is_set():
         return "cancelled"
-    if terms.kind == "lie_detector" and since is None:  # (fail closed, as the player: a window with no known start)
-        return "when the Lie Detector was seen isn't known"
+    ld = terms.kind == "lie_detector"
+    if (ld and since is None) or (since is not None and not _past(since)):  # (fail closed, as the player: a window
+        return "when the Lie Detector was seen isn't known" if ld else "when it began isn't known"  # with no start)
     if terms.kind != "lie_detector" and ports.alarm.info() is not None:  # (guard.stop's words)
         return "the Lie Detector alarm is up: nothing moves her"
     for ask, well, no, what in (
@@ -441,6 +447,11 @@ def _blocked(ports, terms: Why, cancel: Cancel | None, since: float | None = Non
         if (answer := ask()) is not well:  # (asked in turn: none past the first that blocks)
             return no if isinstance(answer, bool) else f"{what} isn't known"
     return None
+
+
+def _past(t) -> bool:
+    """Whether `t` is a time of time.monotonic's that has come: a finite number, now or before."""
+    return isinstance(t, (int, float)) and not isinstance(t, bool) and math.isfinite(t) and t <= time.monotonic()
 
 
 def _cancel_check(cancel: Cancel | None, alarm_up: Callable[[], object] | None = None) -> Callable[..., None]:

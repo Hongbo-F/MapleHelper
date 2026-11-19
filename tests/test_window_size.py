@@ -348,6 +348,23 @@ def test_no_alt_enter_unless_the_game_is_in_front_or_if_the_player_didnt_press_i
                                             "keys)")
 
 
+def test_no_alt_enter_nor_the_game_brought_forward_while_the_agents_hard_stop_holds(monkeypatch, lab):
+    """The agent's hard stop shuts the process's gate (control.client.stop_all), which would refuse the Alt+Enter: a
+    try (a hunt's window fix at its looks or at its start, her pet's PetWait) asks it before it brings the game forward
+    and before each Alt+Enter, so the game isn't brought forward for a key that wouldn't go, said; shut between the
+    two, the way back isn't pressed (the game maybe left full screen)."""
+    game = Game(Clock()).install(monkeypatch)
+    fronted = []
+    monkeypatch.setattr(window, "bring_to_front", lambda title, wait=0.0: fronted.append(title) or True)
+    client.stop_all("ctl stop --now")
+    out = refit("MapleStory", log=lambda text: None, spot=NO_LD)
+    assert game.plans == [] and fronted == [] and out.held and out.why == "a hard stop (ctl stop --now)"
+    client.resume_all()
+    game.after_plan = lambda: client.stop_all("lab/STOP")  # (as the first is played)
+    out = refit("MapleStory", log=lambda text: None, spot=NO_LD)
+    assert len(game.plans) == len(fronted) == 1 and out.pressed == 1 and out.why == "a hard stop (lab/STOP)"
+
+
 def test_a_game_gone_in_the_middle_of_a_try_is_said_not_raised(monkeypatch, lab):
     game = Game(Clock()).install(monkeypatch)
 
@@ -997,6 +1014,28 @@ def test_a_command_that_acts_started_on_a_full_screen_client_sets_it_right_and_g
     client.ALARM.write_text('{"time": "23:59:00"}', encoding="utf-8")
     with pytest.raises(client.LieDetectorAlarm):  # the alarm stops it, as at any such command's start
         cli._fit_start("MapleStory", fix)
+
+
+def test_a_starts_wait_for_its_client_and_its_restore_end_at_once_while_the_agents_hard_stop_holds(monkeypatch, lab):
+    """A hunt's start (agent.build.hunter_for: _fit_start, its eyes' _game_geometry with `restore`) while the agent's
+    hard stop holds every input (control.client.stop_all: the review of C23 had a build's keys go after its cut): its
+    wait for a client the eyes can read ends at once (HardStopped), not after START_WAIT_S of tries refused, and a
+    minimized game isn't brought back."""
+    clock = Clock()
+    game = Game(clock, full=True).install(monkeypatch)
+    monkeypatch.setattr(cli, "time", clock)
+    monkeypatch.setattr(cli, "_calibrated", lambda size: size in ((1366, 768), (1920, 1080)))
+    fix = SizeFix("MapleStory", log=cli._log, spot=NO_LD)
+    client.stop_all("ctl stop --now")
+    with pytest.raises(client.HardStopped, match=r"a hard stop \(ctl stop --now\)"):
+        cli._fit_start("MapleStory", fix)
+    assert clock.now == 1000.0 and game.plans == []
+    fronted = []
+    monkeypatch.setattr(window, "minimized", lambda hwnd: True)
+    monkeypatch.setattr(window, "bring_to_front", lambda title, wait=0.0: fronted.append(title) or True)
+    with pytest.raises(client.HardStopped):
+        cli._game_geometry("MapleStory", restore=True)
+    assert fronted == []
 
 
 @pytest.mark.parametrize("argv", [["hunt", "kill"], ["hunt", "clear"], ["nav", "23"], ["tour"], ["tour", "--loop"]])

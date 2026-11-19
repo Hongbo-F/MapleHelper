@@ -92,10 +92,12 @@ def _game_geometry(title: str, restore: bool = False):
     game's (GetClientRect gave 432x54 on 2026-10-24), so it's read once the window is back: with `restore` (the
     commands that bring the game to the front anyway: their first look did, before its size was read here) the
     window is restored and brought forward first (window.bring_to_front); without (`watch`, `pet --every`, which never
-    bring it forward), this waits until whoever is at the PC restores it. Otherwise it reads the window only."""
+    bring it forward), this waits until whoever is at the PC restores it. Otherwise it reads the window only. Not
+    restored while the agent's hard stop holds every input (client.HardStopped: a hunt's start, the agent's)."""
     hwnd = window.find_game(title)
     if window.minimized(hwnd):
         if restore:
+            client.refuse_stopped()
             window.bring_to_front(title, wait=FRONT_WAIT_S)
             if window.minimized(hwnd):
                 raise RuntimeError("the game is minimized and didn't come back: restore it, then run this again")
@@ -1192,12 +1194,13 @@ def _fit_start(title: str, fix) -> None:
     3840x2160, say) is set right with Alt+Enter twice at once (`fix`, without its STEADY_S wait), and waited for while
     it isn't (said once; the fix's second try AGAIN_S later, then it's the user's), START_WAIT_S at most: then it ends
     (RuntimeError), as it ended at once with "not calibrated at 3840x2160 yet" before. The Lie Detector alarm stops
-    it, as at any such command's start."""
+    it, as at any such command's start, and so does the agent's hard stop (client.HardStopped: a hunt's start)."""
     from .perception.framecheck import size_problem
     from .screen import NATIVE
     said, start = None, time.monotonic()
     while True:
         client.check_alarm()
+        client.refuse_stopped()
         geo = _game_geometry(title, restore=True)  # (a minimized game brought back first, as its first look did)
         if _calibrated(geo.client):
             if said is not None:

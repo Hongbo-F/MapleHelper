@@ -1253,6 +1253,7 @@ class FakePlayer:
             self.check_alarm()  # as client.send: none goes out with the alarm up but the kinds the player takes then
         elif kind not in PLAN_KINDS:  # (as client.send: pet food is no kind since 2026-11-16)
             raise ValueError(f"no plan kind {kind!r}; the kinds are {', '.join(PLAN_KINDS)}")
+        client.refuse_stopped()  # (as client.send: none while the agent's hard stop holds every input, stop_all)
         self.clock.charge()
         events = [list(e) for e in events]
         capture = {"fps": fps, "duration_ms": duration_ms, "scale": scale, "lead_ms": lead_ms}
@@ -1298,6 +1299,7 @@ class FakePlayer:
             self.check_alarm()
         elif kind not in PLAN_KINDS:  # (as client.splice)
             raise ValueError(f"no plan kind {kind!r}; the kinds are {', '.join(PLAN_KINDS)}")
+        client.refuse_stopped()  # (as client.splice: none while the agent's hard stop holds every input)
         self.clock.charge()
         now = self.clock.now
         old = self.plans[running_id]

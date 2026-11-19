@@ -7,7 +7,9 @@ them: `drain()` at every tick in every state and at every look at the alarm whil
 for each hunter it builds or takes, `parked(outcome, by)` for how each retreat and park came out, `hunt_began()`,
 `on_start(marker)`, `on_stood_down(by)`, and `status()` for `ctl status`. A hard stop or the agent's end asked while a
 feature sends (her pet's check: a double-click, foods, Esc, seconds apart; its Alt+Enter-twice try) stops it there:
-each plan and each Alt+Enter of theirs asks the Supervisor's `stopping` first (Stopping), nothing more sent.
+each plan and each Alt+Enter of theirs asks the Supervisor's `stopping` first (Stopping), nothing more sent; a hard
+stop come between that ask and the plan's write has the plan refused by the gate it shuts before its cut
+(control.client.stop_all, HardStopped), or cut by it once written.
 - VitalsTap: the one Vitals (behavior.vitals: her potions running out and her death, on the phone, its state in memory)
   fed every usable state of her map the perception service hands her client: its receiver thread only queues them,
   the controller thread drains them in order, at every tick (halted too: it sends no input) and at each of her looks
@@ -506,8 +508,8 @@ class PetFeature:
         actions.before_play = self._gate(before)  # (each plan of its tend: none once a hard stop or the end is asked)
         try:
             self.level = self.care.tend(present=present, read_ok=pet.read_fullness)
-        except Stopping as e:  # (a hard stop or the agent's end asked as it tended: nothing more sent)
-            self.log(f"pet: its care cut short, nothing more sent: {e}")
+        except (Stopping, client.HardStopped) as e:  # (a hard stop or the agent's end asked as it tended, the gate's
+            self.log(f"pet: its care cut short, nothing more sent: {e}")  # refusal among them: client.stop_all)
         except client.PlayerError as e:  # refused (the alarm come meanwhile), the player stopped: again next time
             self.log(f"pet: no food given ({type(e).__name__}: {e}); tried again at the next tick")
         finally:

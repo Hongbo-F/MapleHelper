@@ -63,10 +63,12 @@ PetCare its pet's), a session's as its stack is built; how each retreat and park
 (`parked`). A session is made by `session_for(policy)`, one
 at a time (a `ctl hunt` asked for while another hasn't
 started yet is refused, and one queued behind it dropped as it starts: none starts after it's over, whatever ended
-it). The Lie Detector's alarm come up while she parks (a park of its own, a session's last; not one stopped by hand)
-ends her park at her next look or plan and is followed by her retreat from it at once, as from PARKING: no check of the
-game in front nor of her played by hand (she was being driven), then HALTED. A hunt asked for while the game was away
-starts only once the game is back with nothing in between: any halt drops it, said. Its own decisions over the specs':
+it). The Lie Detector's alarm come up while she parks (a park of its own, a session's last; not one stopped by hand,
+though one a hunt asked for cancelled is followed all the same) ends her park at her next look or plan and is followed
+by her retreat from it at once, as from PARKING: no check of the game in front nor of her played by hand (she was being
+driven), then HALTED; none of the loop's own once a test is seen in its cycle (its record's forms). A hunt asked for
+while the game was away starts only once the game is back with nothing in between: any halt drops it, said. Its own
+decisions over the specs':
 - No park of its own after a Lie Detector: cleared with no session to resume (or with one that can't resume, whose
   cycle is the agent's from there), a park is wanted (WantedPark "after the Lie Detector", by "lie detector") unless
   her retreat in that cycle got her there, for the guard to make or not by its mode and its check that she isn't
@@ -79,11 +81,14 @@ starts only once the game is back with nothing in between: any halt drops it, sa
   wanted once the game's back; halted, nothing moves her. A hunt asked for while the game was away is withdrawn by a
   `ctl stop` or a `ctl park` (said in its reply).
 - The hard stop (`Stop(now=True)`: `ctl stop --now`, `stop-player`; HardStop: the agent process, a lab/STOP it didn't
-  write): every plan cut at once, the alarm up or not, the running activity cancelled (a session over, Over.STOPPED,
-  no park, no resume; one whose stack is still to be built isn't, and one whose stack is being built runs no
-  segment), the commands posted before it and not taken yet answered as overtaken (a `ctl resume` among them doesn't
-  undo it), and HALTED(STOPPED), where nothing is sent and hunts and parks are refused until `ctl resume` (a failure of
-  the loop's own lifts none of it). Asked as the agent ends, it still cuts every plan.
+  write): the process's gate shut, then every plan cut at once, the alarm up or not (control.client.stop_all: from
+  then on every send, submit and splice of the process is refused, whatever asks it, the Lie Detector's kinds too,
+  until `ctl resume` or the agent's end), the running activity cancelled (a session over, Over.STOPPED, no park, no
+  resume; one whose stack is still to be built isn't, and one whose stack is being built is over, its start cut short
+  at its next plan, and runs no segment), no park wanted after it (none for the guard to make), the commands posted
+  before it and not taken yet answered as overtaken (a `ctl resume` among them doesn't undo it), and HALTED(STOPPED),
+  where nothing is sent and hunts and parks are refused until `ctl resume` (a failure of the loop's own lifts none of
+  it). Asked as the agent ends, it still cuts every plan.
 What fails in the loop's own machinery halts it (HALTED(ERROR), paged; halted already, its halt kept), as often as it
 fails: a `ctl resume` out of it doesn't make the next failure pass.
 Each transition is said through `log`, a telemetry event ("agent") and the crash marker (agent.marker,
@@ -135,7 +140,7 @@ TIME_UP_BY = "the hunt's time up"  # for whom a session's last park was (Outcome
 # Supervisor's own, the person has just answered the test at the keyboard; the guard decides, by hand or not, its mode.
 AFTER_LIE_DETECTOR = "after the Lie Detector"
 LIE_DETECTOR_WANTED = "lie detector"
-STOPPED_NOW = "stopped now"  # (a hard stop: Stop.ask(now=True)) the park wanted after it, no park of its own made
+STOPPED_NOW = "stopped now"  # (a hard stop: Stop.ask(now=True)) its session's end, said: no park, none wanted after it
 # Each stop's page's kind of alert (gamelab.settings.Alerts, [alerts]), by its telemetry event; any other stop's is
 # "hunt_stop" (out of darts, out of MP, too strong, her HP number not read)
 ALERT_OF = {"safety_stop": "safety_stop", "key_check_stop": "key_check", "stat_window_stop": "stat_window"}
@@ -615,28 +620,36 @@ class Supervisor:
         wanted, else Over.ERROR) and is raised again, untouched, as run_once lets it go, unless the Lie Detector's
         alarm is up (then it's the Lie Detector's end, the failure said; the game gone aside: no retreat could go, and
         a resume would act on a game relaunched meanwhile); and a hard stop (the session's Stop asked `now`) ends it
-        (Over.STOPPED) whatever ended its segment, the alarm too, with no retreat, no park and no wait, a park wanted
-        left; asked before a segment starts (while its stack is built, say), none starts, nor is it told started, and
-        asked before its stack is built, none is (its start sends keys live: agent.build.hunter_for's). What fails its
-        start is raised too (Over.BUILD_FAILED), and so is anything that escapes it later, the session over then if it
-        isn't yet (Over.ERROR: one reason, once), said with the part it failed in. Its pages are flushed (FLUSH_S at
-        most) before it returns why it's over. `started()`: told once its stack is built, before its first segment (the
-        agent's reply to `ctl hunt`)."""
+        (Over.STOPPED) whatever ended its segment, the alarm too, with no retreat, no park and no wait, and no park
+        wanted after it, whatever her retreat or park in it left (none for the guard to make); asked before a segment
+        starts (while its stack is built, say), none starts, nor is it told started, and asked before its stack is built
+        (or with the session over already), none is (its start sends keys live: agent.build.hunter_for's); asked while
+        it's built, its start is cut short at its next plan (refused: the hard stop's gate, control.client.stop_all),
+        Over.STOPPED as well, said, not raised. What else fails its start is raised (Over.BUILD_FAILED), and so is
+        anything that escapes it later, the session over then if it isn't yet (Over.ERROR: one reason, once), said with
+        the part it failed in. Its pages are flushed (FLUSH_S at most) before it returns why it's over. `started()`:
+        told once its stack is built, before its first segment (the agent's reply to `ctl hunt`)."""
         say = session.log
         self._handed = None
-        if not session.stop.now:  # (a hard stop asked before its build: none, nothing of it sent; over as below)
-            try:
+        built = False
+        if session.over is None and not session.stop.now:  # (a hard stop asked before its build: none, nothing of it
+            try:                                            # sent; over as below)
                 session.start()
-            except BaseException:
-                session.end(Over.BUILD_FAILED)
-                raise
+                built = True
+            except BaseException as e:
+                if not (session.stop.now and isinstance(e, Exception)):
+                    session.end(Over.BUILD_FAILED)
+                    raise
+                session.end(Over.STOPPED)  # (the hard stop's gate refused its start's next plan, or it failed after it)
+                say(f"session: its start cut short by a hard stop ({session.stop.by}: {type(e).__name__}: {e}): "
+                    "nothing more sent")
         policy = session.policy
         say(f"session: map {policy.map_id}, "
             + ("until stopped" if policy.minutes is None else f"{policy.minutes:g} minutes, the time halted counted")
             + f"; resumed after an answered Lie Detector: {'yes' if policy.resume else 'no'}")
         self._part = "its start's word"
         try:
-            if not session.stop.now:  # (a hard stop asked while its stack was built: not told it hunts)
+            if built and not session.stop.now:  # (a hard stop asked while its stack was built: not told it hunts)
                 if started is not None:
                     started()
                 self._part = "its gc freeze"
@@ -654,6 +667,8 @@ class Supervisor:
             raise
         finally:
             self.ports.notifier.flush(FLUSH_S)
+        if session.stop.now:  # (a hard stop: no park wanted after it, none of its retreat's or park's: question 73)
+            self.wanted_park = None
         say(f"session over: {session.over.value} ({len(session.segments)} segment(s), {session.resumes} resume(s))")
         return session.over
 
@@ -724,26 +739,22 @@ class Supervisor:
 
     def _stopped_now(self, session: HuntSession, segment, end: SegmentEnd) -> None:
         """A hard stop asked (the session's Stop asked `now`: every input stopped): the session over (Over.STOPPED)
-        whatever ended its segment, with no end handler (no page, no retreat, no park), no wait and no resume, said; a
-        park wanted (STOPPED_NOW, by whom it was asked), for the guard once it may move her again. What the segment's
-        end was is kept in its record."""
+        whatever ended its segment, with no end handler (no page, no retreat, no park), no wait and no resume, said; no
+        park wanted after it either (run_session drops any: the guard has none to make). What the segment's end was is
+        kept in its record."""
         if segment.record is not None:
             segment.record.end = end
         self.done = Done(end=end.raised if end.raised is not None else getattr(end, "report", None))
         session.end(Over.STOPPED)
-        self.wanted_park = WantedPark(f"not parked: {STOPPED_NOW}", False, self.ports.clock.time(),
-                                      session.stop.by or "stop")
         session.log(f"session: {STOPPED_NOW} ({session.stop.by}): no park, no resume (its segment's end: {end.what}"
                     + ("" if end.raised is None else f", {type(end.raised).__name__}: {end.raised}") + ")")
 
     def _stopped_before(self, session: HuntSession) -> None:
         """A hard stop asked before a segment started (before its stack was built, none then; while it was built, its gc
-        freeze, between segments): the session over (Over.STOPPED) with no segment run, no park and no resume, said; a
-        park wanted (STOPPED_NOW, by whom it was asked), as `_stopped_now`."""
+        freeze, between segments): the session over (Over.STOPPED) with no segment run, no park and no resume, said;
+        no park wanted after it, as `_stopped_now`."""
         self.done = Done()
         session.end(Over.STOPPED)
-        self.wanted_park = WantedPark(f"not parked: {STOPPED_NOW}", False, self.ports.clock.time(),
-                                      session.stop.by or "stop")
         session.log(f"session: {STOPPED_NOW} ({session.stop.by}) before its {'next' if session.segments else 'first'}"
                     " segment: no park, no resume")
 
@@ -901,12 +912,14 @@ class Supervisor:
         there is one. Status and Guard are answered at once. What can't wait for the loop is done at once, under the
         lock that the loop's transitions take: a hard stop (Stop(now=True), HardStop) asks the running session's stop
         `now`, sets the running retreat's or park's cancel, answers every command still waiting for the loop as
-        overtaken (OVERTAKEN: dropped, a `ctl resume` among them too) and cuts every plan (the alarm up too); `ctl stop`
-        asks a hunting session's stop and cuts its plans (not with the alarm up), or sets a park's or a retreat's
-        cancel; a hunt sets a park's cancel (the hunt's next). A hunt or a park the state refuses (a hunt running,
-        stopped by hand, another hunt asked for first) is answered at once; the rest wait for the loop. Once the agent's
-        end is asked (`shutdown`) every command is answered so at once, but a hard stop still cuts every plan first (the
-        alarm up too: the agent's end cuts nothing with it up), what runs cancelled as the end has it."""
+        overtaken (OVERTAKEN: dropped, a `ctl resume` among them too), shuts the process's gate (control.client.
+        stop_all: every send, submit and splice refused from then until `ctl resume`) and then cuts every plan (the
+        alarm up too); `ctl stop` asks a hunting session's stop and cuts its plans (not with the alarm up), or sets a
+        park's or a retreat's cancel while one runs; a hunt sets a running park's cancel (the hunt's next). A hunt or a
+        park the state refuses (a hunt running, stopped by hand, another hunt asked for first) is answered at once; the
+        rest wait for the loop. Once the agent's end is asked (`shutdown`) every command is answered so at once, but a
+        hard stop still shuts the gate and cuts every plan first (the alarm up too: the agent's end cuts nothing with it
+        up), what runs cancelled as the end has it."""
         ticket = Ticket(cmd)
         if isinstance(cmd, Status):
             ticket.answer(Reply(True, self._state_text(), self.snapshot().as_dict()))
@@ -916,6 +929,7 @@ class Supervisor:
             return ticket
         cut, with_alarm, ending = False, False, None
         hard = isinstance(cmd, HardStop) or (isinstance(cmd, Stop) and cmd.now)
+        by = CTL_STOP_NOW if isinstance(cmd, Stop) and cmd.by == CTL_STOP else getattr(cmd, "by", None)
         with self._lock:
             if self._quit is not None:
                 ending = Reply(hard, ("every plan cut; " if hard else "") + f"the agent is stopping ({self._quit})")
@@ -924,9 +938,10 @@ class Supervisor:
                         self.session.stop.ask(f"the agent stopping ({self._quit})", now=True)
                     if self._cancel is not None:
                         self._cancel.set()
+                    client.stop_all(by)  # (before the cut: nothing handed over after it)
                     cut = with_alarm = True
             elif hard:
-                self._hard_posted(ticket, CTL_STOP_NOW if isinstance(cmd, Stop) and cmd.by == CTL_STOP else cmd.by)
+                self._hard_posted(ticket, by)
                 cut, with_alarm = True, True  # (the person asked for every input to stop)
             elif isinstance(cmd, Stop):
                 cut = self._stop_posted(ticket, cmd.by)
@@ -989,8 +1004,10 @@ class Supervisor:
     def _hard_posted(self, ticket: Ticket, by: str) -> None:
         """A hard stop asked: the session's stop asked `now` (its cancel set with it), the running retreat's or park's
         cancel set, every command posted before it and still waiting for the loop answered (OVERTAKEN) and dropped, so
-        none is taken after it (a `ctl resume` would undo it: only one posted after it may), and HALTED(STOPPED) once
-        the loop is back (`_halt_stopped`)."""
+        none is taken after it (a `ctl resume` would undo it: only one posted after it may), the process's gate shut
+        last, before the cut (control.client.stop_all: what any thread hands the player from then on refused, the
+        session's stop `now` already, so a segment or a start it ends is the hard stop's), and HALTED(STOPPED) once the
+        loop is back (`_halt_stopped`)."""
         if self._hard is None:
             self._hard = by
         self._hard_tickets.append(ticket)
@@ -1001,26 +1018,28 @@ class Supervisor:
             self.session.stop.ask(by, now=True)
         if self._cancel is not None:
             self._cancel.set()
+        client.stop_all(by)
 
     def _stop_posted(self, ticket: Ticket, by: str) -> bool:
         """`ctl stop` by the state (see the top); whether its plans are cut (not with the alarm up: `_cut`). A session
-        known in any state but its park's, its retreat's or its wait's on the Lie Detector (HALTED) is a hunt's."""
-        state, session = self.state, self.session
+        known in any state but its park's, its retreat's or its wait's on the Lie Detector (HALTED) is a hunt's. A park
+        or a retreat is running only while its cancel is held (`_to` takes it, `_ended` lets go of it, the state left
+        as it was till the loop's next `_to`): one over already is the loop's to answer by the state it moves to next,
+        not the end of whatever activity comes after it."""
+        state, session, running = self.state, self.session, self._cancel
         if state is State.HUNTING and session is not None:
             session.stop.ask(by)
             self._end_tickets.append((ticket, self._said_hunt_stopped))
             return True
-        if state is State.PARKING:
-            if self._cancel is not None:
-                self._cancel.set()
+        if state is State.PARKING and running is not None:
+            running.set()
             self._stood_down = self._park_stopped = by
             self._end_tickets.append((ticket, self._said_park_stopped))
             return True
-        if state is State.RETREATING:  # (her retreat's plans are the player's to cut by its window: none here)
-            if session is not None:
+        if state is State.RETREATING and running is not None:  # (her retreat's plans are the player's to cut by its
+            if session is not None:                          # window: none here)
                 session.stop.ask(by)
-            if self._cancel is not None:
-                self._cancel.set()
+            running.set()
             self._end_tickets.append((ticket, lambda: self._withdrawing(self._said_retreat_stopped())))
             return False
         if session is not None and state is State.HALTED:  # (on the Lie Detector inside it: its wait ends it)
@@ -1038,15 +1057,14 @@ class Supervisor:
 
     def _hunt_posted(self, ticket: Ticket) -> None:
         """`ctl hunt`: refused at once stopped by hand, with a hunt running, or with another asked for that hasn't
-        started yet (ONE_HUNT: in the loop's queue, or waiting for the game); parking, her park cancelled (the hunt
-        goes next: stopped by hand, `_park_stopped`); else the loop's."""
+        started yet (ONE_HUNT: in the loop's queue, or waiting for the game); parking (her park's cancel held), her park
+        cancelled (the hunt goes next: `_park_stopped`, CTL_HUNT); else the loop's."""
         if self.state is State.HALTED and self.halt is Halt.STOPPED:
             return ticket.answer(Reply(False, BY_HAND))
         if self._queued_hunt is not None or any(isinstance(queued.cmd, Hunt) for queued in self._queue):
             return ticket.answer(Reply(False, ONE_HUNT))
-        if self.state is State.PARKING:
-            if self._cancel is not None:
-                self._cancel.set()  # (her park ends at its next look: the hunt's now)
+        if self.state is State.PARKING and self._cancel is not None:
+            self._cancel.set()  # (her park ends at its next look: the hunt's now)
             self._park_stopped = CTL_HUNT
         elif self.session is not None or self.state in (State.HUNTING, State.RETREATING):
             return ticket.answer(Reply(False, f"{self._state_text()}: `ctl stop` first"))
@@ -1054,10 +1072,11 @@ class Supervisor:
 
     def _park_posted(self, ticket: Ticket) -> None:
         """`ctl park`: refused at once stopped by hand or with a hunt running (a hunt asked for while the game was
-        away withdrawn all the same); parking already, answered by that park; else the loop's."""
+        away withdrawn all the same); parking already (its cancel held: `_stop_posted`), answered by that park; else
+        the loop's."""
         if self.state is State.HALTED and self.halt is Halt.STOPPED:
             return ticket.answer(Reply(False, BY_HAND))
-        if self.state is State.PARKING:
+        if self.state is State.PARKING and self._cancel is not None:
             self._end_tickets.append((ticket, lambda: self._withdrawing(self._said_outcome("she was parking "
                                                                                          "already: "))))
             return
@@ -1268,10 +1287,14 @@ class Supervisor:
         that moved her (one of the agent's own, a session's last: [SUP]'s PARKING row; come up as it ended, past its own
         last look at it: one that came while it ran ended it and was followed at once, `_park`): her retreat with her
         idle hunter, whether the game is in front and whether someone plays her not asked here (she was being driven;
-        retreat_to_safety asks the ports all the same)."""
+        retreat_to_safety asks the ports all the same). Neither once its record has a test seen in its cycle already
+        (`_test_seen`, its forms: [SUP] 4.2's test on screen, nothing sent): every input stops as a test shows, so no
+        retreat starts after it (her window's file says nothing of it)."""
         self._no_park_after = False
         self._cycle(info, None)
-        if parked:
+        if (test := _test_seen(info)) is not None:
+            why_not = f"the {test} seen in its cycle already"
+        elif parked:
             why_not = "no idle hunter to drive her with" if self.hunter is None else None
         else:
             why_not = self._why_no_retreat()
@@ -1600,10 +1623,10 @@ class Supervisor:
         self._go_on()
 
     def _on_resume(self, ticket: Ticket) -> None:
-        """`ctl resume [--map M]`: out of HALTED stopped by hand, on an error, or on the Truth Booth once its alarm is
-        cleared (its map M, she may be on another: her idle hunter built for it), the alarm first then IDLE or
-        WAITING; refused on the Lie Detector (it goes on by itself once cleared); nothing to resume otherwise (the map
-        between hunts is [hunt] map's: owner question 56)."""
+        """`ctl resume [--map M]`: out of HALTED stopped by hand (the hard stop's gate open again: control.client.
+        resume_all), on an error, or on the Truth Booth once its alarm is cleared (its map M, she may be on another: her
+        idle hunter built for it), the alarm first then IDLE or WAITING; refused on the Lie Detector (it goes on by
+        itself once cleared); nothing to resume otherwise (the map between hunts is [hunt] map's: owner question 56)."""
         map_id = ticket.cmd.map_id
         if self.state is not State.HALTED:
             return ticket.answer(Reply(map_id is None, f"nothing to resume ({self._state_text()})"
@@ -1620,6 +1643,9 @@ class Supervisor:
             dropped, self.hunter, self.hunter_map = self.hunter, None, None
             self._let_go(dropped)
         self._no_park_after, self._build_at = False, float("-inf")
+        with self._lock:  # (the hard stop's gate open again: not if another hard stop came since this tick began, the
+            if self._hard is None:  # next tick's to halt on, its gate kept)
+                client.resume_all()
         self.log(f"agent: resumed from {self.halt.value}" + ("" if not map_id else f", on map {map_id}"))
         self._settle()
         ticket.answer(Reply(True, f"resumed: {self._state_text()}"))
@@ -1674,12 +1700,19 @@ class Supervisor:
 
     def _go_on(self) -> None:
         """After a park of the loop's: the agent's end, nothing more; a hard stop asked meanwhile, HALTED(STOPPED);
-        else `_settle`, as after a park (not one stopped by hand: `_park_stopped`)."""
+        else `_settle`, as after a park (`_parked_on`: not one stopped by hand)."""
         if self._quit is not None:
             return
         if self._hard is not None:
             return self._halt_stopped()
-        self._settle(parked=self._park_stopped is None)
+        self._settle(parked=self._parked_on())
+
+    def _parked_on(self) -> bool:
+        """Whether her last park counts as one she was driven through to its end for the Lie Detector's alarm come up
+        meanwhile (`_settle`: her retreat from it next, as from PARKING): unless `ctl stop` stopped it by hand
+        (`_park_stopped`); a hunt asked for (CTL_HUNT) cancels a park, but she was being driven all the same, and her
+        window from the alarm is hers (the hunt then refused with the alarm up)."""
+        return self._park_stopped in (None, CTL_HUNT)
 
     def _settle(self, parked: bool = False) -> None:
         """Where the agent goes after an activity or a halt: the alarm first (up: HALTED on it, her last retreat's
@@ -1830,7 +1863,7 @@ class Supervisor:
         if handed is not None and self._take_cycle(handed):
             return
         self._no_park_after = over is Over.UNANSWERED
-        self._settle(parked=self._park_stopped is None)
+        self._settle(parked=self._parked_on())
 
     def _failed(self, session: HuntSession, error: Exception) -> None:
         """A hunt that failed (Over.ERROR): said with its traceback, paged ("she's parking"), she parks at once (urgent:
@@ -1862,12 +1895,13 @@ class Supervisor:
 
     def _halt_stopped(self, by: str | None = None) -> None:
         """A hard stop: HALTED(STOPPED), where nothing is sent until `ctl resume` (a park asked for dropped; a hunt
-        asked for while the game was away too, as by any halt: `_to`); its replies."""
+        asked for while the game was away too, as by any halt: `_to`; and the park wanted, whatever left it, a crash, a
+        retreat or park the hard stop cut: none for the guard to make after it, owner question 73); its replies."""
         with self._lock:
             by = self._hard or by or "a hard stop"
             self._hard = None
             tickets, self._hard_tickets = self._hard_tickets, []
-            self._park_wanted = None
+            self._park_wanted = self.wanted_park = None
             self.command = by
         self._to(State.HALTED, Halt.STOPPED, why=f"stopped by {by}: nothing is sent until `ctl resume`")
         for ticket in tickets:
@@ -1894,13 +1928,15 @@ class Supervisor:
             self.log(f"agent: its halt failed too ({type(e).__name__}: {e})")
 
     def _end(self) -> None:
-        """The loop's end: what still waits answered (the agent is stopping), the crash marker written as it's left,
-        the PC let sleep again."""
+        """The loop's end: what still waits answered (the agent is stopping), the hard stop's gate open again (the
+        agent's end: nothing of the loop's sends after it), the crash marker written as it's left, the PC let sleep
+        again."""
         with self._lock:
             tickets = [*self._queue, *self._hard_tickets, *(t for t, _ in self._end_tickets)]
             self._queue.clear()
             self._hard_tickets, self._end_tickets = [], []
             why = self._quit or "its loop ended"
+        client.resume_all()
         for ticket in tickets:
             ticket.answer(Reply(False, f"the agent is stopping ({why})"))
         try:
@@ -2007,18 +2043,28 @@ class Supervisor:
             self.log(line)
 
 
-def _unseen_until(info: dict | None, began_wall: float) -> float | None:
-    """(owner question 36) When a cleared cycle may be resumed at the soonest (wall time), its test never seen in it:
-    its sighting (`at`; the wait's start if it isn't known) and its warning's lead (control.alarm.WARNING_LEAD_S, by
-    the form seen first; the longest if that isn't known) and UNSEEN_TEST_S more. None once a test was seen in it: a
-    form among its `forms` that isn't a warning, the countdown a test only when the cycle wasn't first seen as its
-    box, which the spotter names the same."""
+def _test_seen(info: dict | None) -> str | None:
+    """The test seen in the Lie Detector's cycle whose alarm record is `info` (its `forms`, as the player's watchdog
+    adds each form it sees), by the spotter's name, or None: none (no record). A form that isn't a warning
+    (control.alarm.WARNING_LEAD_S) is one, the countdown only when the cycle wasn't first seen as its box, which the
+    spotter names the same; the Truth Booth too."""
     info = info or {}
     first = info.get("seen_first") or info.get("form")
     forms = set(info.get("forms") or ())
     if first == "countdown box":
         forms.discard("countdown")
-    if forms - set(alarm.WARNING_LEAD_S):
+    tests = sorted(forms - set(alarm.WARNING_LEAD_S))
+    return tests[0] if tests else None
+
+
+def _unseen_until(info: dict | None, began_wall: float) -> float | None:
+    """(owner question 36) When a cleared cycle may be resumed at the soonest (wall time), its test never seen in it:
+    its sighting (`at`; the wait's start if it isn't known) and its warning's lead (control.alarm.WARNING_LEAD_S, by
+    the form seen first; the longest if that isn't known) and UNSEEN_TEST_S more. None once a test was seen in it
+    (`_test_seen`)."""
+    info = info or {}
+    first = info.get("seen_first") or info.get("form")
+    if _test_seen(info) is not None:
         return None
     at = info.get("at")
     at = at if isinstance(at, (int, float)) else began_wall
