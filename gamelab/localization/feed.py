@@ -43,6 +43,7 @@ from multiprocessing.shared_memory import SharedMemory
 
 import numpy as np
 
+from .. import winsec
 from ..perception.eyes import Eyes, Observation, band_rows
 from ..perception.framecheck import BadLook, Problem
 from ..perception.frames import Frame
@@ -79,12 +80,18 @@ def frame_shape(geo: Geometry = STRETCHED) -> tuple[int, int, int]:
 class Ring:
     """Look frames in shared memory, `slots` of them, each with its frame number and time: the perception service
     writes them in turn (the oldest overwritten), a command copies one out by its number. Made by the service (`name`
-    None) and opened by name in each command."""
+    None) and opened by name in each command. Made with `sddl` (the service's: gamelab.winsec.for_user()), its section
+    has that security (winsec.create_section, opened by name here as a command opens it; its creator's handle closed
+    once this holds it); without, Windows' default."""
 
-    def __init__(self, name: str | None = None, slots: int = RING_SLOTS, shape: tuple = FRAME_SHAPE):
+    def __init__(self, name: str | None = None, slots: int = RING_SLOTS, shape: tuple = FRAME_SHAPE,
+                 sddl: str | None = None):
         self.slots, self.shape = slots, shape
         size = slots * (16 + int(np.prod(shape)))
-        self.shm = SharedMemory(name=name, create=name is None, size=size if name is None else 0)
+        if name is None and sddl is not None:
+            self.shm = _secure_shm(size, sddl)
+        else:
+            self.shm = SharedMemory(name=name, create=name is None, size=size if name is None else 0)
         self.name = self.shm.name
         self._heads = np.ndarray((slots, 2), np.float64, self.shm.buf)  # frame number (-1: being written), time
         self._frames = np.ndarray((slots, *shape), np.uint8, self.shm.buf, offset=slots * 16)
@@ -123,6 +130,23 @@ class Ring:
         self.shm.close()
         if unlink:
             self.shm.unlink()
+
+
+def _secure_shm(size: int, sddl: str) -> SharedMemory:
+    """A new section of `size` bytes with `sddl` (winsec.create_section, under a name of winsec.new_section_name's:
+    another tried if it's taken), held by the SharedMemory returned, which opens it by name; the creating handle is
+    closed then (the mapping holds the section, and the section goes when the last of its handles and views does, as
+    a SharedMemory's own)."""
+    while True:
+        name = winsec.new_section_name()
+        try:
+            handle = winsec.create_section(name, size, sddl)
+        except FileExistsError:
+            continue
+        try:
+            return SharedMemory(name=name, create=False)
+        finally:
+            winsec.close_handle(handle)
 
 
 # --- what the child runs ---------------------------------------------------------------------------------

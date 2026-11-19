@@ -2,8 +2,13 @@
 commands attached to it as clients. In-process: what it does with what its clients say (asks merged, her throws known
 while a command tells them, one pace and schedule whoever is attached, a client's queue dropping its oldest); and the
 real thing on a test pipe, the drawn frames of test_feed for a screen: two clients attached and detached, one that never
-reads leaving the frame loop at its rate, the service killed and started again under a client, a client killed."""
+reads leaving the frame loop at its rate, the service killed and started again under a client, a client killed. And
+what it lets in (the plan's S1, gamelab.winsec): a mutex whose access is denied is another service's, `ensure` starts
+none while the agent runs, every message a client sends loads and one that carries a class drops its client, a client
+told whose perceive it's for refuses another server, `heard`, and the agent's stop event."""
 
+import ctypes
+import json
 import multiprocessing
 import os
 import pickle
@@ -16,9 +21,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from gamelab import paths, winsec
 from gamelab.localization import service, worldstate
+from gamelab.localization.feed import to_ask
 from gamelab.localization.service import HUNTING, SCHEDULE, Hello, Service, ServiceClient, Writer
-from gamelab.localization.worldstate import Asks, WorldStep
+from gamelab.localization.worldstate import Asks, WorldState, WorldStep
 from gamelab.localization.senses import Senses
 from gamelab.perception.frames import ListFrames
 from gamelab.screen import STRETCHED
@@ -451,7 +458,7 @@ def test_perceive_on_saved_frames_has_a_pipe_mutex_and_info_file_of_its_own(tmp_
     from gamelab import __main__ as cli
     Image.fromarray(np.zeros((768, 1366, 3), np.uint8)).save(tmp_path / "a.png")
     held, made = [], []
-    monkeypatch.setattr(service, "only_one", lambda name=service.MUTEX: held.append(name) or 1)
+    monkeypatch.setattr(service, "only_one", lambda name=service.MUTEX, sddl=None: held.append(name) or 1)
     monkeypatch.setattr(service, "settle", lambda: None)
 
     class Made:
@@ -485,7 +492,7 @@ def test_perceive_looks_at_the_one_rate_and_has_no_other_pace(tmp_path, monkeypa
 
     from gamelab import __main__ as cli
     Image.fromarray(np.zeros((768, 1366, 3), np.uint8)).save(tmp_path / "a.png")
-    monkeypatch.setattr(service, "only_one", lambda name=service.MUTEX: 1)
+    monkeypatch.setattr(service, "only_one", lambda name=service.MUTEX, sddl=None: 1)
     monkeypatch.setattr(service, "settle", lambda: None)
     seen = []
 
@@ -888,3 +895,305 @@ def test_a_command_on_another_map_waits_for_the_services_run_on_it(tmp_path):
     finally:
         hunt.close()
         svc.stop()
+
+
+# --- what it lets in (the plan's S1, gamelab.winsec) -------------------------------------------------------------
+
+def test_only_one_and_running_take_access_denied_as_another_service(monkeypatch):
+    """An elevated service's mutex asked about from a process that isn't (Windows denies it) is another service
+    running: `only_one` gives None (it raised before, every ENSURE_EVERY_S, in a service `ensure` had started beside
+    the elevated one) and `running` True (it said none ran). The real ones as ever, perceive's SDDL on its mutex."""
+    name = f"Local\\gamelab-perceive-test-{os.getpid()}-{time.monotonic_ns()}"
+    lock = service.only_one(name, winsec.for_user())
+    try:
+        assert lock is not None and service.running(name) and service.only_one(name) is None
+    finally:
+        winsec.close_handle(lock)
+    assert not service.running(name)
+
+    class Denied:  # kernel32 refusing the mutex (ERROR_ACCESS_DENIED)
+        def CreateMutexW(self, sa, owned, name):
+            ctypes.set_last_error(winsec.ERROR_ACCESS_DENIED)
+            return None
+
+        def OpenMutexW(self, access, inherit, name):
+            ctypes.set_last_error(winsec.ERROR_ACCESS_DENIED)
+            return None
+    monkeypatch.setattr(winsec, "_k32", Denied)
+    assert service.only_one(service.MUTEX) is None and service.running(service.MUTEX)
+
+
+def test_ensure_starts_nothing_while_the_agent_runs(monkeypatch):
+    """While the agent runs (its mutex held: `python -m gamelab run`) a command's `ensure` starts no service beside its
+    perceive (the agent's child, restarted by it), and says so once; nor does one of the agent's children (its pid in
+    GAMELAB_AGENT_CHILD, which the agent's crash marker names). Otherwise one is started as ever."""
+    started, said = [], []
+    monkeypatch.setattr(service, "_start_detached", lambda command, folder: started.append(command))
+    monkeypatch.setattr(service, "running", lambda *a: False)
+    monkeypatch.setattr(service, "saved", lambda *a: False)
+    monkeypatch.setattr(service, "_ENSURED", [-1e18])
+    monkeypatch.setattr(service, "_AGENT_SAID", [False])
+    agent, _ = winsec.create_mutex(winsec.AGENT_MUTEX, winsec.for_user())  # (the test's own name: conftest)
+    try:
+        assert service.ensure(10002073, log=said.append) is False and service.ensure(10002073, log=said.append) is False
+    finally:
+        winsec.close_handle(agent)
+    assert started == []
+    assert said == ["perception: the agent runs perception (python -m gamelab run): none is started here"]
+    paths.SESSION.write_text(json.dumps({"pid": 4242, "state": "idle"}), encoding="utf-8")  # (the test's own: conftest)
+    monkeypatch.setenv(winsec.AGENT_CHILD_ENV, "4242")
+    assert service.ensure(10002073, log=said.append) is False and started == [] and len(said) == 1
+    monkeypatch.setenv(winsec.AGENT_CHILD_ENV, "4243")  # (a child of an agent gone: the marker names another)
+    assert service.ensure(10002073, log=said.append) is True and len(started) == 1
+    assert "perceive --map 10002073" in started[0] and said[-1].startswith("perception: started the service")
+
+
+def _dropped(conn, timeout: float = 10.0) -> bool:
+    """Whether the service closed `conn`'s pipe within `timeout` s, nothing said on it first."""
+    try:
+        if not conn.poll(timeout):
+            return False
+        conn.recv_bytes()
+    except (EOFError, OSError):
+        return True
+    return False
+
+
+def test_the_service_loads_every_message_a_client_sends_and_drops_one_that_carries_a_class(tmp_path, monkeypatch):
+    from gamelab.perception.framecheck import BadLook
+    # What a command sends, as its ServiceClient sends it (multiprocessing's pickles, down a pipe pair here): its hello,
+    # an ask, her throws (with her aim, and without), full asks (at any size, and not), status, bye. Each loads through
+    # `inbound` as it was sent.
+    ours, theirs = multiprocessing.Pipe()
+    c = ServiceClient("tour", acts=True, throws=True, map_id=2, start=False, ensure=None, log=lambda m: None)
+    c._conn, c.alive, c.welcome = ours, True, {"map": 2, "next": 2}
+    c._send_on(ours, ("hello", c.hello.__dict__))  # (as `_run` says hello)
+    assert c.latest(Asks(5.5, loot=True, mesos_only=True), timeout=0.05) is None
+    c.throw(6.0, "left", None, (5, "horny-mushroom", 10.0, 3))
+    c.throw(6.5, "right")
+    for any_size in (True, False):
+        with pytest.raises(BadLook):
+            c.full_frame(7.0, timeout=0.01, any_size=any_size)
+    assert c.status(timeout=0.01) is None
+    sent = [service.inbound(theirs.recv_bytes(service.MAX_INBOUND)) for _ in range(7)]
+    c.close()  # (its bye)
+    sent.append(service.inbound(theirs.recv_bytes(service.MAX_INBOUND)))
+    hello = {"name": "tour", "pid": os.getpid(), "acts": True, "throws": True, "fast": True, "map": 2}
+    assert sent == [("hello", hello), ("ask", to_ask(Asks(5.5, loot=True, mesos_only=True))),
+                    ("throw", 6.0, "left", None, (5, "horny-mushroom", 10.0, 3)), ("throw", 6.5, "right"),
+                    ("full", 1, 7.0, True), ("full", 2, 7.0), ("status",), ("bye",)]
+    theirs.close()
+    for data in (pickle.dumps(["hello"]), pickle.dumps(()), pickle.dumps((1, 2)), b"\x80\x05N.", b"not a pickle"):
+        with pytest.raises(pickle.UnpicklingError):  # (a request that isn't one, or doesn't load)
+            service.inbound(data)
+    # A pickle of a class that isn't Asks: its client dropped, nothing of it run, the service up and its other client
+    # served; and one longer than MAX_INBOUND.
+    ran = []
+    monkeypatch.setattr(os, "system", lambda command: ran.append(command) or 0)
+    evil = b"cos\nsystem\n(S'echo pwned'\ntR."  # (GLOBAL os system, called with a string: os.system('echo pwned'))
+    with pytest.raises(pickle.UnpicklingError, match="takes no os.system"):
+        service.inbound(evil)
+    address = rf"\\.\pipe\gamelab-perceive-test-{os.getpid()}-inbound-{time.monotonic_ns()}"
+    info = tmp_path / "perceive.json"
+    svc = Service(lambda map_id, geo: drawn_runner(), 1, lambda: (STRETCHED, None), address=address, info=info,
+                  log=lambda m: None, hz=30.0, sddl=winsec.for_user())
+    serving = threading.Thread(target=svc.serve, daemon=True)
+    serving.start()
+    watch = ServiceClient("watch", address=address, info=info, ensure=None, log=lambda m: None)
+    key = None
+    try:
+        assert watch.ready(30.0), watch.why
+        key = bytes.fromhex(service.read_info(info)["authkey"])
+        for data in (evil, b"\x80\x05" + b"N" * service.MAX_INBOUND + b"."):
+            bad = multiprocessing.connection.Client(address, family="AF_PIPE", authkey=key)
+            try:
+                bad.send_bytes(data)
+            except OSError:  # (too long: dropped while it was being written)
+                pass
+            assert _dropped(bad)
+            bad.close()
+        assert ran == [] and serving.is_alive() and watch.alive and watch.wait_frame(5.0)
+        assert [h.name for h in svc.attached()] == ["watch"] and svc.counts["connected"] == 3
+    finally:
+        watch.close()
+        svc.stop()
+        serving.join(10.0)
+        try:  # (the accepting thread let go of: it waits for one more client)
+            if key is not None:
+                multiprocessing.connection.Client(address, family="AF_PIPE", authkey=key).close()
+        except (OSError, EOFError, multiprocessing.AuthenticationError):
+            pass
+    assert not serving.is_alive()
+
+
+def test_a_client_refuses_a_server_that_isnt_the_expected_pid(tmp_path, monkeypatch):
+    """The agent's client (`server_pid`: its perceive child's pid) asks Windows who made the pipe as it connects,
+    before a thing is unpickled: a pipe of another process's (lab/perceive.json written by it too) is refused, its
+    connection closed, why said once; one the agent has no perceive for too. Its own perceive's is taken, as a dev
+    command's client (no server_pid) takes any."""
+    address = rf"\\.\pipe\gamelab-perceive-test-{os.getpid()}-pid-{time.monotonic_ns()}"
+    key = os.urandom(32)
+    info = tmp_path / "perceive.json"
+    service.write_info(info, {"pid": 1, "address": address, "authkey": key.hex()})
+    listener = multiprocessing.connection.Listener(address, family="AF_PIPE", authkey=key)
+    accepted = []
+
+    def accept() -> None:
+        for _ in range(5):
+            try:
+                accepted.append(listener.accept())
+            except (EOFError, OSError, multiprocessing.AuthenticationError):  # (a client gone as it was accepted)
+                pass
+    t = threading.Thread(target=accept, daemon=True)
+    t.start()
+    made, real, connect = [], winsec.pipe_server_pid, multiprocessing.connection.Client
+    monkeypatch.setattr(multiprocessing.connection, "Client", lambda *a, **k: made.append(connect(*a, **k)) or made[-1])
+    try:
+        said = []
+
+        def client(expected):
+            return ServiceClient("tour", acts=True, throws=True, map_id=2, address=address, info=info, ensure=None,
+                                 start=False, log=said.append, server_pid=expected)
+        theirs = client(lambda: 4242)
+        monkeypatch.setattr(winsec, "pipe_server_pid", lambda handle: 5150)  # (another process made the pipe)
+        assert theirs._connect() is None and theirs._connect() is None and theirs.connects == 0
+        assert theirs.why == "the pipe's server (pid 5150) isn't the agent's perceive (pid 4242)"
+        assert said == [f"perception: {theirs.why}: not attached"]  # (once)
+        assert [conn.closed for conn in made] == [True, True]  # (each closed as it was made: nothing read off it)
+        monkeypatch.setattr(winsec, "pipe_server_pid", real)
+        none = client(lambda: None)  # (the agent has no perceive running)
+        assert none._connect() is None and none.why.endswith("isn't the agent's perceive (it has none running)")
+        assert made[-1].closed
+        for ok in (client(os.getpid), ServiceClient("watch", address=address, info=info, ensure=None, start=False)):
+            conn = ok._connect()  # (this process made the pipe: Windows says so)
+            assert conn is made[-1] and not conn.closed and ok.connects == 1
+            conn.close()
+    finally:
+        t.join(10.0)
+        for conn in accepted:
+            conn.close()
+        listener.close()
+
+
+def test_a_clients_heard_moves_with_every_message():
+    """`heard`: when the client last heard from the service (time.monotonic), at each message whatever it is (the
+    agent kills a perceive it hasn't heard from in 90 s); None until the first."""
+    c = ServiceClient("tour", acts=True, map_id=2, start=False, ensure=None)
+    assert c.heard is None
+    before = time.monotonic()
+    c._take(("gap", 2))
+    first = c.heard
+    assert first is not None and first >= before and c.gaps == 2
+    time.sleep(0.02)
+    c._take(("state", WorldState(1, 0.0, False, epoch=7)))  # (of a run it wasn't welcomed to: left out, but heard)
+    assert c.heard > first and c.stale == 1
+
+
+def test_the_stop_event_ends_serve_through_close():
+    """The agent's stop for its perceive (GAMELAB_STOP_EVENT: an event only the two of them have): once it's set, the
+    frame loop ends and `serve` closes the service as Ctrl+C does (its recording's queued saves written, the Lie
+    Detector's tracking stopped, its rings let go of). A threading.Event stands in for the handle, then a real event is
+    waited for as perceive waits for it; a handle that can't be waited on is said, and the service runs on."""
+    for real in (False, True):
+        closed = []
+        recording = SimpleNamespace(start=lambda hunting: None, saw=lambda st, frame, epoch: None, line=lambda: "",
+                                    close=lambda: closed.append("recording"))
+        svc = Service(lambda map_id, geo: drawn_runner(), 1, lambda: (STRETCHED, None), address="unused",
+                      log=lambda m: None, hz=30.0, recording=recording)
+        svc._listener = SimpleNamespace(close=lambda: closed.append("pipe"))  # (no pipe: nobody attaches here)
+        k32 = None
+        if real:
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.CreateEventW.restype = ctypes.c_void_p
+            k32.CreateEventW.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_wchar_p)
+            k32.SetEvent.argtypes = k32.CloseHandle.argtypes = (ctypes.c_void_p,)
+            event = k32.CreateEventW(None, True, False, None)  # (manual reset, unnamed: as the agent makes it)
+            waiter = service.stop_on_event(svc, event)
+        else:
+            event = threading.Event()
+            waiter = service.stop_on_event(svc, event, wait=lambda e: e.wait())
+        serving = threading.Thread(target=svc.serve, daemon=True)
+        serving.start()
+        deadline = time.monotonic() + 10.0
+        while svc.ring is None and time.monotonic() < deadline:  # (its run made: the frame loop going)
+            time.sleep(0.01)
+        assert svc.ring is not None and serving.is_alive() and waiter.name == "perceive-stop" and waiter.daemon
+        k32.SetEvent(event) if real else event.set()
+        serving.join(10.0)
+        waiter.join(5.0)
+        assert not serving.is_alive() and not waiter.is_alive() and svc._stop
+        assert closed == ["recording", "pipe"] and svc.ring is None and svc.full_ring is None
+        if real:
+            k32.CloseHandle(event)
+    said = []
+    svc = _svc()
+    service.stop_on_event(svc, 0, log=said.append).join(5.0)  # (no event: it can't be waited on)
+    assert not svc._stop and said == [f"perception: {service.STOP_EVENT_ENV} (0) can't be waited on: it stops only as "
+                                      f"it would without it"]
+
+
+def test_perceive_secures_its_pipe_rings_and_mutex_and_stops_on_the_agents_event(tmp_path, monkeypatch):
+    """`perceive` makes its mutex, pipe and rings for this user, SYSTEM and the administrators alone at a Medium label
+    (winsec.for_user, the plan's S1); with GAMELAB_STOP_EVENT (the agent's), it stops once that event is set
+    (service.stop_on_event, started before it serves); without it, nothing waits for one, and with one that isn't a
+    handle, it's said."""
+    from PIL import Image
+
+    from gamelab import __main__ as cli
+    Image.fromarray(np.zeros((768, 1366, 3), np.uint8)).save(tmp_path / "a.png")
+    held, made, stops, said = [], [], [], []
+    monkeypatch.setattr(service, "only_one", lambda name=service.MUTEX, sddl=None: held.append((name, sddl)) or 1)
+    monkeypatch.setattr(service, "settle", lambda: None)
+    monkeypatch.setattr(service, "stop_on_event", lambda svc, handle: stops.append((svc, handle)))
+    monkeypatch.setattr(cli, "_log", said.append)
+
+    class Made:
+        def __init__(self, make, map_id, where, **kw):
+            made.append(kw)
+
+        def serve(self, until=None):
+            pass
+
+        def status(self):
+            return {}
+    monkeypatch.setattr(service, "Service", Made)
+    monkeypatch.delenv(service.STOP_EVENT_ENV, raising=False)
+    argv = ["perceive", "--frames", str(tmp_path), "--minutes", "0.01"]
+    assert cli.main(argv) == 0
+    assert held == [(service.SAVED_MUTEX, winsec.for_user())] and made[0]["sddl"] == winsec.for_user() and stops == []
+    monkeypatch.setenv(service.STOP_EVENT_ENV, "1234")
+    assert cli.main(argv) == 0 and [handle for _, handle in stops] == [1234]
+    monkeypatch.setenv(service.STOP_EVENT_ENV, "a handle")
+    assert cli.main(argv) == 0 and len(stops) == 1
+    assert (f"perception: {service.STOP_EVENT_ENV}='a handle' isn't a handle: it stops only as it would without it"
+            in said)
+
+
+def test_a_hunter_built_with_the_agents_perception_options_starts_none_and_takes_only_its_perceive(monkeypatch):
+    """_hunter's `perception` (the agent's: hunter_for's perception_kw) reaches its client through _MainParts and
+    _perception: `ensure` None (it starts no service: the agent's perceive is its child) and `server_pid` (that
+    perceive's pid, checked as it connects). A dev command's client has service.ensure and takes any, as before."""
+    from gamelab import __main__ as cli
+    from gamelab.behavior import hunter as hunter_mod
+    from gamelab.localization import mapdata
+    made = []
+
+    class Client:
+        def __init__(self, name, **kw):
+            made.append(kw)
+            self.welcome, self.why = {"pid": 1, "epoch": 1, "map": kw["map_id"]}, ""
+
+        def ready(self, timeout):
+            return True
+    monkeypatch.setattr(service, "ServiceClient", Client)
+    monkeypatch.setattr(cli, "_eyes", lambda model, title, perception, restore: SimpleNamespace(log=print,
+                                                                                               geo=STRETCHED))
+    monkeypatch.setattr(mapdata, "load", lambda map_id: small_map())
+    monkeypatch.setattr(hunter_mod, "Hunter", lambda eyes, keys, model, log, feed, **kw: SimpleNamespace(feed=feed))
+    args = cli.build_parser().parse_args(["hunt", "look"])
+    try:
+        cli._hunter(args, viewer=True, perception={"ensure": None, "server_pid": os.getpid})
+        cli._hunter(args, viewer=True)
+    finally:
+        cli._PERCEPTION.clear()
+    assert [(kw["ensure"], kw["server_pid"]) for kw in made] == [(None, os.getpid), (service.ensure, None)]

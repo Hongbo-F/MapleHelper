@@ -12,7 +12,7 @@ import pytest
 
 PKG = Path(__file__).resolve().parents[1] / "gamelab"
 SHARED = {"capture", "character", "classes", "directions", "gcstats", "native", "paths", "screen", "settings",
-          "telemetry", "window"}
+          "telemetry", "window", "winsec"}
 # Each layer and the gamelab layers it may import (besides itself and SHARED).
 ALLOWED = {
     "perception": set(),

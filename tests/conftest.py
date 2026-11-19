@@ -120,6 +120,11 @@ def offline(monkeypatch, tmp_path):
     # Nor the real player's mutex: a served player in a test would refuse to start beside a live one, or beside
     # another test's (a parallel worker's, or one left hung by a test before) (control.player.only_one).
     monkeypatch.setattr(player, "MUTEX", f"Local\\gamelab-player-test-{os.getpid()}-{tmp_path.name}")
+    # ... nor the agent's mutex and control pipe (gamelab.winsec): an agent running on the PC isn't seen (the
+    # perception service's `ensure` would start nothing beside it), and a test's agent is its own.
+    from gamelab import winsec
+    monkeypatch.setattr(winsec, "AGENT_MUTEX", f"Local\\gamelab-agent-test-{os.getpid()}-{tmp_path.name}")
+    monkeypatch.setattr(winsec, "AGENT_PIPE", rf"\\.\pipe\gamelab-agent-test-{os.getpid()}-{tmp_path.name}")
     # Nor a served player's own telemetry file (control.player._telemetry, from 2026-11-17) in the lab's folder: the
     # folder is the test's (telemetry.FOLDER). Nor the thread that would record its `gc` and `proc` once a minute for
     # the rest of the worker's life, into the file of whichever later test records (gcstats.report_every): a test that

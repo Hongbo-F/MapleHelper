@@ -36,14 +36,23 @@ as they start and end, any number at once, none of them its children:
   Service._hello) or the game is first seen, a new run with new rings, told to every client.
 A client gone (its pipe closed) is dropped. A client of a service gone (or silent SILENT_S) reconnects every
 RECONNECT_S, and starts one (`ensure`: detached, through WMI as the babysitter does, so it outlives the command) at
-most every ENSURE_EVERY_S. A service whose frame loop hangs ends itself (STUCK_S), for another to be started.
+most every ENSURE_EVERY_S, never while the agent runs (`python -m gamelab run`: its perceive is its child), nor from
+one of the agent's children. A service whose frame loop hangs ends itself (STUCK_S), for another to be started. The
+agent stops its perceive with an event it hands it (STOP_EVENT_ENV, `stop_on_event`), through `close` as Ctrl+C.
 
 Measured before it was built (D:/MapleHelper-scratch/perceive: README, The perception service): a state reaches a
 client 0.13-0.25 ms after it goes, a frame copies out of the ring in 1-1.6 ms, and a client that never read held the
 frame loop up for 10.5 s with the writes in the loop, none with a writer thread per client.
+
+What the pipe, the rings and the mutex let in (the plan's S1, gamelab.winsec): `perceive` makes them for this user,
+SYSTEM and the administrators alone, at a Medium label (`sddl`: winsec.for_user()), its pipe rejecting remote clients;
+what it takes from a client is unpickled with no class but Asks (`inbound`: an elevated perceive unpickled whatever an
+unelevated process sent it); and a client that's told whose perceive it's for (`server_pid`, the agent's) checks the
+pipe's server is that process before it unpickles a thing of it.
 """
 
 import ctypes
+import io
 import json
 import multiprocessing.connection
 import os
@@ -60,7 +69,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import character, gcstats, paths, telemetry, window
+from .. import character, gcstats, paths, telemetry, window, winsec
 from ..perception.framecheck import BadLook, Problem
 from ..screen import Geometry, geometry
 from . import feed
@@ -76,6 +85,13 @@ MUTEX = "Local\\gamelab-perceive"
 SAVED_ADDRESS = ADDRESS + "-saved"
 SAVED_MUTEX = MUTEX + "-saved"
 WHICH = "GAMELAB_PERCEIVE"
+# The handle of an event `perceive` stops on once it's set (stop_on_event): the agent's, unnamed and inherited by its
+# perceive alone, so no other process can stop it this way
+STOP_EVENT_ENV = "GAMELAB_STOP_EVENT"
+# What the service takes from a client (`inbound`): a request of MAX_INBOUND bytes at most (a hello or an ask is a few
+# hundred), unpickled with no class but INBOUND_CLASSES' (an ask's Asks; the rest are plain values)
+MAX_INBOUND = 65_536
+INBOUND_CLASSES = frozenset({("gamelab.localization.worldstate", "Asks")})
 # Look frames kept in shared memory: at 15 frames a second the newest 1.07 s (50 MB at 1366x768; at 30 a second until
 # 2026-10-30, 533 ms). A look's frame is copied out as its state is taken, and one overwritten since comes out black
 # (ServiceClient.frame_of: counted, `lost`). 8 until 2026-10-26, 533 ms at the 15 frames a second live made then; at the
@@ -124,10 +140,11 @@ FULL_WAIT_S = 1.0     # s a `full` ask waits for its frame
 STATUS_S = 10.0       # s between the service's lines on the console
 # A service whose frame loop hasn't gone round for STUCK_S (BUILD_STUCK_S while it makes a run: the map's templates
 # loaded), a pass hung in it (the whole screen's search too: it's in the pass since 2026-10-30), ends its process
-# (EXIT_STUCK): its clients' `ensure` and the babysitter start another. With the process and its pipe up and the loop
-# hung, every look found nothing to act on and a hunt stood still to its end, nothing restarting it. The loop goes round
-# at least every 1/HZ s, and every NOT_VISIBLE_S without the game; a pass takes 10-60 ms. A client that hears nothing for
-# SILENT_S (a state comes every 1/HZ s at the least, every 0.25 s without the game) drops its connection and reconnects.
+# (EXIT_STUCK): its clients' `ensure` and the babysitter start another (the agent, while it runs: its child). With the
+# process and its pipe up and the loop hung, every look found nothing to act on and a hunt stood still to its end,
+# nothing restarting it. The loop goes round at least every 1/HZ s, and every NOT_VISIBLE_S without the game; a pass
+# takes 10-60 ms. A client that hears nothing for SILENT_S (a state comes every 1/HZ s at the least, every 0.25 s
+# without the game) drops its connection and reconnects.
 STUCK_S = 10.0
 BUILD_STUCK_S = 60.0
 EXIT_STUCK = 3
@@ -168,51 +185,44 @@ def log_path() -> Path:
 
 # --- one at a time, and started when none runs ---------------------------------------------------------------
 
-def only_one(name: str = MUTEX):
+def only_one(name: str = MUTEX, sddl: str | None = None):
     """A named mutex held for as long as this process runs, so only one service runs on the PC: its handle, or None if
-    another service holds it (control.player.only_one's way)."""
+    another service holds it, its access denied too (an elevated service's, asked from one that isn't: it runs;
+    control.player.only_one's way). `sddl`: the mutex's security (perceive's: winsec.for_user(); None, Windows'
+    default)."""
     if sys.platform != "win32":
         return True
-    from ctypes import wintypes
-    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    k32.CreateMutexW.restype = wintypes.HANDLE
-    k32.CreateMutexW.argtypes = (ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR)
-    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
-    handle = k32.CreateMutexW(None, False, name)
-    if not handle:
-        raise ctypes.WinError(ctypes.get_last_error())
-    if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
-        k32.CloseHandle(handle)
-        return None
-    return handle
+    handle, existed = winsec.create_mutex(name, sddl)
+    return None if existed else handle
 
 
 def running(name: str = MUTEX) -> bool:
-    """Whether a service holds its mutex now (one is running)."""
-    if sys.platform != "win32":
-        return False
-    from ctypes import wintypes
-    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    k32.OpenMutexW.restype = wintypes.HANDLE
-    k32.OpenMutexW.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)
-    k32.CloseHandle.argtypes = (wintypes.HANDLE,)
-    handle = k32.OpenMutexW(0x00100000, False, name)  # SYNCHRONIZE
-    if handle:
-        k32.CloseHandle(handle)
-        return True
-    return False
+    """Whether a service holds its mutex now (one is running), its access denied too (control.player.running's way:
+    before, an unelevated `ensure` beside an elevated service took it for none, and the service it started raised)."""
+    return winsec.mutex_held(name)
 
 
 _ENSURED = [-1e18]  # when ensure last started one
+_AGENT_SAID = [False]  # whether ensure has said the agent runs perception (once while it does: ensure's asked often)
 
 
 def ensure(map_id: int | None = None, log: Callable[[str], None] = print) -> bool:
     """Start the service (`python -m gamelab perceive`, from this checkout, its console in lab/perceive.log) unless one
     runs, at most every ENSURE_EVERY_S: detached through WMI, as the babysitter starts its programs, so it outlives the
     command that started it and a restart of whatever started that. True if one was started. None is started for a
-    command reaching the one on saved frames (GAMELAB_PERCEIVE=saved: it's started by hand)."""
+    command reaching the one on saved frames (GAMELAB_PERCEIVE=saved: it's started by hand), nor while the agent runs
+    (winsec.agent_running: its perceive is a child of its own, restarted by it, which a command attaches to) or by one
+    of the agent's children (winsec.agent_child): said once while it does."""
     now = time.monotonic()
-    if saved() or now - _ENSURED[0] < ENSURE_EVERY_S or running():
+    if saved():
+        return False
+    if winsec.agent_running() or winsec.agent_child(paths.SESSION):
+        if not _AGENT_SAID[0]:
+            _AGENT_SAID[0] = True
+            log("perception: the agent runs perception (python -m gamelab run): none is started here")
+        return False
+    _AGENT_SAID[0] = False
+    if now - _ENSURED[0] < ENSURE_EVERY_S or running():
         return False
     _ENSURED[0] = now
     # (for the character this command plays, named: hers; else whoever `character use` chose, as the babysitter's;
@@ -256,6 +266,34 @@ def settle() -> None:
     cv2.setNumThreads(1)
     if sys.platform == "win32":
         ctypes.WinDLL("winmm").timeBeginPeriod(1)
+
+
+def stop_on_event(svc: "Service", handle, wait: Callable[[object], bool] | None = None,
+                  log: Callable[[str], None] | None = None) -> threading.Thread:
+    """`svc` stopped once the event `handle` is set (Service.stop: its frame loop ends, and `serve`'s close writes the
+    recording's queued saves, stops the Lie Detector's tracking and lets go of the rings, the way Ctrl+C ends it): the
+    agent's stop for the perceive it starts, with no console to press Ctrl+C in (STOP_EVENT_ENV). Waited for on a
+    daemon thread, perceive-stop, which it returns. `wait(handle)`: True once it's set (by default WaitForSingleObject
+    with no time limit; a test's threading.Event, its own wait); False, it can't be waited on: said (`log`, svc.log by
+    default), and the service runs on."""
+    def run() -> None:
+        if (wait or _wait_set)(handle):
+            svc.stop()
+        else:
+            (log or svc.log)(f"perception: {STOP_EVENT_ENV} ({handle}) can't be waited on: it stops only as it would "
+                             f"without it")
+    thread = threading.Thread(target=run, name="perceive-stop", daemon=True)
+    thread.start()
+    return thread
+
+
+def _wait_set(handle: int) -> bool:
+    """Whether the event `handle` was set, waited for with no time limit (False: it can't be waited on)."""
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.WaitForSingleObject.restype = wintypes.DWORD
+    k32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    return k32.WaitForSingleObject(handle, 0xFFFFFFFF) == 0  # (INFINITE; WAIT_OBJECT_0)
 
 
 # --- the game on screen ---------------------------------------------------------------------------------------
@@ -318,6 +356,33 @@ def window_geometry(title: str) -> tuple[Geometry | None, Problem | None]:
 
 
 # --- the service ------------------------------------------------------------------------------------------------
+
+class _Inbound(pickle.Unpickler):
+    """An unpickler that finds no class but INBOUND_CLASSES' (an ask's Asks): any other a request names (a `__reduce__`
+    to os.system, say) is refused before it's looked up (pickle.UnpicklingError)."""
+
+    def find_class(self, module: str, name: str):
+        if (module, name) in INBOUND_CLASSES:
+            return super().find_class(module, name)
+        raise pickle.UnpicklingError(f"the perception service takes no {module}.{name} from a client")
+
+
+def inbound(data: bytes) -> tuple:
+    """A client's request as the service takes it (Service._read): `data` unpickled with no class but INBOUND_CLASSES'
+    (`_Inbound`: what every client sends loads, a hello's dict, an ask's Asks, a throw's, a full ask's, a status's and a
+    bye's plain values), a tuple named by its first item. pickle.UnpicklingError for anything else, or for data that
+    doesn't load, whatever its unpickler raised: the client is dropped. (Until S1 any pickle was loaded: an elevated
+    perceive ran whatever an unelevated process of the user's sent it.)"""
+    try:
+        msg = _Inbound(io.BytesIO(data)).load()
+    except pickle.UnpicklingError:
+        raise
+    except Exception as e:  # (malformed: the unpickler's own errors, an Asks made of wrong fields)
+        raise pickle.UnpicklingError(f"a request that doesn't load ({type(e).__name__}: {e})") from None
+    if not isinstance(msg, tuple) or not msg or not isinstance(msg[0], str):
+        raise pickle.UnpicklingError(f"a request that isn't one: {type(msg).__name__}")
+    return msg
+
 
 @dataclass
 class Hello:
@@ -408,16 +473,20 @@ class Service:
     telemetry (Publisher), or None. `stuck_s`: its watchdog's (STUCK_S: the process ends if the frame loop hangs that
     long; None, the tests' in-process services: none). `glimpse()`: the game's client as the screen shows it at any
     size (perception.frames.glimpse), for a `full` ask that takes any size while the frames aren't fit to read for a
-    fault Alt+Enter mends (framecheck.FIX_KINDS); None: such an ask is answered as any."""
+    fault Alt+Enter mends (framecheck.FIX_KINDS); None: such an ask is answered as any. `sddl`: the security of its
+    pipe (remote clients rejected too: winsec.SecureListener) and of its rings (`perceive`'s: winsec.for_user()); None,
+    Windows' default and any client (the tests', serve_saved's)."""
 
     def __init__(self, make: Callable[[int, Geometry], Runner], map_id: int,
                  geometry: Callable[[], tuple[Geometry | None, Problem | None]], *, address: str = ADDRESS,
                  authkey: bytes | None = None, info: Path | None = None, log: Callable[[str], None] = print,
                  publish: "Publisher | None" = None, hz: float = HZ, stuck_s: float | None = None,
-                 glimpse: Callable[[], np.ndarray | None] | None = None, recording=None, lie_tracking=None):
+                 glimpse: Callable[[], np.ndarray | None] | None = None, recording=None, lie_tracking=None,
+                 sddl: str | None = None):
         self.make, self.map_id, self.geometry, self.log = make, map_id, geometry, log
         self.glimpse = glimpse
         self.address, self.authkey = address, authkey or secrets.token_bytes(32)
+        self.sddl = sddl
         self.info = info
         self.publish = publish
         self.hz = hz
@@ -449,8 +518,12 @@ class Service:
     # --- clients ---------------------------------------------------------------------------------------------
 
     def listen(self) -> None:
-        """Open the pipe, say how to reach it (`info`), and accept clients on a thread of its own."""
-        self._listener = multiprocessing.connection.Listener(self.address, family="AF_PIPE", authkey=self.authkey)
+        """Open the pipe (with `sddl`, if it has one), say how to reach it (`info`), and accept clients on a thread of
+        its own."""
+        if self.sddl is not None:
+            self._listener = winsec.SecureListener(self.address, self.sddl, authkey=self.authkey)
+        else:
+            self._listener = multiprocessing.connection.Listener(self.address, family="AF_PIPE", authkey=self.authkey)
         if self.info is not None:
             write_info(self.info, {"pid": os.getpid(), "address": self.address, "authkey": self.authkey.hex(),
                                    "started": time.time(), "map": self.map_id, "character": _who()})
@@ -473,10 +546,11 @@ class Service:
 
     def _read(self, c: _Client) -> None:
         """A client's requests, as they come: what it says of itself and `status` answered here; asks, throws and full
-        asks handed to the frame loop."""
+        asks handed to the frame loop. Each MAX_INBOUND bytes at most, unpickled with no class but an ask's (`inbound`):
+        a client that sends anything else is dropped."""
         try:
             while True:
-                msg = c.conn.recv()
+                msg = inbound(c.conn.recv_bytes(MAX_INBOUND))
                 kind = msg[0]
                 if kind == "hello":
                     self._hello(c, Hello(**msg[1]))
@@ -626,7 +700,7 @@ class Service:
 
     def _watchdog(self) -> None:
         """The process ended (EXIT_STUCK) once it's `stuck`, so that another is started (the clients' `ensure`, the
-        babysitter): its pipe and mutex go with it."""
+        babysitter; while the agent runs, the agent, whose child it is): its pipe and mutex go with it."""
         while not self._stop:
             time.sleep(min(1.0, self.stuck_s / 4))
             if self._stop:
@@ -667,8 +741,8 @@ class Service:
             self.runner, self.geo, self.map_id, self._rebuild = runner, geo, map_id, None
             self.epoch += 1
             self.counts["epochs"] += 1
-            self.ring = Ring(slots=RING_SLOTS, shape=frame_shape(geo))
-            self.full_ring = Ring(slots=FULL_SLOTS, shape=(geo.client[1], geo.client[0], 3))
+            self.ring = Ring(slots=RING_SLOTS, shape=frame_shape(geo), sddl=self.sddl)
+            self.full_ring = Ring(slots=FULL_SLOTS, shape=(geo.client[1], geo.client[0], 3), sddl=self.sddl)
             welcome = self._welcome()
         self._broadcast("epoch", welcome)
         if self.publish is not None:
@@ -1161,15 +1235,21 @@ class ServiceClient(Feed):
     `address`, `info`: where to reach it (by default the live service's, or with GAMELAB_PERCEIVE=saved the one on saved
     frames: `pipe_address`, `info_path`; tests: their own). `title`: the game window's, for `bring_forward`. A command that
     acts on a map is handed only states of the service's run on that map (`on_map`), and of the run it was last
-    welcomed to (a state of the run before can come after the new run's welcome, which goes first)."""
+    welcomed to (a state of the run before can come after the new run's welcome, which goes first). `server_pid()`: the
+    pid the pipe's server must be (the agent's: its perceive child's; None, no perceive of its now), asked of Windows as
+    it connects, before a thing it sends is unpickled (another process that took the pipe's name and wrote
+    lab/perceive.json first would feed the elevated agent its pickles); None: any. `heard`: when it last heard from the
+    service (time.monotonic; None: never), each message."""
 
     def __init__(self, name: str, *, acts: bool = False, throws: bool = False, fast: bool | None = None,
                  map_id: int | None = None, title: str = "", address: str | None = None, info: Path | None = None,
                  ensure: Callable[..., bool] | None = ensure, log: Callable[[str], None] = print,
-                 start: bool = True):
+                 start: bool = True, server_pid: Callable[[], int | None] | None = None):
         self.hello = Hello(name, os.getpid(), acts, throws, acts and throws if fast is None else fast, map_id)
         self.title, self.address, self.info = title, address or pipe_address(), info or info_path()
         self._ensure, self.log = ensure, log
+        self._server_pid = server_pid
+        self.heard: float | None = None
         self.states: deque[WorldState] = deque(maxlen=KEEP)
         self.events: deque[Event] = deque(maxlen=EVENTS_KEPT)
         self.dropped = 0           # events lost because nothing drained them
@@ -1257,12 +1337,31 @@ class ServiceClient(Feed):
         except (OSError, EOFError, ValueError, KeyError, multiprocessing.AuthenticationError) as e:
             self.why = f"the perception service can't be reached ({type(e).__name__}: {e})"
             return None
+        if self._server_pid is not None and (why := self._not_its_server(conn)) is not None:
+            try:
+                conn.close()
+            except OSError:
+                pass
+            if why != self.why:  # (said once a server: it's tried again every RECONNECT_S)
+                self.log(f"perception: {why}: not attached")
+            self.why = why
+            return None
         with self._cond:
             self._conn = conn
             self.connects += 1
         return conn
 
+    def _not_its_server(self, conn) -> str | None:
+        """Why the pipe's server isn't the process `server_pid` says (Windows asked: winsec.pipe_server_pid), or None
+        if it is. Nothing has been read off the pipe yet but the authkey's challenge (bytes)."""
+        expected, server = self._server_pid(), winsec.pipe_server_pid(conn._handle)
+        if expected is not None and server == expected:
+            return None
+        return (f"the pipe's server (pid {server}) isn't the agent's perceive "
+                + (f"(pid {expected})" if expected is not None else "(it has none running)"))
+
     def _take(self, msg) -> None:
+        self.heard = time.monotonic()  # (the agent's: a perceive silent too long is restarted)
         kind = msg[0]
         with self._cond:
             if kind == "state":

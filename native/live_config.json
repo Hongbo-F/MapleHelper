@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "d0cb67df7b19f241858851d8ec32883ee96b459d"
+  "commit": "2e86f85b7bbc66519e9de4f80dd932e2ee0cbd97"
  },
  "config_toml": {
   "capture.fence": true,
@@ -10,6 +10,17 @@
   "perception.scene": true
  },
  "env": [
+  {
+   "default": null,
+   "fate": "keep (internal)",
+   "kind": "internal",
+   "live": {},
+   "means": "the agent's pid, in each of its children's environment: one of them starts no perceive of its own (winsec.agent_child)",
+   "name": "GAMELAB_AGENT_CHILD",
+   "read_at": [
+    "gamelab/winsec.py:359"
+   ]
+  },
   {
    "default": "D:/MapleHelper-scratch/baselines",
    "fate": "keep (offline)",
@@ -47,7 +58,7 @@
     "gamelab/character.py:296",
     "gamelab/character.py:303",
     "gamelab/character.py:314",
-    "gamelab/localization/service.py:220"
+    "gamelab/localization/service.py:230"
    ]
   },
   {
@@ -58,7 +69,7 @@
    "means": "a command line carried into a start through WMI (localization.service)",
    "name": "GAMELAB_CMD",
    "read_at": [
-    "gamelab/localization/service.py:244"
+    "gamelab/localization/service.py:254"
    ]
   },
   {
@@ -69,7 +80,7 @@
    "means": "the folder of a start through WMI (localization.service)",
    "name": "GAMELAB_DIR",
    "read_at": [
-    "gamelab/localization/service.py:245"
+    "gamelab/localization/service.py:255"
    ]
   },
   {
@@ -162,7 +173,7 @@
    "means": "'saved': a command reaches the perception service on saved frames (perceive --frames)",
    "name": "GAMELAB_PERCEIVE",
    "read_at": [
-    "gamelab/localization/service.py:149"
+    "gamelab/localization/service.py:166"
    ]
   },
   {
@@ -220,6 +231,17 @@
    "name": "GAMELAB_STAY_OR_GO",
    "read_at": [
     "gamelab/behavior/targeting.py:89"
+   ]
+  },
+  {
+   "default": null,
+   "fate": "keep (internal)",
+   "kind": "internal",
+   "live": {},
+   "means": "the handle of an event the agent hands the perceive it starts, which stops on it as on Ctrl+C (localization.service.stop_on_event)",
+   "name": "GAMELAB_STOP_EVENT",
+   "read_at": [
+    "gamelab/__main__.py:2657"
    ]
   },
   {

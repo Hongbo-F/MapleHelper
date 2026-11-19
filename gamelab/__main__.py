@@ -996,13 +996,19 @@ PERCEPTION_WAIT_S = 20.0  # s a command waits at its start for the perception se
                           # still until it comes)
 
 
-def _perception(model, title: str, name: str, acts: bool, throws: bool = False):
+_ENSURE = object()  # _perception's `ensure` by default: localization.service.ensure (imported as it's called)
+
+
+def _perception(model, title: str, name: str, acts: bool, throws: bool = False, *, ensure=_ENSURE, server_pid=None):
     """This command's client of the perception service (localization.service: the game looked at all the time, by one
     process; started detached if none runs), named `name`, deciding on map `model`: `acts` (it sends keys: the game is
     brought forward for it, and its map is the one looked at), `throws` (it tells her throws: hunting). Closed when the
-    command ends."""
+    command ends. `ensure` and `server_pid` as the client has them (service.ServiceClient): by default service.ensure
+    starts one if none runs, and any server is taken; the agent's hunters start none (None) and take only its own
+    perceive's pipe (its pid)."""
     from .localization import service
-    perception = service.ServiceClient(name, acts=acts, throws=throws, map_id=model.id, title=title, log=_log)
+    perception = service.ServiceClient(name, acts=acts, throws=throws, map_id=model.id, title=title, log=_log,
+                                       ensure=service.ensure if ensure is _ENSURE else ensure, server_pid=server_pid)
     _PERCEPTION.append(perception)
     started = time.monotonic()
     if perception.ready(PERCEPTION_WAIT_S):  # (raises RuntimeError if another command holds it on another map)
@@ -1014,7 +1020,8 @@ def _perception(model, title: str, name: str, acts: bool, throws: bool = False):
             _log(f"perception: it looks at map {w['map']} for another command, not {model.id}: what it places is on "
                  f"{w['map']}")
     else:
-        _log(f"perception: {perception.why}; it's started if none runs, and this command stands still until it comes")
+        _log(f"perception: {perception.why}; " + ("it's started if none runs, and " if ensure is not None else "")
+             + "this command stands still until it comes")
     return perception
 
 
@@ -1052,7 +1059,7 @@ class _MainParts:
         _log(text)
 
     def perception(self, model, title: str, name: str, acts: bool, throws: bool = False, **kw):
-        return _perception(model, title, name, acts=acts, throws=throws, **kw)
+        return _perception(model, title, name, acts=acts, throws=throws, **kw)  # (kw: `ensure`, `server_pid`)
 
     def size_fix(self, title: str, perception):
         return _size_fix(title, perception, fixer=self.fixer)
@@ -1064,13 +1071,16 @@ class _MainParts:
         return _eyes(model, title, perception, restore=restore)
 
 
-def _hunter(args, viewer: bool = False, throws: bool = True, fit=None, restore: bool = True, **kw):
+def _hunter(args, viewer: bool = False, throws: bool = True, fit=None, restore: bool = True,
+            perception: dict | None = None, **kw):
     """The hunter on map `args.map`, as a dev command builds it: gamelab.agent.build.hunter_for, for what it reads off
     the command's args (BuildArgs: the map, the command and its mode, --low-hp and whether it takes one, --loop), with
-    this module's helpers (_MainParts). `viewer`, `throws`, `fit`, `restore` and `kw` as hunter_for has them."""
+    this module's helpers (_MainParts). `viewer`, `throws`, `fit`, `restore` and `kw` as hunter_for has them;
+    `perception`: its perception client's further options (_perception's `ensure` and `server_pid`: hunter_for's
+    perception_kw), None: a dev command's."""
     from .agent import build
     return build.hunter_for(build.BuildArgs.of(args), _MainParts(), viewer=viewer, throws=throws, fit=fit,
-                            restore=restore, **kw)
+                            restore=restore, perception_kw=perception, **kw)
 
 
 START_POLL_S = 1.0  # s between looks at the window (no capture) while a command that acts waits at its start for it
@@ -2585,13 +2595,16 @@ def cmd_perceive(args) -> int:
     answers written down (control.lie_tracking). With --frames, saved frames
     instead of the game, round and round, nothing published or recorded (offline), at a pipe, mutex and info file of its
     own (service.SAVED_ADDRESS: the live one starts and runs beside it; a command reaches it with
-    GAMELAB_PERCEIVE=saved)."""
-    from . import gcstats
+    GAMELAB_PERCEIVE=saved). Its pipe, rings and mutex are this user's, SYSTEM's and the administrators' alone, at a
+    Medium label, the pipe rejecting remote clients (winsec.for_user: the plan's S1); with GAMELAB_STOP_EVENT (the
+    agent's, for the perceive it starts), it stops as on Ctrl+C once that event is set (service.stop_on_event)."""
+    from . import gcstats, winsec
     from .attack import reach
     from .localization import feed, service
     from .screen import of_frame
     on_saved = bool(args.frames)
-    lock = service.only_one(service.SAVED_MUTEX if on_saved else service.MUTEX)  # held until the process ends
+    sddl = winsec.for_user()
+    lock = service.only_one(service.SAVED_MUTEX if on_saved else service.MUTEX, sddl)  # held until the process ends
     if lock is None:
         print("a perception service " + ("on saved frames " if on_saved else "") + "is running already (one at a time "
               "on the PC)")
@@ -2640,7 +2653,12 @@ def cmd_perceive(args) -> int:
                                            "the rolling recording kept here") + "; Ctrl+C stops", flush=True)
     svc = service.Service(make, args.map, where, address=service.pipe_address(on_saved),
                           info=service.info_path(on_saved), log=_log, publish=publish, stuck_s=service.STUCK_S,
-                          glimpse=glimpse, recording=recording, lie_tracking=tracking)
+                          glimpse=glimpse, recording=recording, lie_tracking=tracking, sddl=sddl)
+    if (event := os.environ.get(service.STOP_EVENT_ENV)) is not None:
+        try:
+            service.stop_on_event(svc, int(event))
+        except ValueError:
+            _log(f"perception: {service.STOP_EVENT_ENV}={event!r} isn't a handle: it stops only as it would without it")
     try:
         svc.serve(time.monotonic() + args.minutes * 60 if args.minutes else None)
     except KeyboardInterrupt:

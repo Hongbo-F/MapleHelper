@@ -72,6 +72,8 @@ CONFIGURED = {"gamelab.localization.locate.ON": ("config.toml [perception] scene
 # environment switch through S1, never frozen, never in settings.toml, not deleted without the user's word); setting
 # (the one name S1's settings.toml takes over, as [hunt] character); keep (offline), keep (internal).
 ENV = {
+    "GAMELAB_AGENT_CHILD": ("internal", "the agent's pid, in each of its children's environment: one of them starts no "
+                                        "perceive of its own (winsec.agent_child)", "keep (internal)"),
     "GAMELAB_BASELINES": ("path", "the harness's baseline cache (sim.baseline.ROOT)", "keep (offline)"),
     "GAMELAB_BASE_FILL": ("path", "the script that fills a base's missing seeds (sim.harness ab --fill)",
                           "keep (offline)"),
@@ -101,6 +103,8 @@ ENV = {
                        "freeze"),
     "GAMELAB_STAY_OR_GO": ("switch", "stay or go: '0' neither, 'land' a trip's landings asked, 'go' her round weighed "
                                      "against the screen, '1' both (behavior.targeting)", "keep (live trial pending)"),
+    "GAMELAB_STOP_EVENT": ("internal", "the handle of an event the agent hands the perceive it starts, which stops "
+                                       "on it as on Ctrl+C (localization.service.stop_on_event)", "keep (internal)"),
     "GAMELAB_TAKE_WEIGHT": ("number", "the weight of what she never got to, counted as taken (behavior.patrol)",
                             "keep (live trial pending)"),
     "GAMELAB_TARGET": ("switch", "'0': the grind's fights without the target-first planner (behavior.targeting, "
