@@ -8,7 +8,8 @@ a pattern still sees processes, and only to refuse. (The rolling recorder's mute
 An agent that died leaves its player running (its leash failed: the Task Scheduler's end, say): that one isn't
 refused but adopted (`adopt_orphan_player`): stopped as the agent stops its own (lab/STOP, its plans cut unless the Lie
 Detector's alarm is up, a wait), killed as a last resort, and its keys let go of after an unclean end alone (killed,
-or its log not ending "player stopped"), as the Keeper lets go of its own player's (owner question 75).
+or no "player stopped" in its log after its last "player started": children.stopped_cleanly), as the Keeper lets go of
+its own player's (owner question 75).
 """
 
 import ctypes
@@ -203,9 +204,10 @@ def adopt_orphan_player(previous: dict | None, *, log: Callable[[str], None] = p
     player reads inside a plan too, then its plans cut unless the Lie Detector's alarm is up (they're her retreat's or
     the test's then; a cut that fails is said), and `wait_s` for it to end; still running, killed (`kill`:
     `terminate`). Its keys let go of (`release`: agent.keys.release_held) after an unclean end alone, the alarm up or
-    not (owner question 75): killed, or its log's last line not "player stopped" (lab/player.log: a crash, a kill of
-    someone else's, one that couldn't be killed); after a clean stop its own `finally` let go of what it held, and
-    what's down is the person's (the mouse button on a Lie Detector's answer, say). Whether there was one."""
+    not (owner question 75): killed, or no "player stopped" in its log after its last "player started" (lab/player.log,
+    children.stopped_cleanly: a crash, a kill of someone else's, one that couldn't be killed; lines after that one, its
+    `finally`'s, are no matter); after a clean stop its own `finally` let go of what it held, and what's down is the
+    person's (the mouse button on a Lie Detector's answer, say). Whether there was one."""
     orphan = orphan_player(previous)
     if orphan is None:
         return False

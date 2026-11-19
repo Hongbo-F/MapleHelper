@@ -2,16 +2,20 @@
 (agent.control: JSON both ways, this user's processes alone) from any of this user's processes, unelevated. It plays
 no character and loads nothing of the stack.
 
-- `ctl status [--json]`: how the agent is (`say_status`), or its status as JSON.
+- `ctl status [--json]`: how the agent is (`say_status`), or its status as JSON; 1 for a reply that carries none (the
+  server busy, a request the agent failed to take: its words said).
 - `ctl hunt [policy flags] [--no-resume] [--wait]`: a hunt session, by `tour --loop`'s flags (--minutes, --map, --camp,
   --attack or --skill, --low-hp, --potion-hp, --seed, --ways, --ground-tie, --kinds) over lab/settings.toml's [hunt];
-  `--wait` follows it (`ctl status` every WAIT_POLL_S) to its end and exits as `tour --loop` did: 0, 3 after a Lie
-  Detector that ended it, a stop's own code (agent.supervisor.hunt_exit).
+  `--wait` follows it (`ctl status` every WAIT_POLL_S, a reply with no status of its controller's asked again) to its
+  end and exits as `tour --loop` did: 0, 3 after a Lie Detector that ended it, a stop's own code
+  (agent.supervisor.hunt_exit); 1 and no hunt asked if the status before it (how its last hunt ended) isn't given.
 - `ctl stop [--now] [--quit] [--no-wait]`: the hunt stops and she parks (with none running she parks; parking or
   retreating, she stops where she is), its reply once her park is over: 0 she's there, 1 not. `--now`, the hard stop
   (owner question 73): every plan cut at once (the Lie Detector's alarm up too), she goes nowhere, and the key player
-  stopped and held, nothing sent until `ctl resume`. `--quit`: then the agent's end (after her park; with `--now`, no
-  park). `--no-wait`: asked, its reply not waited for.
+  stopped and held, nothing sent until `ctl resume`; its answer waited for HARD_STOP_ASK_S whatever `--no-wait` says,
+  and with none by then (the agent hung, its pipe failing or not the agent's) or one that says it wasn't done, the hard
+  stop done here as `stop-player` does (`stop_here`): 0 once it's done. `--quit`: then the agent's end (after her park;
+  with `--now`, no park). `--no-wait`: asked, its reply not waited for.
 - `ctl park [--no-wait]`: she parks now (or once the game is back).
 - `ctl guard [off|alert|on]`: the guard's mode set (lab/settings.toml [guard] mode, through the agent), or said.
 - `ctl resume [--map M]`: out of a hard stop (the key player started again), an error's halt, or the Truth Booth's
@@ -25,9 +29,9 @@ gamelab.settings for the agent's next start. With its mutex held but its control
 that failed), 1, NOT_SERVED said, but `ctl stop --now`, which does the hard stop here as `stop-player` does
 (`stop_here`: lab/STOP, a stop by hand for the agent's Keeper, then every plan cut).
 
-`request(verb, args, timeout)`: one request over the pipe and its reply (None: none in time; NoAgent: no pipe to
-reach); `status_now`, `hard_stop` and `stop_here` are what `run` (agent.main, agent.elevate) and `stop-player`
-(gamelab.__main__) ask of it.
+`request(verb, args, timeout)`: one request over the pipe and its reply (None: none in time, or no connection that
+takes the wire; NoAgent: no pipe to reach); `status_now`, `hard_stop` and `stop_here` are what `run` (agent.main,
+agent.elevate) and `stop-player` (gamelab.__main__) ask of it.
 """
 
 import json
@@ -44,6 +48,8 @@ if sys.platform == "win32":
     import _winapi
 
 NOT_RUNNING = 4         # the exit code with no agent running
+HARD_STOP_ASK_S = 2.0   # s `ctl stop --now` waits for the agent's answer, then does the hard stop here (`stop_here`),
+                        # as `stop-player` waits (gamelab.__main__.STOP_PLAYER_ASK_S)
 WAIT_POLL_S = 2.0       # s between `ctl hunt --wait`'s looks at the agent
 UP_POLL_S = 2.0         # s a look at whether the agent is up waits for its answer (agent.elevate.wait_until_up's)
 PERCEIVE_WAIT_S = 10.0  # s `ctl check` waits for perceive's welcome, and for a state of its
@@ -60,7 +66,8 @@ class NoAgent(Exception):
 def _open(address: str, deadline: float):
     """A connection to the pipe `address` (multiprocessing's PipeConnection, as its Client makes one, with a deadline
     of its own: Client's waits 20 s for a busy pipe); None if none could be made by `deadline` (busy all along, or
-    refused); NoAgent if there's no such pipe."""
+    refused), or if the pipe there won't read in messages, the wire's (not the agent's: another program's at its name,
+    its handle closed); NoAgent if there's no such pipe."""
     while True:
         left_ms = int((deadline - time.monotonic()) * 1000)
         try:
@@ -74,7 +81,11 @@ def _open(address: str, deadline: float):
                 continue
             return None
         break
-    _winapi.SetNamedPipeHandleState(handle, _winapi.PIPE_READMODE_MESSAGE, None, None)
+    try:
+        _winapi.SetNamedPipeHandleState(handle, _winapi.PIPE_READMODE_MESSAGE, None, None)
+    except OSError:  # (a byte pipe: ERROR_INVALID_PARAMETER)
+        _winapi.CloseHandle(handle)
+        return None
     return connection.PipeConnection(handle)
 
 
@@ -119,11 +130,15 @@ def status_now(timeout: float = control.STATUS_S) -> dict | None:
 
 def hard_stop(timeout: float) -> Reply | None:
     """`ctl stop --now` asked of the agent (`stop-player`'s, while it runs), its reply waited for `timeout` s: None if
-    none came (no pipe to reach, or the agent silent: the caller stops the player itself, `stop_here`, as it does for a
-    reply that says it wasn't done)."""
+    none came, whatever kept it (no pipe to reach, the agent silent, a pipe that failed or isn't the agent's, an ask
+    that raised: said), so the caller stops the player itself (`stop_here`), as it does for a reply that says it
+    wasn't done: it never raises but to Ctrl+C."""
     try:
         return request("stop", {"now": True}, timeout)
     except NoAgent:
+        return None
+    except Exception as e:  # (nothing of the ask keeps the stop from being done)
+        print(f"the agent not asked ({type(e).__name__}: {e})")
         return None
 
 
@@ -222,16 +237,15 @@ def _state_line(c: dict) -> str:
 
 # --- the command --------------------------------------------------------------------------------------------------
 
-def _ask(verb: str, args: dict, timeout: float, wait: bool = True,
-         not_served: Callable[[], int] | None = None) -> tuple[Reply | None, int]:
+def _ask(verb: str, args: dict, timeout: float, wait: bool = True) -> tuple[Reply | None, int]:
     """`verb` asked (`request`), what can't be answered said: (its reply, 0), or (None, the exit code): NOT_RUNNING with
-    no agent, 1 with no reply, and with its pipe not served 1, or `not_served()`'s (`ctl stop --now`'s, done here)."""
+    no agent, 1 with its pipe not served or no reply."""
     try:
         reply = request(verb, args, timeout, wait=wait)
     except NoAgent:
         if winsec.agent_running():
             print(NOT_SERVED)
-            return None, 1 if not_served is None else not_served()
+            return None, 1
         print(NO_AGENT)
         return None, NOT_RUNNING
     if reply is None:
@@ -245,18 +259,43 @@ def _said(reply: Reply) -> int:
     return 0 if reply.ok else 1
 
 
-def _stopped_here(quit_: bool) -> int:
-    """`ctl stop --now` with the agent's mutex held but its control pipe not served (its start, before the pipe is;
-    a pipe that failed: paged): the hard stop done here as `stop-player` does it (`stop_here`: lab/STOP, which the
-    agent's Keeper takes as a stop by hand, then every plan cut), said. 0; 1 with `--quit` (the agent's end can't be
-    asked without its pipe)."""
-    print("the hard stop done here: lab/STOP touched and every plan cut (the agent holds the key player until `ctl "
-          "resume`)")
+def _hard_stop(quit_: bool) -> int:
+    """`ctl stop --now [--quit]` (see the top): the hard stop asked of the agent, its answer waited for HARD_STOP_ASK_S
+    (it answers once her activity has ended: the cut, the gate and the player's hold are done as it takes it), and done
+    here as `stop-player` does it (`stop_here`: lab/STOP, which the agent's Keeper takes as a stop by hand, then every
+    plan cut), said, whenever the agent can't be known to have done it: its mutex held but its control pipe not served
+    (its start, before the pipe is; a pipe that failed: paged), no answer by then (the agent hung, its pipe busy all
+    along or failing, or not the agent's), or an answer that says it wasn't done (not ok). NOT_RUNNING with no agent
+    (nothing done). 0 once it's done, by the agent or here; with `--quit`, 1 unless the agent's answer says its end was
+    asked (agent.main.quit_taken)."""
+    served = True
+    try:
+        reply = request("stop", {"now": True, **({"quit": True} if quit_ else {})}, HARD_STOP_ASK_S)
+    except NoAgent:
+        if not winsec.agent_running():
+            print(NO_AGENT)
+            return NOT_RUNNING
+        print(NOT_SERVED)
+        reply, why, served = None, "its control pipe isn't served", False
+    except Exception as e:  # (nothing of the ask keeps the stop from being done)
+        reply, why = None, f"the agent not asked ({type(e).__name__}: {e})"
+    else:
+        why = f"the agent didn't answer in {HARD_STOP_ASK_S:g} s" if reply is None else "the agent didn't do it"
+    if reply is not None:
+        print(reply.said)
+        if reply.ok:
+            return 0
+    print(f"{why}: the hard stop done here: lab/STOP touched and every plan cut (the agent holds the key player until "
+          "`ctl resume`)")
     stop_here()
-    if quit_:
-        print("the agent's end not asked: its control pipe isn't served (`ctl stop --quit` once it is)")
-        return 1
-    return 0
+    if not quit_:
+        return 0
+    from .main import quit_taken
+    if reply is not None and quit_taken(reply):
+        return 0
+    print(("the agent's end not known to be asked" if served and reply is None else "the agent's end not asked")
+          + f": {why} (`ctl stop --quit` once it answers)")
+    return 1
 
 
 def hunt_args(args) -> dict:
@@ -290,6 +329,9 @@ def cmd_ctl(args) -> int:
         reply, code = _ask("status", {}, control.STATUS_S)
         if reply is None:
             return code
+        if not reply.ok:  # (no status in it: the server busy, a request the agent failed to take)
+            print(reply.said)
+            return 1
         if args.json:
             print(json.dumps(reply.status, indent=1, default=str))
         else:
@@ -297,10 +339,11 @@ def cmd_ctl(args) -> int:
         return 0
     if verb == "hunt":
         return _hunt(args)
+    if verb == "stop" and getattr(args, "now", False):
+        return _hard_stop(bool(getattr(args, "quit", False)))
     if verb in ("stop", "park"):
-        asked = {} if verb == "park" else {flag: True for flag in ("now", "quit") if getattr(args, flag, False)}
-        here = (lambda: _stopped_here(bool(asked.get("quit")))) if asked.get("now") else None
-        reply, code = _ask(verb, asked, control.STOP_REPLY_S, wait=not args.no_wait, not_served=here)
+        asked = {"quit": True} if verb == "stop" and getattr(args, "quit", False) else {}
+        reply, code = _ask(verb, asked, control.STOP_REPLY_S, wait=not args.no_wait)
         return code if reply is None else _said(reply)
     if verb == "guard":
         reply, code = _ask("guard", {} if args.mode is None else {"mode": args.mode}, control.STATUS_S)
@@ -312,15 +355,34 @@ def cmd_ctl(args) -> int:
     return 2
 
 
+def _controller_of(reply: Reply) -> tuple[dict | None, str]:
+    """A reply to `status` as its controller's snapshot, or (None, why there's none): a reply that carries no status
+    (not ok: the server busy, a request the agent failed to take; its words), or a controller that didn't say (its
+    snapshot's error). Never a status read from what isn't one: a hunt that runs isn't over, nor one that never ran."""
+    if not reply.ok or not isinstance(reply.status, dict):
+        return None, reply.said
+    c = reply.status.get("controller")
+    if not isinstance(c, dict):
+        return None, "no controller in its status"
+    if c.get("error"):
+        return None, f"its controller didn't say: {c['error']}"
+    return c, ""
+
+
 def _hunt(args) -> int:
     """`ctl hunt`: asked, its reply said (once her stack is built, or once the game is back); `--wait`: then followed
-    to its end (`_follow`), how its last hunt ended read before it was asked."""
+    to its end (`_follow`), how its last hunt ended read before it was asked (not given, busy or failed: said, 1, and
+    no hunt asked, as its end couldn't be told from the one before)."""
     before = 0
     if args.wait:
         reply, code = _ask("status", {}, control.STATUS_S)
         if reply is None:
             return code
-        last = ((reply.status or {}).get("controller") or {}).get("last_hunt") or {}
+        c, why = _controller_of(reply)
+        if c is None:
+            print(f"the hunt not asked: the agent didn't say how it is ({why}); `ctl hunt --wait` again")
+            return 1
+        last = c.get("last_hunt")
         before = last.get("n", 0) if isinstance(last, dict) else 0
     reply, code = _ask("hunt", hunt_args(args), control.REPLY_S)
     if reply is None:
@@ -338,7 +400,8 @@ def _hunt(args) -> int:
 def _follow(before: int) -> int:
     """`ctl hunt --wait`: the agent's state said as it changes (`ctl status` every WAIT_POLL_S) until the hunt asked
     for is over (its controller's last hunt's count past `before`): its exit code (agent.supervisor.hunt_exit's, as
-    `tour --loop` exited); 1 if it never ran (dropped by a halt while it waited for the game) or the agent ended."""
+    `tour --loop` exited); 1 if it never ran (dropped by a halt while it waited for the game) or the agent ended. No
+    answer, or one with no status of its controller's (busy, failed: said), is asked again: the hunt goes on."""
     said = None
     while True:
         try:
@@ -346,8 +409,9 @@ def _follow(before: int) -> int:
         except NoAgent:
             print("the agent has ended: the hunt with it")
             return 1
-        c = ((reply.status or {}).get("controller") or {}) if reply is not None else None
-        if isinstance(c, dict):
+        c, why = (None, "") if reply is None else _controller_of(reply)
+        line = f"the agent didn't say how it is ({why}): asked again" if why else None
+        if c is not None:
             last = c.get("last_hunt") if isinstance(c.get("last_hunt"), dict) else {}
             if last.get("n", 0) > before:
                 print(f"the hunt is over ({last.get('over') or '?'})"
@@ -358,9 +422,9 @@ def _follow(before: int) -> int:
                 print(f"the hunt asked for didn't run: {_state_line(c)}")
                 return 1
             line = _state_line(c)
-            if line != said:
-                print(line, flush=True)
-                said = line
+        if line is not None and line != said:
+            print(line, flush=True)
+            said = line
         time.sleep(WAIT_POLL_S)
 
 

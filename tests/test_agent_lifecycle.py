@@ -359,7 +359,7 @@ def test_an_unclean_marker_releases_keys_and_adopts_an_orphan_player(monkeypatch
         agent.shutdown("the test's end")
     assert marker.read()["clean"] is True and not winsec.agent_running()
     # Its player still running: stopped (STOP, its plans cut), and its keys let go of by the adoption, as its end
-    # wasn't clean (its log's last line a traceback's, not "player stopped").
+    # wasn't clean (its log a traceback's after its "player started", no "player stopped").
     released.clear()
     monkeypatch.setattr(client, "_alive", lambda pid: False)
     monkeypatch.setattr(client, "started", lambda pid: 9)
@@ -693,9 +693,9 @@ def test_an_orphan_player_is_stopped_then_killed_then_keys_released(monkeypatch)
     """The player an agent that died left running (its leash failed) is adopted: stopped as the agent stops its own
     (lab/STOP first, which it reads inside a plan too, then its plans cut unless the Lie Detector's alarm is up),
     killed past PLAYER_STOP_S, and its keys let go of after an unclean end alone (owner question 75), the alarm up or
-    not: killed (its `finally` skipped), or its log's last line not "player stopped" (a crash as it stopped); not after
-    a clean stop at the adoption's STOP, whose `finally` let go of what it held: what's down is the person's (the mouse
-    button on a Lie Detector's answer, say)."""
+    not: killed (its `finally` skipped), or no "player stopped" in its log after its "player started" (a crash as it
+    stopped); not after a clean stop at the adoption's STOP, whose `finally` let go of what it held, whatever lines
+    came after its "player stopped": what's down is the person's (the mouse button on a Lie Detector's answer, say)."""
     clock, events, said = Clock(0.0), [], []
     monkeypatch.setattr(client, "_alive", lambda pid: pid == 77)  # (it never stops by itself)
     monkeypatch.setattr(client, "started", lambda pid: 9 if pid == 77 else None)
@@ -718,11 +718,14 @@ def test_an_orphan_player_is_stopped_then_killed_then_keys_released(monkeypatch)
                                         kill=lambda pid, created: True, release=lambda log: events.append("release"))
     assert events == ["release"]
     # One that stops at the adoption's STOP (the agent before died during a Lie Detector, say, and its player was
-    # still recording it): let go of only if its log doesn't end "player stopped", the alarm up or not.
+    # still recording it): let go of only if its log has no "player stopped" after its "player started", the alarm up
+    # or not (lines after that one, its `finally`'s, are no matter).
     monkeypatch.setattr(client, "_alive", lambda pid: pid == 77 and not paths.STOP.exists())
+    late = "player stopped\n12:00:05 couldn't remove player.json: [WinError 32] The process cannot access the file"
     for alarm in (True, False):
         monkeypatch.setattr(client, "alarm_up", lambda: alarm)
-        for last, released in (("player stopped", []), ("Traceback (most recent call last):", ["release"])):
+        for last, released in (("player stopped", []), (late, []),
+                               ("Traceback (most recent call last):", ["release"])):
             events.clear()
             paths.STOP.unlink(missing_ok=True)
             paths.PLAYER_LOG.write_text(f"12:00:00 player started; ...\n12:00:05 {last}\n", encoding="utf-8")
@@ -1007,6 +1010,36 @@ def test_release_held_with_its_defaults_meets_the_conftest_refusal():
         keys.release_held(down=lambda vk: True)
     with pytest.raises(AssertionError, match="maplehelper.win32.send_mouse_button"):
         keys.release_held(keys={}, down=lambda vk: True)
+
+
+def test_the_agents_priority_and_console_handler_meet_the_conftest_refusal(monkeypatch):
+    """The process-wide calls on the agent's start's path, its priority set (main.normal_priority: SetPriorityClass,
+    Agent._startup's) and a console control handler (Agent._console_handler: SetConsoleCtrlHandler, its ctypes callback
+    freed with the Agent, Agent.run's), meet tests/conftest.py's refusals, looked up as they're called: kernel32 is
+    never asked (a stand-in as agent.main loads it here, should a refusal be missing: never the process's own ctypes,
+    whose kernel32 another module keeps, winsec's). An Agent.run that meets one shuts the agent down all the same: none
+    of its threads outlives the test."""
+    asked = []
+
+    class Kernel32:
+        def __getattr__(self, name):
+            return lambda *a: asked.append(name) or 0
+    monkeypatch.setattr(main, "ctypes", SimpleNamespace(WinDLL=lambda *a, **k: Kernel32()))
+    with pytest.raises(AssertionError, match="gamelab.agent.main.normal_priority"):
+        main.normal_priority(lambda line: None)
+    with pytest.raises(AssertionError, match="gamelab.agent.main.Agent._console_handler"):
+        main.Agent(_args("run", "--foreground"), Parts())._console_handler()
+    events = []
+    _startable(monkeypatch, events)  # (its priority's stand-in: its start goes through)
+    agent = main.Agent(_args("run", "--foreground"), Parts())
+    try:
+        with pytest.raises(AssertionError, match="gamelab.agent.main.Agent._console_handler"):
+            agent.run()
+        assert agent._done.is_set() and not winsec.agent_running() and "jobs closed" in events
+        assert all(not thread.is_alive() for thread in agent._threads.values())
+    finally:
+        agent.shutdown("the test's end")  # (once: over already, unless the run left it started)
+    assert asked == []
 
 
 # --- its controller ---------------------------------------------------------------------------------------------

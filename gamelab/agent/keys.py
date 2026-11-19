@@ -1,9 +1,10 @@
 """The keys and mouse buttons the agent lets go of itself (the plan's S1, [AGT] 7.2): after its key player ended
-uncleanly (killed by its Job, an exit code other than 0, a log whose last line isn't "player stopped"), or at its start
-after an agent that died (lab/session.json unclean), when nothing let go of what a plan held. `release_held` sends a
-key-up for each of the player's keys and buttons Windows says is down: the only input the agent's process sends itself,
-and only ever releases, which nothing must block (plan section 2, the gate). Never after a clean end: the player's own
-`finally` let go of what it held, so a key still down then is the person's (owner question 75).
+uncleanly (killed by its Job, an exit code other than 0, a log with no "player stopped" after its "player started":
+agent.children.unclean_end), or at its start after an agent that died (lab/session.json unclean), when nothing let go
+of what a plan held. `release_held` sends a key-up for each of the player's keys and buttons Windows says is down: the
+only input the agent's process sends itself, and only ever releases, which nothing must block (plan section 2, the
+gate). Never after a clean end: the player's own `finally` let go of what it held, so a key still down then is the
+person's (owner question 75).
 
 Each sender is looked up as `release_held` is called (`down` None: `async_down`; `send_key`, `send_button` None:
 maplehelper.win32's), never bound as a default when this module is imported: a test module imports it at collection,

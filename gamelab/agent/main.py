@@ -331,13 +331,14 @@ class Agent:
     # --- its life --------------------------------------------------------------------------------------------------
 
     def run(self) -> int:
-        """Its start, then the Keeper's tick every KEEP_S until its end is asked (Ctrl+C too), then its shutdown. Its
-        exit code: 0, or its start's (another agent: 0; the stack before it, a bad settings file: 1)."""
+        """Its start, then its console handler and the Keeper's tick every KEEP_S until its end is asked (Ctrl+C too),
+        then its shutdown, whatever ended them (a console handler that raised too). Its exit code: 0, or its start's
+        (another agent: 0; the stack before it, a bad settings file: 1)."""
         code = self.startup()
         if code is not None:
             return code
-        self._console_handler()
         try:
+            self._console_handler()
             while not self._stop.is_set():
                 try:
                     if self.keeper.tick(self.clock()):

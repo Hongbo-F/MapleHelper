@@ -408,6 +408,48 @@ def test_ctl_stop_now_with_the_agents_pipe_not_served_does_the_hard_stop_here(ca
     assert "the agent's end not asked: its control pipe isn't served" in out
 
 
+@windows
+def test_ctl_stop_now_does_the_hard_stop_here_when_the_agent_cant_be_known_to_have(capsys, monkeypatch):
+    """`ctl stop --now`, the hard stop, the one command that must always work: its answer waited for HARD_STOP_ASK_S
+    (as `stop-player`'s 2 s), `--no-wait` or not, and with none by then (the agent's pipe connects but it never
+    answers: hung) or one that says it wasn't done (not ok: the player not held, a request it failed to take), done
+    here as `stop-player` does (lab/STOP touched first, then every plan cut, the alarm up too): 0, never a wait of
+    STOP_REPLY_S (370 s) that stops nothing. With `--quit`, 1 unless the agent's answer says its end was asked."""
+    assert ctl.HARD_STOP_ASK_S == 2.0
+    monkeypatch.setattr(ctl, "HARD_STOP_ASK_S", 0.3)
+    cuts, go = [], threading.Event()
+    monkeypatch.setattr(client, "cut_running", lambda: cuts.append(paths.STOP.exists()))
+    monkeypatch.setattr(client, "alarm_up", lambda: True)  # (cut all the same)
+    with agent_running():
+        with served(lambda cmd, flags: go.wait(10.0) and Reply(True, "late"), []) as server:
+            try:
+                for argv, code in ((["--now"], 0), (["--now", "--no-wait"], 0), (["--now", "--quit"], 1)):
+                    paths.STOP.unlink(missing_ok=True)
+                    started = time.monotonic()
+                    assert ctl.cmd_ctl(_ctl("stop", *argv)) == code, argv
+                    assert time.monotonic() - started < 5.0 and cuts[-1] is True and paths.STOP.exists(), argv
+            finally:
+                go.set()
+            assert server.join(5.0)
+        out = capsys.readouterr().out
+        assert out.count("the agent didn't answer in 0.3 s: the hard stop done here: lab/STOP touched and every plan "
+                         "cut") == 3 and len(cuts) == 3
+        assert "the agent's end not known to be asked: the agent didn't answer in 0.3 s" in out
+        not_held = "stopped (ctl stop --now): every plan cut; the key player NOT held (see lab/agent.log)"
+        for said, argv, code in ((not_held, [], 0), ("the agent failed to take it (RuntimeError: x)", [], 0),
+                                 (f"{not_held}; {main.STOPS_NOW} (ctl stop --now --quit)", ["--quit"], 0),
+                                 ("bad request: version 1: this agent's is 2", ["--quit"], 1)):
+            paths.STOP.unlink(missing_ok=True)
+            with served(lambda cmd, flags, said=said: Reply(False, said), []):
+                assert ctl.cmd_ctl(_ctl("stop", "--now", *argv)) == code, said
+            out = capsys.readouterr().out
+            assert out.startswith(f"{said}\nthe agent didn't do it: the hard stop done here") and paths.STOP.exists()
+        assert len(cuts) == 7
+        with served(lambda cmd, flags: Reply(True, "stopped (ctl stop --now); the key player stopped and held"), []):
+            assert ctl.cmd_ctl(_ctl("stop", "--now")) == 0  # (done by the agent: nothing done here)
+        assert len(cuts) == 7
+
+
 def test_ctl_guard_with_no_agent_sets_it_for_the_next_start(capsys):
     assert ctl.cmd_ctl(_ctl("guard", "off")) == 0
     assert settings.current().guard.mode == "off"
@@ -461,6 +503,20 @@ def test_ctl_status_says_the_agent_its_state_and_its_children(capsys):
         f"  its children: perceive (pid 11, up 1 h 00 min); player (held: {main.HELD_NOW})"]
 
 
+@windows
+def test_ctl_status_says_a_busy_or_failed_reply_and_exits_1(capsys):
+    """A reply to `ctl status` that carries no status (the server busy: past MAX_CONNECTIONS answered at once; a request
+    the agent failed to take) isn't one: its words said, exit 1, `--json` too; never "the agent said nothing of itself"
+    and 0."""
+    posted = []
+    with served(lambda cmd, flags: posted.append(cmd) or Reply(True, "the agent runs", {}), [], most=0):
+        assert ctl.cmd_ctl(_ctl("status")) == 1 and ctl.cmd_ctl(_ctl("status", "--json")) == 1
+    assert capsys.readouterr().out.splitlines() == [control.BUSY.format(n=0)] * 2 and posted == []
+    with served(lambda cmd, flags: 1 / 0, []):
+        assert ctl.cmd_ctl(_ctl("status")) == 1
+    assert capsys.readouterr().out.strip() == "the agent failed to take it (ZeroDivisionError: division by zero)"
+
+
 def test_ctl_hunt_wait_follows_the_session_and_exits_as_tour_loop_did(monkeypatch, capsys):
     """`ctl hunt --wait`: the hunt asked (its flags as the wire's), then followed (`ctl status`) until its controller's
     last hunt is a newer one: its exit code (hunt_exit's: `tour --loop`'s), the state said as it changes; one that
@@ -492,6 +548,45 @@ def test_ctl_hunt_wait_follows_the_session_and_exits_as_tour_loop_did(monkeypatc
                                                       "10002073)"
     script[:] = []
     assert ctl.cmd_ctl(_ctl("hunt")) == 0 and asked[-1] == ("hunt", {})  # (without --wait: its reply alone)
+
+
+def test_ctl_hunt_wait_reads_no_status_from_a_busy_or_failed_reply(monkeypatch, capsys):
+    """`ctl hunt --wait` tells its hunt's end by `ctl status`: a reply with no status of its controller's (the server
+    busy, a request the agent failed to take, its controller's snapshot that failed) says neither that the hunt is
+    over nor that it never ran. The status before the hunt so: said, 1, no hunt asked (its end couldn't be told from
+    the one before, its last hunt's count not known); one while it runs: said, asked again, the hunt followed to its
+    end and its own exit code."""
+    busy = Reply(False, control.BUSY.format(n=control.MAX_CONNECTIONS))
+    failed = Reply(False, "the agent failed to take it (RuntimeError: x)")
+    unsaid = Reply(True, "the agent runs", {"agent": {"pid": 4242}, "controller": {"error": "RuntimeError: y"}})
+
+    def status(state, session=False, n=5, code=0, over="time up"):
+        return Reply(True, "the agent runs", {"controller": {
+            "state": state, "halt": None, "why": None, "map": 10002073, "session": {"map": 10002073} if session else
+            None, "hunt_asked": False, "last_outcome": None, "last_hunt": {"n": n, "over": over, "exit": code}}})
+    script, asked = [], []
+
+    def request(verb, args=None, timeout=None, **kw):
+        asked.append(verb)
+        return Reply(True, "hunting on map 10002073 for 30 min") if verb == "hunt" else script.pop(0)
+    monkeypatch.setattr(ctl, "request", request)
+    monkeypatch.setattr(ctl, "WAIT_POLL_S", 0.0)
+    for first, why in ((busy, busy.said), (failed, failed.said),
+                       (unsaid, "its controller didn't say: RuntimeError: y")):
+        asked.clear()
+        script[:] = [first]
+        assert ctl.cmd_ctl(_ctl("hunt", "--minutes", "30", "--wait")) == 1 and asked == ["status"]
+        assert capsys.readouterr().out.splitlines() == [f"the hunt not asked: the agent didn't say how it is ({why}); "
+                                                        "`ctl hunt --wait` again"]
+    script[:] = [status("idle"), status("hunting", True), busy, failed, unsaid, status("hunting", True),
+                 status("idle", n=6, code=4, over="safety stop")]
+    assert ctl.cmd_ctl(_ctl("hunt", "--minutes", "30", "--wait")) == 4 and script == []
+    assert capsys.readouterr().out.splitlines() == [
+        "hunting on map 10002073 for 30 min", "it's hunting (map 10002073)",
+        f"the agent didn't say how it is ({busy.said}): asked again",
+        f"the agent didn't say how it is ({failed.said}): asked again",
+        "the agent didn't say how it is (its controller didn't say: RuntimeError: y): asked again",
+        "it's hunting (map 10002073)", "the hunt is over (safety stop)"]
 
 
 # --- the agent's routes (Agent._post) ---------------------------------------------------------------------------
@@ -1078,6 +1173,36 @@ def test_stop_player_stops_the_player_itself_when_the_agent_says_the_hard_stop_w
         assert f"the agent: {said}" in out and "the agent didn't do it: lab/STOP touched and every plan cut here" in out
         assert paths.STOP.exists(), said
     assert cuts == [True, True, True]
+
+
+@windows
+def test_the_hard_stop_is_done_here_when_a_pipe_not_the_agents_has_its_name(capsys, monkeypatch):
+    """A pipe at the agent's pipe name that isn't the agent's (another program's, in byte mode: the wire's message mode
+    refused, ERROR_INVALID_PARAMETER) gives `ctl.request` no connection (None, its handle closed), never an OSError out
+    of it: so `stop-player` and `ctl stop --now` while the agent runs stop the key player here (lab/STOP touched first,
+    then every plan cut), not a traceback that stops nothing."""
+    monkeypatch.setattr(cli, "STOP_PLAYER_ASK_S", 0.5)
+    monkeypatch.setattr(ctl, "HARD_STOP_ASK_S", 0.5)
+    cuts = []
+    monkeypatch.setattr(client, "cut_running", lambda: cuts.append(paths.STOP.exists()))
+    paths.PLAYER_LOG.write_text("12:00:01 player stopped\n", encoding="utf-8")
+    handles = []
+    try:
+        for _ in range(3):  # (an instance a connection: PIPE_TYPE_BYTE, PIPE_READMODE_BYTE, PIPE_WAIT, all 0)
+            handles.append(_winapi.CreateNamedPipe(winsec.AGENT_PIPE, _winapi.PIPE_ACCESS_DUPLEX |
+                                                   _winapi.FILE_FLAG_OVERLAPPED, 0, _winapi.PIPE_UNLIMITED_INSTANCES,
+                                                   4096, 4096, 0, _winapi.NULL))
+        assert ctl.request("status", {}, 1.0) is None
+        with agent_running():
+            assert cli.main(["stop-player"]) == 0 and cuts == [True] and paths.STOP.exists()
+            paths.STOP.unlink()
+            assert ctl.cmd_ctl(_ctl("stop", "--now")) == 0 and cuts == [True, True] and paths.STOP.exists()
+    finally:
+        for handle in handles:
+            _winapi.CloseHandle(handle)
+    out = capsys.readouterr().out
+    assert "the agent didn't answer in 0.5 s: lab/STOP touched and every plan cut here" in out
+    assert "the agent didn't answer in 0.5 s: the hard stop done here: lab/STOP touched and every plan cut" in out
 
 
 @windows

@@ -156,14 +156,22 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(winsec, "MARKER", paths.SESSION)
     # Nor does a test start a child of the agent's (its Job, a real process), register or run its logon task, relaunch
     # anything elevated (a UAC prompt), read the keyboard's and the mouse's state for the keys it lets go of, or kill
-    # an orphan player: gamelab.agent's only calls of each kind. A test that drives one fakes it (the refusals' names
-    # are looked up as they're called: agent.keys.release_held's senders, the Keeper's spawn).
-    from gamelab.agent import elevate, jobs, keys, oldstack, task
+    # an orphan player: gamelab.agent's only calls of each kind. Nor does the agent's start set the worker's priority
+    # (main.normal_priority: SetPriorityClass, normal from feed.quiet's below normal) or its run a console control
+    # handler on the worker's console (Agent._console_handler: SetConsoleCtrlHandler, its ctypes callback freed with
+    # the Agent): the process-wide calls on its start's path. A test that drives one fakes it (the refusals' names are
+    # looked up as they're called: agent.keys.release_held's senders, the Keeper's spawn, Agent._startup's
+    # normal_priority, Agent.run's self._console_handler).
+    from gamelab.agent import elevate, jobs, keys, main, oldstack, task
     monkeypatch.setattr(jobs, "spawn", refuse("gamelab.agent.jobs.spawn (a child of the agent started)"))
     monkeypatch.setattr(task, "schtasks", refuse("gamelab.agent.task.schtasks (the logon task)"))
     monkeypatch.setattr(elevate, "relaunch_elevated", refuse("gamelab.agent.elevate.relaunch_elevated (a UAC prompt)"))
     monkeypatch.setattr(keys, "async_down", refuse("gamelab.agent.keys.async_down (the keyboard's state read)"))
     monkeypatch.setattr(oldstack, "terminate", refuse("gamelab.agent.oldstack.terminate (a process killed)"))
+    monkeypatch.setattr(main, "normal_priority", refuse("gamelab.agent.main.normal_priority (the process's priority "
+                                                        "set)"))
+    monkeypatch.setattr(main.Agent, "_console_handler", refuse("gamelab.agent.main.Agent._console_handler (a console "
+                                                               "control handler set)"))
     from gamelab.behavior import guard
     monkeypatch.setattr(guard, "LOOP_STOP", tmp_path / "loop_STOP")
     from gamelab.localization import service

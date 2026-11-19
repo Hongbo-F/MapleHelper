@@ -314,10 +314,10 @@ def test_another_players_refusal_beside_one_that_served_doesnt_hold_it(kit):
 
 
 def test_keys_are_released_only_after_an_unclean_end(kit):
-    """After a kill (its Job terminated), an exit code but 0, a log whose last line isn't "player stopped": its keys
-    let go of. After a clean STOP or `clear-alarm`'s end: not (its own `finally` let go of what it held; a key still
-    down is the person's). Nor after a player that never served (it refused to start: the alarm up, another
-    player)."""
+    """After a kill (its Job terminated), an exit code but 0, a log with no "player stopped" since its "player
+    started": its keys let go of. After a clean STOP or `clear-alarm`'s end: not (its own `finally` let go of what it
+    held; a key still down is the person's). Nor after a player that never served (it refused to start: the alarm up,
+    another player)."""
     keeper = kit.keeper(viewer="off")
 
     def ended(code, *lines, killed=False, stop=False) -> bool:
@@ -339,7 +339,7 @@ def test_keys_are_released_only_after_an_unclean_end(kit):
         return len(kit.released) > before
     assert ended(1, "player started; ...", "ran plan_1: ok", killed=True)
     assert ended(1, "player started; ...", "Traceback (most recent call last):")
-    assert ended(0, "player started; ...", "ran plan_2: ok")  # (its log doesn't end "player stopped")
+    assert ended(0, "player started; ...", "ran plan_2: ok")  # (no "player stopped" in its log since it started)
     assert not ended(0, "player started; ...", "player stopped", stop=True)  # (a clean STOP, the Keeper's)
     paths.STOP.unlink(missing_ok=True)  # (the clear-alarm end below with no STOP there: its own, not one by hand)
     assert not ended(0, "player started; ...", "stopping after the Lie Detector, its alarm cleared: start the player "
@@ -359,6 +359,43 @@ def test_keys_are_released_only_after_an_unclean_end(kit):
     assert not children.none_served_since_a_clean_end(clean + refused + "12:00:02 player started; ...\n")
     assert not children.none_served_since_a_clean_end("12:00:00 ran plan_1: ok\n")  # (no clean end in it: not known)
     assert not children.none_served_since_a_clean_end("")
+
+
+def test_a_clean_end_is_told_by_its_player_stopped_whatever_lines_come_after_it(kit):
+    """The player logs "player stopped" once its loop is over (each plan's keys let go of by its own `finally`, none
+    taken after), and lines can follow it as its process ends: its `finally`'s "couldn't remove player.json: ..."
+    (another process reading that file then: a sharing violation), a watchdog's past its 30 s join, its leash's as the
+    agent goes. An end so, exit 0, is clean: nothing let go of, as what's down then is the person's (owner question
+    75), a STOP's end and a `clear-alarm` one's alike. Not clean: no "player stopped" since its "player started", or
+    one with a "player started" after it (another player's, which served)."""
+    keeper = kit.keeper(viewer="off")
+    keeper.start("player")
+    child = keeper.children["player"]
+    after = ["couldn't remove player.json: [WinError 32] The process cannot access the file because it is being used "
+             "by another process: 'D:\\lab\\player.json'",
+             "the Lie Detector has been off the screen for 30 s: its cycle is over", "the agent has gone: stopping"]
+    cleared = "stopping after the Lie Detector, its alarm cleared: start the player again to take plans (...)"
+    for end in (["player stopped", *after], [cleared, "player stopped", after[0]]):
+        _player_log("player started; ...", "ran plan_1: ok", *end)
+        if end[0] == "player stopped":
+            keeper._stop_asked()  # (the Keeper's own STOP: a restart's)
+        kit.spawns.last("player").proc.code = 0
+        n = kit.spawns.count("player")
+        kit.clock.t += 1.0
+        keeper.tick()
+        _ran(kit, keeper, kit.clock.t + 5.0)  # (started again by its policy)
+        assert kit.released == [] and kit.stops == [] and kit.spawns.count("player") == n + 1 and child.state == \
+            children.UP, end
+    tail = "12:00:00 player started; ...\n12:00:05 player stopped\n" + "".join(f"12:00:05 {line}\n" for line in after)
+    assert children.stopped_cleanly(tail) and not children.unclean_end(0, False, tail)
+    assert children.unclean_end(1, False, tail) and children.unclean_end(0, True, tail)  # (its code, a kill: unclean)
+    assert not children.stopped_cleanly(tail + "12:00:06 player started; ...\n12:00:07 ran plan_1: ok\n")
+    assert not children.stopped_cleanly(f"12:00:00 player started; ...\n12:00:01 {after[0]}\n")
+    _player_log("player started; ...", "ran plan_1: ok", after[0])  # (no "player stopped" since it started: exit 0 or
+    kit.spawns.last("player").proc.code = 0                           # not, its keys let go of)
+    kit.clock.t += 1.0
+    keeper.tick()
+    assert len(kit.released) == 1
 
 
 def test_a_player_stopped_by_hand_is_not_restarted_and_the_controller_is_told(kit):
@@ -394,11 +431,11 @@ def test_the_keepers_own_stop_restarts_by_policy(kit):
     kit.clock.sleep = lambda s: (stops_when_asked(s), Clock.sleep(kit.clock, s))
     keeper.sleep = kit.clock.sleep
     assert keeper.stop_player(5.0) is True
-    assert paths.STOP.exists() and keeper.wrote_stop and ("cut",) in kit.events
+    assert paths.STOP.exists() and not keeper._stop_by_hand() and ("cut",) in kit.events  # (its own, by its time)
     assert keeper.children["player"].state == children.BACKOFF and kit.released == []
     keeper.tick()
     assert kit.spawns.count("player") == 2 and kit.stops == []  # (by its policy: at once, the first time)
-    assert keeper.wrote_stop is False and not paths.STOP.exists()  # (its STOP deleted before the new player started)
+    assert not paths.STOP.exists()  # (its STOP deleted before the new player started)
     # ... and a restart asked of it (AgentPort.restart): its plans cut, STOP, then started again at once
     second = kit.spawns.last("player")
     keeper.restart("player", "its plans time out")
@@ -492,11 +529,11 @@ def test_a_stop_from_before_the_agent_or_the_keepers_own_is_deleted_before_the_p
     _player_log("player started; ...")
     keeper.restart("player", "its plans time out")  # (the Keeper's own STOP)
     keeper.tick()
-    assert paths.STOP.exists() and keeper.wrote_stop
+    assert paths.STOP.exists() and not keeper._stop_by_hand()
     _player_log("player stopped")
     kit.spawns.last("player").proc.code = 0
     keeper.tick()
-    assert seen == [False, False] and kit.stops == [] and not keeper.wrote_stop
+    assert seen == [False, False] and kit.stops == [] and not paths.STOP.exists()
     # Touched by someone while the Keeper's own was there: by hand all the same (its time isn't the Keeper's).
     keeper.restart("player", "its plans time out")
     keeper.tick()
@@ -699,10 +736,11 @@ def test_a_hold_asked_from_another_thread_stops_the_player_on_the_main_thread_an
     asked = threading.Thread(target=keeper.hold_player, args=("stopped by `ctl stop --now`",), name="agent-ctl-1")
     asked.start()
     asked.join()
-    assert paths.STOP.exists() and keeper.wrote_stop and not keeper._stop_by_hand()  # (at once, the Keeper's)
+    assert paths.STOP.exists() and not keeper._stop_by_hand()  # (at once, the Keeper's: by its time)
     assert ("cut",) not in kit.events and child.state == children.UP  # (nothing else done on that thread)
     keeper.tick()
-    assert ("cut",) in kit.events and paths.STOP.exists() and keeper.wrote_stop and child.state == children.STOPPING
+    assert ("cut",) in kit.events and paths.STOP.exists() and not keeper._stop_by_hand()
+    assert child.state == children.STOPPING
     _player_log("player stopped")
     first.proc.code = 0
     keeper.tick()
@@ -877,6 +915,57 @@ def test_a_stop_by_hand_after_ctl_resume_is_asked_holds_a_player_still_stopping_
     _asked(keeper.unhold, "player", "ctl resume")
     keeper.tick()
     assert kit.spawns.count("player") == 2 and child.state == children.UP and not paths.STOP.exists()
+
+
+@pytest.mark.parametrize("player", ["ended, not seen yet", "still running", "in its backoff"])
+def test_ctl_resume_lifts_a_stop_by_hand_whatever_the_player_is_doing_as_the_tick_comes(kit, player):
+    """Someone's lab/STOP (`stop-player` with a silent agent, the file touched), then `ctl resume` (`unhold`, C27's
+    route once the controller answered: "nothing to resume" while it hunts, the Keeper not having told it yet) before
+    the Keeper's next tick has seen the player end on that STOP (up to KEEP_S), or while the player still runs or waits
+    out its backoff: the resume lifts that STOP all the same (its time read as it was asked), so the player's end or its
+    backoff restarts it by its policy, that STOP deleted first, and it's neither held by hand nor the controller told of
+    a hard stop after the resume. A STOP touched by someone after the resume was asked is by hand all the same: the
+    player held at its end, the controller told."""
+    keeper = kit.keeper(viewer="off")
+    keeper.start("player")
+    child = keeper.children["player"]
+    if player == "in its backoff":
+        for _ in range(2):  # (two crashes: its next start 2 s off)
+            _player_log("player started; ...", "Traceback (most recent call last):")
+            kit.spawns.last("player").proc.code = 1
+            kit.clock.t += 1.0
+            keeper.tick()
+        assert child.state == children.BACKOFF
+    else:
+        _player_log("player started; ...", "ran plan_1: ok")
+    n, released, first = kit.spawns.count("player"), len(kit.released), kit.spawns.last("player")
+    _hand_stop()
+    if player == "ended, not seen yet":
+        _player_log("player stopped")
+        first.proc.code = 0
+    _asked(keeper.unhold, "player", "ctl resume")  # (its time read now: the STOP it lifts)
+    kit.clock.t += 0.5
+    keeper.tick()
+    assert kit.stops == [] and child.hold != children.HOLD_HAND
+    assert "agent: player: lab/STOP lifted (ctl resume): it's restarted by its policy" in kit.lines
+    if player == "still running":  # (it stops on that STOP after the tick that applied the resume)
+        assert child.state == children.UP and kit.spawns.count("player") == n
+        _player_log("player stopped")
+        first.proc.code = 0
+    _ran(kit, keeper, kit.clock.t + 5.0)
+    assert kit.stops == [] and kit.spawns.count("player") == n + 1 and child.state == children.UP
+    assert not paths.STOP.exists() and len(kit.released) == released
+    second = kit.spawns.last("player")
+    _player_log("player started; ...")
+    _hand_stop()
+    _asked(keeper.unhold, "player", "ctl resume")
+    _hand_stop_again()  # (someone's stop again, after the resume was asked)
+    _player_log("player stopped")
+    second.proc.code = 0
+    kit.clock.t += 0.5
+    keeper.tick()
+    assert (child.state, child.hold, child.why) == (HELD, children.HOLD_HAND, children.BY_HAND)
+    assert kit.stops == ["lab/STOP"] and kit.spawns.count("player") == n + 1 and paths.STOP.exists()
 
 
 def test_no_player_is_started_between_the_hard_stops_ask_and_the_tick_that_applies_it(kit, monkeypatch):

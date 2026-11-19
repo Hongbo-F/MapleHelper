@@ -22,21 +22,25 @@ its wait before the restart, None held or given up), so the tests drive them wit
   at once, not at its next start), before a start of it or as a restart is asked while it runs; held while the Lie
   Detector's alarm is up (it refuses to start with it up), and while a player outside the agent holds its mutex (a
   player that never served refused to start beside it); else restarted after PLAYER_BACKOFF_S. Its keys are let go
-  of after an unclean end alone (`unclean_end`: killed, an exit code but 0, its log not ending "player stopped"):
-  after a clean one its own `finally` let go of what it held, and a key still down is the person's;
+  of after an unclean end alone (`unclean_end`: killed, an exit code but 0, or no "player stopped" in its log since
+  its "player started", `stopped_cleanly`, whatever lines came after it): after a clean one its own `finally` let go
+  of what it held, and a key still down is the person's;
 - the viewer: closed by hand (exit 0) not restarted until the agent's next start; else after VIEWER_BACKOFF_S, VIEWER_MOST
   times within STABLE_S, then given up; never started while its port is taken (a `gamelab web` of the user's own,
   looked at again every HELD_AGAIN_S), nor a mini-map window with no game window to put it beside.
 A child up STABLE_S has its backoff (and its episode's page) reset. Before its restart a child gone has its Job
 terminated (perceive's lie tracker left behind by its os._exit) and closed.
 
-lab/STOP is the Keeper's when it wrote it (`wrote_stop`, set before it touches it) and still has the time its touch
-gave it; the one there as the agent took its mutex (`stop_known`: the agent before's shutdown's, its player's leash's,
-a hard stop's that ended with the agent before) isn't by hand either, nor the agent's own touch as it adopts an orphan
-player (agent.oldstack); any other is, one touched while the agent starts among them (`stop-player` once the agent
-holds its mutex, before its control pipe is served): its first start of the player holds it by hand. `ctl resume`
-(`unhold`) lifts the STOP there as it's asked (its time read as it comes, Agent._resume's, before the controller
-resumes), for a player a hold is still stopping too (started again at its end); one touched after it, before the
+lab/STOP's time alone (its modification time as the Keeper reads it, `_stop_by_hand`) tells whose it is: the
+Keeper's own while it has the time the Keeper's last touch gave it (`_stop_known`); the one there as the agent took
+its mutex (`stop_known`: the agent before's shutdown's, its player's leash's, a hard stop's that ended with the agent
+before) isn't by hand either, nor the agent's own touch as it adopts an orphan player (agent.oldstack); any other is,
+one touched while the agent starts among them (`stop-player` once the agent holds its mutex, before its control pipe
+is served): its first start of the player holds it by hand. `ctl resume` (`unhold`) lifts the STOP there as it's
+asked (its time read as it comes, Agent._resume's, before the controller resumes), whatever the player is doing as
+the tick applies it: held (started now), still stopping for a hold (started again at its end), or running, ended and
+not seen yet by that tick, or waiting out its backoff (that STOP the Keeper's own from then on: the player's end or
+its backoff restarts it by its policy, neither held by hand nor told as a hard stop); one touched after it, before the
 controller's answer (`stopped_by_hand`: no unhold then), before the tick that applies it or after, holds the player
 again by hand, the controller told. The Keeper deletes a STOP that isn't by hand before it starts the player
 (one by hand only at `ctl resume`: the one there as it was asked), deciding on the very file it deletes (moved aside
@@ -91,7 +95,7 @@ PERCEIVE_STOP_S = 30.0  # s perceive is given to stop on its event (its recordin
 POLL_S = 0.1
 LOG_ROTATE_BYTES = 20 * 1024 * 1024
 TAIL_BYTES = 2048
-PLAYER_STOPPED = "player stopped"           # the player's log's last line at a clean end (control.player)
+PLAYER_STOPPED = "player stopped"           # the player's line at a clean end, once its loop is over (control.player)
 PLAYER_STARTED = "player started"           # ... its line once it serves (before it takes a plan: control.player)
 ANOTHER_PLAYER = "another player is running"  # ... at its refusal to start beside another (control.player.serve)
 BY_HAND = "stopped by hand (lab/STOP): held until `ctl resume`"
@@ -226,17 +230,12 @@ def decide_viewer(code: int | None, child: Child, now: float) -> Decision:
 
 
 def stopped_cleanly(log_tail: str) -> bool:
-    """Whether a player's log (its last lines: `tail`) ends "player stopped": its end was clean, its own `finally`
-    having let go of what its plans held."""
-    lines = (log_tail or "").rstrip().splitlines()
-    return bool(lines) and lines[-1].rstrip().endswith(PLAYER_STOPPED)
-
-
-def none_served_since_a_clean_end(log_tail: str) -> bool:
-    """Whether a player's log (its last lines: `tail`) shows nothing held by a player now: its last "player stopped"
-    (a clean end, `stopped_cleanly`) with no "player started" after it, only refusals to start since if anything (a
-    player that never served took no plan: `unclean_end`'s `served`). A log with no "player stopped" in it says
-    nothing of the kind."""
+    """Whether a player's log (its last lines: `tail`) says its end was clean: a "player stopped" with no "player
+    started" after it, whatever else came after it. The player logs that line once its loop is over (control.player
+    _serve: each plan's keys let go of by its own `finally`, and none taken after it), and lines can follow it from
+    the process still ending: its `finally`'s ("couldn't remove player.json: ..." while another process reads that
+    file), a watchdog's past its 30 s join, its leash's as the agent goes. A "player started" after it is another
+    player's, which served; a log with no "player stopped" in it says nothing of the kind."""
     for line in reversed((log_tail or "").rstrip().splitlines()):
         if PLAYER_STARTED in line:
             return False
@@ -245,12 +244,21 @@ def none_served_since_a_clean_end(log_tail: str) -> bool:
     return False
 
 
+def none_served_since_a_clean_end(log_tail: str) -> bool:
+    """Whether a player's log (its last lines: `tail`) shows nothing held by a player now: its last "player stopped"
+    (a clean end) with no "player started" after it, only refusals to start since if anything (a player that never
+    served took no plan: `unclean_end`'s `served`), `stopped_cleanly`'s rule. A log with no "player stopped" in it
+    says nothing of the kind."""
+    return stopped_cleanly(log_tail)
+
+
 def unclean_end(code: int | None, killed: bool, log_tail: str, served: bool = True) -> bool:
     """Whether a player's end was unclean, its keys maybe held (they're let go of then): killed (its Job terminated by
-    the Keeper), an exit code other than 0, or its log's last line not "player stopped" (`stopped_cleanly`). A clean
-    end (lab/STOP, `clear-alarm` after a Truth Booth) let go of what its plans held in the player's own `finally`; and a
-    player that never served (`served` False: its log since it started has no "player started", as when it refused to
-    start with the Lie Detector's alarm up or beside another player) took no plan, so nothing held is its own."""
+    the Keeper), an exit code other than 0, or no "player stopped" in its log after its "player started"
+    (`stopped_cleanly`: lines after that one are no matter). A clean end (lab/STOP, `clear-alarm` after a Truth Booth)
+    let go of what its plans held in the player's own `finally`; and a player that never served (`served` False: its
+    log since it started has no "player started", as when it refused to start with the Lie Detector's alarm up or
+    beside another player) took no plan, so nothing held is its own."""
     if not served:
         return False
     return killed or code != 0 or not stopped_cleanly(log_tail)
@@ -406,15 +414,15 @@ class Keeper:
         self.character_id, self.log, self.page, self.hard_stop = character_id, log, page, hard_stop
         self.heard_at, self.spawn, self.release, self.python = heard_at, spawn, release, python
         self.clock, self.sleep = clock, sleep
-        self.wrote_stop = False  # lab/STOP the Keeper's own (`_touch_stop`), not by hand, until it deletes it
         self.changed = False     # a child started or ended at the last tick (the marker's children written)
         self._stop_known = stop_time() if stop_known is AS_MADE else stop_known  # lab/STOP's time as the Keeper knows
-        # it (None: none): the one there as the agent took its mutex, then its own touches'; a STOP with another time
-        # is by hand (`_stop_by_hand`), one touched while the agent started among them
+        # it (None: none): the one there as the agent took its mutex, then its own touches' (`_touch_stop`) and the one
+        # `ctl resume` lifted; a STOP with another time is by hand (`_stop_by_hand`: that time alone decides), one
+        # touched while the agent started among them
         self._requests: list[tuple[str, str, str, int | None]] = []  # (kind, name, why, lab/STOP's time as asked)
         self._lock = threading.Lock()  # (the requests)
         self._stop_lock = threading.RLock()  # (lab/STOP's touch, move and delete by the Keeper, from any thread, and
-        # what it knows of it: _stop_known, wrote_stop, _holds)
+        # what it knows of it: _stop_known, _holds)
         self._holds = 0  # holds asked (`hold_player`) that no tick has applied yet: no player is started meanwhile
         self._self_handle: int | None = None  # this process's handle, inheritable (the player's leash), made once
 
@@ -450,7 +458,8 @@ class Keeper:
         (`_unhold`): the player with the lab/STOP there as it was asked lifted, `seen` its time then (Agent._resume
         reads it as `ctl resume` comes, before the controller's resume; not given: read now, on the asking thread).
         One touched after it, before that tick or after, holds the player again by hand and tells the controller; one
-        a hold is still stopping is started again at its end."""
+        a hold is still stopping is started again at its end; one not held (running, ended and not seen yet by that
+        tick, or in its backoff) is restarted by its policy, that STOP lifted all the same."""
         with self._stop_lock:
             if seen is AS_ASKED:
                 seen = stop_time()
@@ -600,9 +609,9 @@ class Keeper:
 
     def _player_ended(self, child: Child, code: int, now: float) -> Decision:
         """The player's end: stopped by hand if a lab/STOP the Keeper didn't write is there (`_stop_by_hand`: whatever
-        its log's last line, as the STOP asked; the controller told: HardStop); its keys let go of if it ended
-        uncleanly; then its policy (decide_player), on its log's and console's lines since it started (another player's
-        mutex for one that never served alone: `_served`)."""
+        its log says, as the STOP asked; the controller told: HardStop); its keys let go of if it ended uncleanly
+        (`unclean_end`); then its policy (decide_player), on its log's and console's lines since it started (another
+        player's mutex for one that never served alone: `_served`)."""
         log_tail, served = self._log_tail(child), self._served(child)
         by_hand = self._stop_by_hand()
         self._player_keys(child, code, log_tail, served)
@@ -739,26 +748,34 @@ class Keeper:
     def _unhold(self, child: Child, why: str, now: float, seen: int | None = None) -> None:
         """A child held or given up started now (`unhold`, `ctl resume`: the player with the lab/STOP there as it was
         asked lifted, `seen` its time then, a STOP by hand among them; one touched since by someone holds it by hand
-        again, the controller told), its restarts and its episode's page forgotten; one a hold is still stopping (the
-        hard stop's, a restart's held by hand) started again at its end instead, the lab/STOP there now taken as the
-        Keeper's own if it's that one or the Keeper's (its end's start deletes it), else (touched since by someone)
-        held by hand at its end, the controller told now."""
-        if child.proc is not None:
-            if child.holding is not None:
-                with self._stop_lock:
-                    there = stop_time()
-                    by_hand = there is not None and there not in (self._stop_known, seen)
-                    if not by_hand:
-                        self._stop_known, self.wrote_stop = there, there is not None
-                if by_hand:  # (someone's stop again since `ctl resume` was asked: it stands)
-                    self.log(f"agent: {child.spec.name} not started again ({why}): {BY_HAND}")
-                    child.holding, child.asked = BY_HAND, None
-                    self._tell_hard_stop()
-                    return
-                self.log(f"agent: {child.spec.name} started again once it's stopped: {why}")
-                child.holding, child.asked = None, why
-            return
-        if child.state not in (HELD, GIVEN_UP, DOWN):
+        again, the controller told), its restarts and its episode's page forgotten. A player that isn't started now
+        (still stopping for a hold, the hard stop's or a restart's held by hand; or not held: running, ended and not
+        seen yet by this tick, which looks at it next, or waiting out its backoff) has the lab/STOP there now taken as
+        the Keeper's own all the same if it's that one or the Keeper's, so the start its end or its backoff leads to
+        deletes it: one stopping for a hold is started again at its end, one not held restarted by its policy, neither
+        held by hand nor told as a hard stop for the STOP lifted. One touched since by someone stands: the player held
+        by hand at its end or at the next tick's look while it's down, the controller told (at once, for one stopping
+        for a hold)."""
+        if child.proc is not None or child.state not in (HELD, GIVEN_UP, DOWN):  # (not started now)
+            if child.spec.name != PLAYER:
+                return
+            with self._stop_lock:
+                there = stop_time()
+                by_hand = there is not None and there not in (self._stop_known, seen)
+                lifted = not by_hand and there is not None and there != self._stop_known
+                if not by_hand:
+                    self._stop_known = there
+            if child.holding is None:  # (its end or its backoff restarts it by its policy)
+                if lifted:
+                    self.log(f"agent: {child.spec.name}: lab/STOP lifted ({why}): it's restarted by its policy")
+                return
+            if by_hand:  # (someone's stop again since `ctl resume` was asked: it stands)
+                self.log(f"agent: {child.spec.name} not started again ({why}): {BY_HAND}")
+                child.holding, child.asked = BY_HAND, None
+                self._tell_hard_stop()
+                return
+            self.log(f"agent: {child.spec.name} started again once it's stopped: {why}")
+            child.holding, child.asked = None, why
             return
         self.log(f"agent: {child.spec.name} started again: {why}")
         child.restarts.clear()
@@ -842,11 +859,10 @@ class Keeper:
             self.log(f"agent: page not sent ({type(e).__name__}: {e}): {title}")
 
     def _stop_asked(self) -> None:
-        """The player asked to stop: lab/STOP first, the Keeper's own (`wrote_stop`, set before it's touched, and the
-        time its touch gave it known), which the player reads inside a plan too (the plan playing cut short at its
-        next key, every key let go) as between plans; then every plan cut unless the Lie Detector's alarm is up
-        (they're her retreat's or the test's then: behavior.guard's rule). A cut that fails is said: the STOP stops the
-        player all the same."""
+        """The player asked to stop: lab/STOP first, the Keeper's own (`_touch_stop`: the time its touch gave it known),
+        which the player reads inside a plan too (the plan playing cut short at its next key, every key let go) as
+        between plans; then every plan cut unless the Lie Detector's alarm is up (they're her retreat's or the test's
+        then: behavior.guard's rule). A cut that fails is said: the STOP stops the player all the same."""
         with self._stop_lock:
             self._touch_stop()
         try:
@@ -856,9 +872,8 @@ class Keeper:
             self.log(f"agent: the player's plans not cut ({type(e).__name__}: {e}): lab/STOP stops it all the same")
 
     def _touch_stop(self) -> None:
-        """lab/STOP touched by the Keeper, its own (`wrote_stop` set first, then the time its touch gave it known), with
-        `_stop_lock` held (the main thread's stop, or `hold_player` on the asking thread)."""
-        self.wrote_stop = True
+        """lab/STOP touched by the Keeper, its own (the time its touch gave it known: `_stop_known`, which alone tells
+        it from one by hand), with `_stop_lock` held (the main thread's stop, or `hold_player` on the asking thread)."""
         paths.STOP.parent.mkdir(parents=True, exist_ok=True)
         paths.STOP.touch()
         self._stop_known = stop_time()
@@ -886,10 +901,10 @@ class Keeper:
             try:
                 paths.STOP.replace(taken)
             except FileNotFoundError:
-                self._stop_known, self.wrote_stop = None, False
+                self._stop_known = None
                 return True
             except OSError as e:
-                self._stop_known, self.wrote_stop = stop_time(), False
+                self._stop_known = stop_time()
                 self.log(f"agent: lab/STOP not deleted ({type(e).__name__}: {e}): the player started stops at once")
                 return True
             try:
@@ -906,7 +921,7 @@ class Keeper:
                 taken.unlink(missing_ok=True)
             except OSError as e:
                 self.log(f"agent: {taken.name} not deleted ({type(e).__name__}: {e})")
-            self._stop_known, self.wrote_stop = None, False
+            self._stop_known = None
             return True
 
     # --- the agent's shutdown (the main thread's, once its loop has ended) -----------------------------------------

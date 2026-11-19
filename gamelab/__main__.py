@@ -173,10 +173,10 @@ def cmd_stop_player(args) -> int:
     """`stop-player`: the key player stopped, its "player stopped" waited for. With no agent running, as ever: lab/STOP,
     which the player reads between plans and inside one. While the agent runs, the hard stop (owner question 73): `ctl
     stop --now` over its control pipe (every plan cut at once, the Lie Detector's alarm up too, she goes nowhere, the
-    player held until `ctl resume`); with no answer in STOP_PLAYER_ASK_S (the agent hung, or its pipe not served yet as
-    it starts), or one that says it wasn't done (not ok: a request this agent doesn't take, one it failed to take, the
-    player not held), it stops the player here as before (agent.ctl.stop_here), lab/STOP touched and every plan cut
-    (the alarm up too), which the agent's Keeper takes as a stop by hand: the player held, its controller told
+    player held until `ctl resume`); with no answer in STOP_PLAYER_ASK_S (the agent hung, its pipe not served yet,
+    failing or another's), or one that says it wasn't done (not ok: a request this agent doesn't take, one it failed
+    to take, the player not held), it stops the player here as before (agent.ctl.stop_here), lab/STOP touched and
+    every plan cut (the alarm up too), which the Keeper takes as a stop by hand: the player held, its controller told
     (HardStop). lab/STOP and the player's log as gamelab.paths has them as it runs (the Keeper's own: one file)."""
     stop, log = paths.STOP, paths.PLAYER_LOG
     stop.parent.mkdir(parents=True, exist_ok=True)
@@ -3084,7 +3084,8 @@ def _ctl_parser(sub) -> None:
     v.add_argument("--now", action="store_true", help="the hard stop: every plan cut at once, she goes nowhere, the "
                                                       "key player held: nothing is sent until `ctl resume`")
     v.add_argument("--quit", action="store_true", help="then the agent's end (after her park; with --now, none)")
-    v.add_argument("--no-wait", action="store_true", help="asked, its reply not waited for")
+    v.add_argument("--no-wait", action="store_true", help="asked, its reply not waited for (with --now, 2 s all the "
+                                                          "same: past them it's done here, as `stop-player` does)")
     v = verbs.add_parser("park", help="she parks now (or once the game is back)")
     v.add_argument("--no-wait", action="store_true", help="asked, its reply not waited for")
     v = verbs.add_parser("guard", help="the guard's mode (lab/settings.toml [guard] mode): off, alert (a push, no "
