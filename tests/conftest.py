@@ -140,6 +140,12 @@ def offline(monkeypatch, tmp_path):
     # Nor the real player's mutex: a served player in a test would refuse to start beside a live one, or beside
     # another test's (a parallel worker's, or one left hung by a test before) (control.player.only_one).
     monkeypatch.setattr(player, "MUTEX", f"Local\\gamelab-player-test-{os.getpid()}-{tmp_path.name}")
+    # ... nor is it what the rolling recording asks before it looks for the Lie Detector itself (control.rolling: its
+    # own looks run while no key player is up): a test's recording looks only when the test says so (its own
+    # `player_up`), never by whether a player runs on the PC; the name it asks is the test's too
+    from gamelab.control import rolling
+    monkeypatch.setattr(rolling, "PLAYER_MUTEX", player.MUTEX)
+    monkeypatch.setattr(rolling, "key_player_up", lambda: True)
     # ... nor the agent's mutex and control pipe (gamelab.winsec): an agent running on the PC isn't seen (the
     # perception service's `ensure` would start nothing beside it), and a test's agent is its own.
     from gamelab import winsec

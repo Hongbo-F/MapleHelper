@@ -15,13 +15,16 @@ import pytest
 from gamelab import window
 from gamelab.__main__ import main
 from gamelab.analysis import recordings
-from gamelab.control import alarm, lie_recorder, rolling
+from gamelab.control import alarm, lie_recorder, player, rolling
 from gamelab.control.rolling import BEFORE, INDEX, SUMMARY, Item, Recorder, Ring
 from gamelab.perception import framecheck
 
 AREA = {"left": 100, "top": 50, "width": 64, "height": 48}
 REAL_OVER, REAL_OVERS, REAL_SHOWS, REAL_DESCRIBE = (window.over, window.overs, window.shows,
                                                    window.describe)  # (before conftest refuses them)
+# The key player's mutex as the recording asks it, the player's own name for it, and the recording's ask (before
+# conftest makes the names a test's own and has a key player up for every test's recording)
+REAL = (rolling.PLAYER_MUTEX, player.MUTEX, rolling.key_player_up)
 
 
 class Clock:
@@ -744,7 +747,10 @@ def test_an_alarm_s_clips_are_kept_to_their_budget(tmp_path, alarm_file):
     rec.close()
 
 
-def test_an_alarm_up_as_it_starts_is_not_saved_but_the_next_one_is(tmp_path, alarm_file):
+def test_an_alarm_up_as_it_starts_of_unknown_age_is_not_saved_but_the_next_one_is(tmp_path, alarm_file):
+    """An alarm with no `at` (how long it has been up isn't known): not saved, as every alarm up as the recording
+    started was until the owner's answer of 2026-11-19. One raised less than CLIP_MAX_S before is saved from then on
+    (test_a_recording_started_with_an_alarm_under_3_minutes_old_keeps_its_cycle_from_then_on)."""
     alarm_file.write_text(json.dumps({"reason": "lie_detector", "time": "2026-10-24 20:00:00"}), encoding="utf-8")
     rec = recorder(tmp_path, folder_wait=0.2)
     run_ticks(rec, 20, poll=True)
@@ -864,3 +870,368 @@ def test_a_saved_part_makes_a_sheet_and_a_video_and_so_does_a_lie_detector_recor
     assert [(t, f.name, label) for t, f, label in rec.frames] == [(0.0, "00000.jpg", "0.00s"), (0.5, "00001.jpg", "0.50s")]
     assert rec.gaps == [(0.25, 0.25, "covered")]
     assert recordings.folder_video(rec, cycle / "video.mp4") == 6
+
+
+# --- the recording's own looks for the Lie Detector: no key player up (the owner's answer 1 of 2026-11-19) ------------
+
+FORMS = ("countdown", "mini-game notice", "mini-game", "quiz warning", "quiz", "truth booth")
+
+
+class Spot:
+    """The spotter as a test has it: the forms showing by the clock (`at(t)`, a set of the spotter's names), its looks
+    counted, of the whole frame (`scores`) and near the forms' places (`near`)."""
+
+    def __init__(self, clock, at):
+        self.clock, self.at, self.whole, self.near_n = clock, at, 0, 0
+
+    def _scores(self) -> dict:
+        shown = self.at(self.clock())
+        return {name: 1.3 if name in shown else 0.4 for name in FORMS}
+
+    def scores(self, frame):
+        self.whole += 1
+        return self._scores()
+
+    def near(self, frame):
+        self.near_n += 1
+        return self._scores()
+
+
+@pytest.fixture
+def as_is(monkeypatch):
+    """The recording's own looks on the tests' small frames as they are (lie_detector.to_template brings a client of
+    another size to 1920x1080: 10 ms a look here; the size's own test is test_service_recorder's)."""
+    from gamelab.perception import lie_detector
+    monkeypatch.setattr(lie_detector, "to_template", lambda frame: frame)
+
+
+def run_looks(rec: Recorder, n: int) -> None:
+    """Moments, each looked at by the recording itself (its looks' thread every LOOK_S: here every moment), polled."""
+    for _ in range(n):
+        rec.tick()
+        rec.look()
+        rec.poll()
+        rec.clock.step(1 / rec.fps)
+
+
+def _notice_then_board(t0: float, board_until: float = 60.0):
+    """The mini-game's notice 40-50 s after t0, its board from 50 s to `board_until`, nothing else."""
+    return lambda t: ({"mini-game notice"} if 40 <= t - t0 < 50 else {"mini-game"} if 50 <= t - t0 < board_until
+                      else set())
+
+
+def _not_told():
+    raise OSError("the player's mutex can't be asked")
+
+
+@pytest.mark.parametrize("player_up", [lambda: False, _not_told], ids=["none up", "not told"])
+def test_with_no_key_player_up_the_recording_keeps_a_clip_of_the_lie_detector_it_sees_and_raises_no_alarm(
+        tmp_path, alarm_file, monkeypatch, as_is, player_up):
+    """No key player up (a hard stop, a crash's backoff, held for the alarm; or the mutex can't be asked): the
+    recording looks for the Lie Detector itself and keeps the cycle's clip, from 2 s before its first sight to 5 s
+    after its test's last sight by its own looks, and its part before in recent/ (no recording of the player's), its
+    record the sight's. It raises no alarm, writes no alarm file and pages nobody; its status says it looks."""
+    for name in ("raise_alarm", "update_alarm", "_write", "page"):
+        monkeypatch.setattr(alarm, name, lambda *a, _n=name, **k: pytest.fail(f"alarm.{_n} called"))
+    clock = Clock()
+    t0 = clock()
+    spot = Spot(clock, _notice_then_board(t0))
+    rec = recorder(tmp_path, clock=clock, spotter=spot, player_up=player_up, shows=lambda px: False)
+    run_looks(rec, 900)  # the notice at 40 s, the board 50-60 s, nothing after; on to 90 s
+    assert rec.flush(30) and not alarm_file.exists()
+    assert rec.looking and rec.status()["looking"] is True
+    rec.write_status()
+    assert "  it looks for the Lie Detector itself: no key player is up" in "\n".join(
+        rolling.status_lines(tmp_path / "recorder"))
+    (clip,) = (tmp_path / "alarm_clips").iterdir()
+    s = summary(clip)
+    assert clip.name.endswith("-lie-detector-mini-game-notice") and s["kind"] == "the alarm's clip"
+    assert s["alarm"]["seen_by"] == rolling.SEEN_BY and s["alarm"]["reason"] == rolling.SIGHTED
+    assert s["alarm"]["form"] == "mini-game notice" and s["alarm"]["at"] == pytest.approx(t0 + 40.0, abs=1e-3)
+    assert s["asked"] == [-2.0, pytest.approx(24.9, abs=1e-3)]  # 2 s before its first sight to 5 s after the board's
+    assert s["own_looks"]["forms"] == ["mini-game", "mini-game notice"] and s["late"] is False
+    assert s["own_looks"]["test_last"] == rolling.day_time(t0 + 59.9) and s["player_recording"] is None
+    (before,) = (tmp_path / "recent").iterdir()  # (no recording of the player's: its part before in recent/)
+    assert before.name.endswith("-lie-detector-mini-game-notice")
+    assert summary(before)["kind"] == "before the Lie Detector"
+    assert summary(before)["alarm_t"] == pytest.approx(40, abs=.6)
+    assert spot.whole > 0 and spot.near_n == 0  # (frames of another size than the game's own: the whole frame)
+    assert any("no key player is up" in m for m in rec.said)
+    assert any("seen by the recording itself" in m for m in rec.said)
+    rec.close()
+    assert len(list((tmp_path / "alarm_clips").iterdir())) == 1
+    assert rolling.read_status(tmp_path / "recorder")["looking"] is False  # (stopped: it looks no more)
+
+
+def test_with_a_key_player_up_the_recording_never_looks_for_the_lie_detector_itself(tmp_path, alarm_file):
+    """A key player up (its watchdog looks, and raises the alarm a clip is made for): the recording's own looks don't
+    run, by the test's `player_up` and by conftest's (a key player up for every test's recording)."""
+    clock = Clock()
+    spot = Spot(clock, lambda t: {"mini-game"})
+    for rec in (recorder(tmp_path / "a", clock=clock, spotter=spot, player_up=lambda: True),
+                recorder(tmp_path / "b", clock=clock, spotter=spot)):  # (conftest's: a key player up)
+        run_looks(rec, 300)
+        assert not rec.looking and rec.status()["looking"] is False
+        assert rec.flush(10) and not rec.clips.exists()
+        rec.write_status()
+        assert "looks for the Lie Detector itself" not in "\n".join(rolling.status_lines(rec.status_path.parent))
+        rec.close()
+    assert spot.whole == spot.near_n == 0
+
+
+def test_a_hard_stop_mid_cycle_the_alarms_clip_goes_on_to_its_tests_end_by_the_recordings_own_looks(tmp_path,
+                                                                                                    alarm_file, as_is):
+    """The player's alarm at 40 s, its recording ended at the hard stop at 50 s ("stopped", its test last seen 10 s
+    in), the player down while the person answers the board to 70 s: the alarm's clip, followed by the recording's own
+    looks from then on, ends 5 s after the board's last sight, not 5 s after the stop's."""
+    clock = Clock()
+    t0, up = clock(), [True]
+    spot = Spot(clock, _notice_then_board(t0, board_until=70.0))
+    rec = recorder(tmp_path, clock=clock, spotter=spot, player_up=lambda: up[0], shows=lambda px: False)
+    run_looks(rec, 400)
+    seen = _alarm_at(rec, alarm_file)  # the player's watchdog: the notice at 40 s
+    player_rec = tmp_path / "lie_detector" / time.strftime(lie_recorder.STAMP, time.localtime(seen + 1))
+    player_rec.mkdir(parents=True)
+    run_looks(rec, 100)  # 50 s: the board, and the hard stop: the player's recording ends as it stops, the player down
+    (player_rec / SUMMARY).write_text(json.dumps({"first_seen_at": seen, "test_last": 10.0, "last_seen": 10.0,
+                                                  "end": "stopped"}), encoding="utf-8")
+    up[0] = False
+    run_looks(rec, 400)  # the board up till 70 s (the person answering it), on to 90 s
+    assert rec.flush(30)
+    (clip,) = (tmp_path / "alarm_clips").iterdir()
+    s = summary(clip)
+    assert s["alarm"]["reason"] == "lie_detector" and "seen_by" not in s["alarm"]
+    assert s["asked"][1] == pytest.approx(34.9, abs=1e-3)  # 5 s after the board's last sight, not after the stop (15)
+    assert s["own_looks"]["test_last"] == rolling.day_time(t0 + 69.9) and s["player_recording"] == str(player_rec)
+    assert (player_rec / BEFORE / SUMMARY).exists()
+    rec.close()
+
+
+def test_a_first_sight_of_the_recordings_own_takes_the_alarm_written_just_before_it_one_clip_a_cycle(
+        tmp_path, alarm_file, as_is):
+    """An alarm written just before the recording's own first sight of its cycle (its next read of the alarm file 10 s
+    away): the sight reads the file first, so the cycle has one clip, the alarm's, followed by its own looks."""
+    clock = Clock()
+    t0 = clock()
+    spot = Spot(clock, lambda t: {"mini-game"} if 40 <= t - t0 < 50 else set())
+    rec = recorder(tmp_path, clock=clock, spotter=spot, player_up=lambda: False, shows=lambda px: False,
+                   folder_wait=0.3)
+    run_looks(rec, 400)
+    rec._next_alarm = clock() + 10  # (its next read of the alarm file 10 s away: the sight's own read finds it)
+    _alarm_at(rec, alarm_file)  # (raised by a player that went: the file alone)
+    run_looks(rec, 200)
+    alarm_file.unlink()  # (cleared: an alarm with no recording of the player's ends so)
+    run_looks(rec, 50)
+    assert rec.flush(30)
+    (clip,) = (tmp_path / "alarm_clips").iterdir()  # one: the alarm's, followed by the recording's own looks
+    assert summary(clip)["alarm"]["reason"] == "lie_detector" and summary(clip)["own_looks"]["first"]
+    assert any("being gathered" in m for m in rec.said)
+    rec.close()
+
+
+def test_a_recording_started_with_an_alarm_under_3_minutes_old_keeps_its_cycle_from_then_on(tmp_path, alarm_file):
+    """The perception service restarted in a cycle (its alarm's `at` 30 s before the recording's start): the clip from
+    the recording's first moment to 5 s after the test's last sight (the player's recording), `late`, with no part
+    before it (the recording holds nothing of before). An alarm CLIP_MAX_S old isn't saved, as before."""
+    clock = Clock()
+    at = clock() - 30.0
+    alarm_file.write_text(json.dumps({"reason": "lie_detector", "time": "2026-11-19 12:00:00",
+                                      "form": "mini-game notice", "at": at}), encoding="utf-8")
+    player_rec = tmp_path / "lie_detector" / time.strftime(lie_recorder.STAMP, time.localtime(at + 1))
+    player_rec.mkdir(parents=True)
+    rec = recorder(tmp_path, clock=clock, shows=lambda px: False)
+    run_ticks(rec, 200, poll=True)  # the cycle going on, 20 s more
+    (player_rec / SUMMARY).write_text(json.dumps({"first_seen_at": at, "test_last": 45.0}), encoding="utf-8")
+    run_ticks(rec, 100, poll=True)
+    assert rec.flush(30)
+    (clip,) = (tmp_path / "alarm_clips").iterdir()
+    s = summary(clip)
+    assert s["late"] is True and s["asked"][1] == 50.0 and s["player_recording"] == str(player_rec)
+    assert lines(clip)[0]["at"] == rolling.clock_time(clock.start)  # from the recording's first moment
+    assert not (tmp_path / "recent").exists() and not (player_rec / BEFORE).exists()  # no part before it
+    assert any("up as the recording started" in m for m in rec.said)
+    rec.close()
+    # ... one up 3 minutes or more is never saved, as before
+    alarm_file.write_text(json.dumps({"reason": "lie_detector", "time": "2026-11-19 12:10:00",
+                                      "form": "mini-game notice", "at": clock() - rolling.CLIP_MAX_S}),
+                          encoding="utf-8")
+    rec = recorder(tmp_path / "two", clock=clock)
+    run_ticks(rec, 300, poll=True)
+    assert rec.flush(10) and not rec.clips.exists()
+    rec.close()
+
+
+def test_an_alarm_up_as_the_recording_starts_whose_cycle_is_over_already_gets_no_clip(tmp_path, alarm_file):
+    """An alarm under 3 minutes old whose cycle the player's recording ended 65 s before the recording's start (the
+    Truth Booth's wait since): no clip, nothing of it held."""
+    clock = Clock()
+    at = clock() - 100.0
+    alarm_file.write_text(json.dumps({"reason": "lie_detector", "time": "2026-11-19 12:00:00",
+                                      "form": "truth booth", "at": at}), encoding="utf-8")  # (the Truth Booth's wait)
+    player_rec = tmp_path / "lie_detector" / time.strftime(lie_recorder.STAMP, time.localtime(at + 1))
+    player_rec.mkdir(parents=True)
+    (player_rec / SUMMARY).write_text(json.dumps({"first_seen_at": at, "test_last": 30.0}), encoding="utf-8")
+    rec = recorder(tmp_path, clock=clock)
+    run_ticks(rec, 50, poll=True)
+    assert rec.flush(10) and not rec.clips.exists() and not rec.pending_clips
+    assert any("nothing of it held" in m for m in rec.said)
+    rec.close()
+    assert not rec.clips.exists()
+
+
+def test_the_recordings_own_looks_take_near_and_the_whole_frame_as_the_players_watchdog_does(tmp_path, monkeypatch):
+    """At the game's own size with its picture in place, `near` around the forms' places, the whole frame at the first
+    look and every lie_detector.WHOLE_EVERY-th; the whole frame for a picture drawn off its place; none with a key
+    player up."""
+    clock = Clock()
+    spot = Spot(clock, lambda t: set())
+    rec = recorder(tmp_path, clock=clock, spotter=spot, player_up=lambda: False)
+    off = []
+    monkeypatch.setattr(framecheck, "anchors_off", lambda frame: bool(off))
+    native = np.zeros((768, 1366, 3), np.uint8)
+
+    def moment():
+        rec.add(Item(clock(), b"x", size=(1366, 768), rgb=True), picture=native)
+        rec.look()
+        clock.step(0.25)
+    for _ in range(17):
+        moment()
+    assert (spot.whole, spot.near_n) == (3, 14)  # the 1st, 9th and 17th of the whole frame (WHOLE_EVERY), near between
+    off.append(True)
+    moment()
+    assert (spot.whole, spot.near_n) == (4, 14)  # its picture drawn off its place: the whole frame
+    rec.player_up = lambda: True
+    moment()
+    assert (spot.whole, spot.near_n) == (4, 14) and not rec.looking  # a key player up: no look
+    rec.close()
+
+
+def test_a_game_wholly_covered_after_its_test_counts_toward_its_clips_end_and_a_minimized_one_doesnt(
+        tmp_path, alarm_file, as_is):
+    """After the board, a game wholly under other windows counts toward the cycle's end, as the player's watchdog
+    counts a covered look: the clip ends 5 s after the board's last sight. A minimized game may have it up behind: the
+    clip goes on, cut short only as the recording stops."""
+    for why, written in (("covered", True), ("minimized", False)):
+        clock = Clock()
+        t0, game = clock(), Game()
+        spot = Spot(clock, lambda t, t0=t0: {"mini-game"} if 40 <= t - t0 < 50 else set())
+        rec = recorder(tmp_path / why, clock=clock, game=game, spotter=spot, player_up=lambda: False,
+                       shows=lambda px: False)
+        run_looks(rec, 500)  # the board 40-50 s
+        game.why = why  # (wholly covered: the player's watchdog counts it toward the end; minimized: up behind?)
+        run_looks(rec, 100)
+        assert rec.flush(30)
+        assert rec.clips.exists() is written
+        if written:
+            (clip,) = rec.clips.iterdir()
+            assert summary(clip)["asked"][1] == pytest.approx(14.9, abs=1e-3)  # 5 s after the board's last sight
+        rec.close()
+        (clip,) = rec.clips.iterdir()
+        assert summary(clip)["cut_short"] is not written  # (minimized: still going as the recording stopped)
+
+
+def test_a_first_sight_the_recording_stops_before_taking_gets_its_clip_cut_short(tmp_path, alarm_file, as_is):
+    """A first sight of the recording's own that no poll took before it stopped: its clip all the same, cut short."""
+    clock = Clock()
+    t0 = clock()
+    spot = Spot(clock, lambda t: {"quiz"} if t - t0 >= 40 else set())
+    rec = recorder(tmp_path, clock=clock, spotter=spot, player_up=lambda: False, shows=lambda px: False)
+    run_looks(rec, 400)
+    rec.tick()
+    rec.look()  # the quiz's first sight, and the recording stops before its next poll
+    rec.close()
+    (clip,) = rec.clips.iterdir()
+    assert summary(clip)["cut_short"] is True and summary(clip)["alarm"]["seen_by"] == rolling.SEEN_BY
+
+
+def test_a_player_started_in_a_cycle_the_recording_follows_gets_a_clip_of_its_alarm_and_the_part_before_its_own(
+        tmp_path, alarm_file, as_is):
+    """A key player started 3 s into a cycle the recording's own looks follow (a backoff's restart, `ctl resume`): its
+    alarm gets a clip of its own beside the sight's (two of one cycle, owner default 6), and each part before goes
+    where it belongs: the sight's to recent/ at once, the alarm's into the player's recording, summed up after the
+    sight's clip was due."""
+    clock = Clock()
+    t0, up = clock(), [False]
+    spot = Spot(clock, _notice_then_board(t0))  # the notice at 40 s, the board 50-60 s
+    rec = recorder(tmp_path, clock=clock, spotter=spot, player_up=lambda: up[0], shows=lambda px: False)
+    run_looks(rec, 430)
+    up[0] = True  # 43 s: a key player up, its watchdog's alarm and recording
+    seen = _alarm_at(rec, alarm_file)
+    player_rec = tmp_path / "lie_detector" / time.strftime(lie_recorder.STAMP, time.localtime(seen + 1))
+    player_rec.mkdir(parents=True)
+    run_looks(rec, 230)  # to 66 s: the sight's clip due at 65 s (its test gone 5 s by its own looks)
+    (player_rec / SUMMARY).write_text(json.dumps({"first_seen_at": seen, "test_last": t0 + 59.9 - seen}),
+                                      encoding="utf-8")
+    run_looks(rec, 140)  # on to 80 s
+    assert rec.flush(30)
+    clips = {summary(c)["alarm"].get("seen_by", "player"): summary(c) for c in rec.clips.iterdir()}
+    assert set(clips) == {rolling.SEEN_BY, "player"}
+    assert clips[rolling.SEEN_BY]["asked"][1] == pytest.approx(24.9, abs=1e-3)
+    assert clips["player"]["player_recording"] == str(player_rec)
+    (before,) = rec.recent.iterdir()
+    assert summary(before)["alarm"]["seen_by"] == rolling.SEEN_BY
+    assert summary(player_rec / BEFORE)["alarm"]["reason"] == "lie_detector"
+    rec.close()
+
+
+def test_the_truth_booth_alone_first_seen_by_the_recording_in_a_stay_already_seen_gets_no_clip(tmp_path, alarm_file,
+                                                                                               as_is):
+    """Its looks begun in the Truth Booth a player's recording knows the stay of (`booth_until`: a hard stop or a crash
+    in the booth after a cycle it recorded): no clip of booth footage, no part before (the user, 2026-11-03: a clip
+    ends 5 s after the board)."""
+    clock = Clock()
+    t0 = clock()
+    known = tmp_path / "lie_detector" / time.strftime(lie_recorder.STAMP, time.localtime(t0 - 100))
+    known.mkdir(parents=True)
+    (known / SUMMARY).write_text(json.dumps({"first_seen_at": t0 - 100, "test_last": 10.0, "booth_until": t0 + 300}),
+                                 encoding="utf-8")
+    spot = Spot(clock, lambda t: {"truth booth"} if 40 <= t - t0 < 70 else set())
+    rec = recorder(tmp_path, clock=clock, spotter=spot, player_up=lambda: False, shows=lambda px: False)
+    run_looks(rec, 900)
+    assert rec.flush(30) and not rec.pending_clips
+    assert not rec.clips.exists() and not rec.recent.exists() and not rec.unknown.exists()
+    assert any("in a stay already seen" in m for m in rec.said)
+    rec.close()
+    assert not rec.clips.exists()
+
+
+def test_the_truth_booth_alone_first_seen_by_the_recording_in_no_stay_seen_has_the_minutes_before_it_saved_at_once(
+        tmp_path, alarm_file, as_is):
+    """No test seen before it, in no stay seen: its cause unknown, as the player's alarm of that cause (the user,
+    2026-11-03: "immediately save a 5min-clip and mark them unknown reason"): what the ring holds written at once to
+    booth_unknown/, no player's recording waited for; its clip as any, no part before. Seen again after it's been off
+    the screen for END_S, it's that stay: no more."""
+    clock = Clock()
+    t0 = clock()
+    spot = Spot(clock, lambda t: {"truth booth"} if 40 <= t - t0 < 70 or 82 <= t - t0 < 95 else set())
+    rec = recorder(tmp_path, clock=clock, spotter=spot, player_up=lambda: False, shows=lambda px: False)
+    run_looks(rec, 405)
+    assert rec.flush(5)  # (written at once: no player's recording waited for, `folder_wait`'s 20 s)
+    (part,) = rec.unknown.iterdir()
+    s = summary(part)
+    assert s["kind"] == "before a Truth Booth of unknown cause" and s["cause"] == lie_recorder.UNKNOWN_CAUSE
+    assert s["alarm"]["seen_by"] == rolling.SEEN_BY and s["player_recording"] is None
+    assert s["alarm_t"] == pytest.approx(40.0, abs=0.6) and not rec.clips.exists()
+    run_looks(rec, 595)  # gone at 70 s, its cycle over at 80; seen again 82-95 s; on to 100 s
+    assert rec.flush(30)
+    (clip,) = rec.clips.iterdir()
+    assert summary(clip)["alarm"]["cause"] == lie_recorder.UNKNOWN_CAUSE
+    assert summary(clip)["asked"][1] == pytest.approx(34.9, abs=1e-3)
+    assert len(list(rec.unknown.iterdir())) == 1 and not rec.recent.exists()
+    assert any("in a stay already seen" in m for m in rec.said)
+    rec.close()
+    assert len(list(rec.clips.iterdir())) == 1
+
+
+def test_the_recordings_look_at_a_key_player_is_the_players_own_mutex(tmp_path):
+    """The recording asks the key player's own mutex (control.player.MUTEX, its name copied: that module isn't
+    imported): held while a player runs (here conftest's name for the test, held by the test), not otherwise."""
+    assert REAL[0] == REAL[1] == "Local\\gamelab-player"
+    key_player_up = REAL[2]
+    assert not key_player_up()  # (conftest's name for the test: no player of its holds it)
+    held = player.only_one(player.MUTEX)  # (a served player's, under the test's name)
+    try:
+        assert held and key_player_up()
+    finally:
+        player._let_go(held)
+    assert not key_player_up()

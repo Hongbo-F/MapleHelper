@@ -116,7 +116,9 @@ class Alerts:
 
 @dataclass(frozen=True)
 class Recording:
-    """[recording]: the perception service's rolling recording (today's `perceive --no-record` turns it off)."""
+    """[recording]: the perception service's rolling recording (today's `perceive --no-record` turns it off). Off,
+    nothing records, the Lie Detector's clips included: they're cut from its frames (control.rolling), the clips of its
+    own looks while no key player is up too."""
     rolling: bool = True
 
 
@@ -448,7 +450,8 @@ _LAYOUT = (
         ("key_check",), ("stat_window",), ("pet_food",), ("guard",), ("park",), ("vitals",), ("backpack",),
     )),
     ("recording", None, (
-        ("rolling", "the perception service's rolling recording (today's perceive --no-record)"),
+        ("rolling", "the perception service's rolling recording; off (perceive --no-record),",
+         "nothing records, the Lie Detector's clips included"),
     )),
     ("checks", None, (
         ("loot", "picking up her drops"),

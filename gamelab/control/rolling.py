@@ -25,6 +25,14 @@ old command, its mutex and its hand-off to the service went in S0). What it keep
     her there that the player didn't see): the 5 minutes before it at once, lossless (PNG), to
     paths.BOOTH_UNKNOWN/<YYYYmmdd-HHMMSS>-truth-booth-unknown-cause (UNKNOWN_KEEP_BYTES kept), for analysis (the user,
     2026-11-03); the cycle's `before/` is that part, not written again; its clip as any;
+  - on the recording's own sight of the Lie Detector while no key player is up to raise the alarm (a hard stop, a
+    crash's backoff, held for the alarm: Recorder.look, the player's spotter 4 times a second; never ALARM.json, no
+    page, nothing sent): its clip as an alarm's, to 5 s after its test's last sight by those looks, and its part before
+    in paths.RECENT (no player's recording to put it in); a first sight of the Truth Booth alone, none in a stay already
+    seen, else as of unknown cause (its part before in paths.BOOTH_UNKNOWN at once); a clip being gathered as they
+    first see its cycle (the player stopped or died in it) goes on until its test is over by them too;
+  - on an alarm up as the recording starts, raised less than CLIP_MAX_S before (its `at`: the service restarted in its
+    cycle): its clip from then on, with no part before it; one older isn't saved;
   - on demand (`python -m gamelab save-recent`, `ask` here): the last N s, to paths.RECENT/<YYYYmmdd-HHMMSS>[-name],
     asked through a file inbox (paths.RECORDER: inbox/<id>.json, taken as <id>.taken, answered in outbox/<id>.json).
 
@@ -55,10 +63,11 @@ DXGI_ERROR_NOT_CURRENTLY_AVAILABLE). One held all the time would leave a hunt's 
 that failed to open falls back to mss for capture.RETRY_S (17 ms looks). mss takes none; its grab costs 2-3 ms more
 CPU (README: The rolling recording).
 
-Imports: numpy, OpenCV, the shared modules, and control.alarm and
-control.lie_recorder (the JPEG settings, the Lie Detector's folders, and pruning a folder of recordings: `recent/`, and
-the Lie Detector's when a part goes into one, `_prune_lie`); zstd from the standard library (Python 3.14's
-compression.zstd; zlib before it).
+Imports: numpy, OpenCV, the shared modules (winsec: whether the key player's mutex is held, `key_player_up`), and
+control.alarm and control.lie_recorder (the JPEG settings, the Lie Detector's folders, and pruning a folder of
+recordings: `recent/`, and the Lie Detector's when a part goes into one, `_prune_lie`); zstd from the standard library
+(Python 3.14's compression.zstd; zlib before it); perception.lie_detector and perception.framecheck only when a clip's
+first frame is looked for or the recording looks for the Lie Detector itself (`_first_shown`, `_scores`).
 """
 
 import ctypes
@@ -73,13 +82,13 @@ import uuid
 from collections import Counter, deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from .. import capture, paths, window
+from .. import capture, paths, window, winsec
 from . import alarm, lie_recorder
 
 try:
@@ -185,6 +194,15 @@ SAVES_WAITING = 4     # saves waiting to be written at most; a request past it i
 ASK_TAKEN_S = 3.0     # save-recent: the recorder takes a request within this (it looks every tick), or isn't running
 ASK_WAIT_S = 180.0    # ... and answers within this (writing 5 minutes of frames takes seconds)
 BEFORE = "before"     # the part in a Lie Detector recording's folder
+# The recording's own looks for the Lie Detector (Recorder.look, its looks' thread: control.recording), while no key
+# player is up to look and raise the alarm a clip is made for: the player's watchdog's interval
+# (control.player.Watchdog's)
+LOOK_S = 0.25
+# The key player's mutex (control.player.MUTEX: that module, the elevated player's, isn't imported here), held while it
+# runs: its watchdog looks for the Lie Detector then (`key_player_up`)
+PLAYER_MUTEX = "Local\\gamelab-player"
+SEEN_BY = "the perception service"  # a clip of the recording's own sight: its record's `seen_by` (no alarm file)
+SIGHTED = "lie_detector (seen by the perception service's recording: no key player up)"  # ... and its `reason`
 INDEX, SUMMARY = "index.jsonl", "summary.json"
 STAMP = lie_recorder.STAMP
 BELOW_NORMAL = 0x4000  # Windows' BELOW_NORMAL_PRIORITY_CLASS
@@ -267,16 +285,79 @@ def share(size: tuple[int, int], boxes) -> float:
     return float(covered.mean())
 
 
+def key_player_up() -> bool:
+    """Whether a key player is up on the PC: its mutex held (winsec.mutex_held, control.player.running's way), its
+    watchdog looking for the Lie Detector. The recording's own looks run while none is (Recorder.look)."""
+    return winsec.mutex_held(PLAYER_MUTEX)
+
+
+@dataclass(slots=True)
+class Cycle:
+    """A Lie Detector cycle as the recording's own looks follow it (Recorder.look), on the moments' clock (time.time's):
+    from its first sight until no form has shown for lie_recorder.END_S, a look with no picture of the game not
+    counting (it may be up behind; a game wholly covered counts, as the player's watchdog counts it); its test (any form
+    but the Truth Booth, as the player's recording has it) last seen at `test_last`. Its clip ends CLIP_TAIL_S after
+    that (after its last sight with no test seen) once the test has been gone lie_recorder.TEST_TAIL_S or the cycle is
+    over (`end`), as the player's recording ends. `booth_first`: its first sight of the Truth Booth (its stay, known to
+    the recording once the cycle is over: Recorder.booth_until)."""
+    first: float
+    form: str
+    last: float
+    forms: set = field(default_factory=set)
+    test_last: float | None = None
+    booth_first: float | None = None
+    gone_since: float | None = None
+    test_gone_since: float | None = None
+    test_over: bool = False
+    over: bool = False
+
+    def look(self, t: float, scores: dict | None, counts: bool) -> None:
+        """A look at `t`: `scores` the spotter's (None: no picture); `counts` whether it counts toward the end."""
+        seen = scores is not None and max(scores.values(), default=0.0) >= 1
+        tested = seen and any(v >= 1 for k, v in scores.items() if k != lie_recorder.TRUTH_BOOTH)
+        if seen:
+            self.last, self.gone_since = t, None
+            self.forms |= {k for k, v in scores.items() if v >= 1}
+            if self.booth_first is None and scores.get(lie_recorder.TRUTH_BOOTH, 0.0) >= 1:
+                self.booth_first = t
+        elif not counts:
+            self.gone_since = None
+        elif self.gone_since is None:
+            self.gone_since = t
+        if tested:
+            self.test_last, self.test_gone_since = t, None
+        elif not counts:
+            self.test_gone_since = None
+        elif self.test_gone_since is None:
+            self.test_gone_since = t
+        if self.test_last is not None and self.test_gone_since is not None and \
+                t - self.test_gone_since >= lie_recorder.TEST_TAIL_S:
+            self.test_over = True
+        if self.gone_since is not None and t - self.gone_since >= lie_recorder.END_S:
+            self.over = True
+
+    def end(self) -> float | None:
+        """When its clip ends (time.time's clock), or None while that can't be told."""
+        if not (self.over or self.test_over):
+            return None
+        return (self.test_last if self.test_last is not None else self.last) + CLIP_TAIL_S
+
+
 @dataclass(slots=True)
 class Clip:
     """An alarm's saves being gathered: the alarm (ALARM.json's), when it was seen (time.time's clock), its clip's
     moments held so far, from CLIP_BEFORE_S before it (Recorder.check_alarm, then each tick's), and what the ring held
-    as the alarm was seen, for the part before it; and the player's recording of its cycle, once found (`cycle_end`)."""
+    as the alarm was seen, for the part before it; and the player's recording of its cycle, once found (`cycle_end`).
+    `sighted`: the recording's own sight's (no alarm: its record SIGHTED's); `late`: an alarm up as the recorder started
+    (from then on, no part before); `cycle`: the cycle the recording's own looks followed with it (Cycle)."""
     info: dict
     seen: float
     items: list[Item]
     before: list[Item]
     folder: Path | None = None
+    sighted: bool = False
+    late: bool = False
+    cycle: Cycle | None = None
 
 
 class Ring:
@@ -499,7 +580,10 @@ class Recorder:
     perception service's frames: from another thread than the ticks'). `encoders`: threads a save is encoded on (ENCODERS; or what it says at each save);
     `cpu`: the recording's CPU so far, s (by default the process's: its status's share of a core); `source`: where its
     frames come from, as the status says it; `extra`: more for the status (the service's counts); `apart`: its saves
-    written in a process of their own (write_part_apart: the perception service's)."""
+    written in a process of their own (write_part_apart: the perception service's). `look` is its own look for the Lie
+    Detector while no key player is up (control.recording's looks' thread calls it): `spotter`, what it looks with
+    (None: perception.lie_detector's, made at its first look), and `player_up`, whether a key player is up (None:
+    key_player_up); tests pass fakes."""
 
     def __init__(self, game, grab: Callable[[dict], np.ndarray], ring: Ring | None = None, *,
                  box: Path | None = None, lie_root: Path | None = None, recent: Path | None = None,
@@ -511,7 +595,8 @@ class Recorder:
                  encoders: int | Callable[[], int] = ENCODERS,
                  cpu: Callable[[], float] = time.process_time, source: str = "its own grabs (mss)",
                  extra: Callable[[], dict] | None = None, writer_priority: int = WRITER_PRIORITY,
-                 apart: bool = False, shows: Callable[[np.ndarray], bool] | None = None):
+                 apart: bool = False, shows: Callable[[np.ndarray], bool] | None = None,
+                 spotter=None, player_up: Callable[[], bool] | None = None):
         self.game, self.grab, self.ring = game, grab, ring or Ring()
         box = Path(box or paths.RECORDER)
         self.inbox, self.outbox, self.status_path = box / "inbox", box / "outbox", box / "status.json"
@@ -533,7 +618,25 @@ class Recorder:
         self.part_covered = 0  # frames kept with another program's window over part of the game (Item.over)
         self.failures = 0
         self.saves, self.last_save = 0, None
-        self.alarm_handled = (alarm.alarm_info() or {}).get("time")  # an alarm up as it starts isn't saved
+        # An alarm up as it starts isn't saved, unless raised less than CLIP_MAX_S before (its `at`): its cycle may be
+        # going on (this service restarted in it), so its clip is kept from now on (`late`: no part before it).
+        up = alarm.alarm_info() or {}
+        at = up.get("at")
+        self.late_alarm = up.get("time") if isinstance(at, (int, float)) and 0 <= self.clock() - at < CLIP_MAX_S \
+            else None
+        self.alarm_handled = None if self.late_alarm is not None else up.get("time")
+        # The recording's own looks for the Lie Detector (`look`): the spotter (None: perception.lie_detector's, made at
+        # the first look), whether a key player is up (None: key_player_up, asked at each look), the newest moment kept
+        # (`add`: its time, its picture or None, RGB or not, a gap's why), the cycle they follow and its first sight not
+        # taken yet (check_sighting), whether they run now, their count since they began and the last moment looked at;
+        # and the end of the Truth Booth stay they saw last (BOOTH_UNREAD_S after their first sight of it: its clock
+        # isn't read), set as its cycle ends: a first sight of the Truth Booth alone before it is that stay's.
+        self.spotter, self.player_up = spotter, player_up
+        self.newest: tuple | None = None
+        self.cycle: Cycle | None = None
+        self._sighted: Cycle | None = None
+        self.looking, self._look_n, self._looked = False, 0, None
+        self.booth_until: float | None = None
         self._next_alarm = self._next_status = self.started
         self._next_log = self.started + LOG_EVERY_S
         self._costs: list[float] = []  # s a frame (look, grab, look, encode) since the last status
@@ -584,17 +687,20 @@ class Recorder:
             except Exception as e:
                 item = Item(t, None, "not encoded")
                 self._say(f"recorder: a frame wasn't encoded ({type(e).__name__}: {e})")
-        self.add(item, cost=cost)
+        self.add(item, cost=cost, picture=frame)
         return item
 
-    def add(self, item: Item, after: Item | None = None, cost: float | None = None, detail: str = "") -> bool:
+    def add(self, item: Item, after: Item | None = None, cost: float | None = None, detail: str = "",
+            picture: np.ndarray | None = None) -> bool:
         """A moment into the ring and the clips being gathered, counted (`tick`'s, or the perception service's: from
         another thread). `after`: a difference's frame before it, which must be the ring's newest (False, not added, if
         a moment came between: a whole frame is kept instead); `cost`: s it took, for the status; `detail`: a gap's
-        window over the game, for the log (else the last check's: GameWindow.detail)."""
+        window over the game, for the log (else the last check's: GameWindow.detail); `picture`: a frame's pixels as
+        taken (RGB if `item.rgb`, else BGR or BGRA), kept as the newest for the recording's own looks (`look`)."""
         with self._lock:
             if not self.ring.add(item, after):
                 return False
+            self.newest = (item.t, picture if item.data is not None else None, item.rgb, item.why)
             for clip in self.pending_clips:  # (held there too: the ring may lose them, its cap, before the clip's end)
                 clip.items.append(item)
             self.counts[item.why or "frame"] += 1
@@ -623,14 +729,15 @@ class Recorder:
     # --- between moments ---
 
     def poll(self) -> None:
-        """Between ticks: a request in the inbox (every tick), a new Lie Detector alarm (every ALARM_POLL_S), an alarm's
-        clip whose last moment is past (every tick), the status file (every STATUS_S) and the log's line (every
-        LOG_EVERY_S)."""
+        """Between ticks: a request in the inbox (every tick), a new Lie Detector alarm (every ALARM_POLL_S), a cycle
+        first seen by the recording's own looks (every tick: check_sighting), an alarm's clip whose last moment is past
+        (every tick), the status file (every STATUS_S) and the log's line (every LOG_EVERY_S)."""
         self.read_inbox()
         now = self.clock()
         if now >= self._next_alarm:
             self._next_alarm = now + ALARM_POLL_S
             self.check_alarm()
+        self.check_sighting()
         self.check_clips(now)
         if now >= self._next_status:
             self._next_status = now + STATUS_S
@@ -644,26 +751,30 @@ class Recorder:
         BEFORE_TAIL_S, goes to the player's recording of it as `before/`, and its clip to `clips`; both are written once
         the clip's last moment is past (check_clips), so nothing heavy runs beside the grabs while the Lie Detector is
         up (the user, 2026-10-25). The Truth Booth with no test seen before it (its `cause`: there's no test to answer
-        then) has what the ring holds written at once instead of `before/` (`_save_unknown`)."""
+        then) has what the ring holds written at once instead of `before/` (`_save_unknown`). An alarm up as the
+        recording started, raised less than CLIP_MAX_S before (`late_alarm`: this service restarted in its cycle), has
+        its clip kept from now on, with no part before it (the recording holds nothing of before)."""
         info = alarm.alarm_info()
         key = None if info is None else info.get("time")
         if key is None or key == self.alarm_handled:  # (none, or one read as it was written: looked at again soon)
             return
         self.alarm_handled = key
+        seen_as = f", {info['form']}" if info.get("form") else ""
+        if key == self.late_alarm:  # (up as it started, raised less than CLIP_MAX_S before: from now on)
+            self.late_alarm = None
+            at = info.get("at")
+            seen = float(at) if isinstance(at, (int, float)) else self.started  # (its `at`; none now: the start)
+            self._gather(info, seen, before=False, late=True, folder=self.cycle_folder(seen))
+            self._say(f"recorder: Lie Detector alarm ({info.get('reason', '?')}{seen_as}, {key}) up as the recording "
+                      f"started, {self.clock() - seen:.0f} s ago: its clip from now on to {CLIP_TAIL_S:g} s after its "
+                      f"test's last sight, in {self.clips}; no part before it (the recording holds none of it)")
+            return
         try:
             seen = alarm.ALARM.stat().st_mtime
         except OSError:
             seen = self.clock()
-        # The moments are held from now on (`add` adds each to the clip, the lock keeping out a moment between), the
-        # ring's from CLIP_BEFORE_S before the alarm first (from a whole frame), and all it holds now for the part
-        # before: the ring may lose them, its cap, before the clip's end.
-        with self._lock:
-            snapshot = self.ring.last(self.ring.seconds)
-            first = next((i for i, it in enumerate(snapshot) if it.t > seen - CLIP_LOOK_BACK_S - CLIP_BEFORE_S),
-                         len(snapshot))
-            clip = Clip(info, seen, from_key(snapshot, first), snapshot)
-            self.pending_clips.append(clip)
-        seen_as = f", {info['form']}" if info.get("form") else ""
+        clip = self._gather(info, seen)
+        snapshot = clip.before
         if info.get("cause") == lie_recorder.UNKNOWN_CAUSE:
             self.jobs.put(lambda clip=clip: self._save_unknown(clip))
             self._say(f"recorder: Lie Detector alarm ({info.get('reason', '?')}{seen_as}, {key}) with no test seen "
@@ -674,6 +785,139 @@ class Recorder:
                   f"{len(snapshot) / self.fps:.0f} s before it with the player's recording of it, and its own clip "
                   f"from {CLIP_BEFORE_S:g} s before its first frame to {CLIP_TAIL_S:g} s after its test's last sight "
                   f"in {self.clips}, once the test is over")
+
+    def _gather(self, info: dict, seen: float, before: bool = True, **flags) -> Clip:
+        """A clip gathered from now on: the moments are held from now on (`add` adds each to the clip, the lock keeping
+        out a moment between), the ring's from CLIP_BEFORE_S before `seen` first (from a whole frame, and
+        CLIP_LOOK_BACK_S more for its first frame showing the Lie Detector), and all it holds now for the part before
+        (none: `before` False): the ring may lose them, its cap, before the clip's end."""
+        with self._lock:
+            snapshot = self.ring.last(self.ring.seconds)
+            first = next((i for i, it in enumerate(snapshot) if it.t > seen - CLIP_LOOK_BACK_S - CLIP_BEFORE_S),
+                         len(snapshot))
+            clip = Clip(info, seen, from_key(snapshot, first), snapshot if before else [], **flags)
+            self.pending_clips.append(clip)
+        return clip
+
+    def check_sighting(self) -> None:
+        """A cycle's first sight by the recording's own looks (`look`), not taken yet: the alarm file read first
+        (check_alarm: an alarm the player raised just before it is that cycle's); then the cycle follows the newest
+        clip being gathered (an alarm's: a hard stop mid-cycle, a player that died in it: its end the later of the
+        two), or, with none, it gets a clip of its own from its first sight, as an alarm's, its record the sight's
+        (SIGHTED, `seen_by`): never the alarm file, no page, nothing sent. One clip a cycle. A first sight of the Truth
+        Booth alone (no test seen in its cycle yet) gets none in a stay already seen (`stay_until`); else its cause is
+        unknown (lie_recorder.UNKNOWN_CAUSE: no test seen before it), and the 5 minutes before it are written at once
+        (`_save_unknown`), as for the player's alarm of that cause."""
+        with self._lock:  # (the looks' thread adds to the cycle under the lock)
+            cycle, self._sighted = self._sighted, None
+            booth = cycle is not None and cycle.test_last is None
+            forms = None if cycle is None else sorted(cycle.forms)
+        if cycle is None:
+            return
+        self.check_alarm()
+        with self._lock:
+            clip = self.pending_clips[-1] if self.pending_clips else None
+            if clip is not None:
+                clip.cycle = cycle
+        if clip is not None:
+            self._say(f"recorder: the Lie Detector seen by the recording itself ({cycle.form}), the clip of "
+                      f"{clip.info.get('form') or 'the Lie Detector'} ({clip.info.get('time')}) being gathered: it "
+                      f"goes on until its test is over by the recording's own looks too")
+            return
+        info = {"reason": SIGHTED, "time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(cycle.first)),
+                "at": round(cycle.first, 3), "form": cycle.form, "forms": forms, "seen_by": SEEN_BY}
+        if booth:
+            until = self.stay_until()
+            if until is not None and cycle.first <= until + lie_recorder.BOOTH_SLACK_S:
+                self._say(f"recorder: the Truth Booth seen by the recording itself, in a stay already seen (till "
+                          f"{day_time(until)}): no clip of its own")
+                return
+            info["cause"] = lie_recorder.UNKNOWN_CAUSE
+        clip = self._gather(info, cycle.first, sighted=True, cycle=cycle)
+        held = len(clip.before) / self.fps  # (read before its save is queued: the saver lets go of the part)
+        if booth:
+            self.jobs.put(lambda clip=clip: self._save_unknown(clip))
+            self._say(f"recorder: the Truth Booth seen by the recording itself with no test seen before it, its cause "
+                      f"unknown (no key player up, no alarm): saving the {held:.0f} s before it now in "
+                      f"{self.unknown}, and its own clip in {self.clips} once it's over; nothing sent")
+            return
+        self._say(f"recorder: the Lie Detector seen by the recording itself ({cycle.form}; no key player up, no "
+                  f"alarm): its clip from {CLIP_BEFORE_S:g} s before its first frame to {CLIP_TAIL_S:g} s after its "
+                  f"test's last sight in {self.clips}, and the {held:.0f} s before it, once its test is over by its "
+                  f"own looks; no alarm raised, nothing sent")
+
+    def stay_until(self) -> float | None:
+        """The end of the newest Truth Booth stay known (time.time's clock): the player's recordings' (lie_recorder.
+        last_booth_until: its clock read, or BOOTH_UNREAD_S after its first sight) or the recording's own looks'
+        (`booth_until`), the later; None if neither knows one."""
+        try:
+            theirs = lie_recorder.last_booth_until(self.lie_root)
+        except Exception:  # (their folder unreadable: none known)
+            theirs = None
+        known = [t for t in (theirs, self.booth_until) if t is not None]
+        return max(known) if known else None
+
+    def look(self) -> None:
+        """One of the recording's own looks for the Lie Detector (control.recording's looks' thread, every LOOK_S; the
+        tests' calls), for its clips alone: only while no key player is up (`player_up`, by default key_player_up: its
+        watchdog looks then, and raises the alarm a clip is made for) or a cycle they follow goes on; on the newest
+        moment kept (`add`) when it's newer than the last looked at: the spotter's `near` around the forms' places, its
+        whole frame (`scores`) at the first look since they began, every WHOLE_EVERY-th, and on a picture of another
+        size or drawn off its place (the player's watchdog's rule, but not every look in a cycle). Its sights go into
+        `cycle`; a cycle's first sight is taken by the next poll (check_sighting). It raises no alarm, pages nobody and
+        sends nothing."""
+        going = self.cycle is not None and not self.cycle.over
+        try:
+            up = not going and bool((self.player_up or key_player_up)())
+        except Exception:  # (its mutex can't be asked: looked, as with none up)
+            up = False
+        if up:
+            if self.looking:
+                self.looking = False
+                self._say("recorder: a key player is up: its watchdog looks for the Lie Detector (the recording's own "
+                          "looks stop)")
+            return
+        if not self.looking:
+            self.looking, self._look_n = True, 0
+            self._say(f"recorder: no key player is up: the recording looks for the Lie Detector itself, "
+                      f"{1 / LOOK_S:g} times a second, for its clips alone (no alarm raised, nothing sent)")
+        newest = self.newest
+        if newest is None or newest[0] == self._looked:
+            return
+        t, px, rgb, why = newest
+        self._looked = t
+        scores = None
+        if px is not None:
+            try:
+                scores = self._scores(px, rgb)
+            except Exception as e:  # (a picture the spotter can't take: none looked at, as the watchdog's)
+                self._say(f"recorder: a look for the Lie Detector failed ({type(e).__name__}: {e})")
+        seen = scores is not None and max(scores.values(), default=0.0) >= 1
+        with self._lock:
+            c = self.cycle
+            if seen and (c is None or c.over):
+                c = self.cycle = self._sighted = Cycle(first=t, form=max(scores, key=scores.get), last=t)
+            if c is not None and not c.over:
+                c.look(t, scores, px is not None and scores is not None or why == "covered")
+                if c.over and c.booth_first is not None:  # (its Truth Booth's stay, known from now on)
+                    self.booth_until = max(self.booth_until or 0.0, c.booth_first + lie_recorder.BOOTH_UNREAD_S)
+
+    def _scores(self, px: np.ndarray, rgb: bool) -> dict[str, float]:
+        """The spotter's scores of a picture (`look`), brought to its size (lie_detector.to_template)."""
+        from ..perception import framecheck, lie_detector
+        frame = px if rgb else cv2.cvtColor(px, cv2.COLOR_BGRA2RGB if px.shape[2] == 4 else cv2.COLOR_BGR2RGB)
+        frame = lie_detector.to_template(frame)
+        if self.spotter is None:
+            self.spotter = lie_detector.LieDetectorSpotter()
+        self._look_n += 1
+        every = lie_detector.WHOLE_EVERY
+        whole = self._look_n % every == 1 % every or (frame.shape[1], frame.shape[0]) != lie_detector.NATIVE_FRAME
+        if not whole:
+            try:
+                whole = bool(framecheck.anchors_off(frame))
+            except Exception:
+                whole = True
+        return self.spotter.scores(frame) if whole else self.spotter.near(frame)
 
     def check_clips(self, now: float, cut_short: bool = False) -> None:
         """Each alarm whose cycle is over (`cycle_end`; `cut_short`: all, as the recorder stops): its clip, the moments
@@ -687,21 +931,39 @@ class Recorder:
                     due.append((clip, end))
         for clip, end in due:
             items = [it for it in clip.items if it.t <= end]
+            if clip.late and not items:  # (its cycle over before the recording held a moment of it)
+                self._say(f"recorder: the alarm up as the recording started ({clip.info.get('time')}) is over: "
+                          f"nothing of it held, no clip")
+                continue
             self.jobs.put(lambda clip=clip, items=items, end=end: self._save_clip(clip, items, cut_short, end))
-            if clip.info.get("cause") != lie_recorder.UNKNOWN_CAUSE:  # (its part before written as it came)
+            # (its part before written as it came: the Truth Booth of unknown cause's at once; a late one has none)
+            if clip.info.get("cause") != lie_recorder.UNKNOWN_CAUSE and not clip.late:
                 self.jobs.put(lambda clip=clip: self._save_before(clip))
 
     def cycle_end(self, clip: Clip, now: float) -> float | None:
-        """When an alarm's clip ends (time.time's clock), or None while that can't be told yet: once the player's
-        recording of the cycle is summed up (the Lie Detector gone for lie_recorder.END_S, or its test for
-        lie_recorder.TEST_TAIL_S), CLIP_TAIL_S after its test's last sight (`test_last`; its last sight of any form in
-        a recording of before 2026-11-03), from its first sight (`first_seen_at`; its folder's name before); while
-        it's going, not yet. With no recording of the player's for it within `folder_wait` (the
-        player not running, `watch --lie-detector` raised the alarm), when the alarm is cleared. CLIP_MAX_S after the
-        alarm at the most."""
+        """When an alarm's clip ends (time.time's clock), or None while that can't be told yet: by the player's
+        recording (`_player_end`) and, for a cycle the recording's own looks followed (`clip.cycle`, Cycle.end: no key
+        player up), by those: a clip of their own sight (`sighted`) by them alone; an alarm's whose test they saw at the
+        later of the two (the player stopped mid-cycle, the test still up). CLIP_MAX_S after the alarm (the sight) at
+        the most."""
         most = clip.seen + CLIP_MAX_S
         if now >= most:
             return most
+        own = None if clip.cycle is None else clip.cycle.end()
+        if clip.sighted:
+            return None if own is None else min(own, most)
+        end = self._player_end(clip, now, most)
+        if clip.cycle is None or clip.cycle.test_last is None:
+            return end
+        return None if end is None or own is None else min(max(end, own), most)
+
+    def _player_end(self, clip: Clip, now: float, most: float) -> float | None:
+        """When an alarm's clip ends by the player's recording of the cycle, or None while that can't be told yet: once
+        it's summed up (the Lie Detector gone for lie_recorder.END_S, or its test for lie_recorder.TEST_TAIL_S),
+        CLIP_TAIL_S after its test's last sight (`test_last`; its last sight of any form in a recording of before
+        2026-11-03), from its first sight (`first_seen_at`; its folder's name before); while it's going, not yet. With
+        no recording of the player's for it within `folder_wait` (the player not running, `watch --lie-detector` raised
+        the alarm), when the alarm is cleared."""
         if clip.folder is None and now <= clip.seen + self.folder_wait + 1.0:  # (looked for while it can come)
             clip.folder = self.cycle_folder(clip.seen)
         if clip.folder is None:
@@ -806,7 +1068,8 @@ class Recorder:
     def _save_before(self, clip: Clip) -> None:
         info, seen, snapshot = clip.info, clip.seen, clip.before
         clip.before = []  # (not held on while the clip runs on: the ring's 5 minutes)
-        folder = self.lie_folder(seen)
+        # (the recording's own sight's: no recording of the player's to wait for, recent/ at once)
+        folder = None if clip.sighted else self.lie_folder(seen)
         since = snapshot[-1].t if snapshot else seen - self.ring.seconds
         items = snapshot + [it for it in clip.items if since < it.t <= seen + BEFORE_TAIL_S]
         if folder is not None:
@@ -820,7 +1083,10 @@ class Recorder:
             "alarm_t": None if not items else round(seen - items[0].t, 3),
             "player_recording": None if folder is None else str(folder)})
         self._saved(dest, summary)
-        if folder is None:
+        if clip.sighted:
+            self._say(f"recorder: the part before the Lie Detector the recording saw itself is in {dest} (no key "
+                      f"player up: no recording of the player's to put it in)")
+        elif folder is None:
             self._say(f"recorder: no recording of the player's began within {self.folder_wait:g} s of the alarm "
                       f"(the player not running?): the part before it is in {dest}")
 
@@ -828,13 +1094,14 @@ class Recorder:
         """The 5 minutes before a Truth Booth of unknown cause (lie_recorder.UNKNOWN_CAUSE: no test seen before it),
         as the ring held them at the alarm, written at once, lossless, to `unknown` (the user, 2026-11-03: "immediately
         save a 5min-clip and mark them unknown reason that led to truth booth for later analysis"), the oldest there
-        going past `unknown_keep`; the player's recording of the cycle named in it (waited for as `lie_folder`)."""
+        going past `unknown_keep`; the player's recording of the cycle named in it (waited for as `lie_folder`; none for
+        the recording's own sight: no player's to wait for)."""
         snapshot, clip.before = clip.before, []  # (not held on while the cycle runs on)
         gone = lie_recorder.prune(self.unknown, self.unknown_keep)
         if gone:
             self._say(f"recorder: deleted the {len(gone)} oldest saves before a Truth Booth of unknown cause to keep "
                       f"the rest under {self.unknown_keep / 1024 ** 3:g} GB")
-        folder = self.lie_folder(clip.seen)
+        folder = None if clip.sighted else self.lie_folder(clip.seen)
         dest = new_folder(self.unknown, UNKNOWN_NAME)
         summary = self._write(dest, snapshot, {
             "kind": "before a Truth Booth of unknown cause", "cause": lie_recorder.UNKNOWN_CAUSE,
@@ -855,12 +1122,18 @@ class Recorder:
         shown = self._first_shown(items, clip.seen)
         start = (clip.seen if shown is None else shown) - CLIP_BEFORE_S
         items = starting_at(items, next((i for i, it in enumerate(items) if it.t > start), len(items)))
+        with self._lock:  # (the cycle the recording's own looks followed with it: their thread adds to it, locked)
+            c = clip.cycle
+            own = None if c is None else {
+                "first": day_time(c.first), "last": day_time(c.last),
+                "test_last": None if c.test_last is None else day_time(c.test_last), "forms": sorted(c.forms)}
         summary = self._write(dest, items, {
             "kind": "the alarm's clip", "alarm": clip.info, "alarm_at": day_time(clip.seen),
             "alarm_t": None if not items else round(clip.seen - items[0].t, 3),
             "first_shown": None if shown is None else day_time(shown),
             "asked": [round(start - clip.seen, 3), after], "cut_short": cut_short,
-            "player_recording": None if clip.folder is None else str(clip.folder)}, png=True)
+            "player_recording": None if clip.folder is None else str(clip.folder), "late": clip.late,
+            "own_looks": own}, png=True)
         self._saved(dest, summary)
 
     def _first_shown(self, items: list[Item], seen: float) -> float | None:
@@ -945,8 +1218,9 @@ class Recorder:
         return True
 
     def close(self, timeout: float = 120.0) -> None:
-        """Write what's queued (a save under way finishes) and the alarms' clips not over yet, cut short; say it
-        stopped in the status file, let the grabber go."""
+        """Write what's queued (a save under way finishes) and the alarms' clips not over yet, cut short (a first sight
+        of the recording's own not taken yet among them); say it stopped in the status file, let the grabber go."""
+        self.check_sighting()  # (a first sight of its own not taken yet: its clip, cut short with the others)
         self.check_clips(self.clock(), cut_short=True)
         self.flush(timeout)
         self._stop.set()
@@ -962,7 +1236,7 @@ class Recorder:
     def status(self, stopped: bool = False) -> dict:
         """What the status file says: whether the game shows, what the ring holds, the rate and cost since the last
         status (frames a second; ms a frame from the first look to the JPEG; the process's CPU a frame, and its share
-        of a core, everything counted), the saves."""
+        of a core, everything counted), the saves, whether it looks for the Lie Detector itself (`looking`)."""
         now = self.clock()
         cpu, wall = self.cpu(), time.monotonic()
         if wall - self._wall >= 1.0 or (stopped and wall > self._wall):  # (else the last's rate)
@@ -981,7 +1255,9 @@ class Recorder:
                 # (what it still has to write)
                 "pending_clips": len(self.pending_clips), "saves_waiting": self.jobs.unfinished_tasks,
                 "max_bytes": self.ring.max_bytes, "seconds": self.ring.seconds, "fps_asked": self.fps,
-                "source": self.source, **(self.extra() if self.extra is not None else {})}
+                # (whether it looks for the Lie Detector itself: no key player up, `look`)
+                "source": self.source, "looking": self.looking and not stopped,
+                **(self.extra() if self.extra is not None else {})}
 
     def write_status(self, stopped: bool = False) -> None:
         """The status file, put in place whole. Windows refuses to replace a file another program has open, as
@@ -1266,6 +1542,9 @@ def status_lines(box: Path | None = None, now: float | None = None) -> list[str]
              f"  kept {st.get('kept_s', 0):g} s of the last {st.get('seconds', SECONDS):g}: {st.get('frames', 0)} "
              f"frames ({st.get('bytes', 0) / 1024 ** 2:.0f} MB of {st.get('max_bytes', MAX_BYTES) / 1024 ** 2:.0f}); "
              f"gaps: {gaps}" + (f"; {st['trimmed']} frames gone early for the memory cap" if st.get("trimmed") else "")]
+    if st.get("looking"):
+        lines.append("  it looks for the Lie Detector itself: no key player is up (for its clips alone: no alarm "
+                     "raised, nothing sent)")
     if st.get("fps") is not None:
         lines.append(f"  {st['fps']:g} frames a second; " + (
             f"{st['ms_a_frame']:g} ms a frame (look, grab, look, JPEG), CPU {st['cpu_ms_a_frame']:g} ms a frame, "

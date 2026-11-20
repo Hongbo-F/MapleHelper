@@ -432,3 +432,44 @@ def test_a_part_written_apart_comes_out_as_written_here_and_if_its_process_fails
     assert again == here and len(said) == 1 and "written apart failed" in said[0]
     assert (tmp_path / "again" / rolling.SUMMARY).exists()
     rec.close()
+
+
+def test_the_recordings_own_looks_see_its_newest_moment_whichever_made_it(tmp_path):
+    """The recording's own looks for the Lie Detector (rolling.Recorder.look, no key player up) take the newest moment
+    kept, the frame loop's (its picture handed over with it: RGB) or its own grab's (BGRA), each brought to the
+    spotter's colours and size (lie_detector.to_template: here 64x48 to 1920x1080)."""
+    shapes = []
+
+    class Shapes:
+        def scores(self, frame):
+            shapes.append(frame.shape)
+            return {"mini-game": 0.2}
+        near = scores
+
+    rec = made(tmp_path, spotter=Shapes(), player_up=lambda: False)
+    assert rec.take()
+    feed(rec, range(1, 2))  # a frame of the frame loop's (RGB)
+    assert rec.recorder.newest[2] is True and rec.recorder.newest[1].shape[2] == 3
+    rec.recorder.look()
+    rec._offered -= recording.OWN_AFTER_S + 0.1
+    rec.tick()  # a moment of its own: the grab (BGRA)
+    assert rec.recorder.newest[2] is False and rec.recorder.newest[1].shape[2] == 4
+    rec.recorder.look()
+    assert shapes == [(1080, 1920, 3)] * 2  # each RGB, brought to the spotter's size (lie_detector.to_template)
+    rec.close()
+
+
+def test_the_recordings_looks_run_on_a_thread_of_their_own_that_ends_with_it(tmp_path):
+    """Its looks' thread (perceive-recording-looks) asks whether a key player is up every rolling.LOOK_S once the
+    recorder is made, and ends with the recording."""
+    asked = []
+    rec = made(tmp_path, player_up=lambda: asked.append(1) or True)  # (a key player up: each look asks, none looks)
+    try:
+        rec.start()
+        deadline = time.monotonic() + 5
+        while len(asked) < 3 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert len(asked) >= 3 and any(t.name == "perceive-recording-looks" and t.is_alive() for t in rec._threads)
+    finally:
+        rec.close()
+    assert not any(t.is_alive() for t in rec._threads)

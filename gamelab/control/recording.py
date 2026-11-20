@@ -38,11 +38,16 @@ have a rolling window copy of things in memory, match fps or fps/2." So:
   written in the service, it shared the frame loop's Python lock, whatever the writers' priority: see WRITER_PRIORITY)
   on WRITERS threads there, WRITERS_HUNTING while a command that hunts is attached; in the service itself only if that
   process fails.
+- Its own looks for the Lie Detector, on a thread of their own at LOOKS_PRIORITY (`_looks`: rolling.Recorder.look,
+  every rolling.LOOK_S): while no key player is up to look and raise the alarm (its mutex not held: a hard stop, a
+  crash's backoff, held for the alarm), the newest moment kept (its picture, handed over with it: `encode`'s and the
+  recorder's own) looked at by the player's spotter, for the Lie Detector's clips alone: no alarm raised, nothing sent.
 - The only recorder on the PC since S0 (`gamelab recorder`, the old one, deleted with its mutex and hand-off): one
   perception service at a time (localization.service.MUTEX), so one recording.
 
 What it can't do that the old recorder did: outlive the service. A service that ends (its watchdog's EXIT_STUCK, a
-crash, a restart) loses the 5 minutes it held; the next starts empty.
+crash, a restart) loses the 5 minutes it held; the next starts empty (it keeps the rest of a Lie Detector cycle whose
+alarm was raised less than rolling.CLIP_MAX_S before it started: rolling.Recorder's `late_alarm`).
 """
 
 import os
@@ -90,6 +95,10 @@ WRITERS_HUNTING = 2   # ... while a command that hunts is attached
 # outside it, 9.0-9.7 frames a second against 13.0-14.3, at the lowest (-2) and at normal (0) alike, 2 runs each
 # alternated (D:/MapleHelper-scratch/pconst/finish/replay: s_p2*, s_p0*): Python's lock, shared with the writers.
 WRITER_PRIORITY = -2
+# The thread of its own looks for the Lie Detector (rolling.Recorder.look, while no key player is up):
+# THREAD_PRIORITY_BELOW_NORMAL, below the frame loop and its ticks, above the writers (a late look only delays a clip's
+# decision: its frames are held meanwhile)
+LOOKS_PRIORITY = -1
 GAP_KINDS = ("offset",)  # a frame the frame loop read but whose picture may not be the window's: not kept
 COVERED = "covered"      # a frame with another program's window over the game (Frame.over): a gap, as the recorder's
 SOURCE = "the perception service's frames"
@@ -201,11 +210,12 @@ class Recording:
         item = Item(t, rolling.pack_diff(full, before) if chained else rolling.pack_whole(full), size=size,
                     key=not chained, rgb=True, seq=seq, run=run, covered=covered, over=tuple(boxes))
         detail = over if covered else ""  # (the window over part of it, for the log)
-        if not rec.add(item, after=last if chained else None, cost=time.perf_counter() - began, detail=detail):
+        if not rec.add(item, after=last if chained else None, cost=time.perf_counter() - began, detail=detail,
+                       picture=full):
             chained = False  # (a moment of the recorder's own came between: a whole frame instead)
             item = Item(t, rolling.pack_whole(full), size=size, rgb=True, seq=seq, run=run, covered=covered,
                         over=tuple(boxes))
-            rec.add(item, cost=time.perf_counter() - began, detail=detail)
+            rec.add(item, cost=time.perf_counter() - began, detail=detail, picture=full)
         if not chained:
             self._key_t = t
         self._before, self._last = full, item
@@ -291,6 +301,23 @@ class Recording:
             with self._cond:
                 self._cond.wait_for(lambda: self._closing, max(0.0, wait))
 
+    def _looks(self) -> None:
+        """Its own looks for the Lie Detector (rolling.Recorder.look), every rolling.LOOK_S once the recorder is made,
+        on a thread of their own at LOOKS_PRIORITY: a look of the whole frame (150 ms) holds up no tick."""
+        rolling.low_priority(LOOKS_PRIORITY)
+        errors = 0
+        while not self._closing:
+            if self.recorder is not None:
+                try:
+                    self.recorder.look()
+                except Exception as e:  # (a look that fails stops nothing)
+                    errors += 1
+                    if errors == 1 or errors % 1000 == 0:
+                        self.recorder._say(f"recorder: a look for the Lie Detector failed ({type(e).__name__}: {e}; "
+                                           f"{errors} so far)")
+            with self._cond:
+                self._cond.wait_for(lambda: self._closing, rolling.LOOK_S)
+
     def take(self) -> bool:
         """The recorder made (True; its ticks' thread makes it as it starts)."""
         kw = dict(self._kw)
@@ -319,10 +346,12 @@ class Recording:
     # --- starting, stopping -------------------------------------------------------------------------------------------
 
     def start(self, hunting: Callable[[], bool] | None = None) -> None:
-        """Its threads: the ticks (which make the recorder first: `take`) and the encoder."""
+        """Its threads: the ticks (which make the recorder first: `take`), the encoder and its own looks for the Lie
+        Detector (`_looks`)."""
         if hunting is not None:
             self.hunting = hunting
-        for target, name in ((self._ticks, "perceive-recording"), (self._encoder, "perceive-recording-encoder")):
+        for target, name in ((self._ticks, "perceive-recording"), (self._encoder, "perceive-recording-encoder"),
+                             (self._looks, "perceive-recording-looks")):
             thread = threading.Thread(target=target, name=name, daemon=True)
             self._threads.append(thread)
             thread.start()
@@ -338,8 +367,8 @@ class Recording:
                 + (f", {self.floor_own} own grabs for the floor so far" if self.floor_own else ""))
 
     def close(self, timeout: float = 120.0) -> None:
-        """Its threads stopped, then the recorder closed (the saves queued written, the clips cut short, its status
-        saying it stopped)."""
+        """Its threads stopped (its looks' too), then the recorder closed (the saves queued written, the clips cut
+        short, its status saying it stopped)."""
         with self._cond:
             self._closing = True
             self._q.clear()
