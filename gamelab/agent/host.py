@@ -17,8 +17,10 @@ sends every plan, behind an interface that keeps the process's code (agent.main,
   a wait on the game, Supervisor.GameAway), its sessions' (agent.session.HuntSession on agent.build.hunt_stack, its
   start asking the session's stop as it goes: agent.session.Stop.stopping, a held or a hard stop sending nothing
   more), each activity's own telemetry file, the crash marker as the process read it before writing its own
-  (`previous`), and the care features (agent.care.install: one Vitals, the guard, her pet). Every hunter it
-  builds reaches the agent's perceive alone: its client starts no perceive (`ensure` None: one started by WMI would be
+  (`previous`), and the care features (agent.care.install: one Vitals, the guard, her pet, and the window fix while
+  her idle hunter can't be built at the client's size, whose `viewer` is a perception client of its own, FIT_NAME,
+  that doesn't act: it sends no keys and never brings the game forward). Every hunter it builds, and that viewer,
+  reaches the agent's perceive alone: its client starts no perceive (`ensure` None: one started by WMI would be
   outside the agent's Jobs) and checks the pipe's server is the Keeper's perceive before it unpickles a thing
   (`server_pid`). The parts are gamelab.__main__'s (_MainParts, handed in from the top: this layer never imports
   gamelab.__main__), their window fixer the agent's (control.window_size.FIXER: the hour's Alt+Enter tries counted in
@@ -37,6 +39,7 @@ from .desktop import SessionEvent
 
 NO_CONTROLLER = "no controller (run --no-controller): nothing sends a plan"
 IDLE_NAME = "agent"  # her idle hunter's command name (its perception client's)
+FIT_NAME = "agent-fit"  # the window fix's perception client's name, before her idle hunter is built (agent.care)
 PAGE_KIND = "guard"  # the process's pages' kind of alert ([alerts] guard: the phone): perception failing blinds it
 
 
@@ -210,7 +213,11 @@ def build_controller(port: AgentPort, settings: Callable, args, parts, *, previo
     supervisor = Supervisor(ports, settings, agent=True, log=log, build=idle, session_for=session_for,
                             map_id=getattr(args, "map", None) or None, telemetry=record,
                             previous=previous)
-    care.install(supervisor, title, calibrated=getattr(parts, "calibrated", None), log=log)
+
+    def viewer():  # (the window fix's looks before her idle hunter is built: no keys sent, the agent's perceive alone)
+        from ..localization import service
+        return service.ServiceClient(FIT_NAME, title=title, log=log, **perception_kw)
+    care.install(supervisor, title, calibrated=getattr(parts, "calibrated", None), log=log, viewer=viewer)
     if getattr(args, "hunt", None) is not None:
         supervisor.submit(Hunt(policy_of(settings(), getattr(args, "map", None), args.hunt)))
     return SupervisorController(supervisor, settings, log)

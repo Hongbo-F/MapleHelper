@@ -6,10 +6,10 @@ sends no input goes on, the VitalsTap's drain and the guard's look at her input)
 them: `drain()` at every tick in every state and at every look at the alarm while a hunt waits on it, `adopt(hunter)`
 for each hunter it builds or takes, `parked(outcome, by)` for how each retreat and park came out, `hunt_began()`,
 `on_start(marker)`, `on_stood_down(by)`, and `status()` for `ctl status`. A hard stop or the agent's end asked while a
-feature sends (her pet's check: a double-click, foods, Esc, seconds apart; its Alt+Enter-twice try) stops it there:
-each plan and each Alt+Enter of theirs asks the Supervisor's `stopping` first (Stopping), nothing more sent; a hard
-stop come between that ask and the plan's write has the plan refused by the gate it shuts before its cut
-(control.client.stop_all, HardStopped), or cut by it once written.
+feature sends (her pet's check: a double-click, foods, Esc, seconds apart; its Alt+Enter-twice try, and the window
+fix's) stops it there: each plan and each Alt+Enter of theirs asks the Supervisor's `stopping` first (Stopping, or the
+FixGate's `stopped`), nothing more sent; a hard stop come between that ask and the plan's write has the plan refused
+by the gate it shuts before its cut (control.client.stop_all, HardStopped), or cut by it once written.
 - VitalsTap: the one Vitals (behavior.vitals: her potions running out and her death, on the phone, its state in memory)
   fed every usable state of her map the perception service hands her client: its receiver thread only queues them,
   the controller thread drains them in order, at every tick (halted too: it sends no input) and at each of her looks
@@ -36,13 +36,28 @@ stop come between that ask and the plan's write has the plan refused by the gate
   her pet tended as [pet] has it (with the game away its time not counted; back, `back`), a food the player refuses
   said and tried at the next tick. With `calibrated`, while the client is unfit to read (`client_fit`, looked at
   every WAIT_POLL_S and right before each tend) its PetWait instead (said once, nothing sent but the one bounded
-  Alt+Enter-twice try, booked in control.window_size.FIXER), and at another size the eyes are calibrated for
-  (`resized`) her idle hunter built again (Supervisor.rebuild). Its PetWait is her idle hunter's (its picture and
-  eyes): with none built (at the agent's start with the client at a size no calibration is for, say: its build fails
-  until the client is set right) there's no PetWait and no tend, nothing said, and no Alt+Enter tried for her pet.
+  Alt+Enter-twice try, booked in control.window_size.FIXER, by the FixGate, never bringing the game forward; none
+  with [pet] care off), and at another size the eyes are calibrated for (`resized`) her idle hunter built again
+  (Supervisor.rebuild). Its PetWait is her idle hunter's (its picture and eyes): with none built (at the agent's start
+  with the client at a size no calibration is for, say: its build fails until the client is set right) there's no
+  PetWait and no tend, nothing said, and no Alt+Enter tried for her pet: the window fix sets the client right first
+  (WindowFeature).
+- FixGate: when the agent may send an Alt+Enter-twice try of its own between hunts (the window fix's, her pet's), one
+  gate for both (the owner's answer 4 of 2026-11-19). Before a try (`why_not`): no hard stop, end, `ctl stop` or `ctl
+  park` waiting; [checks] window_size_fix on (a lab/settings.toml that can't be taken counts as off); the game in front
+  already, never brought forward; the player up; nobody playing her by the guard's check (`by_hand` known False) and
+  the game not come to the front within twice guard.BACK_S (`just_back`); anything that holds it off has its caller's
+  STEADY_S counted afresh. Through a try (`stopped`, before each Alt+Enter, right before its keys and through the hold
+  between them): the same stops and commands, the alarm down, the game still in front, and one look at her input
+  (`played_now`), stopping on someone's input seen or Windows not telling it.
+- WindowFeature: the window fix. While the agent waits on her idle build that failed at a size her eyes aren't
+  calibrated for (Supervisor.idle_build_failed), the client set right with Alt+Enter twice (control.window_size.SizeFix,
+  counted in its FIXER with the hunts' and her pet's tries, its plans with no focus, by the FixGate), the HUD and the
+  Lie Detector looked for on the picture of a perception client of its own that sends no keys (`viewer`); set right,
+  her idle hunter built at once (Supervisor.build_soon); given up, paged once, and the person waited for.
 `follow_keys`, `client_fit` and `resized` are the pet host's helpers, moved here from gamelab.__main__ with what they
-took of it as parameters (`log`, `calibrated`: this layer never imports it). `install` makes the three features for a
-Supervisor.
+took of it as parameters (`log`, `calibrated`: this layer never imports it). `install` makes the four features and
+their gate for a Supervisor.
 """
 
 import time
@@ -57,8 +72,10 @@ from ..behavior.pet import WAIT_POLL_S, PetCare, PetWait, due_to_feed
 from ..behavior.vitals import Vitals
 from ..control import client, window_size
 from ..localization.worldstate import Asks
+from ..perception import framecheck
 from . import marker
 from .states import State, WantedPark
+from .supervisor import NOT_KNOWN  # (the words of a check that someone plays her that can't tell: the Supervisor's)
 
 PET_EVERY_S = 60.0  # s between her pet's tends between hunts (`pet --every 1`'s minute)
 STATES_KEPT = 300   # states the VitalsTap holds between two drains at most (20 s at 15 a second)
@@ -378,6 +395,26 @@ class GuardFeature:
         last = player_last_key(wall)
         return None if last is not None and wall - last <= HIDDEN_S else False
 
+    def played_now(self) -> bool | None:
+        """Her input looked at now, one look (`_look`): True, input of someone's seen with the game in front within
+        HAND_S; None, Windows wouldn't tell; False, none seen. Not `by_hand`'s answer: no HANDS_KNOWN_S nor HIDDEN_S of
+        looks after a gap. The checks through an Alt+Enter-twice try of the agent's own between hunts (FixGate.stopped),
+        whose gaps are its own Alt+Enter's settle (`by_hand` would stay not known all through the hold between its two,
+        and the way back would never go): Windows' last input is anyone's, the newest, and the game was in front at the
+        look before, so a key since that look is seen at this one, but for keys within guard.KEY_SLACK_S of the
+        player's whole-second stamp of that Alt+Enter, and none since, which it can't tell from its own."""
+        return self._look(self.supervisor.ports.clock.monotonic())
+
+    def just_back(self) -> float | None:
+        """How long ago (s) the game came to the front, while that's under twice guard.BACK_S (Seen.held, the guard's
+        own hold of a park after the game's return: whoever brought it may be about to play her, and their input
+        before BACK_S isn't told from the click or Alt+Tab that brought it); None: longer ago, not in front, or not
+        seen come back since its looks began (Pass.front_at 0)."""
+        p, now = self.pass_, self.clock()
+        if p.front and p.front_at and now < p.front_at + 2 * BACK_S:
+            return max(0.0, now - p.front_at)
+        return None
+
     def _look(self, now: float) -> bool | None:
         """Her input looked at now (Pass.hands; `now` the Supervisor's monotonic), the looks afresh from it after a gap
         over HANDS_FRESH_S (`_since`; its activity's plans may hide keys: HIDDEN_S): whether someone plays her (None:
@@ -488,15 +525,18 @@ class PetFeature:
     each tend once a look said it may go (`pet --every` asked before each: the client may have gone full screen, or to
     its login screen where a key types into a field, since): at another size the eyes are calibrated for, her idle
     hunter built again (Supervisor.rebuild); unfit to read (client_fit), its PetWait instead of a tend (said once,
-    nothing sent but the one bounded Alt+Enter-twice try when the pet is due a food, booked in window_size.FIXER). No
-    PetWait without her idle hunter (see the top). A hard stop or the agent's end asked while it sends
-    (Supervisor.stopping): its tend's next plan isn't sent (her actions' before_play, while it tends: Stopping), nor
-    its try's next Alt+Enter (the PetWait's `stopped`). `log` its lines."""
+    nothing sent but the one bounded Alt+Enter-twice try when the pet is due a food, booked in window_size.FIXER, by
+    the FixGate, never bringing the game forward: `gate`, its PetWait's `may_try` and `in_front_only`; with `[pet]
+    care` off, or no gate, none). No PetWait without her idle hunter (see the top: the window fix sets the client right
+    first, WindowFeature). A hard stop or the agent's end asked while it sends (Supervisor.stopping): its tend's next
+    plan isn't sent (her actions' before_play, while it tends: Stopping), nor its try's next Alt+Enter (the PetWait's
+    `stopped`: the gate's, FixGate.stopped, which asks it first). `log` its lines."""
     name = "pet"
 
     def __init__(self, supervisor, title: str, care: PetCare | None = None, *, log: Callable[[str], None] = print,
-                 calibrated: Callable[[tuple[int, int]], bool] | None = None):
+                 calibrated: Callable[[tuple[int, int]], bool] | None = None, gate: "FixGate | None" = None):
         self.supervisor, self.title, self.log, self.calibrated = supervisor, title, log, calibrated
+        self.gate = gate          # when its PetWait's Alt+Enter-twice try may go (None: never)
         self.care = care if care is not None else PetCare(None, None, log=log)
         self.hunter = None        # the hunter it was last shared with (her idle one between hunts)
         self.wait: PetWait | None = None  # its wait while the client is unfit (with `calibrated`)
@@ -604,8 +644,9 @@ class PetFeature:
 
     def _wait_for(self, hunter) -> PetWait | None:
         """Her pet's wait while the client is unfit, for `hunter`'s eyes and client (its picture and the Lie Detector on
-        it, as gamelab.__main__._lie_detector_look has it), on the Supervisor's clock, its try stopped by its stop
-        (`_stopped`); None: no client that gives pictures, or no eyes."""
+        it, as gamelab.__main__._lie_detector_look has it), on the Supervisor's clock, its try made only by the gate
+        (`may_try`: `_may_try`), never bringing the game forward (`in_front_only`), and stopped by the gate's checks
+        through it (FixGate.stopped; no gate: `_stopped`); None: no client that gives pictures, or no eyes."""
         feed, eyes = _feed_of(hunter), _eyes_of(hunter)
         if feed is None or eyes is None or not hasattr(feed, "full_frame"):
             return None
@@ -617,22 +658,255 @@ class PetFeature:
             return window_size.lie_detector_sighting(picture())
         return PetWait(self.title, lambda: client_fit(self.title, feed, eyes, calibrated=self.calibrated), picture,
                        spot=spot, log=self.log, clock=self.supervisor.ports.clock.time, fixer=window_size.FIXER,
-                       stopped=self._stopped)
+                       stopped=self._stopped if self.gate is None else self.gate.stopped, may_try=self._may_try,
+                       in_front_only=True)
+
+    def _may_try(self) -> str | None:
+        """Why its PetWait may make no Alt+Enter-twice try now (PetWait's `may_try`), or None: her pet's care off
+        ([pet] care: no try, as no tend), no gate given, or the gate's (FixGate.why_not)."""
+        try:
+            if not _settings(self.supervisor).pet.care:
+                return "her pet's care is off ([pet] care)"
+        except Exception as e:
+            return f"lab/settings.toml not read ({type(e).__name__}: {e})"
+        if self.gate is None:
+            return "nothing tells when an Alt+Enter of the agent's own may go (no gate)"
+        return self.gate.why_not()
+
+
+NOT_IN_FRONT = "the game isn't in front: nothing brings it forward between hunts"  # (FixGate's)
+
+
+class FixGate:
+    """When the agent may send an Alt+Enter-twice try of its own between hunts (the WindowFeature's, her pet's
+    PetWait's), for `supervisor` and `guard` (the GuardFeature: its check that someone plays her): `why_not()` before a
+    try (any why: none then, its caller's STEADY_S counted afresh), `stopped()` through it (window_size.refit's: before
+    each Alt+Enter, right before its keys and every POLL_S of the hold between them). Each says why not in words, or
+    None. Neither brings the game forward nor sends anything."""
+
+    def __init__(self, supervisor, guard: GuardFeature):
+        self.supervisor, self.guard = supervisor, guard
+
+    def why_not(self) -> str | None:
+        """Why no try may start now, the first that holds: a hard stop or the agent's end asked, or a `ctl stop` or
+        `ctl park` waiting for the loop (Supervisor.command_waiting); [checks] window_size_fix off, or lab/settings.toml
+        that can't be taken as written (fail closed: `_switch`); the game not in front (nothing brings it forward
+        between hunts) or that not known; the player not up; someone playing her by the guard's check, or that not
+        known (GuardFeature.by_hand: her input looked at all along, HANDS_KNOWN_S from the agent's start, HIDDEN_S
+        after a gap or the player's last plan; fail closed); the game come to the front under twice BACK_S ago
+        (GuardFeature.just_back: the guard's own hold of a park after the game's return)."""
+        sup = self.supervisor
+        why = sup.stopping() or sup.command_waiting()
+        if why is not None:
+            return why
+        why = self._switch()
+        if why is not None:
+            return why
+        front = sup.ports.window.in_front()
+        if front is not True:
+            return NOT_IN_FRONT if front is False else "whether the game is in front isn't known"
+        if sup.ports.input.up() is not True:
+            return "the player isn't running"
+        try:
+            played = self.guard.by_hand()
+        except Exception as e:
+            return f"whether someone's playing her isn't known ({type(e).__name__}: {e})"
+        if played is None:
+            return NOT_KNOWN
+        if played:
+            return "someone's playing her"
+        back = self.guard.just_back()
+        if back is not None:
+            return (f"the game came to the front {back:.0f} s ago: whoever brought it may be about to play her "
+                    f"(none till {2 * BACK_S:g} s after)")
+        return None
+
+    def stopped(self) -> str | None:
+        """Why nothing more of a try may be sent now: a hard stop or the agent's end asked, a `ctl stop` or `ctl park`
+        waiting, the Lie Detector's alarm up (the ports': the alarm file) or unreadable, the game not in front any
+        more, someone's input seen or Windows not telling it (GuardFeature.played_now: one look each time, as a try's
+        own settle is a gap in the looks); None: go on."""
+        sup = self.supervisor
+        why = sup.stopping() or sup.command_waiting()
+        if why is not None:
+            return why
+        try:
+            up = sup.ports.alarm.info() is not None
+        except Exception:
+            return "the Lie Detector's alarm can't be read"
+        if up:
+            return "the Lie Detector's alarm is up"
+        if sup.ports.window.in_front() is not True:
+            return "the game isn't in front any more: nothing brings it forward between hunts"
+        try:
+            played = self.guard.played_now()
+        except Exception as e:
+            return f"whether someone's playing her isn't known ({type(e).__name__}: {e})"
+        if played:
+            return "someone's playing her"
+        if played is None:
+            return "whether someone's playing her isn't known (Windows won't tell her input)"
+        return None
+
+    def _switch(self) -> str | None:
+        """[checks] window_size_fix as the Supervisor reads it now, off when lab/settings.toml can't be taken as
+        written (gamelab.settings.load raising): gamelab.settings.current keeps the last good settings for a file gone
+        bad, defaults included, so a switch turned off in a file with a typo would read on."""
+        try:
+            on = _settings(self.supervisor).checks.window_size_fix
+        except Exception as e:
+            return f"lab/settings.toml not read ({type(e).__name__}: {e})"
+        if not on:
+            return "[checks] window_size_fix is off"
+        try:
+            settings_file.load()
+        except settings_file.SettingsError as e:
+            return f"lab/settings.toml can't be taken ({e}): [checks] window_size_fix taken as off"
+        return None
+
+
+class WindowFeature:
+    """The game's client set to a size her eyes are calibrated for, between hunts, when her idle hunter can't be built
+    at the size it is (the owner's answer 4 of 2026-11-19: at the agent's start full screen, say, her idle build fails,
+    and with no idle hunter there's no guard's pass, no tend, no PetWait and no park). Every WAIT_POLL_S (the
+    Supervisor's `now`) while the agent waits on her failed idle build (Supervisor.idle_build_failed), the client looked
+    at (client_fit, the window alone: no capture); at a size her eyes have no calibration for, an episode (said once,
+    and the Supervisor's `build_help` for a hunt asked meanwhile), and the one window fix (control.window_size.SizeFix:
+    Alt+Enter twice, STEADY_S, AGAIN_S, TRIES, UNPRESSED, HOURLY in window_size.FIXER, the HUD seen and the Lie Detector
+    looked for before each Alt+Enter on its picture) when its gate allows (`gate`, FixGate.why_not; none: STEADY_S
+    afresh, its why said once an episode), on the perception service's picture through a client of its own that sends
+    no keys (`viewer()`: made once a try may come, closed whenever none may, at the episode's end and while the game is
+    minimized), never bringing the game forward (`in_front_only`), cut short by the gate (FixGate.stopped). Set right,
+    by it or by hand: her idle hunter tried again at once (Supervisor.build_soon). Given up: paged once (alert "guard",
+    regular), and it waits for the person (the client set right, the episode over). Nothing with no `calibrated` or no
+    `viewer`. Only on the controller thread, as every Alt+Enter of the agent's (window_size: one try at a time)."""
+    name = "window"
+
+    def __init__(self, supervisor, title: str, gate: FixGate, *,
+                 calibrated: Callable[[tuple[int, int]], bool] | None = None,
+                 viewer: Callable[[], object] | None = None, log: Callable[[str], None] = print):
+        self.supervisor, self.title, self.gate, self.calibrated, self.viewer, self.log = (
+            supervisor, title, gate, calibrated, viewer, log)
+        self.fix = window_size.SizeFix(title, log=log, spot=self._spot, in_play=self._in_play, stopped=gate.stopped,
+                                       in_front_only=True)  # (counted in window_size.FIXER, the hunts' and the pet's)
+        self.client = None               # its viewer, a perception client (None: none open)
+        self.unfit: str | None = None    # the client's size while it's unfit, in words (an episode on)
+        self.why_not: str | None = None  # why no try may come now (None: one may)
+        self._said: set[str] = set()     # whys said this episode
+        self._paged = False              # its give-up paged this episode
+        self._next = float("-inf")       # when the client is looked at next (the Supervisor's monotonic)
+
+    def tick(self, now: float) -> None:
+        if self.calibrated is None or self.viewer is None or now < self._next:
+            return
+        self._next = now + WAIT_POLL_S
+        sup = self.supervisor
+        if sup.idle_build_failed() is None:  # (built, or none wanted, or the agent waits on the game or the desktop)
+            return self._over(gone=sup.hunter is not None or sup.ports.window.present() is False)
+        problem = client_fit(self.title, None, None, calibrated=self.calibrated)
+        if problem is None or problem.kind != "size":
+            if self.unfit is not None:
+                self.log("window: the client is fit again: her idle hunter is built at once")
+                sup.build_soon("the game's client is a size her eyes are calibrated for again")
+            return self._over(gone=True)
+        if self.unfit is None:
+            self.unfit = self._size_words()
+            self.log(f"window: the client is {self.unfit}: her idle hunter can't be built at this size; Alt+Enter "
+                     f"twice sets it back once the game is in front and nobody plays her")
+            sup.build_help = ("the agent sets it back with Alt+Enter twice once the game is in front and nobody plays "
+                              "her: bring the game to the front and leave it alone, or set its client back to "
+                              "1366x768 yourself")
+        why = self.gate.why_not()
+        if why is not None:  # (no try now: its STEADY_S afresh once one may, its viewer let go of)
+            self.why_not = why
+            self.fix.restart_steady()
+            self._close()
+            if why not in self._said:
+                self._said.add(why)
+                self.log(f"window: no Alt+Enter: {why}")
+            return
+        self.why_not = None
+        if self.client is None:  # (made once a try may come: it connects while the fault stands STEADY_S)
+            self.client = self.viewer()
+        if self.fix(problem):
+            sup.build_soon("the game's client set right with Alt+Enter")
+        elif self.fix.gave_up is not None and not self._paged:
+            self._paged = True
+            _pager(sup, "guard")("The game's window is the wrong size",
+                                 f"the client is {self.unfit}; {self.fix.gave_up}. Till then her idle hunter isn't "
+                                 f"built: the guard can't see her, her pet isn't fed and no hunt starts", False)
+
+    def adopt(self, hunter) -> None:
+        """A hunter the agent builds or takes: the episode over (her idle hunter built), its viewer let go of."""
+        self._over(gone=True)
+
+    def status(self) -> dict:
+        """The window fix now, for `ctl status`: the client's size while it's unfit (None: no episode), why no try may
+        come now, its tries since it went wrong and why it gave up (None: it hasn't)."""
+        return {"unfit": self.unfit, "why_not": self.why_not, "tries": self.fix.tries, "gave_up": self.fix.gave_up}
+
+    def _over(self, gone: bool) -> None:
+        """No try now: its viewer closed, STEADY_S afresh; with `gone` (her idle hunter built, the client fit, the game
+        window gone) the episode over too (the fix's tries and give-up, the whys said, the page, `build_help`)."""
+        self._close()
+        self.fix.restart_steady()
+        if gone and self.unfit is not None:
+            self.fix.passed()
+            self.unfit, self.why_not, self._said, self._paged = None, None, set(), False
+            self.supervisor.build_help = None
+
+    def _close(self) -> None:
+        """Its viewer closed and dropped, if one is open (a failure said)."""
+        viewer, self.client = self.client, None
+        if viewer is not None:
+            try:
+                viewer.close()
+            except Exception as e:
+                self.log(f"window: its perception client not closed ({type(e).__name__}: {e})")
+
+    def _size_words(self) -> str:
+        """The client's size, in words: "full screen (WxH)" or "WxH"."""
+        try:
+            hwnd = window.find_game(self.title)
+            area = window.client_rect(hwnd)
+        except RuntimeError:
+            return "of a size her eyes aren't calibrated for"
+        size = f"{area['width']}x{area['height']}"
+        return f"full screen ({size})" if window.full_screen(hwnd, area) else size
+
+    def _picture(self):
+        """The client's picture at whatever size, through its viewer (BadLook with none, or none to give)."""
+        if self.client is None:
+            raise framecheck.BadLook(framecheck.Problem("perception", "no perception client"))
+        return self.client.full_frame(time.monotonic(), any_size=True)
+
+    def _spot(self):
+        """The Lie Detector on its picture (the fix's look before each Alt+Enter)."""
+        return window_size.lie_detector_sighting(self._picture())
+
+    def _in_play(self) -> float:
+        """How well the HUD's buttons match on its picture (the fix's look before a try: the game in play)."""
+        return framecheck.hud_seen(self._picture())[0]
 
 
 def install(supervisor, title: str, *, calibrated: Callable[[tuple[int, int]], bool] | None = None,
-            log: Callable[[str], None] | None = None, care: PetCare | None = None) -> tuple:
+            log: Callable[[str], None] | None = None, care: PetCare | None = None,
+            viewer: Callable[[], object] | None = None) -> tuple:
     """The care features made for `supervisor` and given to it (its `features`, after any it has, and its `by_hand` the
     guard's check unless it has one), for the game window titled `title`: the one Vitals (its state in memory, its
-    pushes through the Supervisor's notifier as alert "vitals") with its VitalsTap, the GuardFeature and the PetFeature
-    (the one PetCare: `care`, made if None). `calibrated`: gamelab.__main__._calibrated, for the client's fit (None:
-    not looked at); `log`: their lines (None: the Supervisor's). (tap, guard, pet)."""
+    pushes through the Supervisor's notifier as alert "vitals") with its VitalsTap, the GuardFeature, the PetFeature
+    (the one PetCare: `care`, made if None) and the WindowFeature (its `viewer`: a perception client that sends no
+    keys, made when asked; None: no window fix), the two Alt+Enter-twice tries of the agent's own between hunts by one
+    FixGate. `calibrated`: gamelab.__main__._calibrated, for the client's fit (None: not looked at); `log`: their lines
+    (None: the Supervisor's). (tap, guard, pet, fit)."""
     log = log or supervisor.log
     vitals = Vitals(_pager(supervisor, "vitals"), log=log)
     tap = VitalsTap(vitals)
     guard = GuardFeature(supervisor, title, vitals, log=log, calibrated=calibrated)
-    pet = PetFeature(supervisor, title, care, log=log, calibrated=calibrated)
-    supervisor.features = (*supervisor.features, tap, guard, pet)
+    gate = FixGate(supervisor, guard)
+    pet = PetFeature(supervisor, title, care, log=log, calibrated=calibrated, gate=gate)
+    fit = WindowFeature(supervisor, title, gate, calibrated=calibrated, viewer=viewer, log=log)
+    supervisor.features = (*supervisor.features, tap, guard, pet, fit)
     if supervisor.by_hand is None:
         supervisor.by_hand = guard.by_hand
-    return tap, guard, pet
+    return tap, guard, pet, fit

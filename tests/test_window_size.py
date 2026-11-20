@@ -748,6 +748,51 @@ def test_no_try_unless_the_game_is_seen_in_play(monkeypatch, lab):
     assert fix(WRONG, wait=False) and len(tries.at) == 1 and fix.tries == 1
 
 
+def test_a_try_in_front_only_never_brings_the_game_forward_and_a_size_fix_counts_steady_s_afresh(monkeypatch, lab):
+    """The agent's own tries between hunts (agent.care: the window fix, her pet's; the owner's answer 4 of 2026-11-19):
+    `in_front_only` never brings the game forward. With the game behind, the try is held at its first Alt+Enter
+    (NOT_IN_FRONT: nothing done to the game, not counted); in front, its Alt+Enter goes with no focus (the player
+    refuses one the game has left the front for since). Without it, as a hunt's try: brought forward, focus on. A
+    SizeFix hands refit `stopped` and `in_front_only` only when given them (a hunt's asks refit as before), and its
+    `restart_steady` counts the fault's STEADY_S afresh from its next call."""
+    game = Game(Clock(), full=True).install(monkeypatch)
+    brought = []
+    monkeypatch.setattr(window, "bring_to_front", lambda title, wait=0.0: brought.append(title) or game.front)
+    game.front = False
+    out = refit("MapleStory", log=lambda text: None, spot=NO_LD, in_front_only=True)
+    assert out.held and out.why == window_size.NOT_IN_FRONT and not out.counted and out.pressed == 0
+    assert game.plans == [] and brought == []
+    game.front = True
+    out = refit("MapleStory", log=lambda text: None, spot=NO_LD, in_front_only=True)
+    assert out.ok and out.pressed == 1 and [p["focus"] for p in game.plans] == [False] and brought == []
+    out = refit("MapleStory", log=lambda text: None, spot=NO_LD)  # (windowed at 1366x768: twice, as today)
+    assert out.pressed == 2 and [p["focus"] for p in game.plans] == [False, True, True]
+    assert brought == ["MapleStory"] * 2
+
+    asked, clock = [], Clock()
+    monkeypatch.setattr(window_size, "time", clock)
+    monkeypatch.setattr(window_size, "refit", lambda *a, **kw: asked.append(kw) or window_size.Refit(
+        before=(3840, 2160), after=(1366, 768), ok=True, pressed=1, counted=True))
+    game.area = dict(MONITOR)
+    full = Problem("size", "the game is full screen (3840x2160)")
+
+    def stopped():
+        return None
+    fix = SizeFix("MapleStory", log=lambda text: None, spot=NO_LD, stopped=stopped, in_front_only=True)
+    assert not fix(full)  # (its fault seen: STEADY_S from now)
+    clock.now += 4.0
+    fix.restart_steady()  # (no try may be made now, its caller's reasons)
+    assert not fix(full)  # (STEADY_S afresh from here: not at 1005)
+    clock.now += 4.0
+    assert not fix(full) and asked == []
+    clock.now += 1.0
+    assert fix(full) and asked[-1]["stopped"] is stopped and asked[-1]["in_front_only"] is True
+    plain = SizeFix("MapleStory", log=lambda text: None, spot=NO_LD)
+    assert not plain(full)
+    clock.now += window_size.STEADY_S
+    assert plain(full) and "stopped" not in asked[-1] and "in_front_only" not in asked[-1]
+
+
 # --- Senses: the looks handed to the fix -----------------------------------------------------------------------------
 
 class WallTime(FakeTime):

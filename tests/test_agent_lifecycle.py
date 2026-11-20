@@ -1167,9 +1167,10 @@ def test_the_agents_priority_and_console_handler_meet_the_conftest_refusal(monke
 
 def test_the_controller_is_the_supervisors_and_reaches_the_agents_perceive_alone(monkeypatch):
     from gamelab.agent import build
-    built, stacks, lines = [], [], []
+    built, stacks, lines, viewers = [], [], [], []
     monkeypatch.setattr(build, "hunter_for", lambda policy, parts, **kw: built.append((policy, kw)) or "hunter")
     monkeypatch.setattr(build, "hunt_stack", lambda policy, parts, log=None, **kw: stacks.append((policy, kw)))
+    monkeypatch.setattr(service, "ServiceClient", lambda name, **kw: viewers.append((name, kw)) or SimpleNamespace())
     port = SimpleNamespace(pid=lambda name: {"perceive": 4321}.get(name))
     parts = Parts()
     read = host.guard_over(lambda: settings.DEFAULT, "off")
@@ -1179,8 +1180,15 @@ def test_the_controller_is_the_supervisors_and_reaches_the_agents_perceive_alone
     sup = ctl.supervisor
     assert sup.agent and sup.map_id == 10002073 and sup.previous == {"pid": 1, "clean": True} and sup.settings is read
     assert parts.fixer is window_size.FIXER and sup.telemetry is not None
-    assert [type(f).__name__ for f in sup.features] == ["VitalsTap", "GuardFeature", "PetFeature"]
+    assert [type(f).__name__ for f in sup.features] == ["VitalsTap", "GuardFeature", "PetFeature", "WindowFeature"]
     assert sup.by_hand == sup.features[1].by_hand
+    # The window fix's viewer (U3: her idle hunter not built at the client's size): made only once a try may come, a
+    # perception client of the agent's perceive alone that doesn't act (no keys, the game never brought forward).
+    assert viewers == []
+    sup.features[3].viewer()
+    [(name, kw)] = viewers
+    assert name == host.FIT_NAME == "agent-fit" and not kw.get("acts", False)
+    assert kw["ensure"] is None and kw["server_pid"]() == 4321 and kw["title"] == "MapleStory"
     # Her idle hunter: sends keys but doesn't hunt, a minimized game not brought back, the agent's perceive alone.
     assert sup.build(10002073) == "hunter"
     policy, kw = built[-1]

@@ -506,6 +506,35 @@ def test_the_pets_try_is_counted_as_its_first_alt_enter_goes_and_one_that_sent_n
     assert len(asked) == 2
 
 
+def test_a_pet_wait_given_may_try_makes_no_try_says_why_once_and_counts_steady_s_afresh(state, monkeypatch):
+    """The agent's PetWait (agent.care.PetFeature: its try by the window fix's gate, the owner's answer 4 of
+    2026-11-19): while `may_try` says why no try may be made, none is, the why said once a try would otherwise come,
+    and the fault's STEADY_S counted afresh; once it says none, the try STEADY_S after its last no, refit handed
+    `in_front_only` (never bringing the game forward) and no `stopped` (none given)."""
+    from gamelab.control import window_size
+    from gamelab.perception.framecheck import Problem
+    now, tries, said, blocked = [10_000.0], [], [], ["someone's playing her"]
+    state.write_text(json.dumps({"level": 50.0, "at": now[0]}))  # (due: under FOLLOW_FEED_BELOW)
+
+    def refit(title, want, log, spot, on_try=None, **kw):
+        tries.append((now[0], kw))
+        on_try()
+        return window_size.Refit(before=(3840, 2160), after=(1366, 768), ok=True, pressed=1, counted=True)
+    monkeypatch.setattr(window_size, "refit", refit)
+    wait = pet.PetWait("MapleStory", lambda: Problem("size", "the game is full screen (3840x2160)"), _in_play,
+                       spot=lambda: False, log=said.append, clock=lambda: now[0], may_try=lambda: blocked[0],
+                       in_front_only=True)
+    for _ in range(6):  # (25 s with someone playing her, the fault there all along: no try, said once)
+        assert wait()
+        now[0] += pet.WAIT_POLL_S
+    assert tries == [] and said.count("pet: no Alt+Enter: someone's playing her") == 1
+    blocked[0], now[0] = None, now[0] - 4.0  # (1 s after its last no: STEADY_S counted afresh from that look)
+    assert wait() and tries == []
+    now[0] += 4.0
+    assert wait() and [kw for _, kw in tries] == [{"in_front_only": True}]
+    assert window_size.FIXER.pet_try_at == now[0]
+
+
 # --- her pet food doubted (the review of 2026-10-28: a remembered pet food key the game no longer had) ---------------
 
 class _DeadKey(_Actions):

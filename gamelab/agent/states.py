@@ -47,11 +47,11 @@ class Snapshot:
     """The agent at a moment: its state and why it's halted (None: it isn't), its hunt's summary, how her last park or
     retreat came out, the park it wants, the guard's mode, the Lie Detector alarm's record (None: not up), the map it
     watches, why it waits, is halted or its hunt stands still (in words: "waiting for the game (...)"), what runs
-    (an activity's telemetry name), its care features' statuses by name (agent.care: the guard, her pet, her vitals;
-    None: none), how its last hunt session ended (`last_hunt`: its count among the sessions this agent ran, `n`, why
-    it's over and the exit code `tour --loop` had for that end, `exit`: `ctl hunt --wait`'s; None: none yet) and
-    whether a hunt asked for while the game was away waits for it (`hunt_asked`: until its session is known as running,
-    `session`, or it's refused; never neither as it starts)."""
+    (an activity's telemetry name), its care features' statuses by name (agent.care: the guard, her pet, her vitals,
+    the window fix; None: none), how its last hunt session ended (`last_hunt`: its count among the sessions this agent
+    ran, `n`, why it's over and the exit code `tour --loop` had for that end, `exit`: `ctl hunt --wait`'s; None: none
+    yet) and whether a hunt asked for while the game was away waits for it (`hunt_asked`: until its session is known as
+    running, `session`, or it's refused; never neither as it starts)."""
     state: State
     halt: Halt | None = None
     session: dict | None = None

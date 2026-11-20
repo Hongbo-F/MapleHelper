@@ -43,9 +43,11 @@ Over.GAME_GONE: no park), raised again as it came, and a hard stop (the session'
 nothing more sent, whatever else ended the segment).
 
 The agent (`loop`, on its controller thread, ticking every TICK_S until `shutdown`): its states (agent.states) are
-WAITING (the game window gone or minimized, the desktop locked, her idle hunter not built yet), IDLE, HUNTING (a
-session, run by run_session: RETREATING, PARKING and HALTED inside it too; the game away, her hunt stands still in its
-segment, its status "waiting for the game" (owner question 44), and no game window for a minute ends it with no park),
+WAITING (the game window gone or minimized, the desktop locked, her idle hunter not built yet; a `ctl stop` or `ctl
+park` posted during a care feature's Alt+Enter-twice try ends that try at its next check, `command_waiting`, and is
+taken in WAITING), IDLE, HUNTING (a session, run by run_session: RETREATING, PARKING and HALTED inside it too; the game
+away, her hunt stands still in its segment, its status "waiting for the game" (owner question 44), and no game window
+for a minute ends it with no park),
 PARKING (a park of its own: `ctl park`, `ctl stop` with no hunt running, the guard's `request_park`, after a failure),
 RETREATING (from the Lie Detector with no hunt running) and HALTED (the Lie Detector, the Truth Booth, an error, or
 stopped by hand). Each tick the alarm is read first, then the features drain (`drain()`: the care features' VitalsTap,
@@ -58,9 +60,10 @@ asked for (none made but IDLE: told as blocked). Nothing that sends input runs H
 idle retreat's) is built by `build(map)` once the game is there, on the map it watches between hunts (`map_id`, else
 lab/settings.toml's as gamelab.settings.resolve_map finds it at its start; none: no idle hunter, IDLE all the same, its
 status saying so and the guard blind), the agent's process's objects frozen for the garbage collector after the first
-(gcstats.freeze), built again when a feature finds its eyes for another size than the client's (`rebuild`); a
-session's hunter takes its place after it (its memory warm; its window fix and its hunt's stop dropped, a hunt's
-alone); each hunter dropped or replaced has its perception client closed (`_let_go`). Every hunter the loop builds or
+(gcstats.freeze), built again when a feature finds its eyes for another size than the client's (`rebuild`), and tried
+again at once when a feature has set the client right (`build_soon`); a session's hunter takes its place after it (its
+memory warm; its window fix and its hunt's stop dropped, a hunt's alone); each hunter dropped or replaced has its
+perception client closed (`_let_go`). Every hunter the loop builds or
 takes has no Vitals of its own and is handed to the features (`adopt`: the one Vitals fed at its looks, the one
 PetCare its pet's), a session's as each of its stacks is built; how each retreat and park came out is told them too
 (`parked`). A session is made by `session_for(policy)`, one at a time (a `ctl hunt` asked for while another hasn't
@@ -172,7 +175,8 @@ STOP_SAY_S = 300.0  # s a stop's or a park's reply waits at most for her park to
                     # before it was `ctl stop`'s alias)
 REPLY_S = 60.0      # s any other command's reply is waited for at most (a hunt's start builds her stack: about 6 s)
 BUILD_AGAIN_S = 30.0  # s between tries at building her idle hunter after one failed (the client at a size her eyes
-                      # aren't calibrated for, the perception service not up yet; not the game minimized: GameAway)
+                      # aren't calibrated for, the perception service not up yet; not the game minimized: GameAway),
+                      # or at once once a care feature has set right what failed it (`build_soon`)
 LOCK_LOOK_S = 5.0   # s between looks at whether the desktop is locked while a hunt's looks have nothing to act on
 LOCKED = "the desktop is locked"  # why it waits, in words (and why her hunt stands still)
 CTL_STOP, CTL_PARK, CTL_HUNT = "ctl stop", "ctl park", "ctl hunt"  # who asked (a command's `by`, the marker's)
@@ -515,6 +519,9 @@ class Supervisor:
         self._cleared_at: float | None = None  # ... and when it cleared (monotonic)
         self._build_at = float("-inf")      # when her idle hunter may be tried again (monotonic) ...
         self._build_why: str | None = None  # ... and why the last try failed
+        # (a care feature's words, agent.care.WindowFeature's) what the person may do about her idle hunter's failed
+        # build, added to the reply of a hunt asked for while the agent waits on it; None: nothing
+        self.build_help: str | None = None
         self._frozen = False                # (`agent`) its objects frozen for the garbage collector, once
         self._locked_told = False           # the desktop locked, paged (once a lock)
         self._lock_look_at = float("-inf")  # (a hunt) when the desktop may be looked at again (monotonic)
@@ -1753,6 +1760,38 @@ class Supervisor:
         frozen, took = gcstats.freeze()
         self.log(f"agent: {frozen:,} objects frozen for the garbage collector in {1000 * took:.0f} ms")
 
+    def idle_build_failed(self) -> str | None:
+        """Why her idle hunter isn't built, while that's what the agent waits on (WAITING, its last try failed:
+        `_build_why`, tried again BUILD_AGAIN_S on); None: built, none wanted (no `build`, no map), or the agent waits
+        on something else (the game window gone or minimized, the desktop locked: `_why_waiting`; a build that found the
+        game minimized, GameAway, is a wait on the game, no failed build) or isn't waiting. The care features'
+        (agent.care.WindowFeature: the client set to a size her eyes are calibrated for)."""
+        if (self.state is State.WAITING and self.hunter is None and self._build_why is not None
+                and self.why == self._build_why):
+            return self._build_why
+        return None
+
+    def build_soon(self, why: str) -> None:
+        """Her idle hunter tried again at the next tick that finds the game there, not BUILD_AGAIN_S after its last
+        failure: a care feature's, on the loop's thread, once what failed it is put right (agent.care.WindowFeature:
+        the client set to a size her eyes are calibrated for); said. Nothing while one is built or none failed (a
+        build that found the game minimized is tried again once it's back anyway: GameAway)."""
+        if self.hunter is not None or self._build_why is None:
+            return
+        self.log(f"agent: her idle hunter tried again at once: {why}")
+        self._build_at = float("-inf")
+
+    def command_waiting(self) -> str | None:
+        """A `ctl stop` or `ctl park` posted and waiting for the loop (its queue), in words; None: none. A care
+        feature's Alt+Enter-twice try (agent.care.FixGate) ends at its next check for it, so the loop takes the
+        command in the state it was posted in (WAITING: a park wanted, the guard's). A hunt or a `ctl resume` isn't
+        one: a queued hunt is what the window fix's try makes possible. (A hard stop isn't queued: `stopping`.)"""
+        with self._lock:
+            for ticket in self._queue:
+                if isinstance(ticket.cmd, (Stop, Park)):
+                    return f"a `ctl {'stop' if isinstance(ticket.cmd, Stop) else 'park'}` waits for the agent"
+        return None
+
     def rebuild(self, why: str) -> None:
         """Her idle hunter dropped (IDLE or WAITING: a care feature's, on the loop's thread), built again at the next
         tick that finds the game there, its eyes made for the client's size then; said (`why`: agent.care.PetFeature's,
@@ -1893,8 +1932,9 @@ class Supervisor:
     def _on_hunt(self, ticket: Ticket) -> None:
         """`ctl hunt`, the loop's: none withdrawn already (`_hunt_unanswered`: its asker told so); refused halted
         (but on an error); WAITING, it starts once the game is back (said now, with the number its session gets
-        then: no session runs while the agent waits, and none starts before it) unless a `ctl stop` or a `ctl park`
-        withdraws it meanwhile (or a held one's stop: `_held_posted`), or the agent halts first (DROPPED); else it
+        then: no session runs while the agent waits, and none starts before it; waiting on her idle hunter's failed
+        build, with what the person may do about it, `build_help`, a care feature's) unless a `ctl stop` or a `ctl
+        park` withdraws it meanwhile (or a held one's stop: `_held_posted`), or the agent halts first (DROPPED); else it
         starts now (`_start_hunt`: refused with the Lie Detector's alarm up, as from IDLE). A held one whose stop came
         as the loop took it is refused (HELD_GONE)."""
         if ticket.withdrawn:
@@ -1908,7 +1948,9 @@ class Supervisor:
                 if self._held_ended(ticket.cmd):
                     return ticket.answer(Reply(False, HELD_GONE))
                 self._queued_hunt = Ticket(ticket.cmd)
-                ticket.answer(Reply(True, f"the hunt starts once the game is back ({self.why})", hunt=self.hunts + 1))
+                helps = self.build_help if self.build_help and self.why == self._build_why else None
+                ticket.answer(Reply(True, f"the hunt starts once the game is back ({self.why})"
+                                    + ("" if helps is None else f": {helps}"), hunt=self.hunts + 1))
             return
         self._start_hunt(ticket)
 

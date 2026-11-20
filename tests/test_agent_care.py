@@ -6,8 +6,9 @@ input looked at every tick, halted too and in any mode, for its check that someo
 wasn't looked at lately), one PetCare for every hunter (PetFeature, share_pet; its wait asked right before each tend;
 a hard stop or the agent's end stopping what it sends), what moved out of gamelab.__main__ (follow_keys, client_fit,
 resized), the map between hunts (gamelab.settings.resolve_map; none: no idle hunter, the guard blind), the idle body's
-gc freeze and its perception clients closed as hunters are let go of, and one window fixer's count in memory
-(control.window_size.WindowFixer)."""
+gc freeze and its perception clients closed as hunters are let go of, one window fixer's count in memory
+(control.window_size.WindowFixer), and the window fix between hunts with the one gate of the agent's own Alt+Enter
+(WindowFeature, FixGate: her pet's try goes by it too), on test_window_size's fake game."""
 
 import json
 import threading
@@ -20,7 +21,8 @@ from gamelab import paths, settings
 from gamelab.agent import care, marker
 from gamelab.agent.session import HuntPolicy, HuntSession, Over
 from gamelab.agent.states import State, WantedPark
-from gamelab.agent.supervisor import NO_MAP, NOT_KNOWN, HardStop, Hunt, Park, Reply, Resume, Status, Stop, Supervisor
+from gamelab.agent.supervisor import (BUILD_AGAIN_S, NO_MAP, NOT_KNOWN, HardStop, Hunt, Park, Reply, Resume, Status,
+                                      Stop, Supervisor)
 from gamelab.behavior import guard as g
 from gamelab.behavior import pet as pet_module
 from gamelab.behavior import retreat
@@ -35,6 +37,7 @@ from gamelab.perception.framecheck import Problem
 from test_pet import _Actions, _Eyes, _Game, _in_play
 from test_pet import state, waiting  # noqa: F401 (fixtures: her pet's file, a PetWait on a fake window)
 from test_supervisor import EPOCH, MAP, WENT, World, _grinds, _run, _seq, _spans, states  # noqa: F401 (states)
+from test_window_size import BACK, MONITOR, Game
 
 TITLE = "MapleStory"
 
@@ -102,10 +105,10 @@ def _hunter(world: World, said: list, feed: Feed) -> SimpleNamespace:
         vitals=Vitals())
 
 
-def _agent(world: World, feed: Feed, *, map_id: int | None = MAP, calibrated=None, **kw) -> Supervisor:
-    """The agent on `world` with its care features (care.install: `sup.tap`, `sup.guard`, `sup.pet`; their
-    `calibrated`): her idle hunters and its sessions' hunters fakes reading `feed`, each kept in `sup.hunters` as it's
-    built; its lines in `sup.said`."""
+def _agent(world: World, feed: Feed, *, map_id: int | None = MAP, calibrated=None, viewer=None, **kw) -> Supervisor:
+    """The agent on `world` with its care features (care.install: `sup.tap`, `sup.guard`, `sup.pet`, `sup.window`;
+    their `calibrated`, the window fix's `viewer`): her idle hunters and its sessions' hunters fakes reading `feed`,
+    each kept in `sup.hunters` as it's built; its lines in `sup.said`."""
     said, hunters, sessions = [], [], []
 
     def idle(map_id):
@@ -121,7 +124,7 @@ def _agent(world: World, feed: Feed, *, map_id: int | None = MAP, calibrated=Non
         return session
     sup = Supervisor(world.ports(), log=said.append, build=idle, session_for=session_for, map_id=map_id, **kw)
     sup.said, sup.hunters, sup.sessions = said, hunters, sessions
-    sup.tap, sup.guard, sup.pet = care.install(sup, TITLE, calibrated=calibrated)
+    sup.tap, sup.guard, sup.pet, sup.window = care.install(sup, TITLE, calibrated=calibrated, viewer=viewer)
     return sup
 
 
@@ -1423,7 +1426,7 @@ def test_the_pets_wait_while_the_client_is_unfit_and_her_eyes_made_again_at_anot
         h.senses.eyes.geo.client = (win.area["width"], win.area["height"])
         return h
     sup = Supervisor(world.ports(), log=said.append, build=build, map_id=MAP)
-    tap, guard, pet = care.install(sup, TITLE, calibrated=lambda size: size in ((1366, 768), (1920, 1080)))
+    tap, guard, pet, _ = care.install(sup, TITLE, calibrated=lambda size: size in ((1366, 768), (1920, 1080)))
     tended, passes = [], []
     pet.care.tend = lambda **kw: tended.append(round(world.t, 2))
     real = guard.pass_.tick
@@ -1463,7 +1466,7 @@ def _sized_agent(monkeypatch, world: World, feed: Feed, area: dict) -> tuple:
         built.append((round(world.t, 2), size))
         return h
     sup = Supervisor(world.ports(), log=said.append, build=build, map_id=MAP)
-    sup.tap, sup.guard, sup.pet = care.install(sup, TITLE, calibrated=lambda size: size in CALIBRATED)
+    sup.tap, sup.guard, sup.pet, sup.window = care.install(sup, TITLE, calibrated=lambda size: size in CALIBRATED)
     sup.pet.care.tend = lambda **kw: tended.append(round(world.t, 2))
     real = sup.guard.pass_.tick
     sup.guard.pass_.tick = lambda: passes.append(world.t) or real()
@@ -2002,3 +2005,426 @@ def test_at_a_resume_the_features_take_the_hunter_built_afresh_and_its_client_st
     assert sup.sessions[0].resumes == 1 and seen["hunter"] is second and seen["pet"] and seen["vitals"] is None
     assert seen["looks"] == [True, True, True] and first.vitals is None
     assert sup.tap.client is feed and feed.on_state is not None and feed.closed == 0 and sup.hunter is second
+
+
+# --- the window fix between hunts (the owner's answer 4 of 2026-11-19) -----------------------------------------------
+
+ALT = [[list(e) for e in window_size.ALT_ENTER]]  # (one Alt+Enter's plan, as the fake game keeps it)
+
+
+class _WorldClock:
+    """test_window_size's Clock on the world's time: refit's waits and SizeFix's STEADY_S and AGAIN_S on the agent's
+    clock, as they are live (time.monotonic both), the world's due events run as they sleep."""
+
+    def __init__(self, world: World):
+        self.world = world
+
+    @property
+    def now(self) -> float:
+        return self.world.t
+
+    def monotonic(self) -> float:
+        return self.world.t
+
+    def time(self) -> float:
+        return self.world.time()
+
+    def sleep(self, s: float) -> None:
+        self.world.sleep(s)
+
+    def strftime(self, fmt: str) -> str:
+        return "00:00:00"
+
+
+def _game(monkeypatch, world: World, **kw) -> Game:
+    """test_window_size's fake game window on the world's clock, installed after `desk` (its window in front, the
+    guard's too: `game.front`)."""
+    return Game(_WorldClock(world), **kw).install(monkeypatch)
+
+
+def _fit_agent(monkeypatch, world: World, game: Game, **kw) -> Supervisor:
+    """The agent on `world` whose idle build fails while the fake game's client is full screen or at a size no
+    calibration is for (as gamelab.__main__._calibration raises it), its care features installed with `calibrated`
+    (CALIBRATED) and a window fix's viewer: a fake whose picture shows the game in play, each one made and closed kept
+    (`sup.views`). The Lie Detector looked for (`sup.looks`: when), never there; the game brought forward counted
+    (`sup.fronted`). Its lines in `sup.said`; `kw`, the Supervisor's."""
+    said, views, looks, fronted = [], [], [], []
+    feed = Feed(world)
+    feed.problem = lambda: None
+
+    def idle(map_id):
+        area = game.client_rect(1)
+        size = (area["width"], area["height"])
+        if area == MONITOR or size not in CALIBRATED:
+            raise RuntimeError(f"not calibrated at {size[0]}x{size[1]} yet: run `python -m gamelab calibrate` with the "
+                               f"game at {size[0]}x{size[1]}")
+        return _hunter(world, said, feed)
+
+    def viewer():
+        views.append(("made", round(world.t, 2)))
+        return SimpleNamespace(full_frame=lambda after, timeout=1.0, any_size=False: _in_play(),
+                               close=lambda: views.append(("closed", round(world.t, 2))))
+    monkeypatch.setattr(window_size, "lie_detector_sighting", lambda frame: looks.append(round(world.t, 2)))
+    front = window_size.window.bring_to_front
+    monkeypatch.setattr(window_size.window, "bring_to_front",
+                        lambda title, wait=0.0: fronted.append(round(world.t, 2)) or front(title, wait))
+    sup = Supervisor(world.ports(), log=said.append, build=idle, map_id=MAP, **kw)
+    sup.said, sup.views, sup.looks, sup.fronted = said, views, looks, fronted
+    sup.tap, sup.guard, sup.pet, sup.window = care.install(sup, TITLE, calibrated=lambda size: size in CALIBRATED,
+                                                            viewer=viewer)
+    return sup
+
+
+def _plays(world: World, desk, start: float, end: float, every: float = 0.5) -> None:
+    """The person's keys in the game every `every` s from `start` to `end` (Windows' last input)."""
+    t = start
+    while t <= end + 1e-9:
+        world.at(t, lambda: setattr(desk, "input_at", world.time()))
+        t += every
+
+
+def _front(world: World, game: Game, desk, at: float, front: bool) -> None:
+    """The game brought to the front (a click: input then) or sent behind at `at`."""
+    def go():
+        world.front = game.front = front
+        desk.input_at = world.time()
+    world.at(at, go)
+
+
+def _windows(sup) -> list:
+    """What the window fix and its tries said."""
+    return [line for line in sup.said if line.startswith(("window:", "  ", "agent: her idle"))]
+
+
+@pytest.mark.parametrize("start", ["full screen", "windowed at 1600x900", "windowed with a slow switch"])
+def test_her_idle_hunter_not_built_at_a_size_with_no_calibration_is_built_once_alt_enter_sets_the_client_right(
+        monkeypatch, desk, states, start):
+    """At the agent's start with the client at a size no calibration is for (full screen at 3840x2160 on 2026-10-25),
+    her idle build fails, and with no idle hunter there's no guard's pass, no tend, no PetWait and no park: the agent
+    sets the client right itself (WindowFeature), the game in front and nobody at the PC. Its gate opens once her input
+    has been looked at HANDS_KNOWN_S (1005.0): its viewer made then; its try STEADY_S on (1010.0), one Alt+Enter from
+    full screen, two FULL_HOLD_S apart from windowed (with a switch slow enough that the hold after it is shorter than
+    HANDS_KNOWN_S too: one look at her input each check, not `by_hand`, which a gap leaves not known), each with no
+    focus, the game never brought forward, the Lie Detector looked for before each, the try booked in window_size.FIXER;
+    her idle hunter built at the next tick, its viewer closed. Its words give the size alone."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, **({"full": True} if start == "full screen" else {"size": (1600, 900)}))
+    if start == "windowed with a slow switch":
+        game.lag = 2.5  # (the hold after its settle 4 s: under HANDS_KNOWN_S)
+    sup = _fit_agent(monkeypatch, world, game)
+    _run(sup, world, 1060.0)
+    presses = 1 if start == "full screen" else 2
+    assert [p["events"] for p in game.plans] == ALT * presses, _windows(sup)
+    assert all(p["focus"] is False for p in game.plans) and sup.fronted == []
+    assert game.area == BACK and len(window_size.FIXER.recent(world.monotonic())) == 1
+    assert _seq(states) == ["waiting", "idle"] and sup.said.count(f"agent: her idle hunter built on map {MAP}") == 1
+    assert states[-1][0] < 1000.0 + BUILD_AGAIN_S  # (built at once, not when its failed build is tried again)
+    assert sup.views == [("made", 1005.0), ("closed", sup.views[1][1])] and len(sup.looks) == presses
+    assert game.plans[0]["t"] == pytest.approx(1010.0, abs=0.01)
+    words = "full screen (3840x2160)" if start == "full screen" else "1600x900"
+    assert sup.said.count(f"window: the client is {words}: her idle hunter can't be built at this size; Alt+Enter "
+                          "twice sets it back once the game is in front and nobody plays her") == 1
+    assert "agent: her idle hunter tried again at once: the game's client set right with Alt+Enter" in sup.said
+    assert sup.window.status() == {"unfit": None, "why_not": None, "tries": 0, "gave_up": None}
+    assert sup.build_help is None and world.sent == [] and world.pages == []
+
+
+NO_TRY = {"behind": care.NOT_IN_FRONT,
+          "played": "someone's playing her",
+          "not known": NOT_KNOWN,
+          "switch off": "[checks] window_size_fix is off",
+          "player down": "the player isn't running"}
+
+
+@pytest.mark.parametrize("case", [*NO_TRY, "switch unreadable"])
+def test_no_alt_enter_between_hunts_but_with_the_game_in_front_and_nobody_playing_her(monkeypatch, desk, states,
+                                                                                         case):
+    """The window fix's gate (FixGate.why_not), before a try: another window in front (nothing brings the game forward
+    between hunts); her keys every 2 s; Windows not telling her input; [checks] window_size_fix off, or off in a
+    lab/settings.toml with a TOML error (gamelab.settings.current keeps the last good, its default on: read fail
+    closed); the player down. In each: no plan, the game never brought forward, no viewer made, its why said once (and
+    in `ctl status`'s `care.window`), the agent waiting."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, full=True)
+    if case == "behind":
+        world.front = game.front = False
+    elif case == "played":
+        for t in [999.5, *range(1001, 1060, 2)]:
+            world.at(float(t), lambda: setattr(desk, "input_at", world.time()))
+    elif case == "not known":
+        monkeypatch.setattr(g.window, "last_input_age", lambda: None)
+    elif case == "switch off":
+        paths.SETTINGS.write_text("[checks]\nwindow_size_fix = false\n", encoding="utf-8")
+    elif case == "switch unreadable":  # (settings.current keeps its defaults: the switch would read on)
+        paths.SETTINGS.write_text("[checks]\nwindow_size_fix = false\nloot = = true\n", encoding="utf-8")
+    elif case == "player down":
+        world.up = None
+    sup = _fit_agent(monkeypatch, world, game)
+    _run(sup, world, 1060.0)
+    assert game.plans == [] and sup.fronted == [] and sup.views == [], (case, _windows(sup))
+    said = [line for line in sup.said if line.startswith("window: no Alt+Enter: ")]
+    if case == "switch unreadable":
+        assert len(said) == 1 and said[0].startswith("window: no Alt+Enter: lab/settings.toml can't be taken (")
+        assert said[0].endswith("): [checks] window_size_fix taken as off")
+    else:
+        assert said.count(f"window: no Alt+Enter: {NO_TRY[case]}") == 1, (case, said)
+        assert sup.window.status()["why_not"] == NO_TRY[case]
+    assert _seq(states) == ["waiting"] and world.sent == []
+
+
+COME_BACK = ["back and playing", "a glance then back and playing", "restored and playing", "unlocked and playing",
+             "back and left alone", "a glance then back and left alone", "restored and left alone"]
+
+
+@pytest.mark.parametrize("case", COME_BACK)
+def test_no_alt_enter_on_a_person_come_back_to_the_game_till_the_guards_hold_and_steady_s_after(monkeypatch, desk,
+                                                                                                  states, case):
+    """The person's keys within BACK_S of the game's return aren't told from the click or Alt+Tab that brought it (the
+    guard's check says nobody plays her then): no try till twice BACK_S after it (the guard's own hold of a park), and
+    STEADY_S afresh after anything that held it off. The game behind from the start; sent behind at 1007, the fix's
+    STEADY_S begun at 1005; minimized from 1007; or the desktop locked from 1007; back at 1100 (a click). Back and
+    playing (keys every 0.5 s from 1100.2): no Alt+Enter at all. Back and left alone: one Alt+Enter at 1115.0 (the
+    hold till 1110, then STEADY_S afresh: none at 1105, on the person, nor at 1110, STEADY_S carried from 1005)."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, full=True)
+    sup = _fit_agent(monkeypatch, world, game)
+    if case.startswith("back and"):
+        world.front = game.front = False
+        _front(world, game, desk, 1100.0, True)
+    elif case.startswith("a glance"):
+        _front(world, game, desk, 1007.0, False)
+        _front(world, game, desk, 1100.0, True)
+    elif case.startswith("restored"):
+        monkeypatch.setattr(window_size.window, "minimized", lambda hwnd: world.minimized)
+        world.at(1007.0, lambda: (setattr(world, "minimized", True), setattr(game, "front", False),
+                                  setattr(world, "front", False)))
+        world.at(1100.0, lambda: (setattr(world, "minimized", False), setattr(game, "front", True),
+                                  setattr(world, "front", True), setattr(desk, "input_at", world.time())))
+    else:  # (unlocked)
+        world.at(1007.0, lambda: (setattr(world, "locked", True), setattr(game, "front", False),
+                                  setattr(world, "front", False)))
+        world.at(1100.0, lambda: (setattr(world, "locked", False), setattr(game, "front", True),
+                                  setattr(world, "front", True), setattr(desk, "input_at", world.time())))
+    if case.endswith("playing"):
+        _plays(world, desk, 1100.2, 1160.0)
+    _run(sup, world, 1160.0)
+    assert sup.fronted == [], case
+    if case.endswith("left alone"):
+        assert [round(p["t"], 2) for p in game.plans] == [1115.0], (case, _windows(sup))
+        assert ("window: no Alt+Enter: the game came to the front 0 s ago: whoever brought it may be about to play "
+                "her (none till 10 s after)") in sup.said
+        assert _seq(states)[-1] == "idle" and game.area == BACK
+    else:
+        assert game.plans == [], (case, _windows(sup))
+        assert "window: no Alt+Enter: someone's playing her" in sup.said, (case, _windows(sup))
+        assert _seq(states)[-1] == "waiting"
+
+
+def test_no_alt_enter_without_a_picture_and_its_client_let_go_while_the_game_is_minimized(monkeypatch, desk, states):
+    """Its viewer gives no picture (the perception service not reached): no Alt+Enter (no look for the game in play,
+    nor for the Lie Detector), said once, the picture asked again AGAIN_S on, not every look. The game minimized at
+    1040-1050: its viewer closed, another made once a try may come again."""
+    from gamelab.perception.framecheck import BadLook
+    world = desk.world = World()
+    game = _game(monkeypatch, world, full=True)
+    sup = _fit_agent(monkeypatch, world, game)
+    pictures, made = [], sup.window.viewer
+
+    def no_picture(after, timeout=1.0, any_size=False):
+        pictures.append(round(world.t, 2))
+        raise BadLook(Problem("perception", "the perception service isn't reached"))
+
+    def viewer():
+        v = made()
+        v.full_frame = no_picture
+        return v
+    sup.window.viewer = viewer
+    monkeypatch.setattr(window_size.window, "minimized", lambda hwnd: world.minimized)
+    world.at(1040.0, lambda: setattr(world, "minimized", True))
+    world.at(1050.0, lambda: setattr(world, "minimized", False))
+    _run(sup, world, 1100.0)
+    assert game.plans == [] and sup.fronted == [] and sup.looks == []
+    assert [line for line in sup.said if "picture" in line] == [
+        "  no Alt+Enter: no picture of the client to look for the game in play on (the perception service isn't "
+        "reached)"]
+    assert pictures[0] == 1010.0 and all(b - a >= window_size.AGAIN_S for a, b in zip(pictures, pictures[1:]))
+    assert sup.views[:3] == [("made", 1005.0), ("closed", 1040.0), ("made", 1050.0)]
+    assert _seq(states) == ["waiting"]
+
+
+def test_the_window_fix_gives_up_after_its_tries_pages_once_and_starts_afresh_once_set_right(monkeypatch, desk,
+                                                                                              states):
+    """An Alt+Enter that changes nothing (`deaf`): its two tries AGAIN_S apart at least (the second later on the
+    branch: each try's settle is a gap in her input's looks, so `by_hand` isn't known for HIDDEN_S after it), then one
+    page (alert "guard", regular, the client's size and why it gave up), no third try. Set right by hand: said, her idle
+    hunter built at once, and the episode over."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, full=True)
+    game.deaf = True  # (an Alt+Enter changes nothing)
+    sup = _fit_agent(monkeypatch, world, game)
+    world.at(1200.0, lambda: setattr(game, "area", dict(BACK)))  # (set right by hand)
+    _run(sup, world, 1260.0)
+    tries = [round(p["t"], 2) for p in game.plans]
+    assert tries[0] == pytest.approx(1010.0) and len(tries) == 2 * window_size.BACK_PRESSES, _windows(sup)
+    second = tries[window_size.BACK_PRESSES]  # (its first Alt+Enter)
+    assert second - tries[-1 - window_size.BACK_PRESSES] >= window_size.AGAIN_S and second < 1200.0
+    pages = [p for p in world.pages if p[4] == "guard"]
+    assert [(p[1], p[3]) for p in pages] == [("The game's window is the wrong size", False)]
+    assert pages[0][2] == ("the client is full screen (3840x2160); Alt+Enter didn't set it right in 2 tries: waiting "
+                           "for the user to set the client back to 1366x768. Till then her idle hunter isn't built: "
+                           "the guard can't see her, her pet isn't fed and no hunt starts")
+    assert "window: the client is fit again: her idle hunter is built at once" in sup.said
+    assert ("agent: her idle hunter tried again at once: the game's client is a size her eyes are calibrated for "
+            "again") in sup.said
+    assert _seq(states) == ["waiting", "idle"] and sup.window.status()["unfit"] is None and sup.build_help is None
+
+
+FIX_STOPS = (
+    ("ctl stop --now", lambda sup, game, desk: sup.submit(Stop(now=True)), "a hard stop (ctl stop --now)"),
+    ("lab/STOP", lambda sup, game, desk: sup.submit(HardStop("lab/STOP")), "a hard stop (lab/STOP)"),
+    ("the agent's end", lambda sup, game, desk: sup.shutdown("ctl stop --quit"),
+     "the agent stopping (ctl stop --quit)"),
+    ("ctl stop", lambda sup, game, desk: sup.tickets.append(sup.submit(Stop())), "a `ctl stop` waits for the agent"),
+    ("ctl park", lambda sup, game, desk: sup.tickets.append(sup.submit(Park())), "a `ctl park` waits for the agent"),
+    ("sent behind", lambda sup, game, desk: (setattr(game, "front", False), setattr(sup.ports.clock, "front", False)),
+     "the game isn't in front any more: nothing brings it forward between hunts"),
+    ("the alarm", lambda sup, game, desk: sup.ports.clock.lie_detector(sup.ports.clock.t + 2.0, None),
+     "the Lie Detector's alarm is up"),
+    ("her input", lambda sup, game, desk: sup.ports.clock.at(sup.ports.clock.t + 3.0, lambda: setattr(
+        desk, "input_at", sup.ports.clock.time())), "someone's playing her"),
+    ("her input not told", lambda sup, game, desk: setattr(desk, "untold", True),
+     "whether someone's playing her isn't known (Windows won't tell her input)"))
+
+
+@pytest.mark.parametrize("name,stop,why", FIX_STOPS, ids=[name for name, _, _ in FIX_STOPS])
+def test_a_stop_a_command_posted_the_alarm_the_game_behind_or_her_input_ends_the_window_fixs_try(
+        monkeypatch, desk, states, name, stop, why):
+    """Windowed at 1600x900 (Alt+Enter twice, FULL_HOLD_S between): as the first is played, a hard stop, the agent's
+    end, a `ctl stop` or `ctl park` posted, the game sent behind, the Lie Detector's alarm (2 s on), her input (3 s on,
+    in the hold) or Windows not telling it. No second Alt+Enter (the gate's checks before each and through the hold,
+    FixGate.stopped), the game left full screen and never brought forward, the try's line ending with why. Hard stops:
+    halted. The alarm: halted on it, no retreat (no idle hunter). `ctl stop` and `ctl park`: taken in WAITING, the
+    state they were posted in (a park wanted, the guard's), not from IDLE once the try had built her idle hunter (a park
+    at once, with no check of someone at the game). The rest: waiting."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, size=(1600, 900))
+    desk.untold = False
+    monkeypatch.setattr(g.window, "last_input_age", lambda: None if desk.untold else (
+        1e6 if desk.input_at is None else world.time() - desk.input_at))
+    sup = _fit_agent(monkeypatch, world, game)
+    sup.tickets = []
+    game.after_plan = lambda: stop(sup, game, desk) if len(game.plans) == 1 else None
+    _run(sup, world, 1035.0)
+    assert [p["events"] for p in game.plans] == ALT, (name, _windows(sup))  # (no second)
+    assert game.area == MONITOR and sup.fronted == [], name  # (left full screen, never brought forward)
+    assert any(line.startswith("  the client is 3840x2160 (full screen), not 1366x768 (Alt+Enter 1 time")
+               and line.endswith(f": {why}") for line in sup.said), (name, _windows(sup))
+    seq = _seq(states)
+    if name in ("ctl stop --now", "lab/STOP"):
+        assert seq[-1] == "halted (stopped)", name
+    elif name == "the alarm":
+        assert seq == ["waiting", "halted (lie detector)"] and world.sent == [], name
+        assert any(line.endswith("nothing sent (no idle hunter to drive her with)") for line in sup.said)
+    elif name in ("ctl stop", "ctl park"):
+        [ticket] = sup.tickets
+        assert ticket.reply is not None and "a park wanted, the guard's once it's back" in ticket.reply.said, name
+        assert seq == ["waiting"] and sup.wanted_park is not None and world.sent == [], name
+    elif name != "the agent's end":
+        assert seq == ["waiting"], name
+
+
+def test_the_lie_detector_seen_on_the_window_fixs_picture_raises_the_alarm_and_she_stays(monkeypatch, desk, states):
+    """The Lie Detector seen on the window fix's picture before its Alt+Enter (window_size.lie_detector_sighting: the
+    guard at another size): no Alt+Enter, the alarm raised as the player's watchdog raises it (its file, the page),
+    said; then the agent halted on it, no retreat (no idle hunter to drive her with), nothing sent."""
+    from gamelab.control import alarm
+    world = desk.world = World()
+    game = _game(monkeypatch, world, full=True)
+    sup = _fit_agent(monkeypatch, world, game)
+    paged = []
+    monkeypatch.setattr(alarm, "page", lambda title, text: paged.append(title))
+    monkeypatch.setattr(window_size, "lie_detector_sighting", lambda frame: window_size.Sighting("mini-game notice",
+                                                                                                   frame))
+    sup.ports.alarm = SimpleNamespace(info=lambda: json.loads(client.ALARM.read_text(encoding="utf-8"))
+                                      if client.ALARM.exists() else None)
+    _run(sup, world, 1040.0)
+    assert game.plans == [] and sup.fronted == [] and client.alarm_up() and len(paged) == 1
+    assert "  no Alt+Enter: the Lie Detector is on screen (mini-game notice): the alarm raised" in sup.said
+    assert _seq(states) == ["waiting", "halted (lie detector)"] and world.sent == []
+    assert any(line.endswith("nothing sent (no idle hunter to drive her with)") for line in sup.said)
+
+
+def test_a_hunt_asked_while_her_idle_hunter_cant_be_built_says_what_to_do_and_starts_once_the_client_is_set_right(
+        monkeypatch, desk, states):
+    """A `ctl hunt` asked while her idle hunter can't be built at the client's size is queued (it starts from IDLE):
+    its reply says why and what the person may do (the window fix's `build_help`). The window fix's try, the build, the
+    hunt: waiting, idle, hunting."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, full=True)
+    _grinds(monkeypatch, world)
+    _trips(monkeypatch, world)
+    sessions = []
+
+    def session_for(policy):
+        def stack(policy):
+            h = _hunter(world, [], Feed(world))
+            return h, SimpleNamespace(), SimpleNamespace(h=h)
+        sessions.append(session := HuntSession(policy, stack, clock=world, log=lambda line: None, freeze=False))
+        return session
+    sup = _fit_agent(monkeypatch, world, game, session_for=session_for)
+    [ticket] = _run(sup, world, 1030.0, posts=[(1001.0, Hunt(HuntPolicy(MAP, 0.1)))])
+    assert ticket.reply.ok and ticket.reply.said.startswith("the hunt starts once the game is back (her idle hunter "
+                                                            "not built on map 10002073 (RuntimeError: not calibrated "
+                                                            "at 3840x2160 yet")
+    assert ticket.reply.said.endswith("): the agent sets it back with Alt+Enter twice once the game is in front and "
+                                      "nobody plays her: bring the game to the front and leave it alone, or set its "
+                                      "client back to 1366x768 yourself")
+    assert [round(p["t"], 2) for p in game.plans] == [1010.0] and sup.fronted == []
+    assert sessions and _seq(states)[:3] == ["waiting", "idle", "hunting"], _seq(states)
+
+
+PET_CASES = {"played full screen": "someone's playing her", "behind": care.NOT_IN_FRONT,
+             "care off": "her pet's care is off ([pet] care)", "switch off": "[checks] window_size_fix is off",
+             "left alone": None}
+
+
+@pytest.mark.parametrize("case", PET_CASES)
+def test_her_pets_try_goes_by_the_window_fixs_gate_never_bringing_the_game_forward(monkeypatch, desk, states, case):
+    """Her idle hunter built at 1366x768, the client full screen from 1030 (put so by the person, who plays on, or by
+    whatever else), her pet due a food: its PetWait's one bounded try goes only as the window fix's would (FixGate:
+    nobody playing her, the game in front already, [checks] window_size_fix on; and [pet] care on), its Alt+Enter with
+    no focus, the game never brought forward (with another window in front, no try at all); each why said once."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, size=(1366, 768))
+    paths.PET.write_text(json.dumps({"level": 50.0, "at": world.time()}), encoding="utf-8")  # (due: under 60)
+    feed = Feed(world)
+    feed.problem = lambda: None
+    feed.full_frame = lambda after, timeout=1.0, any_size=False: _in_play()
+    said, fronted = [], []
+    sup = Supervisor(world.ports(), log=said.append, build=lambda map_id: _hunter(world, said, feed), map_id=MAP)
+    tap, guard, pet, fit = care.install(sup, TITLE, calibrated=lambda size: size in CALIBRATED,
+                                        viewer=lambda: pytest.fail("no window fix: her idle hunter is built"))
+    pet.care.tend = lambda **kw: None
+    monkeypatch.setattr(window_size, "lie_detector_sighting", lambda frame: None)
+    front = window_size.window.bring_to_front
+    monkeypatch.setattr(window_size.window, "bring_to_front",
+                        lambda title, wait=0.0: fronted.append(round(world.t, 2)) or front(title, wait))
+    world.at(1030.0, lambda: setattr(game, "area", dict(MONITOR)))
+    if case == "played full screen":
+        world.at(1030.0, lambda: setattr(desk, "input_at", world.time()))  # (their Alt+Enter)
+        _plays(world, desk, 1030.5, 1120.0)
+    elif case == "behind":
+        world.at(1030.0, lambda: (setattr(game, "front", False), setattr(world, "front", False)))
+    elif case == "care off":
+        paths.SETTINGS.write_text("[pet]\ncare = false\n", encoding="utf-8")
+    elif case == "switch off":
+        paths.SETTINGS.write_text("[checks]\nwindow_size_fix = false\n", encoding="utf-8")
+    _run(sup, world, 1120.0)
+    assert fronted == [], case
+    if PET_CASES[case] is None:
+        assert [p["events"] for p in game.plans] == ALT and game.plans[0]["focus"] is False
+        assert game.area == BACK and window_size.FIXER.pet_try_at == pytest.approx(EPOCH + 1035.0)
+    else:
+        assert game.plans == [], (case, [line for line in said if "pet" in line])
+        assert said.count(f"pet: no Alt+Enter: {PET_CASES[case]}") == 1, (case, [s for s in said if "pet" in s])
+    assert _seq(states) == ["waiting", "idle"] and world.sent == []

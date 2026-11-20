@@ -45,7 +45,8 @@ From FOLLOW_FEED_BELOW to PACKED_AT is about 50 minutes at a point a TICK_S, far
 
 Keys: pet food (config.toml [keys] pet_food, or where a read of the game's KEY BINDINGS window followed it:
 control.keymap), Esc, two left clicks on her and one on her window's SHOW PET INFO; and, while the game's client is
-unfit, at most one Alt+Enter-twice try every TRY_EVERY_S (PetWait). Nothing else.
+unfit, at most one Alt+Enter-twice try every TRY_EVERY_S (PetWait; the agent's: only by its gate, `may_try`, with the
+game in front already, `in_front_only`). Nothing else.
 
 Her pet food doubted (since the review of 2026-10-28: a remembered pet food key the game no longer had fed nothing, and
 the fullness followed rose by 30 a food all the same). At a check, FOOD_DOUBT taps in a row after which the panel's
@@ -71,7 +72,10 @@ Detector alarm is up, the one try the hunts make (control.window_size.refit), at
 memory, window_size.FIXER, as the hunts' tries are; `pet --every` kept it in paths.PET, across the babysitter's
 restarts, before S1; counted as its first Alt+Enter goes, so a try cut short is one too) and within the hunts' HOURLY,
 said in the log; a look before it that came to nothing (the game not in play, no picture, no Alt+Enter sent) is made
-again window_size.AGAIN_S on, not at every poll.
+again window_size.AGAIN_S on, not at every poll. The agent's goes only by its gate (`may_try`: agent.care.FixGate,
+the window fix's too: nobody playing her, the game in front already, [pet] care and [checks] window_size_fix on; the
+fault's STEADY_S counted afresh while it says no) and never brings the game forward (`in_front_only`: refit's, its
+plans with no focus).
 """
 
 import json
@@ -475,13 +479,19 @@ class PetWait:
     process's, window_size.FIXER (the agent's: its hunts' tries there too).
     `stopped()`: why nothing more may be sent now (the agent's: its hard stop, its end; None: go on), asked before a
     try and through it (window_size.refit's `stopped`: before each Alt+Enter); None: never asked (as `pet --every`
-    had it)."""
+    had it). `may_try()`: why no try may be made now (the agent's gate between hunts, agent.care.FixGate: someone
+    playing her, the game not in front, [pet] care or [checks] window_size_fix off, ...), or None: the fault's
+    window_size.STEADY_S counted afresh while it says why, and the why said once a try would otherwise come; None:
+    never asked. `in_front_only` (the agent's): refit's, so its try never brings the game forward and its plans go
+    with no focus; False: refit asked as `pet --every` had it."""
 
     def __init__(self, title: str, unfit: Callable[[], Problem | None], picture: Callable[[], np.ndarray],
                  spot: Callable[[], object] | None = None, log: Callable[[str], None] = print, clock=time.time,
-                 want: tuple[int, int] = GAME_VIEW, fixer=None, stopped: Callable[[], str | None] | None = None):
+                 want: tuple[int, int] = GAME_VIEW, fixer=None, stopped: Callable[[], str | None] | None = None,
+                 may_try: Callable[[], str | None] | None = None, in_front_only: bool = False):
         self.title, self.unfit, self.picture, self.spot, self.log, self.clock = title, unfit, picture, spot, log, clock
         self.want, self.stopped = want, stopped
+        self.may_try, self.in_front_only = may_try, in_front_only
         self.fixer = fixer if fixer is not None else window_size.FIXER
         self._again = -1e18  # when a look before a try last came to nothing (the game not in play, no picture, no
                              # Alt+Enter sent): looked at again window_size.AGAIN_S on, not at every poll
@@ -510,10 +520,15 @@ class PetWait:
         return True
 
     def _try(self, problem: Problem, now: float) -> None:
-        """The one bounded try (see the top): made only for a fault Alt+Enter mends, stood window_size.STEADY_S, the pet
-        due a food, no alarm, none in the last TRY_EVERY_S (nor HOURLY in the hour, the hunts' included), and the game
-        in play on the client's picture."""
-        if problem.kind not in framecheck.FIX_KINDS or now - self._since[1] < window_size.STEADY_S:
+        """The one bounded try (see the top): made only for a fault Alt+Enter mends, stood window_size.STEADY_S (with
+        `may_try` saying none may be made, counted afresh), the pet due a food, no alarm, none in the last TRY_EVERY_S
+        (nor HOURLY in the hour, the hunts' included), and the game in play on the client's picture."""
+        if problem.kind not in framecheck.FIX_KINDS:
+            return
+        blocked = None if self.may_try is None else self.may_try()
+        if blocked is not None:  # (no try may be made now: the fault's STEADY_S counted afresh once one may)
+            self._since = (problem.why, now)
+        elif now - self._since[1] < window_size.STEADY_S:
             return
         due, level = due_to_feed(now)
         if not due:
@@ -523,6 +538,8 @@ class PetWait:
         fixer = self.fixer
         if now - fixer.pet_try_at < TRY_EVERY_S or now - self._again < window_size.AGAIN_S:
             return
+        if blocked is not None:  # (said once a try would otherwise come)
+            return self._not_now(blocked)
         if len(fixer.recent(time.monotonic())) >= window_size.HOURLY:  # (the hour's on the clock no change steps)
             return self._not_now(f"Alt+Enter was tried {window_size.HOURLY} times in the last hour")
         try:
@@ -545,6 +562,8 @@ class PetWait:
             fixer.book(time.monotonic())
             self.tried += 1
         stops = {} if self.stopped is None else {"stopped": self.stopped}  # (none: refit asked as before)
+        if self.in_front_only:  # (the agent's: nothing brings the game forward for it)
+            stops["in_front_only"] = True
         try:
             out = window_size.refit(self.title, self.want, self.log, self.spot, on_try=counted, **stops)
         except RuntimeError as e:  # the game window gone meanwhile

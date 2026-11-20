@@ -124,13 +124,16 @@ class Recording:
 
 @dataclass(frozen=True)
 class Checks:
-    """[checks]: what a hunt does beside hunting, each on or off (all on: as today)."""
+    """[checks]: what a hunt does beside hunting, each on or off (all on: as today); and `window_size_fix`, the agent's
+    own Alt+Enter twice between hunts alone (agent.care: its window fix while her idle hunter can't be built at the
+    client's size, her pet's try; a lab/settings.toml that can't be taken counts as off for it): a hunt's own fix reads
+    no switch."""
     loot: bool = True             # picking up her drops
     stat_window: bool = True      # her stat window read at a hunt's start (only once lab/stat_window.json is calibrated)
     chat_box: bool = True         # her chat box collapsed at a hunt's start
     key_check: bool = True        # her regular attack's key doubted, and the key bindings read
     out_of_darts: bool = True     # the out-of-darts and out-of-MP stops
-    window_size_fix: bool = True  # Alt+Enter twice for a client of the wrong size
+    window_size_fix: bool = True  # the agent's Alt+Enter twice between hunts for a client of the wrong size
 
 
 @dataclass(frozen=True)
@@ -459,7 +462,8 @@ _LAYOUT = (
         ("chat_box", "her chat box collapsed at a hunt's start"),
         ("key_check", "her regular attack's key doubted, and the key bindings read"),
         ("out_of_darts", "the out-of-darts and out-of-MP stops"),
-        ("window_size_fix", "Alt+Enter twice for a client of the wrong size"),
+        ("window_size_fix", "the agent's Alt+Enter twice between hunts for a client of the",
+         "wrong size (its window fix, her pet's try); a hunt's own fix isn't switched"),
     )),
     ("agent", "what `python -m gamelab run` starts beside perceive and the player", (
         ("viewer", "web | minimap | off: the mini-map's page, its window too, or none"),
