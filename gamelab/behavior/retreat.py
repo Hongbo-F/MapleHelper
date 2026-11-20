@@ -643,16 +643,19 @@ def park(h, log: Callable[[str], None] | None = None, rng: random.Random | None 
 
 def _taken_over() -> bool:
     """Another command is hunting now, her keys its (paths.HUNT: behavior.guard.claim; the grind loop's next grind, come
-    while a park went on): the park ends."""
-    try:
-        return json.loads(paths.HUNT.read_text(encoding="utf-8")).get("pid") != os.getpid()
-    except (OSError, ValueError, AttributeError):
-        return False
+    while a park went on): the park ends. Its process running, and the same one (behavior.guard's `_running`): a dead
+    command's entry (one killed, or ended by an error or Ctrl+C, which gamelab.__main__.main leaves) takes nothing
+    over. Nothing removes such an entry since the pet host's guard went (guard.left_behind), and it ended every park of
+    the agent's at its first go ("a hunt took over", nothing sent: the guard's, `ctl park`, a session's at its end)."""
+    from .guard import _entry, _running
+    hunt = _entry()
+    return hunt is not None and hunt.get("pid") != os.getpid() and _running(hunt)
 
 
 def told(out: Retreat | None, by: str) -> None:
-    """How a park or a stop's retreat came out, for whoever asked (paths.PARKED: `gamelab stop`, `nav --park`, the guard);
-    not there (or none: the game wasn't), a note for the guard (paths.PARK_NOTE), and any request's over either way."""
+    """How a park or a stop's retreat came out, for whoever asked (paths.PARKED: `gamelab stop`, `nav --park`); not
+    there (or none: the game wasn't), a note (paths.PARK_NOTE: the pet host's guard's to do, none's since it went), and
+    any request's over either way."""
     now, there = time.time(), out is not None and out.there()
     said = out.said() if out is not None else f"{by}: not parked"
     try:

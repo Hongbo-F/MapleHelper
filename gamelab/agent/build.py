@@ -80,12 +80,13 @@ def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws:
     """The hunter on map `policy.map` (BuildArgs: what it's built for), logging through `parts` (sim.scenarios builds
     its stack the same way): her looks and glances from the perception service (`parts.perception`), as a command
     that sends keys and tells her throws, or with `viewer` one that does neither (`hunt look`); `throws` False: it sends
-    keys but doesn't hunt (`pet`). A command that hunts sets a client of the wrong size right with Alt+Enter twice
-    (control.window_size.SizeFix: `parts.size_fix`): at its start if the eyes have no calibration at its size
-    (`parts.fit_start`: it waits START_WAIT_S at most, where it stopped), and on its looks later (Senses.window_fix),
-    the game at its own 1366x768. `fit(perception)`: what else waits for the client before the eyes are made (the
-    pet's: PetWait; `nav --park`'s: _not_minimized). `restore` False: a minimized game isn't brought back, but waited
-    for (`pet --every`). A command that hunts has the OCR's models loaded at its start, on a thread of their own
+    keys but doesn't hunt (the agent's idle hunter). A command that hunts sets a client of the wrong size right with
+    Alt+Enter twice (control.window_size.SizeFix: `parts.size_fix`): at its start if the eyes have no calibration at
+    its size (`parts.fit_start`: it waits START_WAIT_S at most, where it stopped), and on its looks later
+    (Senses.window_fix), the game at its own 1366x768. `fit(perception)`: what else is checked before the eyes are
+    made (a minimized game an error: `nav --park`'s _not_minimized, the agent's idle hunter's agent.host.unminimized,
+    where the wait below held the agent's loop). `restore` False: a minimized game isn't brought back, but waited for
+    (`hunt look`). A command that hunts has the OCR's models loaded at its start, on a thread of their own
     (perception.messages.warm: the message bar's first read comes in a fight), which the hunter keeps (`ocr_warm`, None
     without one: gamelab.__main__._freeze and the session's freeze wait for it). A command that hunts (one that takes
     `--low-hp`: `hunt`, `tour`) waits for her max HP off her HUD's HP number (Hunter.wait_max_hp: the perception

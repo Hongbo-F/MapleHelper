@@ -204,7 +204,7 @@ def feed_reads(events, meter: ExpMeter) -> list[tuple]:
 
 def stop_file_asked() -> bool:
     """`gamelab stop`'s request there (paths.STOP_HUNT, behavior.guard.stop's): a hunt's stop asked, as a hunter reads
-    it by default (Hunter.stop_asked) while the pet host's guard and `gamelab stop` write it; an agent's hunt session
+    it by default (Hunter.stop_asked) while `gamelab stop` writes it; an agent's hunt session
     gives its hunter its own, in memory (gamelab.agent.session.Stop)."""
     return paths.STOP_HUNT.exists()
 
@@ -1048,9 +1048,12 @@ class Hunter:
             self.actions.choose = None
 
     def _stop_waiting(self, problem) -> None:
-        """A look with nothing to act on while `gamelab stop` asks (the game not in front): it goes on waiting, and past
-        STOP_WAIT_S the hunt ends for the guard to park her at the game's return (the babysitter holds the
-        pet feeder while a hunt runs: waiting must not starve the pet)."""
+        """A look with nothing to act on while her hunt's stop is asked (`stop_asked`; the game not in front): it goes
+        on waiting, and past STOP_WAIT_S the hunt ends with no park (StopAsked(later=True)). In the agent (`ctl stop`,
+        its session's Stop) a park is wanted then, which its guard makes once the game is back; a dev command's hunt
+        (`gamelab stop`, no agent running) ends with a note no guard reads (paths.PARK_NOTE: behavior.retreat.told),
+        and nothing parks her. (It ended so for the pet host's sake: its babysitter held the pet feeder while a hunt
+        ran, and waiting mustn't starve the pet.)"""
         if not self.stoppable or self.retreating or not self.stop_asked():
             return
         self._stop_wait = self._stop_wait or time.monotonic()

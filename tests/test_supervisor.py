@@ -199,8 +199,8 @@ def test_run_once_reraises_and_logs_only_what_on_alarm_logged(monkeypatch):
                                                                        "the Lie Detector")]
     assert outcomes[-1][0] is sup.last_outcome and not paths.PARKED.exists()
 
-    # gamelab.__main__'s dev commands tell it as before (behavior.retreat.told), for the pet host's guard and `gamelab
-    # stop`: lab/parked.json, the note gone when she's there, the request over.
+    # gamelab.__main__'s dev commands tell it as before (behavior.retreat.told), for `gamelab stop`: lab/parked.json,
+    # the note gone when she's there (none reads it since the pet host's guard went), the request over.
     from gamelab import __main__ as cli
     paths.PARK_NOTE.write_text("{}")
     sup = Supervisor(ports, on_outcome=cli._told)
@@ -1389,6 +1389,48 @@ def test_start_hunt_cancels_a_park(monkeypatch, states):
     assert t[0].reply == Reply(False, "not parked: cancelled")
     assert t[1].reply == Reply(True, f"hunting on map {MAP} for 1 min") and len(sup.sessions) == 1
     assert _seq(states)[1:5] == ["idle", "parking", "idle", "hunting"]
+
+
+@pytest.mark.parametrize("left", [None, "its process gone", "its pid another's since"])
+def test_a_dead_commands_hunt_file_takes_none_of_the_agents_parks_over(monkeypatch, left):
+    """The review of C28: a dev command killed, or ended by an error or Ctrl+C (gamelab.__main__.main removes a clean
+    end's entry alone), leaves its lab/hunt.json, and nothing removes it since the pet host's guard went
+    (guard.left_behind): retreat._taken_over took it for a hunt and ended every park of the agent's at its first go
+    ("a hunt took over", nothing sent: the guard's parks, `ctl park`, a session's at its time up). Its process gone, or
+    its pid another process's since (not the start time it said), it takes nothing over: `ctl park` drives her
+    (behavior.retreat's own `_away`, only its navigator and the place chosen faked), the entry left as it is."""
+    world = World()
+    look = SimpleNamespace(where=SimpleNamespace(platform=SimpleNamespace(id=5), x=0.0, y=0.0), confidence=0.99,
+                           t=0.0, monsters=[], mode="ground")
+
+    def go(*a, **k):
+        world.send("park: a go")
+        world.sleep(1.0)
+        look.where.platform.id = 27  # (she's on it)
+        return SimpleNamespace(result="arrived", short="")
+    nav = SimpleNamespace(mover=SimpleNamespace(locate=lambda **kw: look, off_rope=lambda s: look),
+                          model=SimpleNamespace(ropes=[]), go=go, _onto_platform=lambda s: s)
+    places = [Place(9, 5.0, "a safe platform", 3.0), Place(27, 0.0, "here: a safe platform", 0.0)]
+    monkeypatch.setattr(retreat, "Navigator", lambda *a, **k: nav)
+    monkeypatch.setattr(retreat, "sure_look", lambda nav: look)
+    monkeypatch.setattr(retreat, "park_place", lambda h, nav, s, hang=True: places.pop(0))
+    monkeypatch.setattr(retreat.telemetry, "emit", lambda *a, **k: None)
+    if left is not None:
+        paths.HUNT.write_text(json.dumps({"pid": 4242, "started": 111, "command": "tour"}), encoding="utf-8")
+        monkeypatch.setattr(client, "_alive", lambda pid: left == "its pid another's since" and pid == 4242)
+        monkeypatch.setattr(client, "started", lambda pid: 222 if pid == 4242 else None)
+    said = []
+
+    def idle(map_id):
+        actions = SimpleNamespace(moves_only=lambda: SimpleNamespace(hold_back=lambda events: None, before_play=None))
+        return SimpleNamespace(log=said.append, clock=world, memory=None, drops=object(), ledger=object(),
+                               ocr_warm=None, model=None, danger=None, actions=actions,
+                               senses=SimpleNamespace(waits=[], listeners=[], checks=[], glance_checks=[]))
+    sup = Supervisor(world.ports(), log=said.append, build=idle, map_id=MAP)
+    [ticket] = _run(sup, world, 1030.0, [(1001.0, Park())])
+    assert sup.last_outcome.outcome == "arrived" and sup.last_outcome.there and ticket.reply.ok
+    assert "park: a go" in [what for _, what in world.sent] and sup.wanted_park is None
+    assert paths.HUNT.exists() == (left is not None)  # (nothing of the agent's removes it: the dev commands' claim)
 
 
 def test_one_hunt_at_a_time_none_starts_after_the_first_is_over(monkeypatch, states):

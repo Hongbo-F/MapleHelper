@@ -535,39 +535,6 @@ def test_a_pass_reads_the_switch_each_time_and_a_hunt_running_holds_it(lab, monk
     assert p.tick() == "park"
 
 
-def test_the_pet_feeders_wait_has_the_guards_passes_and_one_that_fails_stops_nothing(monkeypatch, capsys):
-    from gamelab import __main__ as cli
-    now, ticks = [0.0], []
-
-    class Pass_:
-        def tick(self):
-            ticks.append(now[0])
-            if len(ticks) == 2:
-                raise ValueError("no state")
-    monkeypatch.setattr(cli.time, "monotonic", lambda: now[0])
-    monkeypatch.setattr(cli.time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
-    cli._guarded(Pass_(), 5.0)
-    assert ticks == [0.0, 1.0, 2.0, 3.0, 4.0] and capsys.readouterr().out.count("guard: a pass failed") == 1
-    now[0] = 0.0
-    cli._guarded(None, 60.0)
-    assert now[0] == 60.0
-
-
-def test_the_guards_pass_reads_her_hp_against_the_stop_rule_as_the_hunters_reserve_has_it(monkeypatch):
-    from gamelab import __main__ as cli
-    from gamelab.control import notify
-    pushed = []
-    monkeypatch.setattr(notify, "phone", lambda *a, **k: pushed.append(a))
-    hunter = SimpleNamespace(max_hp=1000, hp_watch=SimpleNamespace(threshold=lambda most: 378.0 if most else 0.5),
-                             senses=SimpleNamespace(feed=SimpleNamespace(latest=lambda want, timeout, ask: None)))
-    p = cli._guard_pass(hunter, "game")
-    assert p.latest() is None
-    assert p.low(SimpleNamespace(hp=0.9, hp_of=(300, 1244))) and not p.low(SimpleNamespace(hp=0.2, hp_of=(400, 1244)))
-    assert p.low(SimpleNamespace(hp=0.3, hp_of=None)) and not p.low(SimpleNamespace(hp=0.4, hp_of=None))  # (300, 400 of 1000)
-    p.guard.push("t", "x", True)
-    assert pushed == [("t", "x", True)]
-
-
 # --- `stop` ------------------------------------------------------------------------------------------------------------
 
 def test_stop_with_a_hunt_running_asks_it_and_says_what_came_of_it(lab, monkeypatch):
@@ -695,6 +662,22 @@ def test_a_stop_asked_with_the_game_away_ends_with_a_note_and_no_retreat(monkeyp
     assert sup.wanted_park is not None and not sup.wanted_park.urgent and not sup.last_outcome.there
 
 
+def test_a_dev_hunts_stop_with_the_game_away_doesnt_promise_a_park(monkeypatch, capsys):
+    """The review of C28: a dev command's hunt (no agent running) that `gamelab stop` ended with the game away said
+    "the guard parks her at its return", where its note (paths.PARK_NOTE) has had no guard to read it since the pet
+    host went: she was left where she was. It says the agent's guard parks her (a park wanted there), and with no agent
+    nothing does, as `stop` says it then (guard.later)."""
+    from gamelab import __main__ as cli
+
+    def tour(args):
+        raise StopAsked(later=True)
+    monkeypatch.setattr(cli, "cmd_tour", tour)
+    assert cli.main(["tour"]) == StopAsked.exit_code
+    out = capsys.readouterr().out
+    assert "the guard parks her" not in out and "with no agent running, nothing parks her" in out
+    assert out.startswith("STOP ASKED: `gamelab stop`: the game isn't in front: a park wanted, the agent's guard's ")
+
+
 def test_a_stops_look_reads_the_request_and_a_look_with_nothing_to_act_on_waits_then_ends(monkeypatch):
     from gamelab.behavior.hunter import Hunter
     h = Hunter.__new__(Hunter)
@@ -706,7 +689,7 @@ def test_a_stops_look_reads_the_request_and_a_look_with_nothing_to_act_on_waits_
     h.retreating = True
     h._stop_now(None)  # (her retreat isn't cut by it)
     h.retreating, h.stoppable = False, False
-    h._stop_now(None)  # (a pet feeder's hunter: it's for no command that doesn't hunt)
+    h._stop_now(None)  # (a hunter that doesn't hunt, the agent's idle one: it's for no command that doesn't hunt)
     h.stoppable = True
     now = [100.0]
     monkeypatch.setattr("gamelab.behavior.hunter.time.monotonic", lambda: now[0])
@@ -833,21 +816,16 @@ def test_nav_park_with_a_hunt_running_sends_nothing(monkeypatch, capsys):
     assert "`tour` is running" in capsys.readouterr().out
 
 
-def test_a_minimized_game_a_park_says_so_and_a_pet_feeders_start_waits_never_bringing_it_back(monkeypatch):
+def test_a_minimized_game_a_park_says_so_never_bringing_it_back(monkeypatch):
+    """`nav --park` on a minimized game ends at once (its `fit`), never bringing it back. (A pet feeder's start on it,
+    the pet host's half of this test, is the agent's now: test_agent_care's
+    test_waiting_on_a_minimized_game_a_wanted_park_is_told_and_nothing_brings_it_back.)"""
     from gamelab import __main__ as cli
     monkeypatch.setattr(cli.window, "find_game", lambda title: 1)
     monkeypatch.setattr(cli.window, "minimized", lambda hwnd: True)
     monkeypatch.setattr(cli.window, "bring_to_front", lambda *a, **k: pytest.fail("she never steals the focus"))
     with pytest.raises(RuntimeError):
         cli._not_minimized("game")(None)
-    pushed = []
-    monkeypatch.setattr("gamelab.control.notify.phone", lambda *a, **k: pushed.append(a))
-    cli._said_minimized("game")
-    assert not pushed  # (nothing wanted)
-    paths.HUNT.write_text(json.dumps({"pid": 4242, "command": "tour"}))
-    monkeypatch.setattr(client, "_alive", lambda pid: False)
-    cli._said_minimized("game")
-    assert pushed[0][0] == "She can't park yet" and "minimized" in pushed[0][1] and pushed[0][2]
 
 
 def test_nav_parks_map_is_the_perception_services_not_a_map_default(tmp_path, monkeypatch):
@@ -859,14 +837,6 @@ def test_nav_parks_map_is_the_perception_services_not_a_map_default(tmp_path, mo
     assert not cli._park_map(args) and args.map == 10000012  # (no service: it says so, she stays)
     info.write_text(json.dumps({"pid": 1, "map": 10002073}))
     assert cli._park_map(args) and args.map == 10002073
-
-
-def test_the_guards_switch_by_its_command(capsys):
-    from gamelab import __main__ as cli
-    assert cli.cmd_guard(SimpleNamespace(mode="alert")) == 0 and g.read_mode() == ALERT
-    assert cli.cmd_guard(SimpleNamespace(mode="off")) == 0 and g.read_mode() == OFF
-    assert cli.cmd_guard(SimpleNamespace(mode=None)) == 0 and "off" in capsys.readouterr().out.splitlines()[-1]
-    assert cli.cmd_guard(SimpleNamespace(mode="on")) == 0 and g.read_mode() == ON and not paths.GUARD_MODE.exists()
 
 
 # --- the place ---------------------------------------------------------------------------------------------------------
@@ -1050,12 +1020,29 @@ def test_the_players_words_about_another_window_stay_off_the_phone(monkeypatch):
 
 
 def test_a_hunt_taking_over_ends_a_park(monkeypatch):
-    paths.HUNT.write_text(json.dumps({"pid": 4242, "command": "tour"}))
+    monkeypatch.setattr(client, "_alive", lambda pid: pid in (4242, g.os.getpid()))  # (the grind loop's next grind)
+    monkeypatch.setattr(client, "started", lambda pid: 111 if pid == 4242 else None)
+    paths.HUNT.write_text(json.dumps({"pid": 4242, "started": 111, "command": "tour"}))
     out = _hunted(monkeypatch, _on(5))
     assert out.result == "a hunt took over" and not out.there()
     paths.HUNT.write_text(json.dumps({"pid": g.os.getpid(), "command": "tour"}))
     out = _hunted(monkeypatch, _on(27), there=[Place(27, 0.0, "here: a safe platform", 0.0)])
     assert out.there()
+
+
+@pytest.mark.parametrize("alive, started", [(False, 111), (True, 222)], ids=["gone", "its pid another's since"])
+def test_a_dead_commands_hunt_entry_takes_no_park_over(monkeypatch, alive, started):
+    """The review of C28: the entry of a command killed, or ended by an error or Ctrl+C (gamelab.__main__.main removes
+    a clean end's alone), stays, and nothing removes it since the pet host's guard went (left_behind): it ended every
+    park at its first go, "a hunt took over", nothing sent. Its process gone, or its pid another process's since (not
+    the start time it said), it takes nothing over (running_hunt's `_running`, as `stop` and the agent's start see
+    it)."""
+    monkeypatch.setattr(client, "_alive", lambda pid: alive and pid == 4242)
+    monkeypatch.setattr(client, "started", lambda pid: started if pid == 4242 else None)
+    paths.HUNT.write_text(json.dumps({"pid": 4242, "started": 111, "command": "tour"}))
+    assert g.running_hunt() is None
+    out = _hunted(monkeypatch, _on(27), there=[Place(27, 0.0, "here: a safe platform", 0.0)])
+    assert out.there() and out.result != "a hunt took over" and paths.HUNT.exists()
 
 
 def test_any_stops_retreat_and_the_lie_detectors_are_told(monkeypatch):

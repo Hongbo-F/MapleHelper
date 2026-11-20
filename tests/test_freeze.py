@@ -1,9 +1,10 @@
-"""`gc.freeze()` after warm-up (gamelab.__main__._freeze, gcstats.freeze): `tour`, `pet --every` and `nav` move what
-they built into the permanent generation once, as the perception service does as each run is made: after their hunter
-(its OCR's models' load waited for, 3 s at most), its navigator and what they run are made, before they hunt (the
-hunt's, the trip's or the follow's first key). `nav --park`, which lives seconds, never does. Live until 2026-11-17,
-every `gc` record of `tour` (1,501 in 25 h), `pet` and `nav` said `frozen: 0`, with pauses of up to 164 ms. One test a
-command, so a command that goes takes its test with it. The freeze is faked: the tests' own process isn't frozen."""
+"""`gc.freeze()` after warm-up (gamelab.__main__._freeze, gcstats.freeze): `tour` and `nav` move what they built into
+the permanent generation once, as the perception service does as each run is made: after their hunter (its OCR's
+models' load waited for, 3 s at most), its navigator and what they run are made, before they hunt (the hunt's or the
+trip's first key). `nav --park`, which lives seconds, never does. Live until 2026-11-17, every `gc` record of `tour`
+(1,501 in 25 h), `pet` and `nav` said `frozen: 0`, with pauses of up to 164 ms. One test a command, so a command that
+goes takes its test with it (`pet --every`'s went with the pet host: the agent's idle body is frozen once after its
+build, test_agent_care). The freeze is faked: the tests' own process isn't frozen."""
 
 from types import SimpleNamespace
 
@@ -92,32 +93,6 @@ def test_a_tour_freezes_once_after_its_tour_is_built(seen, monkeypatch):
     assert seen == [("record", "tour"), "hunter", "to game", "tour", ("ocr joined", 3.0), "freeze", "run once", "run"]
 
 
-def test_pet_every_freezes_once_after_its_record(seen, monkeypatch):
-    """`pet --every`: once its telemetry records, before its first follow; its hunter sends keys but doesn't hunt, so
-    there's no OCR load to wait for. A one-shot `pet` ends in seconds: no freeze."""
-
-    class Fed(Exception):
-        pass
-
-    class Pet:
-        def tend(self, present=True):
-            seen.append("tend")
-            raise Fed  # (the follow given: the test ends here)
-    hunter = SimpleNamespace(pet=Pet(), senses=SimpleNamespace(feed=SimpleNamespace()), ocr_warm=None)
-    monkeypatch.setattr(cli, "_hunter", lambda args, **kw: seen.append("hunter") or hunter)
-    monkeypatch.setattr(cli, "_wait_for_game", lambda title: False)
-    monkeypatch.setattr(cli, "_said_minimized", lambda title: None)
-    monkeypatch.setattr(cli.window, "find_game", lambda title: 1)
-    monkeypatch.setattr(cli.window, "minimized", lambda hwnd: False)
-    with pytest.raises(Fed):
-        cli.cmd_pet(cli.build_parser().parse_args(["pet", "--every", "1"]))
-    assert seen == ["hunter", ("record", "pet"), "freeze", "tend"]
-    seen.clear()
-    with pytest.raises(Fed):
-        cli.cmd_pet(cli.build_parser().parse_args(["pet"]))
-    assert seen == ["hunter", ("record", "pet"), "tend"]
-
-
 def test_nav_freezes_once_after_to_game(seen, monkeypatch):
     """`nav PLATFORM`: once the game is in front, before the trip (none when it won't come: test_navigation)."""
     trip = SimpleNamespace(result="arrived", moves=[], chains=0, misses=0, hits=0, waits=0, kills=0,
@@ -156,7 +131,7 @@ def test_nav_park_never_freezes(seen, monkeypatch):
 
 def test_a_hunting_commands_hunter_keeps_its_ocr_load_for_the_freeze(monkeypatch):
     """`_hunter` keeps perception.messages.warm's thread on the hunter it makes (`ocr_warm`), for `_freeze` to wait
-    for; one that doesn't hunt (the pet's) or sends no keys (`hunt look`) has none."""
+    for; one that doesn't hunt (the agent's idle hunter's, `nav --park`'s) or sends no keys (`hunt look`) has none."""
     from gamelab.behavior import hunter as hunter_mod
     from gamelab.localization import mapdata, service
     from gamelab.perception import messages

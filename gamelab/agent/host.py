@@ -13,13 +13,14 @@ sends every plan, behind an interface that keeps the process's code (agent.main,
   which its clients' pipe must be: ServiceClient's server_pid).
 - `SupervisorController` and `build_controller`: the live one, a Supervisor (agent.supervisor) on LivePorts for the game
   window's title, agent=True, with her idle hunter's `build` (agent.build.hunter_for, sending keys but not hunting, a
-  minimized game not brought back), its sessions' (agent.session.HuntSession on agent.build.hunt_stack), each
-  activity's own telemetry file, the crash marker as the process read it before writing its own (`previous`), and the
-  care features (agent.care.install: one Vitals, the guard, her pet). Every hunter it builds reaches the agent's
-  perceive alone: its client starts no perceive (`ensure` None: one started by WMI would be outside the agent's Jobs)
-  and checks the pipe's server is the Keeper's perceive before it unpickles a thing (`server_pid`). The parts are
-  gamelab.__main__'s (_MainParts, handed in from the top: this layer never imports gamelab.__main__), their window
-  fixer the agent's (control.window_size.FIXER: the hour's Alt+Enter tries counted in memory).
+  minimized game neither brought back nor waited for: `unminimized`), its sessions' (agent.session.HuntSession on
+  agent.build.hunt_stack), each activity's own telemetry file, the crash marker as the process read it before writing
+  its own (`previous`), and the care features (agent.care.install: one Vitals, the guard, her pet). Every hunter it
+  builds reaches the agent's perceive alone: its client starts no perceive (`ensure` None: one started by WMI would be
+  outside the agent's Jobs) and checks the pipe's server is the Keeper's perceive before it unpickles a thing
+  (`server_pid`). The parts are gamelab.__main__'s (_MainParts, handed in from the top: this layer never imports
+  gamelab.__main__), their window fixer the agent's (control.window_size.FIXER: the hour's Alt+Enter tries counted in
+  memory).
 - `NullController` (`run --no-controller`, and tests): nothing sends a plan; every command but a status is refused.
 """
 
@@ -183,13 +184,14 @@ def build_controller(port: AgentPort, settings: Callable, args, parts, *, previo
     title = parts.setup()[0].game_window_title
     parts.fixer = window_size.FIXER
     perception_kw = {"ensure": None, "server_pid": lambda: port.pid("perceive")}
+    fit = unminimized(title)  # (her idle build's: a minimized game fails it, never waited for on the loop's thread)
     ports = LivePorts(title, log=log)
 
     def record(name: str, map_id: int | None):
         return telemetry_activity(name, map_id, log)
 
     def idle(map_id: int):
-        return hunter_for(BuildArgs(map_id, IDLE_NAME), parts, throws=False, restore=False,
+        return hunter_for(BuildArgs(map_id, IDLE_NAME), parts, throws=False, restore=False, fit=fit,
                           perception_kw=perception_kw)
 
     def session_for(policy) -> HuntSession:
@@ -203,6 +205,21 @@ def build_controller(port: AgentPort, settings: Callable, args, parts, *, previo
     if getattr(args, "hunt", None) is not None:
         supervisor.submit(Hunt(policy_of(settings(), getattr(args, "map", None), args.hunt)))
     return SupervisorController(supervisor, settings, log)
+
+
+def unminimized(title: str) -> Callable:
+    """Her idle hunter's `fit` (agent.build.hunter_for's, right before her eyes are made, its perception client made):
+    the game minimized is an error, so the build fails and is tried again BUILD_AGAIN_S later (Supervisor._idle_hunter).
+    Its eyes (`restore` False: never brought back) waited for the person to restore it on the controller's thread: a
+    game minimized after the loop's look at it (Supervisor._why_waiting) and before them held the loop until then: no
+    tick, no alarm read, none of the commands the loop answers answered (a hard stop still shut the gate and cut every
+    plan, from the pipe's thread). The review of C28."""
+    from .. import window
+
+    def fit(perception) -> None:
+        if window.minimized(window.find_game(title)):
+            raise RuntimeError("the game is minimized")
+    return fit
 
 
 class GuardOver:

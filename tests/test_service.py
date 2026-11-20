@@ -174,28 +174,29 @@ def test_a_second_command_that_hunts_on_another_map_is_refused_and_one_alone_mov
     assert said[-1][1] == "welcome" and svc._rebuild == 6
 
 
-def test_the_pets_babysitter_holds_no_map_and_a_hunt_on_another_moves_the_service():
-    # `pet --every 1` (the babysitter's, outside hunts) sends keys but doesn't hunt, and reads only whole frames: it
-    # holds no map. A hunt on another map attaching while it runs moves the service to its map (before, it was refused
-    # and ended at its start: the babysitter stops the pet only once it sees a hunt); the pet is never refused, and once
-    # no command that hunts is left, the service follows the map of the newest command that acts.
+def test_the_agents_idle_client_holds_no_map_and_a_hunt_on_another_moves_the_service():
+    # The agent's idle hunter (its client "agent", between hunts) sends keys but doesn't hunt: it holds no map, as
+    # `pet --every 1`, the babysitter's, held none. A hunt on another map attaching while it runs moves the service to
+    # its map (before, it was refused and ended at its start: the babysitter stopped the pet only once it saw a hunt);
+    # the idle client is never refused, and once no command that hunts is left, the service follows the map of the
+    # newest client that acts.
     svc = _svc()
     svc.map_id = 5
     said = []
-    pet = _joining(svc, 1, said)
-    svc._hello(pet, Hello(name="pet", acts=True, map=5))
+    idle = _joining(svc, 1, said)
+    svc._hello(idle, Hello(name="agent", acts=True, map=5))
     hunt = _joining(svc, 2, said)
     svc._hello(hunt, Hello(name="tour", acts=True, throws=True, fast=True, map=6))
     assert [m[1] for m in said] == ["welcome", "welcome"] and svc._rebuild == 6
     svc.map_id, svc._rebuild = 6, None  # (the run on 6 made)
     late = _joining(svc, 3, said)
-    svc._hello(late, Hello(name="pet", acts=True, map=5))  # a pet on 5 while the hunt holds 6: welcomed, nothing moves
+    svc._hello(late, Hello(name="agent", acts=True, map=5))  # one on 5 while the hunt holds 6: welcomed, nothing moves
     assert said[-1][1] == "welcome" and svc._rebuild is None
-    svc._drop(hunt)  # the hunt over: the newest command that acts names the map
+    svc._drop(hunt)  # the hunt over: the newest client that acts names the map
     assert svc._rebuild == 5
     svc.map_id, svc._rebuild = 5, None  # (the run on 5 made)
     svc._drop(late)
-    svc._drop(pet)  # (with none left the map stays)
+    svc._drop(idle)  # (with none left the map stays)
     assert svc._rebuild is None and svc.map_id == 5
 
 
@@ -809,8 +810,9 @@ def test_the_service_publishes_what_it_sees_as_watch_did(tmp_path, monkeypatch):
 
 
 def test_the_commands_attach_as_what_they_are_and_none_has_a_feed_or_sweep_flag(monkeypatch):
-    # The hunting commands send keys and tell her throws (the hunt's pace); `pet` sends keys but doesn't hunt; `hunt
-    # look` is a viewer. No command looks for itself any more: --feed/--no-feed and --sweep are gone.
+    # The hunting commands send keys and tell her throws (the hunt's pace); a hunter built not to throw (the agent's
+    # idle one, `nav --park`'s) sends keys but doesn't hunt; `hunt look` is a viewer. No command looks for itself any
+    # more: --feed/--no-feed and --sweep are gone.
     from gamelab import __main__ as cli
     from gamelab.behavior import hunter as hunter_mod
     from gamelab.localization import mapdata
@@ -837,13 +839,13 @@ def test_the_commands_attach_as_what_they_are_and_none_has_a_feed_or_sweep_flag(
     monkeypatch.setattr(mapdata, "load", lambda map_id: small_map())
     monkeypatch.setattr(hunter_mod, "Hunter", lambda eyes, keys, model, log, feed, **kw: SimpleNamespace(feed=feed))
     for argv, viewer, throws, want in ((["tour", "--loop"], False, True, (True, True)),
-                                       (["pet"], False, False, (True, False)),
+                                       (["tour"], False, False, (True, False)),
                                        (["hunt", "look"], True, True, (False, False))):
         args = cli.build_parser().parse_args(argv)
         cli._hunter(args, viewer=viewer, throws=throws)
         name, kw = made[-1]
         assert (kw["acts"], kw["throws"]) == want, argv
-    assert fits == ["SizeFix"]  # the tour's alone: the pet and `hunt look` send no Alt+Enter as they start
+    assert fits == ["SizeFix"]  # the hunt's alone: one built not to throw and `hunt look` send no Alt+Enter at start
     cli._PERCEPTION.clear()
 
 

@@ -18,7 +18,7 @@ PERCEIVED_EVENTS = ("died", "exp_gain", "hp_drop", "touch", "touch_fix")  # (her
 PERCEIVE_LIVE_S = 3.0  # s since the service's file last grew within which its records are the page's
 # The commands' files the directory says were written within this long are asked their last write (telemetry.newest's
 # recent_s), the rest go by the directory (a file written to for longer than that, its directory entry not brought up
-# to date, would go by when it was made: a hunt is hours, and the babysitter starts the pet again after each). On the
+# to date, would go by when it was made: a hunt is hours, and the babysitter started the pet again after each). On the
 # live folder (340 files, 20 written within a day, 2026-10-26): 1.5 ms of CPU a scan against 14.3 with RECENT_S's 7
 # days, the same file found, a scan a second while the page is open (D:/MapleHelper-scratch/cpu/apply/newestbench.py).
 # The service's files keep RECENT_S: it runs for days.

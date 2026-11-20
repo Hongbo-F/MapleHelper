@@ -2,7 +2,6 @@
 plan's name as the player keeps it."""
 
 import json
-from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -312,49 +311,11 @@ def test_her_pet_food_goes_out_as_a_plan_of_no_kind(monkeypatch):
     assert sent == [([[0, "u", "down"], [40, "u", "up"]], None, "pet_food")]
 
 
-def test_the_pet_command_goes_on_when_a_food_is_refused_or_not_answered(monkeypatch, capsys):
-    """`pet --every N` follows on: a food the player refuses (the alarm's limits) or doesn't answer (it has stopped)
-    is said, and tried again at the next follow, where it used to end the command."""
-    import gamelab.__main__ as m
-    from gamelab import window
-    errors = [client.LieDetectorAlarm("Lie Detector on screen: all input stopped"),
-              client.PlayerError("no result after 120s; is the player running?")]
-
-    class Care:
-        def tend(self, present=True):
-            raise errors.pop(0)
-
-    monkeypatch.setattr(m, "_hunter", lambda args, **kw: SimpleNamespace(pet=Care()))
-    monkeypatch.setattr(m, "_record", lambda command, map_id: None)
-    monkeypatch.setattr(m, "_game_title", lambda: "MapleStory")
-    monkeypatch.setattr(m.telemetry, "emit", lambda *a, **k: None)
-    monkeypatch.setattr(window, "find_game", lambda title: 1)
-    monkeypatch.setattr(window, "minimized", lambda hwnd: False)
-    assert m.main(["pet"]) == 0 and m.main(["pet"]) == 0
-    out = capsys.readouterr().out
-    assert "pet: no food given (LieDetectorAlarm" in out and "pet: no food given (PlayerError" in out
-def test_the_pet_babysitter_waits_for_the_game_instead_of_ending(monkeypatch, capsys):
-    """`pet --every 1` with no game running waits for its window (said once), where it ended and the babysitter started
-    it again every 5 s (babysit.log: "no window titled 'MapleStory'")."""
-    from gamelab import __main__ as m
-    from gamelab import window
-    tries = []
-
-    def find_game(title):
-        tries.append(title)
-        if len(tries) < 3:
-            raise RuntimeError("no window titled 'MapleStory'; is the game running?")
-        return 1
-    monkeypatch.setattr(window, "find_game", find_game)
-    monkeypatch.setattr(m.time, "sleep", lambda s: None)
-    m._wait_for_game("MapleStory")
-    assert len(tries) == 3 and capsys.readouterr().out.count("waiting for the game") == 1
-
-
 # --- while the game's client isn't fit to read: the pet waits (PetWait; 2026-10-25 23:21) ---------------------------
 
 class _Window:
-    """What `pet --every` reads of the game's window: its client's size and place, full screen or not."""
+    """What her pet's wait reads of the game's window (agent.care.client_fit, behavior.pet.PetWait): its client's size
+    and place, full screen or not."""
 
     def __init__(self, area=None):
         self.area = area or {"left": 2454, "top": 107, "width": 1366, "height": 768}
@@ -499,63 +460,6 @@ def test_no_try_for_a_fault_alt_enter_doesnt_mend_or_with_the_hours_tries_spent(
     assert w.wait() and w.tries == [] and "tried 4 times in the last hour" in w.said[-1]
 
 
-def test_pet_every_at_full_screen_waits_instead_of_ending_and_goes_on_when_its_right(state, monkeypatch, capsys):
-    """23:21 on 2026-10-25: `pet --every 1` (the babysitter's) ended at once, "not calibrated at 3840x2160 yet", and was
-    started again every 5 s. Now it waits, sending nothing, and makes its eyes once the client is the size again; then
-    it follows on as ever, waiting again (no food) while the client is full screen."""
-    import gamelab.__main__ as m
-    win = _Window({"left": 0, "top": 0, "width": 3840, "height": 2160}).install(monkeypatch)
-    made, tended, sleeps = [], [], []
-
-    class Perception:
-        def problem(self):
-            return None
-
-        def full_frame(self, after, timeout=1.0, any_size=False):
-            return np.zeros((1080, 1920, 3), np.uint8)  # (no HUD seen: no Alt+Enter from the pet here)
-
-    class Care:
-        def tend(self, present=True):
-            tended.append(dict(win.area))
-            return 80.0
-
-    def hunter(args, throws=True, fit=None, **kw):
-        fit(Perception())  # (before the eyes: their calibration is for the client's size)
-        made.append(dict(win.area))
-        # (her eyes through her senses, as `pet` reads them since bf0a1ba: Hunter keeps no `eyes`)
-        return SimpleNamespace(pet=Care(), senses=SimpleNamespace(feed=Perception(), eyes=SimpleNamespace(geo=NATIVE)))
-
-    class Done(Exception):
-        pass
-
-    def sleep(s):
-        sleeps.append(s)
-        if len(sleeps) == 3:
-            win.back()  # the user set it back
-        if len(sleeps) == 5:
-            win.full()  # full screen again, the hunter made
-        if len(sleeps) == 8:
-            win.back()
-        if len(sleeps) > 9:
-            raise Done
-    monkeypatch.setattr(m, "_hunter", hunter)
-    monkeypatch.setattr(m, "_record", lambda command, map_id: None)
-    monkeypatch.setattr(m, "_game_title", lambda: "MapleStory")
-    monkeypatch.setattr(m, "_calibrated", lambda size: size in ((1366, 768), (1920, 1080)))
-    monkeypatch.setattr(m, "_lie_detector_look", lambda perception: lambda: False)
-    monkeypatch.setattr(m.telemetry, "emit", lambda *a, **k: None)
-    monkeypatch.setattr(pet.telemetry, "emit", lambda *a, **k: None)
-    monkeypatch.setattr(m.time, "sleep", sleep)
-    with pytest.raises(Done):
-        m.main(["pet", "--every", "1"])
-    out = capsys.readouterr().out
-    assert made == [{"left": 2454, "top": 107, "width": 1366, "height": 768}]  # made once the size was right
-    assert all(area["width"] == 1366 for area in tended) and len(tended) >= 2  # never a food while full screen
-    assert out.count("pet: waiting: the game is full screen (3840x2160); no food is sent") == 2
-    assert out.count("pet: the game looks right again") == 2
-    assert sleeps[:2] == [pet.WAIT_POLL_S] * 2 and 60 in sleeps
-
-
 def test_the_pets_try_is_counted_as_its_first_alt_enter_goes_and_one_that_sent_none_isnt(waiting, monkeypatch):
     """Saved when the try ended, a try cut short (the babysitter stops the pet as a hunt starts, the hold alone 8 s)
     was counted nowhere, and the pet started again 5 s later could try at once. One that sent no Alt+Enter (no picture
@@ -597,112 +501,23 @@ def test_the_pets_try_is_counted_as_its_first_alt_enter_goes_and_one_that_sent_n
     assert len(asked) == 2
 
 
-def _pet_every(monkeypatch, win, perception, eyes=NATIVE, stop_after=12, on_sleep=None):
-    """`pet --every 1` on a fake window (`win`) and perception service, its follows (`tend`) kept: what it said, the
-    follows, and the sleeps."""
-    import gamelab.__main__ as m
-    tended, sleeps = [], []
-
-    class Care:
-        def tend(self, present=True):
-            tended.append(dict(win.area))
-            return 80.0
-
-    def hunter(args, throws=True, fit=None, **kw):
-        fit(perception)
-        return SimpleNamespace(pet=Care(), senses=SimpleNamespace(feed=perception, eyes=SimpleNamespace(geo=eyes)))
-
-    class Done(Exception):
-        pass
-
-    def sleep(s):
-        sleeps.append(s)
-        if on_sleep is not None:
-            on_sleep(len(sleeps))
-        if len(sleeps) > stop_after:
-            raise Done
-    monkeypatch.setattr(m, "_hunter", hunter)
-    monkeypatch.setattr(m, "_record", lambda command, map_id: None)
-    monkeypatch.setattr(m, "_game_title", lambda: "MapleStory")
-    monkeypatch.setattr(m, "_calibrated", lambda size: size in ((1366, 768), (1920, 1080)))
-    monkeypatch.setattr(m, "_lie_detector_look", lambda perception: lambda: None)
-    monkeypatch.setattr(m.telemetry, "emit", lambda *a, **k: None)
-    monkeypatch.setattr(pet.telemetry, "emit", lambda *a, **k: None)
-    monkeypatch.setattr(m.time, "sleep", sleep)
-    try:
-        code = m.main(["pet", "--every", "1"])
-    except Done:
-        code = None
-    return code, tended, sleeps
-
-
-def test_pet_every_waits_while_the_game_draws_its_picture_off_its_client(state, monkeypatch, capsys):
-    """2026-10-25 23:40 (and again 2026-10-26 00:29): the client 1366x768, the game drawing its picture 18 px left and
-    85 up. The perception service's newest state says so ("drawn"): the pet waits as at full screen, sending nothing,
-    and follows on once it's drawn right. Its one bounded try finds the game in play on that picture (the HUD's buttons
-    at the shift)."""
-    from PIL import Image
-
-    from gamelab.perception import framecheck
-    drawn = np.asarray(Image.open(Path(__file__).parent / "fixtures" / "capture" / "tree_234040_drawn.png")
-                       .convert("RGB"))
-    problem = framecheck.drawn_problem(drawn, NATIVE, (18, 85))
-    assert problem is not None and problem.kind == "drawn"
-    win = _Window().install(monkeypatch)
-    now = {"problem": None}
-
-    class Perception:
-        def problem(self):
-            return now["problem"]
-
-        def full_frame(self, after, timeout=1.0, any_size=False):
-            return drawn
-
-    def on_sleep(n):
-        now["problem"] = problem if 2 <= n < 6 else None
-    code, tended, sleeps = _pet_every(monkeypatch, win, Perception(), on_sleep=on_sleep)
-    out = capsys.readouterr().out
-    assert out.count("pet: waiting: the game draws its picture (-18, -85) px off its client area") == 1
-    assert out.count("pet: the game looks right again") == 1
-    assert sleeps[:2] == [60, 60] and sleeps[2:6] == [pet.WAIT_POLL_S] * 4  # (no follow, no food, while it lasts)
-    assert len(tended) == 2 + (len(sleeps) - 6)
-    seen, at = framecheck.hud_seen(drawn)  # (what its try looks for: the game in play)
-    assert seen >= framecheck.HUD_SEEN and at == (-18, -85)
-
-
-def test_pet_every_with_eyes_of_another_calibrated_size_ends_for_the_babysitter(state, monkeypatch, capsys):
-    """Eyes made at 1920x1080 (the client stretched), then the game back at its own 1366x768 windowed: it waited for
-    ever there ("not 1920x1080"), unfed, and tried to set back a size Alt+Enter never makes. It ends instead, for the
-    babysitter to start it again with eyes for the size."""
-    from gamelab.screen import STRETCHED
-    win = _Window({"left": 0, "top": 0, "width": 1920, "height": 1080}).install(monkeypatch)
-
-    class Perception:
-        def problem(self):
-            return None
-
-    code, tended, sleeps = _pet_every(monkeypatch, win, Perception(), eyes=STRETCHED,
-                                      on_sleep=lambda n: win.back() if n == 2 else None)
-    assert code == 0 and len(tended) == 2
-    assert ("pet: the game's client is 1366x768 now, a size calibrated but not the eyes' (1920x1080): the pet ends, "
-            "for its babysitter to start it again with eyes for it") in capsys.readouterr().out
-
-
 def test_the_pet_waits_while_another_command_is_setting_the_client_right(monkeypatch):
-    """`window --recover` runs beside the pet (the babysitter stops the pet only for hunts): while its try holds the
-    lock, the pet sends nothing (a food in its full-screen hold had the try give up with the game left full screen)."""
-    import gamelab.__main__ as m
+    """`window --recover` runs beside the pet (the babysitter stopped the pet only for hunts): while its try holds the
+    lock, the pet sends nothing (a food in its full-screen hold had the try give up with the game left full screen):
+    agent.care.client_fit, her pet's wait's look at the client."""
+    from gamelab.agent import care
     from gamelab.control import window_size
     from gamelab.localization.service import only_one
     _Window().install(monkeypatch)
-    assert m._pet_unfit("MapleStory", None, (1366, 768)) is None
+    calibrated = lambda size: size in ((1366, 768), (1920, 1080))  # noqa: E731
+    assert care.client_fit("MapleStory", None, (1366, 768), calibrated=calibrated) is None
     held = only_one(window_size.LOCK)
     try:
-        problem = m._pet_unfit("MapleStory", None, (1366, 768))
+        problem = care.client_fit("MapleStory", None, (1366, 768), calibrated=calibrated)
         assert problem.kind == "window" and "setting the game's client right" in problem.why
     finally:
         window_size._unlock(held)
-    assert m._pet_unfit("MapleStory", None, (1366, 768)) is None
+    assert care.client_fit("MapleStory", None, (1366, 768), calibrated=calibrated) is None
 
 
 # --- her pet food doubted (the review of 2026-10-28: a remembered pet food key the game no longer had) ---------------

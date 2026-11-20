@@ -573,10 +573,11 @@ class Service:
     def _hello(self, c: _Client, hello: Hello) -> None:
         """A client said what it is: welcomed with the run's rings, or refused (a second command that hunts, on another
         map). The map looked at is held by the commands that hunt (`fast`): one on another map than the one looked at
-        has the service look at its map (a new run); any other client (a viewer, or `pet`, which sends keys but reads
-        only whole frames) moves it only while none holds it, and is never refused. (The pet's babysitter, `pet --every
-        1` on its map outside hunts, held it as a command that acts, and a hunt on any other map was refused at its
-        start: the babysitter stops the pet only once it sees a hunt.)"""
+        has the service look at its map (a new run); any other client (a viewer, or the agent's idle hunter, which sends
+        keys but doesn't hunt: its guard's newest states, its pet's whole frames) moves it only while none holds it, and
+        is never refused. (The pet's babysitter, `pet --every 1` on its map outside hunts, held it as a command that
+        acts, and a hunt on any other map was refused at its start: the babysitter stopped the pet only once it saw a
+        hunt.)"""
         with self._lock:
             holding = [o for o in self.clients.values() if o is not c and o.hello is not None and o.hello.fast
                        and o.hello.map is not None]

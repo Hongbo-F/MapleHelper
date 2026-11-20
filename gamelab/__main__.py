@@ -34,7 +34,6 @@ from .screen import STRETCHED, geometry
 DEFAULT_MAP = 10000012  # Victoria Road: Thicket Around the Beach II
 FRONT_WAIT_S = 3.0  # s a hunting command waits for the game to come to the front before it gives up (_to_game)
 MINIMIZED_POLL_S = 0.5  # s between looks at whether the minimized game was restored (`watch` waits: _game_geometry)
-GAME_POLL_S = 5.0       # s between looks for the game's window while a command waits for it (_wait_for_game)
 MINIMAP_TRIES = 3       # times the map's minimap picture is tried before a command that acts stops (_minimap_picture),
 MINIMAP_RETRY_S = 0.5   # ... this long apart (in case what kept it from loading passes)
 # `watch`: how often it says on the console how what the perception service sees is going (the service publishes the
@@ -53,24 +52,23 @@ HERS_NOT_YET = {"lock": "its lock measurements are the thief's throws (her Magic
 # Commands that look at the game or act in it. Until her bottom bar is read (the design's S0g: nothing tells a running
 # process who plays) each plays another character than the thief only when she's named (--character, before or after
 # the command's name, or GAMELAB_CHARACTER): under `character use`'s setting (lab/settings.toml [hunt] character) or
-# [characters] default alone the thief plays it, and says so (_unnamed); but the agent, the perception service and the
-# pet feeder (FOLLOW_CHOICE) and the commands that hunt play the one chosen (the agent, `python -m gamelab run`, plays
-# the one chosen as it starts and names her to its children, GAMELAB_CHARACTER; the babysitter started the last two
-# with no --character: `character use` and their restart switch them), and a command that hunts refuses a service
+# [characters] default alone the thief plays it, and says so (_unnamed); but the agent and the perception service
+# (FOLLOW_CHOICE) and the commands that hunt play the one chosen (the agent, `python -m gamelab run`, plays the one
+# chosen as it starts and names her to its children, GAMELAB_CHARACTER; the babysitter started the perception service
+# with no --character: `character use` and its restart switch it), and a command that hunts refuses a service
 # perceiving another character than hers (_perceives_her). On saved frames (`perceive --frames`, its own pipe, offline)
 # it's anyone's. `run` isn't a GAME_COMMAND: it starts with the Lie Detector's alarm up too, halted on it.
-IN_GAME = GAME_COMMANDS | {"pet", "perceive", "watch", "save-recent", "spot", "run"}
-FOLLOW_CHOICE = {"perceive", "pet", "run"}
+IN_GAME = GAME_COMMANDS | {"perceive", "watch", "save-recent", "spot", "run"}
+FOLLOW_CHOICE = {"perceive", "run"}
 LIE_DETECTOR_EXIT = 3   # exit code after the Lie Detector stopped a command (the safety stop's: behavior.safety.EXIT,
                         # out of darts': behavior.darts.EXIT)
 
 SW_SHOWMINNOACTIVE = 7  # ShellExecute: start the player minimized, not activated
 SHELL_ERRORS = {5: "the UAC prompt was declined", 2: "python not found", 3: "folder not found"}
 STOP_PLAYER_ASK_S = 2.0  # s `stop-player` waits for the agent's answer to its hard stop, then stops the player itself
-# Commands that drive the game besides GAME_COMMANDS (they send it input or bring its window forward): her pet's feeder
-# (its food; her Character Info's read, a double-click on her) and `stop` (it parks her itself, `nav --park`, with no
-# hunt running); refused while the agent runs, as they are (_agent_refusal)
-DRIVES_TOO = {"pet", "stop"}
+# Commands that drive the game besides GAME_COMMANDS (they send it input or bring its window forward): `stop` (it parks
+# her itself, `nav --park`, with no hunt running); refused while the agent runs, as they are (_agent_refusal)
+DRIVES_TOO = {"stop"}
 
 TAP_MS = 40             # a key tap: down, and up this much later
 SETTLE_S = 0.6          # rest between recorded runs (lock, combo)
@@ -91,8 +89,9 @@ def _game_geometry(title: str, restore: bool = False):
     """The game window's geometry (screen.Geometry, from its client size). Minimized, its client area isn't the
     game's (GetClientRect gave 432x54 on 2026-10-24), so it's read once the window is back: with `restore` (the
     commands that bring the game to the front anyway: their first look did, before its size was read here) the
-    window is restored and brought forward first (window.bring_to_front); without (`watch`, `pet --every`, which never
-    bring it forward), this waits until whoever is at the PC restores it. Otherwise it reads the window only. Not
+    window is restored and brought forward first (window.bring_to_front); without (`watch`, `hunt look`, which never
+    bring it forward), this waits until whoever is at the PC restores it (the agent's idle hunter and `nav --park` fail
+    their build first, their hunter_for `fit`: the wait held the agent's loop). Otherwise it reads the window only. Not
     restored while the agent's hard stop holds every input (client.HardStopped: a hunt's start, the agent's)."""
     hwnd = window.find_game(title)
     if window.minimized(hwnd):
@@ -154,19 +153,13 @@ def cmd_stop(args) -> int:
 
 
 def cmd_guard(args) -> int:
-    """`guard`: the guard's switch (behavior.guard: lab/guard_mode.txt, the pet host's), read at its next pass; with no
-    word, how it is. While the agent runs, `ctl guard [mode]`'s (agent.ctl): its guard goes by lab/settings.toml's
-    [guard] mode, which this switch's file isn't (C29 makes `guard` an alias of `ctl guard` whatever runs)."""
-    if winsec.agent_running():
-        from .agent.ctl import cmd_ctl as ctl
-        return ctl(SimpleNamespace(verb="guard", mode=args.mode))
-    from .behavior import guard
-    if args.mode == guard.ON:
-        paths.GUARD_MODE.unlink(missing_ok=True)
-    elif args.mode is not None:
-        paths.GUARD_MODE.write_text(args.mode, encoding="utf-8")
-    print(f"the guard: {guard.read_mode()}")
-    return 0
+    """`guard [mode]`: `ctl guard [mode]` (agent.ctl), whatever runs. The guard runs in the agent alone since the pet
+    host went, and goes by lab/settings.toml's [guard] mode: while the agent runs, set (and said) through its pipe;
+    with none, written for its next start (`guard` alone says the file's mode, exit 4: no agent). Its old switch,
+    lab/guard_mode.txt, which the pet host's guard read and the first start imports, isn't written: a `guard off` that
+    wrote it left the agent started next on its guard."""
+    from .agent.ctl import cmd_ctl as ctl
+    return ctl(SimpleNamespace(verb="guard", mode=args.mode))
 
 
 def cmd_stop_player(args) -> int:
@@ -628,8 +621,8 @@ def cmd_character(args) -> int:
             print(f"{args.id} plays from now on when nothing names another ({path} [hunt] character; --character and "
                   f"{character.ENV} still come first)")
             if klass != "thief":
-                print(f"  the agent, the perception service and the pet feeder play her once they start again (the "
-                      f"agent, perceive and pet processes running now keep the character they started as: `python -m "
+                print(f"  the agent and the perception service play her once they start again (the agent and "
+                      f"perceive processes running now keep the character they started as: `python -m "
                       f"gamelab run` again, once the agent's stopped, starts its children as her), and `tour`, `hunt` "
                       f"and `nav` play her (refusing a service perceiving another); "
                       f"until her bottom bar is read (the design's S0g) any other command in the game plays her only "
@@ -643,7 +636,7 @@ def cmd_character(args) -> int:
         which = character.active_id()
         print(f"plays: {which} (by {character.how_chosen()})")
         if which != character.DEFAULT and not character.named():
-            print(f"  (in the game: the perception service, the pet feeder, `tour`, `hunt` and `nav` play her; any "
+            print(f"  (in the game: the agent, the perception service, `tour`, `hunt` and `nav` play her; any "
                   f"other command only with --character {which}, until her bottom bar is read)")
         for cid in character.known():
             try:
@@ -1094,7 +1087,8 @@ def _perception(model, title: str, name: str, acts: bool, throws: bool = False, 
 def _perceives_her(welcome: dict, hunts: bool) -> None:
     """Whether the perception service perceives the character this command plays (its welcome's "character": her name
     tag, pictures and Shape; a service of the code before is the thief's); if not, a command that hunts (`hunts`) stops
-    (RuntimeError, saying how to switch it), any other says so and goes on (the pet's feeder: its food goes as ever)."""
+    (RuntimeError, saying how to switch it), any other says so and goes on (the agent's idle hunter: her pet's food goes
+    as ever)."""
     from . import character
     from .localization import service
     theirs, mine = welcome.get("character") or character.DEFAULT, character.active().id
@@ -1415,154 +1409,6 @@ def _keys_recorded(hunter, reader, configured: str) -> int:
     return 0 if report["result"].startswith("read") else 1
 
 
-def cmd_pet(args) -> int:
-    """Her pet kept fed (behavior.pet): its fullness followed in time and a food given when it's low, read once off her
-    Character Info to start from (or now, with --read); with --every, followed every that many minutes until stopped,
-    counting only time the game window is there. Keys: pet food; for a read Esc and a double-click on her. With the Lie
-    Detector alarm up it sends nothing (decision 1, 2026-11-16): the fullness followed, no food and no read until it's
-    cleared; a food the player refuses or doesn't answer (it isn't running) is tried again at the next follow. Its
-    looks and panels are the perception service's frames (it sends keys, but doesn't hunt: the service keeps its idle
-    pace for it). With --every and no game running it waits for the game (the babysitter restarted it every 5 s); and
-    while the client is another size, not calibrated at its size, or the game draws off it, it waits too, sending
-    nothing, its fullness followed (behavior.pet.PetWait: with one Alt+Enter-twice try at most every 30 minutes, once
-    the pet is due a food and the game is seen in play), where it ended ("not calibrated at 3840x2160 yet", 23:21 on
-    2026-10-25) and was started again every 5 s."""
-    from .behavior.pet import WAIT_POLL_S, PetWait
-    title = _game_title()
-    waits: list = []
-    waited = _wait_for_game(title) if args.every else False
-
-    def fit(perception) -> None:  # (before the eyes: their calibration is for the size the client is)
-        wait = PetWait(title, lambda: _pet_unfit(title, perception), log=_log, spot=_lie_detector_look(perception),
-                       picture=lambda: perception.full_frame(time.monotonic(), any_size=True))
-        waits.append(wait)
-        while wait():
-            time.sleep(WAIT_POLL_S)
-
-    if args.every:
-        _said_minimized(title)
-    hunter = _hunter(args, throws=False, fit=fit if args.every else None, restore=not args.every)
-    guard = _guard_pass(hunter, title) if args.every and hasattr(hunter.senses.feed, "latest") else None
-    if waited:  # (the game wasn't there: that time isn't the pet's; 16:29 on 2026-10-30 it was, fed by blind twice)
-        hunter.pet.away()
-    eyes = hunter.senses.eyes.geo.client if waits else None
-    if waits:  # (from here on, the size the eyes are for; Alt+Enter sets the game's own, PetWait's `want`)
-        waits[0].unfit = lambda: _pet_unfit(title, hunter.senses.feed, eyes)
-    _record("pet", args.map)
-    if args.every:  # (a one-shot follow or read ends in seconds: nothing to freeze for)
-        _freeze("pet", hunter)
-    if args.read and client.alarm_up():
-        print("pet fullness: not read with the Lie Detector alarm up (the read double-clicks her)")
-    elif args.read:
-        window.bring_to_front(title)
-        print(f"pet fullness: {hunter.pet.check()}")
-    if args.read and not args.every:
-        return 0
-    while True:
-        if waits and (size := _pet_resized(title, eyes)) is not None:
-            _log(f"pet: the game's client is {size[0]}x{size[1]} now, a size calibrated but not the eyes' "
-                 f"({eyes[0]}x{eyes[1]}): the pet ends, for its babysitter to start it again with eyes for it")
-            return 0
-        if waits and waits[0]():  # (the client unfit: nothing sent, said once)
-            time.sleep(WAIT_POLL_S)
-            continue
-        try:
-            present = not window.minimized(window.find_game(title))
-        except RuntimeError:  # no game window: the pet isn't out
-            present = False
-        _pet_keys(hunter)
-        try:
-            level = hunter.pet.tend(present=present)
-        except client.PlayerError as e:  # refused (the alarm come meanwhile), the player stopped: again next time
-            _log(f"pet: no food given ({type(e).__name__}: {e}); tried again at the next follow")
-        else:
-            print(f"pet fullness: {'not known' if level is None else f'about {level:.0f}'}"
-                  + ("" if present else " (the game isn't there: time not counted)"))
-        if not args.every:
-            return 0
-        _guarded(guard, args.every * 60)
-
-
-def _said_minimized(title: str) -> None:
-    """`pet --every` starting with the game minimized (the babysitter's, after a hunt): it isn't brought back (_hunter:
-    she never takes the focus, a stop's "i need to work" least of all), and with no eyes there's no guard's pass until it's
-    restored, so a park wanted (behavior.guard: a note, a hunt that died) is said now."""
-    from .behavior import guard
-    from .control import notify
-    if not window.minimized(window.find_game(title)) or guard.read_mode() == guard.OFF:
-        return
-    guard.left_behind()
-    if note := guard.read_note():
-        notify.phone("She can't park yet", f"{note['why']}; the game is minimized: she parks once it's back",
-                     bool(note.get("urgent")), log=_log)
-
-
-def _guard_pass(hunter, title: str):
-    """The guard's pass for `pet --every` (behavior.guard): the service's newest state to act on, her HP against the stop
-    rule as the hunter's reserve has it (gamelab.agent.care.GuardFeature's `latest` and `low`, the agent's guard's), the
-    phone, and `nav --park --tell` started detached."""
-    from .agent.care import GuardFeature
-    from .behavior.guard import Guard, Pass
-    from .behavior.vitals import Vitals
-    from .control import notify
-    from .localization import service
-
-    def latest():
-        return GuardFeature.latest(hunter)
-
-    def low(st) -> bool:
-        return GuardFeature.low(hunter, st)
-
-    def start_park() -> None:
-        log = paths.LAB / "park.log"
-        service._start_detached(f'cmd.exe /c set PYTHONUNBUFFERED=1&& "{sys.executable}" -u -X utf8 -m gamelab nav --park '
-                                f'--tell >> "{log}" 2>&1', str(REPO))
-
-    def push(title_: str, text: str, critical: bool) -> None:
-        notify.phone(title_, text, critical, log=_log)
-    return Pass(Guard(push, start_park, log=_log), latest, low, title, Vitals(push, log=_log))
-
-
-def _guarded(guard, seconds: float) -> None:
-    """`seconds` of `pet --every`'s wait with the guard's passes in it. Nothing that goes wrong in one stops the pet's care
-    (said once a kind)."""
-    from .behavior.guard import GUARD_S
-    if guard is None:
-        time.sleep(seconds)
-        return
-    end, said = time.monotonic() + seconds, set()
-    while time.monotonic() < end:
-        try:
-            guard.tick()
-        except Exception as e:
-            if type(e) not in said:
-                said.add(type(e))
-                _log(f"guard: a pass failed ({type(e).__name__}: {e})")
-        time.sleep(GUARD_S)
-
-
-def _pet_keys(hunter) -> None:
-    """`pet --every`, before each follow: her keys as the binding last read off the game's window has them now,
-    followed if they changed (gamelab.agent.care.follow_keys, said through this module's _log)."""
-    from .agent import care
-    care.follow_keys(hunter, log=_log, why="`pet --every`: the remembered key bindings changed")
-
-
-def _pet_unfit(title: str, perception, want: tuple[int, int] | None = None):
-    """What keeps `pet --every` from following on now (behavior.pet.PetWait), or None: gamelab.agent.care.client_fit
-    with this module's _calibrated, as it is when it's called."""
-    from .agent import care
-    return care.client_fit(title, perception, want, calibrated=_calibrated)
-
-
-def _pet_resized(title: str, eyes: tuple[int, int]) -> tuple[int, int] | None:
-    """The client's size if it's windowed at a size the eyes are calibrated for that isn't the size of these (`eyes`):
-    `pet --every` ends then, for the babysitter to start it again with eyes for that size; None otherwise
-    (gamelab.agent.care.resized with this module's _calibrated, as it is when it's called)."""
-    from .agent import care
-    return care.resized(title, eyes, calibrated=_calibrated)
-
-
 def _close_perception() -> None:
     """Detach the command from the perception service (which goes on), and say what it had of it."""
     while _PERCEPTION:
@@ -1574,22 +1420,6 @@ def _close_perception() -> None:
               f"{perception.connects} connections, {perception.gaps} states dropped for reading too slowly"
               + (f", {lost} looks' frames gone from the ring (black)" if lost else "")
               + (f"; {down}" if down and down != "closed" else ""))
-
-
-def _wait_for_game(title: str) -> bool:
-    """Until the game's window is there (GAME_POLL_S apart), said once: a command that keeps running between sessions
-    (`pet --every`) waits for the game instead of ending (the babysitter started it again every 5 s). True if it
-    waited (the game wasn't there)."""
-    said = False
-    while True:
-        try:
-            window.find_game(title)
-            return said
-        except RuntimeError as e:
-            if not said:
-                print(f"waiting for the game ({e}); nothing is sent meanwhile", flush=True)
-                said = True
-        time.sleep(GAME_POLL_S)
 
 
 def _to_game() -> bool:
@@ -1644,7 +1474,7 @@ def _told(outcome, by: str) -> None:
     """A dev command's Supervisor's `on_outcome` (gamelab.agent: its end handler writes no file): how her retreat at
     the Lie Detector or a stop came out (`outcome`, its Retreat with it), for whom (`by`), told as before
     (behavior.retreat.told: lab/parked.json, the guard's note if she isn't there, `gamelab stop`'s request over), for
-    the pet host's guard and `gamelab stop`, which read them."""
+    `gamelab stop`, which reads lab/parked.json (the agent's guard keeps its own in memory)."""
     from .behavior import retreat
     retreat.told(outcome.retreat, by)
 
@@ -1841,7 +1671,8 @@ def _park_map(args) -> bool:
 
 def _not_minimized(title: str):
     """`_hunter`'s `fit` for `nav --park`: a game minimized as it starts is an error, where its eyes would wait for it for
-    good with the pet feeder held."""
+    good (the pet feeder held meanwhile, by the babysitter's regex; the agent's idle hunter has its own:
+    agent.host.unminimized)."""
     def fit(perception) -> None:
         if window.minimized(window.find_game(title)):
             raise RuntimeError("the game is minimized")
@@ -1851,8 +1682,9 @@ def _not_minimized(title: str):
 def _nav_park(args) -> int:
     """`nav --park`: she goes to the chosen place on the map she's on (behavior.retreat.park, park_place), her moves alone,
     again while she's knocked back or blocked, and it ends once she's there; never brings the game forward: not in front,
-    a note for the guard and no keys. `--tell`: the guard's, the outcome on the phone too. Log, telemetry and
-    paths.PARKED say where and why. Exit code 0 if she's there, or stays for a reason it says."""
+    a note (which no guard reads since the pet host's went) and no keys. `--tell`: the outcome on the phone too (as the
+    pet host's guard started it). Log, telemetry and paths.PARKED say where and why. Exit code 0 if she's there, or
+    stays for a reason it says."""
     from .behavior import guard, retreat
     from .control import notify
     if (hunt := guard.running_hunt()) is not None:
@@ -3106,7 +2938,7 @@ def _ctl_parser(sub) -> None:
 def _drives_game(args) -> bool:
     """Whether the command `args` parsed drives the game: sends it input or brings its window forward. While the agent
     runs it alone sends plans, so such a command is refused then (`_agent_refusal`, owner question 46). GAME_COMMANDS,
-    but `hunt look` (a viewer) and `hunt shots` (offline); DRIVES_TOO (`pet`, `stop`); `keys --read` and `stats
+    but `hunt look` (a viewer) and `hunt shots` (offline); DRIVES_TOO (`stop`); `keys --read` and `stats
     --read`, each opening a window of the game's. Not: `stop-player` (the hard stop while the agent runs), `run`,
     `ctl`, `clear-alarm`, the viewers (`map`, `watch`, `minimap`, `web`, `spot`), the perception service (its own mutex
     keeps one), and the offline tools, `stats --calibrate` (a saved frame) and `bench-look --live` (it times a look,
@@ -3172,8 +3004,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("stop", help="stop the running hunt: no attack after it, she parks on a safe place of the map she's "
                                 "on and it says where (behavior.guard); with no hunt running, she parks").set_defaults(
         func=cmd_stop)
-    s = sub.add_parser("guard", help="the guard that parks her while no hunt runs (behavior.guard): off, alert (the push "
-                                     "and no moves) or on; no word: how it is")
+    s = sub.add_parser("guard", help="`ctl guard`: the agent's guard's mode (lab/settings.toml [guard] mode; it parks "
+                                     "her while no hunt runs, behavior.guard): off, alert (the push and no moves) or "
+                                     "on; no word: how it is. With no agent, set for its next start")
     s.add_argument("mode", nargs="?", choices=["off", "alert", "on"])
     s.set_defaults(func=cmd_guard)
     sub.add_parser("stop-player", help="stop the player").set_defaults(func=cmd_stop_player)
@@ -3299,7 +3132,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--park", action="store_true",
                    help="to the safe place of the map she's on, chosen from the live scene (behavior.retreat.park_place), "
                         "her moves alone, retried until she's there; never brings the game forward")
-    s.add_argument("--tell", action="store_true", help="--park: the outcome on the phone too (the guard's)")
+    s.add_argument("--tell", action="store_true", help="--park: the outcome on the phone too (as the pet host's guard "
+                                                         "started it)")
     s.add_argument("--seed", type=int, help="--walk's random seed for its trips and their route choices")
     s.add_argument("--x", type=float, help="and walk to this map x on it")
     s.add_argument("--map", type=int, default=DEFAULT_MAP)
@@ -3356,14 +3190,6 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--forget", action="store_true", help="drop the key bindings last read (lab/keybindings-<her>.json): "
                                                           "config.toml's [keys] from the next start")
     s.set_defaults(func=cmd_keys)
-
-    s = sub.add_parser("pet", help="keep her pet fed: its fullness followed in time (read once off her Character Info) "
-                                   "and a food when it's low; --every N: every N minutes")
-    s.add_argument("--map", type=int, default=DEFAULT_MAP)
-    s.add_argument("--every", type=float, default=0, help="minutes between follows (0: once; 1 counts only minutes "
-                                                            "the game is there)")
-    s.add_argument("--read", action="store_true", help="read its fullness off her Character Info now (a double-click)")
-    s.set_defaults(func=cmd_pet)
 
     s = sub.add_parser("perceive", help="the perception service: the game looked at every frame at all times, for "
                                         "every command and the mini-map; one at a time, never sends keys or brings "

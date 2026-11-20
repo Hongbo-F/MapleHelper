@@ -32,9 +32,10 @@ had stopped, an out-of-MP stop at 20:41). TICK_S is that measurement now: a food
 disputed: at 0 back at 5 with a closeness lost (the ported code, Nexon support), or at 5 or less back at 15 (the
 OdinMS family, MeowDB "Unconfirmed"); PACKED_AT takes the higher. Notes and sources: D:/MapleHelper-scratch/pet.
 No key opens the Character Info (the key bindings' unbound functions are MUTE and KEYS1-3; the equipment window shows
-the pet's equipment, not its fullness), so the double-click is used once, to start from, or when asked (`pet --read`).
-The fullness followed, when it was, and the last feed are kept in paths.PET. Time counts only while the game window is
-there (the pet is out only with her in the game): `pet --every` looks for it every minute.
+the pet's equipment, not its fullness), so the double-click is used once, to start from (`pet --read`, a read by
+hand, went with the pet host in S1). The fullness followed, when it was, and the last feed are kept in paths.PET. Time
+counts only while the game window is there (the pet is out only with her in the game): her care between hunts (the
+agent's, agent.care.PetFeature) looks for it every minute.
 
 With the Lie Detector alarm up nothing is sent (decision 1, the user's of 2026-11-16, superseding 2026-10-24's "don't
 block pet feeding"): the fullness is followed and kept, but no food goes, not even to a pet never read once FALLBACK_S
@@ -56,19 +57,21 @@ last VERIFIED_S), or one doubted before, isn't fed by blind: a food due is a che
 again), waited for while a read can't be made now and the fullness followed is BLIND_BELOW or more; by blind only under
 it, or if the check can't read (with the alarm up, not at all).
 
-While the game's client isn't fit to read (`pet --every`, PetWait; since 2026-10-26): another size, not calibrated at
-its size, or the game drawing its picture off it (perception.framecheck.FIX_KINDS). At 23:21 on 2026-10-25 the game was
-full screen at 3840x2160 for about a minute and the pet's babysitter ended at once ("not calibrated at 3840x2160 yet"),
-started again every 5 s. Now it waits: says so once, sends nothing (no food either: the game may be at its login
-screen, where a key types into a field), keeps the fullness followed (`tend` counts the time when it's over, as time
-the game window was there), and carries on once the client is right again. It doesn't send Alt+Enter in general (it
-runs unattended beside the user's own play), with one bounded exception so the pet can't starve: once the fullness
-followed says it's due a food (`due_to_feed`), the client's picture shows the game in play (its HUD's buttons:
-framecheck.hud_seen, on the perception service's picture at whatever size, perception.frames.glimpse), the fault has
-stood window_size.STEADY_S and no Lie Detector alarm is up, the one try the hunts make (control.window_size.refit), at
-most every TRY_EVERY_S (kept in paths.PET: across the babysitter's restarts; counted as its first Alt+Enter goes, so
-a try cut short is one too) and within the hunts' HOURLY, said in the log; a look before it that came to nothing (the
-game not in play, no picture, no Alt+Enter sent) is made again window_size.AGAIN_S on, not at every poll.
+While the game's client isn't fit to read (PetWait: `pet --every`'s from 2026-10-26, the agent's PetFeature's on her
+idle hunter since S1, none while that isn't built): another size, not calibrated at its size, or the game drawing its
+picture off it (perception.framecheck.FIX_KINDS). At 23:21 on 2026-10-25 the game was full screen at 3840x2160 for about
+a minute and the pet's babysitter ended at once ("not calibrated at 3840x2160 yet"), started again every 5 s. Now it
+waits: says so once, sends nothing (no food either: the game may be at its login screen, where a key types into a
+field), keeps the fullness followed (`tend` counts the time when it's over, as time the game window was there), and
+carries on once the client is right again. It doesn't send Alt+Enter in general (it runs unattended beside the user's
+own play), with one bounded exception so the pet can't starve: once the fullness followed says it's due a food
+(`due_to_feed`), the client's picture shows the game in play (its HUD's buttons: framecheck.hud_seen, on the perception
+service's picture at whatever size, perception.frames.glimpse), the fault has stood window_size.STEADY_S and no Lie
+Detector alarm is up, the one try the hunts make (control.window_size.refit), at most every TRY_EVERY_S (the agent's in
+memory, window_size.FIXER; `pet --every` kept it in paths.PET, across the babysitter's restarts; counted as its first
+Alt+Enter goes, so a try cut short is one too) and within the hunts' HOURLY, said in the log; a look before it that came
+to nothing (the game not in play, no picture, no Alt+Enter sent) is made again window_size.AGAIN_S on, not at every
+poll.
 """
 
 import json
@@ -101,11 +104,12 @@ BLIND_BELOW = 20       # followed fullness under which a food due on a key not t
                        # be made now (over it, a moment to read is waited for: 40 points are 50 minutes or so)
 VERIFIED_S = 2 * 60 * 60  # s a key not trusted goes by blind after a check saw its food take (then a check again)
 FALLBACK_S = 2 * 60 * 60  # s since the last feed after which a check that can't read the panel feeds it anyway
-# s the fullness went unfollowed (no tend: no pet feeder, no hunt) after which, the game there now, it's taken as not
-# known and read before any food: whether the game, and the pet, was out meanwhile isn't known. On 2026-10-30 a feeder
-# started while the game was closed waited for it 3 to 8 hours, and when it came back counted all that time as the
-# pet's (89 -> 0): fed by blind 30 and 59 at 16:29-16:30 (and three times at 08:08-08:10), the pet at 96 when read.
-# The feeder tends every minute and a hunt every TICK_S, so only a gap like that is longer.
+# s the fullness went unfollowed (no tend: no care between hunts, no hunt) after which, the game there now, it's taken
+# as not known and read before any food: whether the game, and the pet, was out meanwhile isn't known. On 2026-10-30 a
+# feeder started while the game was closed waited for it 3 to 8 hours, and when it came back counted all that time as
+# the pet's (89 -> 0): fed by blind 30 and 59 at 16:29-16:30 (and three times at 08:08-08:10), the pet at 96 when read.
+# Her care between hunts (the agent's PetFeature, as the feeder did) tends every minute and a hunt every TICK_S, so
+# only a gap like that is longer.
 UNWATCHED_S = 30 * 60
 BODY_ABOVE_TAG = 42    # game px from her name tag's middle up to her body's middle (tag at y 540, body 495-500 at 1366x768)
 CLICK_GAP_MS = 90      # between the two clicks of a double-click
@@ -208,7 +212,7 @@ class PetCare:
         return self._ocr
 
     def away(self) -> None:
-        """The game wasn't there until now (`pet --every` waited for it to start): the time since the fullness was last
+        """The game wasn't there until now (the agent waited for its window): the time since the fullness was last
         followed isn't counted, the pet not out, as tend(present=False) has it."""
         state = _state()
         if "at" in state:
@@ -347,8 +351,8 @@ class PetCare:
 
     def _may_go_blind(self, now: float) -> bool:
         """Whether a food due may go by blind (the fullness followed): her pet food key `trusted`, or one a check saw a
-        food of take within VERIFIED_S (the babysitter beside the user's own play: a read every food would double-click
-        her about every 27.5 minutes)."""
+        food of take within VERIFIED_S (her care between hunts runs beside the user's own play, as the babysitter's
+        did: a read every food would double-click her about every 27.5 minutes)."""
         if self.trusted():
             return True
         key = getattr(self.actions.keys.pet_food, "name", None)
@@ -461,15 +465,18 @@ def due_to_feed(now: float) -> tuple[bool, float | None]:
 
 
 class PetWait:
-    """`pet --every`'s wait while the game's client isn't fit to read (see the top): `unfit()` says what's wrong now
+    """Her pet's wait between hunts (the agent's: agent.care.PetFeature; `pet --every`'s before S1) while the game's
+    client isn't fit to read (see the top): `unfit()` says what's wrong now
     (None: nothing), `picture()` is the client's picture at whatever size (the perception service's: raises BadLook if
     there's none), `spot()` the Lie Detector on it (window_size.refit's look before each Alt+Enter). Called
     (`__call__`) before each follow: whether to wait now, said once and when the why changes; and the one bounded
     Alt+Enter-twice try when the pet is due a food (`_try`). `clock`: time.time's stand-in (paths.PET's times).
     `fixer`: where its last try and the hour's tries are kept (a window_size.WindowFixer: the agent's FIXER, in
-    memory); None: paths.PET's `window_try` and window_size.WINDOW_TRIES (`pet --every`'s, across its restarts).
+    memory); None: paths.PET's `window_try` and window_size.WINDOW_TRIES (as `pet --every` had them, across its
+    restarts).
     `stopped()`: why nothing more may be sent now (the agent's: its hard stop, its end; None: go on), asked before a
-    try and through it (window_size.refit's `stopped`: before each Alt+Enter); None: never asked (`pet --every`'s)."""
+    try and through it (window_size.refit's `stopped`: before each Alt+Enter); None: never asked (as `pet --every`
+    had it)."""
 
     def __init__(self, title: str, unfit: Callable[[], Problem | None], picture: Callable[[], np.ndarray],
                  spot: Callable[[], object] | None = None, log: Callable[[str], None] = print, clock=time.time,
@@ -546,7 +553,7 @@ class PetWait:
                 _save(state)
                 window_size.book(window_size.WINDOW_TRIES, time.time())
             self.tried += 1
-        stops = {} if self.stopped is None else {"stopped": self.stopped}  # (`pet --every`'s refit asked as before)
+        stops = {} if self.stopped is None else {"stopped": self.stopped}  # (none: refit asked as before)
         try:
             out = window_size.refit(self.title, self.want, self.log, self.spot, on_try=counted, **stops)
         except RuntimeError as e:  # the game window gone meanwhile

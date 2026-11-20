@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "ee561512e9e9d9dc410c92790dd23e96be69f77b"
+  "commit": "ef4d9474280fa5928ffc6c3c11d1346e0dce6356"
  },
  "config_toml": {
   "capture.fence": true,
@@ -252,7 +252,7 @@
    "means": "the handle of an event the agent hands the perceive it starts, which stops on it as on Ctrl+C (localization.service.stop_on_event)",
    "name": "GAMELAB_STOP_EVENT",
    "read_at": [
-    "gamelab/__main__.py:2730"
+    "gamelab/__main__.py:2562"
    ]
   },
   {
@@ -2915,14 +2915,11 @@
   "nav-park": {
    "argv": [
     "nav",
-    "--park",
-    "--tell"
+    "--park"
    ],
    "character": "lab default",
-   "env": {
-    "PYTHONUNBUFFERED": "1"
-   },
-   "started_by": "gamelab/__main__.py _guard_pass() (the guard, through WMI)"
+   "env": {},
+   "started_by": "gamelab/behavior/guard.py _park_now() (`stop` with no hunt running, its child)"
   },
   "perceive": {
    "argv": [
@@ -2936,21 +2933,6 @@
     "PYTHONUNBUFFERED": "1"
    },
    "started_by": "D:/MapleHelper-scratch/live/babysit3.ps1:314"
-  },
-  "pet": {
-   "argv": [
-    "pet",
-    "--every",
-    "1",
-    "--map",
-    "10002073"
-   ],
-   "character": "lab default",
-   "env": {
-    "OPENBLAS_NUM_THREADS": "1",
-    "PYTHONUNBUFFERED": "1"
-   },
-   "started_by": "D:/MapleHelper-scratch/live/babysit3.ps1:320"
   },
   "player": {
    "argv": [

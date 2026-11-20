@@ -2,8 +2,8 @@
 hunts (behavior.guard): the user, 2026-11-05, after she stood among monsters for 12 minutes and lay dead for 5 h 40 min
 with nothing said. Each once: a push when her pet's HP or MP potions stop working (a regular push, as her backpack
 full) or she's dead (a critical one), and none again until they've worked, or she's alive, again; the state in a lab file
-(paths.VITALS), for the babysitter stops and starts the pet feeder around every hunt (the agent's one Vitals keeps it in
-memory: `keep`).
+(paths.VITALS) across a dev command's hunts (as across the pet feeder's, which the babysitter stopped and started
+around every hunt), the agent's one Vitals keeping it in memory (`keep` False).
 
 Told by her bars, not the game's words. The game does say it, "You are lacking the MP Potion that your pet is supposed
 to use." on the message bar (perception.messages; frame D:/MapleHelper-scratch/nohit/raw/20261105-081701-no-hit/00104.jpg;

@@ -11,7 +11,8 @@ full screen at 3840x2160 for a minute; at 23:40 the client was 1366x768 but the 
 up (at the window's corner, framecheck.drawn_offset), and Alt+Enter twice set that right too. A normal program can't
 press keys in the game (it runs as administrator): the keys go through the player, which plays them only with the
 game in front and checks that again before every key. The perception service sends no keys: a command that acts
-makes the try (Senses.window_fix: SizeFix), and the pet's babysitter a bounded one (behavior.pet.PetWait).
+makes the try (Senses.window_fix: SizeFix), and her pet's care between hunts a bounded one (the agent's PetFeature,
+on her idle hunter: behavior.pet.PetWait).
 
 `refit` is one try, which `window --recover` makes by hand: Alt+Enter, a wait for the window to change and settle
 (full screen: its client the whole monitor, window.full_screen), no second before FULL_HOLD_S after the first (at 23:41
@@ -43,9 +44,9 @@ over what they're doing); nor unless the game is in front once brought forward (
 something else there). Alt is her jump key too (config.toml): she jumps where she stands at each one.
 
 A try is counted (`on_try`: SizeFix's TRIES, WINDOW_TRIES, the pet's TRY_EVERY_S) as its first Alt+Enter goes to the
-player, so a try cut short (the process killed in the hold: the babysitter stops the pet as a hunt starts) is one too;
-one that sent none isn't (`Refit.counted`). In the agent the hour's tries and the pet's last are counted in memory
-instead (WindowFixer: FIXER), every Alt+Enter of its own coming from its controller thread.
+player, so a try cut short (the process killed in the hold, as the babysitter stopped the pet feeder when a hunt
+started) is one too; one that sent none isn't (`Refit.counted`). In the agent the hour's tries and the pet's last are
+counted in memory instead (WindowFixer: FIXER), every Alt+Enter of its own coming from its controller thread.
 
 The waits are guesses but for FULL_HOLD_S until the live check (README: Capture checks) measures them: `window
 --recover` says how long the window took to settle after each Alt+Enter.
@@ -424,7 +425,8 @@ def _settle(title: str, before: dict | None) -> tuple[dict | None, float | None,
 
 def _lock():
     """The named mutex LOCK, held for a try (a handle), or None while another process's try holds it. Windows lets go
-    of it when a process ends, however it ends (the babysitter stops the pet's process when a hunt starts)."""
+    of it when a process ends, however it ends (as the babysitter stopped the pet feeder's process when a hunt
+    started)."""
     from ..localization.service import only_one
     try:
         return only_one(LOCK)
@@ -433,7 +435,7 @@ def _lock():
 
 
 def trying() -> bool:
-    """Whether a process holds LOCK now: a try going on (the pet waits meanwhile: __main__._pet_unfit)."""
+    """Whether a process holds LOCK now: a try going on (the pet waits meanwhile: agent.care.client_fit)."""
     from ..localization.service import running
     return running(LOCK)
 

@@ -463,8 +463,8 @@ def test_ctl_guard_with_no_agent_sets_it_for_the_next_start(capsys):
 @windows
 def test_the_guards_switch_by_ctl(capsys):
     """`ctl guard [mode]` with the agent up: through its pipe to its Supervisor (Guard: lab/settings.toml's [guard]
-    mode written and said, read at the guard's next pass), as `gamelab guard` switched it (test_guard's
-    test_the_guards_switch_by_its_command, which C29 retires)."""
+    mode written and said, read at the guard's next pass), as `gamelab guard` switched the pet host's (test_guard's
+    test_the_guards_switch_by_its_command, retired with it: `guard` is `ctl guard`'s alias since C28)."""
     from test_supervisor import World, _agent
     sup = _agent(World())
     agent = main.Agent(cli.build_parser().parse_args(["run", "--foreground"]), None)
@@ -1049,7 +1049,7 @@ def test_a_stop_by_hand_after_ctl_resume_is_asked_holds_the_player_and_halts_the
 # --- the commands that drive the game, and stop-player ----------------------------------------------------------
 
 # Every subcommand, classed: the ones that drive the game (send it input or bring its window forward) and the rest.
-DRIVES = {"player", "calibrate", "window", "snap", "act", "do", "lock", "combo", "hunt", "nav", "tour", "pet", "stop"}
+DRIVES = {"player", "calibrate", "window", "snap", "act", "do", "lock", "combo", "hunt", "nav", "tour", "stop"}
 DOESNT = {"run", "ctl", "guard", "stop-player", "clear-alarm", "notify", "character", "stats", "spot", "lie-target",
           "map", "keys", "perceive", "watch", "minimap", "web", "sim", "sheet", "track", "check", "list", "bench-look",
           "bench-capture", "bench-paste", "learn-colours", "bodies", "save-recent", "heading", "lab-usage", "coverage",
@@ -1075,7 +1075,7 @@ def test_every_subcommand_is_classed_as_driving_the_game_or_not():
                          (["keys", "--read"], True), (["keys", "--frame", "f.png"], False), (["stats", "--read"], True),
                          (["stats", "--calibrate", "f.png"], False), (["bench-look", "--live"], False),
                          (["window", "--recover"], True), (["nav", "--park"], True), (["tour", "--loop"], True),
-                         (["pet", "--read"], True), (["stop-player"], False), (["ctl", "stop", "--now"], False)):
+                         (["stop-player"], False), (["ctl", "stop", "--now"], False)):
         assert cli._drives_game(parser.parse_args(argv)) is drives, argv
 
 
@@ -1085,8 +1085,8 @@ def test_a_command_that_drives_the_game_is_refused_while_the_agent_runs_but_not_
     the agent alone sends plans (owner question 46). The viewers go on; the agent's own key player (its environment's
     GAMELAB_AGENT_CHILD, the pid its crash marker names) passes, another's doesn't. With no agent, all run as ever."""
     ran = []
-    for name in ("cmd_tour", "cmd_hunt", "cmd_player", "cmd_keys", "cmd_stats", "cmd_pet", "cmd_stop", "cmd_window",
-                 "cmd_map", "cmd_clear_alarm"):
+    for name in ("cmd_tour", "cmd_hunt", "cmd_player", "cmd_keys", "cmd_stats", "cmd_stop", "cmd_window", "cmd_map",
+                 "cmd_clear_alarm"):
         monkeypatch.setattr(cli, name, lambda args, name=name: ran.append(name) or 0)
     monkeypatch.delenv(winsec.AGENT_CHILD_ENV, raising=False)
     marker.update(pid=4242, clean=False)
@@ -1094,9 +1094,9 @@ def test_a_command_that_drives_the_game_is_refused_while_the_agent_runs_but_not_
               "--quit` first"
     with agent_running():
         for argv in (["tour"], ["tour", "--loop"], ["hunt", "kill"], ["keys", "--read"], ["stats", "--read"],
-                     ["pet", "--every", "1"], ["stop"], ["window", "--recover"], ["player"]):
+                     ["stop"], ["window", "--recover"], ["player"]):
             assert cli.main(argv) == 1, argv
-        assert ran == [] and capsys.readouterr().out.count(refused) == 9
+        assert ran == [] and capsys.readouterr().out.count(refused) == 8
         for argv in (["hunt", "look"], ["map", "--offline"], ["keys"], ["stats"], ["clear-alarm"]):
             assert cli.main(argv) == 0, argv
         assert ran == ["cmd_hunt", "cmd_map", "cmd_keys", "cmd_stats", "cmd_clear_alarm"]
@@ -1206,11 +1206,14 @@ def test_the_hard_stop_is_done_here_when_a_pipe_not_the_agents_has_its_name(caps
 
 
 @windows
-def test_the_guard_command_while_the_agent_runs_is_ctl_guard(capsys):
-    """`python -m gamelab guard [mode]` while the agent runs is `ctl guard [mode]`: the agent's guard goes by
-    lab/settings.toml's [guard] mode, and the switch's own file (lab/guard_mode.txt, the pet host's) it never reads, so
-    a `guard off` that wrote that file and said "off" left its guard on. With no agent, the pet host's switch as before
-    (until C29 makes `guard` the alias of `ctl guard` whatever runs)."""
+def test_the_guard_command_is_ctl_guard_whatever_runs(capsys):
+    """`python -m gamelab guard [mode]` is `ctl guard [mode]`: the guard runs in the agent alone and goes by
+    lab/settings.toml's [guard] mode, and its old switch's file (lab/guard_mode.txt) no guard reads since the pet host
+    went, so a `guard off` that wrote that file and said "off" left the agent's guard on, the one running then (C27's
+    review) and, with no agent, the one started next (C28's): it parked her against the person's word. While the
+    agent runs, through its pipe; with none, written for its next start (`guard` alone: the file's mode, no agent)."""
+    from gamelab.agent import care
+    from gamelab.behavior.vitals import Vitals
     from test_supervisor import World, _agent
     sup = _agent(World())
     agent = main.Agent(cli.build_parser().parse_args(["run", "--foreground"]), None)
@@ -1222,8 +1225,15 @@ def test_the_guard_command_while_the_agent_runs_is_ctl_guard(capsys):
     assert not paths.GUARD_MODE.exists()
     assert capsys.readouterr().out.splitlines() == ["the guard is off (lab/settings.toml [guard] mode)",
                                                     "the guard is off"]
-    assert cli.main(["guard", "alert"]) == 0 and paths.GUARD_MODE.read_text(encoding="utf-8") == "alert"
-    assert settings.current().guard.mode == "off"  # (no agent: the pet host's switch alone)
+    assert cli.main(["guard", "alert"]) == 0 and settings.current().guard.mode == "alert"  # (no agent)
+    assert cli.main(["guard"]) == ctl.NOT_RUNNING
+    assert not paths.GUARD_MODE.exists()
+    assert capsys.readouterr().out.splitlines() == [
+        "the guard is alert (lab/settings.toml [guard] mode): set for the agent's next start (no agent runs)",
+        f"{ctl.NO_AGENT}; the guard is alert at its start (lab/settings.toml [guard] mode)"]
+    assert cli.main(["guard", "off"]) == 0  # (no agent: the guard of the agent started next is off)
+    nxt = _agent(World())
+    assert care.GuardFeature(nxt, "MapleStory", Vitals(keep=False))._mode() == "off"
 
 
 # --- run: its status, --restart, and the wait for the agent it started -------------------------------------------

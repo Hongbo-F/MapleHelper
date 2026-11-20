@@ -3,46 +3,49 @@
 11:27:48 and nothing said for 5 h 40 min. The user, on being offered a stop that parks and a guard that parks her
 between hunts: "you should build both, but the platform picking should be dynamically chosen based on the current map".
 
-`python -m gamelab stop` (`stop`): the way to stop a hunt. It asks the running hunt to stop (paths.STOP_HUNT, read at
-its next look or glance: Hunter._stop_now, behavior.safety.StopAsked, so no plan after it but her moves), cuts the plan
-playing (client.cut_running: a throw's key not pressed yet isn't), sets the grind
-loop's STOP too, and waits to say what came of it: she goes to the chosen place (behavior.retreat.park_place) as on any
-stop, with no page. The game not in front: the request stands, nothing brings it forward, and she goes when it's back;
-after behavior.hunter.STOP_WAIT_S the hunt ends with a note (paths.PARK_NOTE) for the guard, so the babysitter's pet feeder comes back.
-With no hunt running it parks her (`nav --park`, for the babysitter's regex to hold the pet feeder meanwhile). A hunt that
-ends on its own time parks too (`tour --loop`); one killed, crashed, ended by an error or by Ctrl+C leaves its entry
-behind (paths.HUNT, `over` removes a clean end's) and the guard's next pass takes that for a note: she was left where
-the hunt had her, so she parks.
-
-The guard (`Guard`, in `pet --every`): the babysitter keeps that running exactly while no hunt runs, it's attached to the
-perception service and it knows the map, so no new process, and nothing but the service's newest state each GUARD_S (no
-frame work, no keys of its own). What sets it off, from perception alone (never from where she seems to be): she's touched
-TOUCHES times in TOUCH_WITHIN_S (her popup: perception.touches; not one `crowded` by another player on her), her HP under the user's stop rule on
-LOW_PASSES passes (behavior.safety's: her profile's hits of the map's largest touch) unless she's known parked (a park or a
-stop's retreat told she's there, none hunting or playing her since: `Pass._parked`), or a note (a stop's, or a hunt's
-that died). Then, in order:
+The guard (`Guard`, `Pass`) runs in the agent (`python -m gamelab run`: gamelab.agent.care.GuardFeature, its one host
+since the pet host, `pet --every`, went): a pass every GUARD_S on the Supervisor's controller thread while it's idle or
+waits for the game, none while she hunts, parks or retreats, none halted. It's on the perception service client of the
+hunter the Supervisor holds between hunts, so no process of its own, and nothing but the service's newest state (no
+frame work, no keys of its own). What sets it off, from perception alone (never from where she seems to be): she's
+touched TOUCHES times in TOUCH_WITHIN_S (her popup: perception.touches; not one `crowded` by another player on her), her
+HP under the user's stop rule on LOW_PASSES passes (behavior.safety's: her profile's hits of the map's largest touch)
+unless she's known parked (a park or a stop's retreat told she's there, none hunting or playing her since:
+`Pass._parked`), or a note: a park wanted (the Supervisor's: a stop's with the game away, after a Lie Detector with no
+hunt to resume, a park or retreat that didn't get her there, an agent that died hunting). Then, in order:
 - dead (behavior.vitals: one critical push, none repeated): nothing, until she's alive;
 - the Lie Detector alarm up: no moves, as ever;
 - played by hand (Pass._hands): she's left alone with nothing said; under the stop rule one alert, still no moves;
-- the game in front and the player up: `nav --park --tell`, detached, one push saying so, and again at most every
-  PARK_AGAIN_S and PARK_MOST times an episode: it's that command that says where she ended up;
+- the game in front and the player up: her park (`start_park`: the Supervisor's, in-process, on her hunter between
+  hunts), one push saying so, and again at most every PARK_AGAIN_S and PARK_MOST times an episode; how it came out is
+  pushed after it (GuardFeature.parked: where she ended up);
 - else one push saying why not, and she parks at the game's return (it never brings it forward, nor starts the player),
   however long that takes: an episode with a park still wanted doesn't end. The game just back she waits BACK_S twice over.
 A push is critical but for a stop's note alone (the user asked for that one). An episode ends after EPISODE_S with nothing
-setting it off. The state is in a lab file (paths.GUARD): the babysitter stops the pet feeder as soon as the park starts.
+setting it off; a hunt's start begins the guard afresh (GuardFeature.hunt_began). Its state is in memory.
 
-Blind: with the game behind another window or minimized, or the service looking at another map (the babysitter's `pet
---map`, `service._hello`), or none, there's no usable state: touches, her HP and her potions can't be seen. After BLIND_S
-of that, one regular push if she isn't known parked; it re-arms when states are back.
+Blind: with the game behind another window or minimized, or the service looking at another map (`service._hello`), or
+none, there's no usable state: touches, her HP and her potions can't be seen. After BLIND_S of that, one regular push if
+she isn't known parked; it re-arms when states are back. With no game window at all the agent makes no pass (a closed
+game can't touch her), and a park wanted stays wanted.
 
-The switch: paths.GUARD_MODE, read each pass (`python -m gamelab guard off`, `alert`, `on`): off, nothing; alert only, the
-push and no moves. Her potions and her death are told in any mode but off (behavior.vitals).
+The switch: lab/settings.toml's [guard] mode, as it is at each pass (`ctl guard off`, `alert`, `on`): off, nothing;
+alert only, the push and no moves. Her potions and her death are told in any mode but off (behavior.vitals).
 
-In the agent (gamelab.agent.care.GuardFeature) the same Guard and Pass run on what it keeps in memory instead of these
-files: a Pass is handed its mode, its note, what's hunting and how her last park came out as callables (`mode`, `note`,
+The agent hands a Pass its mode, its note, what's hunting and how her last park came out as callables (`mode`, `note`,
 `busy`, `parked`), and the Vitals it reads without feeding them (`feed_vitals`); a Guard its note's end (`note_done`)
-and no file of its state (`keep`). Each defaults to the file it read before, for the pet host until it goes. The module
-hooks HUNTING and MODE_OF, when set, answer `running_hunt` and `read_mode` in the files' place.
+and no file of its state (`keep`). Each defaults to the lab file it read before (paths.GUARD_MODE, PARK_NOTE, HUNT,
+PARKED, GUARD), as the commands below still have them with no agent running; the module hooks HUNTING and MODE_OF, when
+set, answer `running_hunt` and `read_mode` in the files' place.
+
+`python -m gamelab stop` (`stop`, refused while the agent runs: `ctl stop` there): the way to stop a dev command's hunt.
+It asks the running hunt to stop (paths.STOP_HUNT, read at its next look or glance: Hunter._stop_now,
+behavior.safety.StopAsked, so no plan after it but her moves), cuts the plan playing (client.cut_running: a throw's key
+not pressed yet isn't), sets the grind loop's STOP too, and waits to say what came of it: she goes to the chosen place
+(behavior.retreat.park_place) as on any stop, with no page. The game not in front: the request stands, nothing brings
+it forward, and she goes when it's back; after behavior.hunter.STOP_WAIT_S the hunt ends with a note
+(paths.PARK_NOTE). With no hunt running it parks her (`nav --park`). A hunt that ends on its own time parks too (`tour
+--loop`); a command hunting claims paths.HUNT (`claim`), which `over` removes at its clean end.
 
 Input: Windows' last input (window.last_input_age) moves with the player's injected keys too (measured live: at 0.09 s
 at the median, 500 updates a minute, in a hunt on 2026-11-05), so what counts is input later than the player's last key
@@ -69,7 +72,7 @@ from .. import paths, telemetry, window
 from ..control import client
 from .vitals import Vitals
 
-GUARD_S = 1.0        # s between passes
+GUARD_S = 0.5        # s between passes (two under the stop rule within 0.5-1.0 s, where 1.0 s made it 1-2 s)
 STATE_AGE_S = 3.0    # a state older than this says nothing
 LOW_PASSES = 2       # passes in a row under the stop rule (a bar misread for a frame isn't a stop rule)
 TOUCHES = 2          # touches within TOUCH_WITHIN_S: she's being touched (one on her touches every 1.5 s or so; a lone popup
@@ -146,9 +149,10 @@ class Seen:
 
 
 class Guard:
-    """The guard's decisions (`act`). `push(title, text, critical)` for the phone, `start_park()` for `nav --park`.
-    `note_done()`: the note is over (dead, played by hand, or its parks spent); None: paths.PARK_NOTE goes. `keep`: its
-    state kept in paths.GUARD across the pet feeder's restarts (False: in memory alone, the agent's)."""
+    """The guard's decisions (`act`). `push(title, text, critical)` for the phone, `start_park()` her park (the agent's:
+    the Supervisor's, in-process). `note_done()`: the note is over (dead, played by hand, or its parks spent); None:
+    paths.PARK_NOTE goes. `keep`: its state kept in paths.GUARD, for the next Guard to read (False: in memory alone, the
+    agent's)."""
 
     def __init__(self, push: Callable[[str, str, bool], None], start_park: Callable[[], None],
                  log: Callable[[str], None] = print, clock=None, note_done: Callable[[], None] | None = None,
@@ -245,9 +249,10 @@ class Guard:
 
 
 class Pass:
-    """A pass of the guard in `pet --every` (`tick`): `latest()` the perception service's newest state to act on (None:
-    none), `low(st)` whether it's under the stop rule, `title` the game's window, `vitals` her potions' and death's
-    (fed each pass's state: `feed_vitals`; False, the agent's, whose Vitals every state feeds: read alone). What it
+    """A pass of the guard (`tick`: the agent's GuardFeature makes one every GUARD_S): `latest()` the perception
+    service's newest state to act on (None: none), `low(st)` whether it's under the stop rule, `title` the game's
+    window, `vitals` her potions' and death's (fed each pass's state: `feed_vitals`; False, the agent's, whose Vitals
+    every state feeds: read alone). What it
     goes by besides, each a callable (None: the file it read before, looked up as it's called): `mode()` the switch
     (read_mode), `note()` the note, {} for none (left_behind, then read_note), `busy()` what hunts now (running_hunt),
     `parked(since)` how her last park or stop's retreat came out since `since`, (there, in words) or None
@@ -350,7 +355,7 @@ class Pass:
             seen.hp = f"HP {st.hp_of[0]} of {st.hp_of[1]}" if st.hp_of is not None else f"HP {st.hp:.0%}"
         seen.dead = self.vitals.zero  # (from the pass that reads HP 0: told once it's lasted)
         if seen.touched or seen.low or seen.note or self.guard.state.get("pending"):
-            if self.busy() is not None:  # (the babysitter's 5 s to stop the pet feeder, or no babysitter)
+            if self.busy() is not None:  # (a hunt, a park or a retreat going on: the agent's, or paths.HUNT's)
                 return None
             seen.alarm, seen.player = client.alarm_up(), client.player_up()
             # (her input not told: whether someone plays her isn't known, so no park this pass, the episode kept)
@@ -384,7 +389,8 @@ def running_hunt() -> dict | None:
 
 
 def claim(command: str) -> None:
-    """`command`, this process, is hunting (gamelab.__main__._record, if it's one of HUNTS), for `stop` and the guard. One
+    """`command`, this process, is hunting (gamelab.__main__._record, if it's one of HUNTS), for `stop`, `nav --park`
+    and the agent's start (agent.oldstack.foreign_stack), which see it while its process runs (`running_hunt`). One
     already running keeps its entry, but for a park: a hunt ends that (retreat._taken_over). What a guard and a stop
     left is over; but a stop's request just made stands, for this hunt's first look: the one it asked may have ended
     just then, and the grind loop's next begun."""
@@ -445,8 +451,11 @@ def _note_gone() -> None:
 
 
 def later() -> str:
-    """What comes of her once the game's back, as `stop` and `nav --park` say it."""
-    return "the guard is off: nothing parks her then" if read_mode() == OFF else "she parks once it's back (the guard, `pet --every`)"
+    """What comes of her once the game's back, as `stop` and `nav --park` say it, with no agent running (both are
+    refused while one runs): the guard runs in the agent alone, and its park wanted is its own, not their note."""
+    if read_mode() == OFF:
+        return "the guard is off: nothing parks her then"
+    return "nothing parks her then: the guard runs in the agent alone (`python -m gamelab run`)"
 
 
 def parked_said(since: float) -> tuple[bool, str] | None:
@@ -498,5 +507,6 @@ def stop(title: str, say: Callable[[str], None] = print, park: Callable[[], int]
 
 
 def _park_now() -> int:
-    """`nav --park`, its own process for the babysitter's regex to see, waited for."""
+    """`nav --park`, its own process (as the babysitter's regex wanted it, to hold the pet feeder meanwhile), waited
+    for."""
     return subprocess.run([sys.executable, "-X", "utf8", "-m", "gamelab", "nav", "--park"], cwd=paths.REPO).returncode

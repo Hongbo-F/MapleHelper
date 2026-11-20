@@ -423,8 +423,8 @@ def test_the_character_command(monkeypatch, capsys, tmp_path):
     assert cli.main(["character", "use", "magician"]) == 0
     assert settings.load(paths.SETTINGS).hunt.character == "magician"  # (the test's own: conftest)
     out = capsys.readouterr().out  # (the review's: what the choice doesn't do yet, and what keeps running)
-    assert "plays her only when named" in out and "perceive and pet processes running now keep" in out
-    assert "the perception service and the pet feeder play her once they start again" in out
+    assert "plays her only when named" in out and "the agent and perceive processes running now keep" in out
+    assert "the agent and the perception service play her once they start again" in out
     monkeypatch.delenv(character.FIXED_STATS)  # (as a command has it: the file read; restored after the test)
     assert cli.main(["character"]) == 0 and "any other command only with --character magician" in (
         capsys.readouterr().out)
@@ -495,20 +495,21 @@ def test_the_perception_service_is_whoever_plays_and_says_so(monkeypatch):
         assert started[-1] == line, who
 
 
-def test_a_choice_by_file_alone_plays_the_thief_in_the_game_but_for_the_service_the_pet_and_the_hunts(monkeypatch,
-                                                                                                         capsys):
+def test_a_choice_by_file_alone_plays_the_thief_in_the_game_but_for_the_agent_the_service_and_the_hunts(monkeypatch,
+                                                                                                           capsys):
     """The review's: `character use magician` left behind switched the babysat pet feeder and perception service to
     her files without a word. Until her bottom bar is read (S0g), a command in the game plays her only when named:
     under the file (or [characters] default) alone it plays the thief and says so. From 2026-10-29 the perception
-    service and the pet feeder (__main__.FOLLOW_CHOICE: the babysitter starts them with no --character) and the
-    commands that hunt play the one chosen, and a hunt refuses a service perceiving another (_perceives_her)."""
+    service and the pet feeder, her care between hunts the agent's since (`run`; __main__.FOLLOW_CHOICE: the
+    babysitter started them with no --character), and the commands that hunt play the one chosen, and a hunt refuses a
+    service perceiving another (_perceives_her)."""
     from gamelab import __main__ as cli
     parser = cli.build_parser()
     character.choose("magician")  # (the test's own file: conftest)
     monkeypatch.delenv(character.FIXED_STATS)  # (as a command has it: the file read; restored after the test)
     monkeypatch.setenv(character.ENV, "")  # (none named; restored after the test)
     monkeypatch.setattr(character, "_ACTIVE", [])
-    assert cli._unnamed(parser.parse_args(["pet", "--every", "1"])) is None  # (hers: the babysitter's pet feeder)
+    assert cli._unnamed(parser.parse_args(["run"])) is None  # (hers: the agent)
     assert cli._unnamed(parser.parse_args(["perceive"])) is None and not character.named()
     said = cli._unnamed(parser.parse_args(["watch"]))
     assert said.startswith("watch plays the thief: ") and "names magician" in said and "--character magician" in said
@@ -522,10 +523,10 @@ def test_a_choice_by_file_alone_plays_the_thief_in_the_game_but_for_the_service_
     refused = cli._refused_as(parser.parse_args(["lock", "attack", "100"]))
     assert "only the thief runs it so far" in refused and "`gamelab character use`" in refused
     monkeypatch.setenv(character.ENV, "magician")
-    assert cli._unnamed(parser.parse_args(["pet", "--every", "1"])) is None  # named: hers (L0's `pet --read`)
+    assert cli._unnamed(parser.parse_args(["run"])) is None  # named: hers (the agent, named)
     monkeypatch.setenv(character.ENV, "")
     character.choose("thief")
-    assert cli._unnamed(parser.parse_args(["pet", "--every", "1"])) is None and not character.named()
+    assert cli._unnamed(parser.parse_args(["run"])) is None and not character.named()
 
 
 def test_the_goldens_play_the_thief_only_and_the_harness_the_magician_too(monkeypatch, capsys):

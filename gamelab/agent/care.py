@@ -1,5 +1,5 @@
 """Her care between hunts, as the agent's features (the plan's S1: one Vitals, one PetCare, the guard in the agent, one
-window fixer), in place of the pet host (`pet --every 1`, gamelab.__main__.cmd_pet) and the guard it ran, which the
+window fixer), in place of the pet host (`pet --every 1`, deleted) and the guard it ran, which the
 babysitter killed whenever a hunt or `nav` started. The Supervisor (agent.supervisor) ticks them on its controller
 thread (`tick(now)`: IDLE or WAITING alone, never with the Lie Detector's alarm up, never halted: halted, only what
 sends no input goes on, the VitalsTap's drain and the guard's look at her input), and calls their hooks where they have
@@ -15,7 +15,7 @@ stop come between that ask and the plan's write has the plan refused by the gate
   the controller thread drains them in order, at every tick (halted too: it sends no input) and at each of her looks
   while a hunter looks (a hunt, a park, a retreat). The agent's hunters have no Vitals of their own.
 - GuardFeature: the guard (behavior.guard's Guard and Pass, their decisions as they were), its state in memory and
-  fresh at every hunt's start: a pass every GUARD_TICK_S on the Supervisor's idle hunter (the perception service's
+  fresh at every hunt's start: a pass every guard.GUARD_S on the Supervisor's idle hunter (the perception service's
   newest state, her HP against her safety stop's rule; none: blind), its mode lab/settings.toml's [guard] mode as it
   is now, its note the Supervisor's wanted park (WantedPark: a Lie Detector's, a crash's, a park that didn't get her
   there), whether she's known parked the Supervisor's last outcome, and its park the Supervisor's (`request_park`,
@@ -40,9 +40,9 @@ stop come between that ask and the plan's write has the plan refused by the gate
   (`resized`) her idle hunter built again (Supervisor.rebuild). Its PetWait is her idle hunter's (its picture and
   eyes): with none built (at the agent's start with the client at a size no calibration is for, say: its build fails
   until the client is set right) there's no PetWait and no tend, nothing said, and no Alt+Enter tried for her pet.
-`follow_keys`, `client_fit` and `resized` are gamelab.__main__'s _pet_keys, _pet_unfit and _pet_resized, moved here
-with what they took of __main__ as parameters (`log`, `calibrated`: this layer never imports it); __main__ keeps those
-three as wrappers for `pet --every` until the pet host goes. `install` makes the three features for a Supervisor.
+`follow_keys`, `client_fit` and `resized` are the pet host's helpers, moved here from gamelab.__main__ with what they
+took of it as parameters (`log`, `calibrated`: this layer never imports it). `install` makes the three features for a
+Supervisor.
 """
 
 import time
@@ -51,7 +51,7 @@ from collections.abc import Callable
 
 from .. import settings as settings_file
 from .. import telemetry, window
-from ..behavior.guard import (ALERT, BACK_S, HAND_S, KEY_SLACK_S, OFF, ON, STATE_AGE_S, Guard, Pass,
+from ..behavior.guard import (ALERT, BACK_S, GUARD_S, HAND_S, KEY_SLACK_S, OFF, ON, STATE_AGE_S, Guard, Pass,
                               player_last_key)
 from ..behavior.pet import WAIT_POLL_S, PetCare, PetWait, due_to_feed
 from ..behavior.vitals import Vitals
@@ -60,8 +60,6 @@ from ..localization.worldstate import Asks
 from . import marker
 from .states import State, WantedPark
 
-GUARD_TICK_S = 0.5  # s between the guard's passes in the agent (its own until the pet host goes and guard.GUARD_S is
-                    # 0.5 too: two passes under the stop rule are 0.5-1.0 s, where the pet host's 1.0 s made 1-2 s)
 PET_EVERY_S = 60.0  # s between her pet's tends between hunts (`pet --every 1`'s minute)
 STATES_KEPT = 300   # states the VitalsTap holds between two drains at most (20 s at 15 a second)
 # The guard's check that someone plays her says nobody does only on her input looked at all along (`drain`: every
@@ -118,7 +116,7 @@ def follow_keys(hunter, *, log: Callable[[str], None] = print,
     """Her keys as the binding last read off the game's window has them now (control.keymap.at_start: a hunt that
     followed her pet food elsewhere since this hunter was made wrote it), followed if they changed (said through
     `log`), and her moves' and pet food's for the player (keymap.publish, `why` in its record): before each tend of
-    her pet between hunts (was gamelab.__main__._pet_keys, `pet --every`'s before each follow)."""
+    her pet between hunts (`pet --every`'s before each follow, as the pet host had it)."""
     from ..control import keymap
     actions = getattr(hunter, "actions", None)
     if actions is None or not hasattr(hunter, "follow"):
@@ -139,7 +137,7 @@ def client_fit(title: str, perception, want: tuple[int, int] | None = None, *,
     gamelab.__main__._calibrated), the game drawing off it (`perception`'s newest state: the perception service's; None:
     not asked), or another process's size fix trying (window_size.trying: `window --recover` beside it, and a food in
     its full-screen hold had it give up). Read off the window alone, no capture; no game window or a minimized one is
-    `tend`'s (its time not counted), not this. (Was gamelab.__main__._pet_unfit.)"""
+    `tend`'s (its time not counted), not this. (The pet host's, `pet --every`'s.)"""
     from ..perception.framecheck import Problem, size_problem
     from ..screen import NATIVE, geometry
     try:
@@ -166,7 +164,7 @@ def resized(title: str, eyes: tuple[int, int], *, calibrated: Callable[[tuple[in
     """The client's size if it's windowed at a size the eyes have a calibration for (`calibrated`) that isn't the size
     of these (`eyes`): her eyes are made again for it then (the agent's idle hunter; `pet --every` ended for its
     babysitter to start it again, where waiting it waited for ever with eyes made at 1920x1080 and the game back at its
-    own 1366x768, unfed); None otherwise (a size it waits on). (Was gamelab.__main__._pet_resized.)"""
+    own 1366x768, unfed); None otherwise (a size it waits on). (The pet host's, `pet --every`'s.)"""
     try:
         hwnd = window.find_game(title)
         if window.minimized(hwnd):
@@ -305,11 +303,11 @@ class GuardFeature:
         self._look(self.supervisor.ports.clock.monotonic())
 
     def tick(self, now: float) -> None:
-        """A pass every GUARD_TICK_S (the Supervisor's `now`): none with no game window, or with the client unfit to
-        read (said in `skipped`; nothing pushed, a park wanted stays wanted)."""
+        """A pass every GUARD_S (behavior.guard's; the Supervisor's `now`): none with no game window, or with the
+        client unfit to read (said in `skipped`; nothing pushed, a park wanted stays wanted)."""
         if now < self._next:
             return
-        self._next = now + GUARD_TICK_S
+        self._next = now + GUARD_S
         self.skipped = self._why_not()
         if self.skipped is None:
             self.pass_.tick()
@@ -408,7 +406,7 @@ class GuardFeature:
                 "note": None if want is None else want.why, "parked": None if out is None else out.said(),
                 "skipped": self.skipped}
 
-    # --- its helpers (the pet host's guard's too: gamelab.__main__._guard_pass) --------------------------------------
+    # --- its helpers -------------------------------------------------------------------------------------------------
 
     @staticmethod
     def latest(hunter):

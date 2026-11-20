@@ -20,7 +20,7 @@ it; 4: a stop sends its alert, then finds her safety, then stops), in this order
 - how her retreat came out (behavior.retreat.Outcome, with its wall time and for whom) is `last_outcome`, and a park
   is wanted (`wanted_park`: WantedPark, for the guard) if she isn't there; `on_outcome` is told it too, when given.
   It writes no file: gamelab.__main__'s dev commands tell lab/parked.json and the guard's note through `on_outcome`
-  (behavior.retreat.told) while the pet host's guard reads them; the simulator's hunts tell nothing;
+  (behavior.retreat.told; `gamelab stop` reads lab/parked.json); the simulator's hunts tell nothing;
 then the pages are flushed (FLUSH_S at most) and the alarm or the stop goes on, raised again: gamelab.__main__'s
 handlers and exit codes as before. What came of it (Done: her retreat, the recording kept, the end) is
 `supervisor.done`, set before it's raised again. Anything else an activity raises goes on untouched, nothing done.

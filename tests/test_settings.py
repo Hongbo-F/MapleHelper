@@ -332,9 +332,10 @@ def test_the_first_start_imports_the_old_switches_once(tmp_path):
     f = lab / "settings.toml"
     got = settings.ensure(f, log=said.append)
     assert got == replace(DEFAULT, hunt=replace(DEFAULT.hunt, character="magician"))  # (alert: on; the map stays 0)
-    # (said once the file is written, and true before the agent runs the guard: the review of C19)
+    # (said once the file is written, and true as it's said, the review of C19: no guard reads the old file since the
+    # pet host went, the agent's goes by [guard] mode, the review of C28)
     assert said[0] == ("lab/guard_mode.txt (alert) imported as [guard] mode on (decision 5: no alert-only phase); "
-                       "lab/guard_mode.txt is read until the agent runs the guard")
+                       "no guard reads lab/guard_mode.txt any more: [guard] mode is the switch (`ctl guard`)")
     assert said[1].startswith(f"{f} written with the defaults: lab/guard_mode.txt: alert (") and len(said) == 2
     notes = tomllib.loads(_text(f))["imported"]
     assert notes["guard_mode"].startswith("lab/guard_mode.txt: alert (")

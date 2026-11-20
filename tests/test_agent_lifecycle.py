@@ -1085,6 +1085,43 @@ def test_the_controller_is_the_supervisors_and_reaches_the_agents_perceive_alone
     assert host.policy_of(settings.DEFAULT, None, None).minutes is None
 
 
+def test_the_idle_build_fails_on_a_minimized_game_never_waiting_on_the_controllers_thread(monkeypatch):
+    """The review of C28: her idle hunter's eyes (`restore` False: gamelab.__main__._game_geometry) waited on the
+    controller's thread for the person to restore a game minimized after the loop's look at it and before them, the
+    loop held: no tick, no alarm read, none of its commands answered. Its `fit` (host.unminimized) fails the build then,
+    before any eyes are made, its perception client closed (agent.build._close_client); tried again later
+    (Supervisor's BUILD_AGAIN_S), it's built once the game is back. Here the eyes stand in for the wait."""
+    from gamelab import window
+    from test_agent_build import Parts as BuildParts, _fakes
+    made, clients, minimized = [], [], [True]
+    _fakes(monkeypatch, made)
+    monkeypatch.setattr(window, "find_game", lambda title: 7)
+    monkeypatch.setattr(window, "minimized", lambda hwnd: minimized[0])
+
+    class Client(SimpleNamespace):
+        def close(self):
+            self.closes += 1
+
+    class Parts(BuildParts):
+        def perception(self, model, title, name, acts, throws=False, **kw):
+            super().perception(model, title, name, acts, throws, **kw)
+            clients.append(Client(name=name, closes=0))
+            return clients[-1]
+
+        def eyes(self, model, title, perception, restore):
+            assert not minimized[0], "her idle hunter's eyes made with the game minimized: they wait for it there"
+            return super().eyes(model, title, perception, restore)
+    parts = Parts()
+    sup = host.build_controller(SimpleNamespace(pid=lambda name: None), lambda: settings.DEFAULT, _args("run"),
+                                parts, log=lambda line: None).supervisor
+    with pytest.raises(RuntimeError, match="^the game is minimized$"):
+        sup.build(10002073)
+    assert made == [] and [c.closes for c in clients] == [1]
+    assert not any(call[0] == "eyes" for call in parts.calls if isinstance(call, tuple))
+    minimized[0] = False
+    assert sup.build(10002073) is made[-1] and made[-1].feed is clients[-1] and clients[-1].closes == 0
+
+
 @pytest.mark.parametrize("asked", ["alert", "on"])
 def test_ctl_guard_ends_run_guards_mode_over_the_settings(monkeypatch, asked):
     """`run --guard off` is this run's mode over lab/settings.toml's (host.GuardOver) until `ctl guard` sets one (the

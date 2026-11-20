@@ -239,7 +239,7 @@ def test_vitals_are_fed_halted_too_and_while_a_hunt_waits_on_the_lie_detector(mo
 # --- the guard in the agent --------------------------------------------------------------------------------------------
 
 def test_low_hp_parks_her_within_two_half_second_passes(monkeypatch, desk, states):
-    """Her HP under the stop rule on two passes in a row, GUARD_TICK_S apart: a second at most after it went under (the
+    """Her HP under the stop rule on two passes in a row, guard.GUARD_S apart: a second at most after it went under (the
     pet host's 1 s passes took up to 2), she parks: the guard's page first ("Parking her", critical, alert "guard"),
     its park the Supervisor's, in-process, on her idle hunter, then how it came out ("She's parked", alert "park");
     known parked then, her HP low alone parks her no more, past PARK_AGAIN_S too (her HP still under the rule)."""
@@ -254,6 +254,57 @@ def test_low_hp_parks_her_within_two_half_second_passes(monkeypatch, desk, state
     assert _guard_pages(world) == [("Parking her", True, "guard"), ("She's parked", False, "park")]
     assert "her HP is under the stop rule" in world.pages[0][2] and world.pages[1][2] == WENT.said()
     assert _seq(states) == ["waiting", "idle", "parking", "idle"]
+
+
+def test_the_idle_tick_passes_every_half_second_and_a_pass_that_fails_stops_nothing(monkeypatch, desk, states):
+    """The guard's passes between hunts go every guard.GUARD_S, half a second, on the Supervisor's ticks (the pet host's
+    `_guarded` made one a second between its follows); a pass that fails (no state to take, say) is said once a kind
+    and stops nothing: neither the passes after it nor her pet's tends, one in the very tick it failed in, as
+    `_guarded` had it for the pet's care."""
+    assert g.GUARD_S == 0.5
+    world = desk.world = World()
+    sup = _agent(world, Feed(world))
+    passes, tended = [], []
+    real = sup.guard.pass_.tick
+
+    def tick():
+        passes.append(world.t)
+        if world.t in (1000.5, 1060.0):
+            raise ValueError("no state")
+        return real()
+    sup.guard.pass_.tick = tick
+    sup.pet.care.tend = lambda **kw: tended.append(world.t)
+    _run(sup, world, 1125.0)
+    assert passes == [1000.0 + 0.5 * k for k in range(250)]  # (to 1124.5: the loop's last tick is 1124.75)
+    assert [line for line in sup.said if "tick failed" in line] == [
+        "agent: a feature's tick failed (ValueError: no state); it goes on"]
+    assert tended == [1000.0, 1060.0, 1120.0] and world.pages == [] and _seq(states) == ["waiting", "idle"]
+
+
+def test_the_agents_guard_reads_her_hp_against_the_stop_rule_as_the_hunters_reserve_has_it(desk):
+    """GuardFeature's `latest` and `low` (the pet host's guard's, `_guard_pass`, moved), on the hunter the Supervisor
+    holds between hunts: the perception service's newest state to act on through its client (no older than
+    STATE_AGE_S, none waited for nor asked); her HP against the stop rule as the hunter's reserve has it (its
+    hp_watch's threshold: in HP by her HP number, else her bar's share of her max HP); its pushes through the
+    Supervisor's notifier, as alert "guard". With no hunter built yet: no state, and nothing under the rule."""
+    world = desk.world = World()
+    asked = []
+
+    def latest(want, timeout, ask):
+        asked.append((time.monotonic() - want.after, timeout, ask))
+    hunter = SimpleNamespace(max_hp=1000, hp_watch=SimpleNamespace(threshold=lambda most: 378.0 if most else 0.5),
+                             senses=SimpleNamespace(feed=SimpleNamespace(latest=latest)))
+    sup = Supervisor(world.ports(), log=lambda line: None, map_id=MAP)
+    p = care.GuardFeature(sup, TITLE, Vitals(keep=False)).pass_
+    assert p.latest() is None and not p.low(SimpleNamespace(hp=0.1, hp_of=(30, 1244))) and asked == []
+    sup.hunter = hunter
+    assert p.latest() is None and len(asked) == 1
+    age, timeout, ask = asked[0]
+    assert age == pytest.approx(g.STATE_AGE_S, abs=0.5) and timeout == 0.0 and ask is False
+    assert p.low(SimpleNamespace(hp=0.9, hp_of=(300, 1244))) and not p.low(SimpleNamespace(hp=0.2, hp_of=(400, 1244)))
+    assert p.low(SimpleNamespace(hp=0.3, hp_of=None)) and not p.low(SimpleNamespace(hp=0.4, hp_of=None))  # (of 1000)
+    p.guard.push("t", "x", True)
+    assert world.pages == [(1000.0, "t", "x", True, "guard")]
 
 
 def test_waiting_with_no_game_window_the_guard_makes_no_pass_and_pushes_nothing(monkeypatch, desk, states):
@@ -283,6 +334,43 @@ def test_waiting_with_no_game_window_the_guard_makes_no_pass_and_pushes_nothing(
     assert sup.guard.skipped is None and sup.state.value == "waiting"
     assert [(p[1], p[3], p[4]) for p in world.pages] == [("The guard can't see her", False, "guard")]
     assert world.pages[0][0] >= 1000.0 + BLIND_S and "the game isn't in front" in world.pages[0][2]
+
+
+def test_waiting_on_a_minimized_game_a_wanted_park_is_told_and_nothing_brings_it_back(monkeypatch, desk, states):
+    """The game minimized (WAITING: no idle hunter built on it), the guard's passes go on and nothing brings the game
+    back: with no park wanted, nothing is pushed; a park wanted (an agent that died hunting: its crash marker, urgent)
+    is told at once and once, critical, "She can't park yet" (the game isn't in front), where the pet host said it
+    itself as it started on a minimized game (`_said_minimized`). Restored and in front, her idle hunter built, she
+    parks, the game's return waited out (BACK_S twice over)."""
+    monkeypatch.setattr(g.window, "bring_to_front", lambda *a, **k: pytest.fail("she never steals the focus"))
+    world = desk.world = World()
+    went = _trips(monkeypatch, world)
+    world.minimized, world.front, desk.front = True, False, "Claude"
+    sup = _agent(world, Feed(world))
+    _run(sup, world, 1060.0)
+    assert world.pages == [] and went == [] and world.sent == [] and sup.hunters == []
+    assert sup.guard.skipped is None and _seq(states) == ["waiting"]
+
+    states.clear()
+    monkeypatch.setattr(client, "_alive", lambda pid: False)
+    world = desk.world = World()
+    went = _trips(monkeypatch, world)
+    world.minimized, world.front, desk.front = True, False, "Claude"
+    sup = _agent(world, Feed(world))
+    sup.guard.on_start({"pid": 4242, "state": "hunting", "activity": "tour"})
+    assert (sup.wanted_park.urgent, sup.wanted_park.by) == (True, "crash")
+    back = 1100.0
+
+    def restored():
+        world.minimized, world.front, desk.front = False, True, TITLE
+    world.at(back, restored)
+    _run(sup, world, back + 60.0)
+    assert _guard_pages(world) == [("She can't park yet", True, "guard"), ("Parking her", True, "guard"),
+                                   ("She's parked", False, "park")]
+    assert world.pages[0][0] == 1000.0 and "the game isn't in front: she parks once it's put right" in world.pages[0][2]
+    assert [(w[0], w[2], w[3]) for w in went] == [(back + 2 * g.BACK_S, "park", "there")]
+    assert world.sent and all(t >= back + 2 * g.BACK_S for t, _ in world.sent)
+    assert _seq(states) == ["waiting", "idle", "parking", "idle"]
 
 
 def test_the_guards_park_runs_in_process_on_her_idle_hunter_and_says_how_it_came_out(monkeypatch, desk, states):
@@ -882,6 +970,61 @@ def test_the_pets_tick_follows_the_settings_the_game_away_and_a_food_refused(mon
            "tick" in sup.said and len(tended) == 1
 
 
+def test_the_idle_pet_tick_goes_on_when_a_food_is_refused_or_not_answered(monkeypatch, desk, states):
+    """Her pet's tick between hunts goes on: a food the player refuses (the alarm's limits: LieDetectorAlarm) or
+    doesn't answer (it has stopped: PlayerError) is said, and tried again at the next tick, PET_EVERY_S on (it ended
+    `pet --every`, then the pet host's follow said it and went on); the agent idle all along, nothing of it taken for
+    a feature's tick that failed."""
+    world = desk.world = World()
+    sup = _agent(world, Feed(world))
+    errors = [client.LieDetectorAlarm("Lie Detector on screen: all input stopped"),
+              client.PlayerError("no result after 120s; is the player running?")]
+    tended = []
+
+    def tend(**kw):
+        tended.append(world.t)
+        if errors:
+            raise errors.pop(0)
+        return 80.0
+    sup.pet.care.tend = tend
+    _run(sup, world, 1130.0)
+    assert tended == [1000.0, 1060.0, 1120.0] and sup.pet.level == 80.0
+    assert ("pet: no food given (LieDetectorAlarm: Lie Detector on screen: all input stopped); tried again at the next "
+            "tick") in sup.said
+    assert ("pet: no food given (PlayerError: no result after 120s; is the player running?); tried again at the next "
+            "tick") in sup.said
+    assert not [line for line in sup.said if "tick failed" in line] and _seq(states) == ["waiting", "idle"]
+
+
+def test_waiting_for_the_game_tends_with_time_not_counted(monkeypatch, desk, states):
+    """The agent started with no game running waits for its window (WAITING, said once; no idle hunter, nothing sent
+    and no tend: nothing to feed her pet by), where `pet --every 1` ended and its babysitter started it again every
+    5 s (babysit.log: "no window titled 'MapleStory'"). The game there: the time waited for it isn't the pet's
+    (PetCare.away), her idle hunter built and her pet tended, its fullness followed from where it was. Its window
+    closed again: her pet's tends go on every PET_EVERY_S with the time not counted (present False), and `away` at
+    its return: half an hour away, the fullness followed lost only the minutes the game was there, and no food given
+    (counted, that half hour would have had it under FOLLOW_FEED_BELOW, and fed)."""
+    world = desk.world = World()
+    world.present = False
+    paths.PET.write_text(json.dumps({"level": 90.0, "at": world.time()}), encoding="utf-8")
+    sup = _agent(world, Feed(world))
+    one, tended, away = sup.pet.care, [], []
+    one.clock = world.time  # (its time the world's)
+    real_tend, real_away = one.tend, one.away
+    one.tend = lambda **kw: tended.append((world.t, kw["present"])) or real_tend(**kw)
+    one.away = lambda: away.append(world.t) or real_away()
+    world.at(1100.0, lambda: setattr(world, "present", True))
+    world.at(1190.0, lambda: setattr(world, "present", False))
+    world.at(3000.0, lambda: setattr(world, "present", True))
+    _run(sup, world, 3030.0)
+    assert sup.said.count("agent: waiting: no game window") == 2  # (once each time it's gone)
+    assert away == [1100.0, 3000.0] and len(sup.hunters) == 1
+    assert tended == [(1100.0, True), (1160.0, True), *[(1220.0 + 60.0 * k, False) for k in range(30)], (3020.0, True)]
+    assert json.loads(paths.PET.read_text())["level"] == pytest.approx(90.0 - 80.0 / pet_module.TICK_S)
+    assert sup.hunters[0].fed == [] and world.sent == [] and world.pages == []
+    assert _seq(states) == ["waiting", "idle", "waiting", "idle"]
+
+
 def test_the_pets_wait_while_the_client_is_unfit_and_her_eyes_made_again_at_another_calibrated_size(monkeypatch,
                                                                                                      desk, states):
     """With `calibrated` (gamelab.__main__._calibrated): the client full screen, no tend and no guard's pass, its
@@ -916,6 +1059,124 @@ def test_the_pets_wait_while_the_client_is_unfit_and_her_eyes_made_again_at_anot
     assert ("agent: her idle hunter to be built again: the game's client is 1920x1080 now, a size calibrated but not "
             "her eyes' (1366x768)") in said
     assert said.count("agent: her idle hunter built on map 10002073") == 2
+
+
+CALIBRATED = ((1366, 768), (1920, 1080))  # (the sizes her eyes have a calibration for, in these tests)
+
+
+def _sized_agent(monkeypatch, world: World, feed: Feed, area: dict) -> tuple:
+    """The agent with its care features looking at the client (`calibrated`: CALIBRATED), on test_pet's fake window
+    (its client `area`): her idle hunter's eyes made for the client's size as it's built, refused at a size no
+    calibration is for, as gamelab.__main__._eyes refuses it (calibration.load); each build's size kept. (the agent, the
+    window, the builds, its lines, her pet's tends, the guard's passes)."""
+    from test_pet import _Window
+    win = _Window(area).install(monkeypatch)
+    said, built, tended, passes = [], [], [], []
+
+    def build(map_id):
+        size = (win.area["width"], win.area["height"])
+        if size not in CALIBRATED:
+            raise RuntimeError(f"not calibrated at {size[0]}x{size[1]} yet: run `python -m gamelab calibrate` with the "
+                               f"game at {size[0]}x{size[1]}")
+        h = _hunter(world, said, feed)
+        h.senses.eyes.geo.client = size
+        built.append((round(world.t, 2), size))
+        return h
+    sup = Supervisor(world.ports(), log=said.append, build=build, map_id=MAP)
+    sup.tap, sup.guard, sup.pet = care.install(sup, TITLE, calibrated=lambda size: size in CALIBRATED)
+    sup.pet.care.tend = lambda **kw: tended.append(round(world.t, 2))
+    real = sup.guard.pass_.tick
+    sup.guard.pass_.tick = lambda: passes.append(world.t) or real()
+    return sup, win, built, said, tended, passes
+
+
+def test_the_idle_pet_at_full_screen_waits_instead_of_ending_and_goes_on_when_its_right(monkeypatch, desk, states):
+    """23:21 on 2026-10-25: `pet --every 1` (the babysitter's) ended at once, "not calibrated at 3840x2160 yet", and was
+    started again every 5 s. The agent started with the client full screen goes on: her idle hunter isn't built while
+    no calibration is for the client's size (tried again every BUILD_AGAIN_S, said), nothing sent, no tend; built once
+    the client is the size again, her pet tended; full screen again later, its PetWait (client_fit: said once a spell,
+    no food, the guard's passes held too) until it's right, as often as it goes. (With no idle hunter there's no
+    PetWait, so no Alt+Enter try for her pet: the agent's care's docstring.)"""
+    world = desk.world = World()
+    feed = Feed(world)
+    feed.problem = lambda: None
+    feed.full_frame = lambda after, timeout=1.0, any_size=False: pytest.fail("no Alt+Enter try: no food due")
+    sup, win, built, said, tended, passes = _sized_agent(monkeypatch, world, feed,
+                                                         {"left": 0, "top": 0, "width": 3840, "height": 2160})
+    world.at(1070.0, win.back)  # (the user set it back)
+    world.at(1120.0, win.full)  # (full screen again, her hunter built)
+    world.at(1200.0, win.back)
+    world.at(1230.0, win.full)
+    world.at(1300.0, win.back)
+    _run(sup, world, 1310.0)
+    failed = [line for line in said if line.startswith("agent: her idle hunter not built on map 10002073 "
+                                                       "(RuntimeError: not calibrated at 3840x2160 yet")]
+    assert len(failed) == 3 and built == [(1090.0, (1366, 768))]  # (1000, 1030 and 1060; BUILD_AGAIN_S on, 1090)
+    assert tended == [1090.0, 1200.0, 1300.0]  # (never a food while full screen: 1150 and 1260 waited)
+    assert said.count("pet: waiting: the game is full screen (3840x2160); no food is sent until it's right again (its "
+                      "fullness is still followed)") == 2
+    assert sum(line.startswith("pet: the game looks right again") for line in said) == 2
+    assert not [t for t in passes if t < 1070.0 or 1120.0 <= t < 1200.0 or 1230.0 <= t < 1300.0]
+    assert [t for t in passes if 1200.0 <= t < 1230.0] and world.sent == [] and world.pages == []
+    assert _seq(states) == ["waiting", "idle"]
+
+
+def test_the_idle_pet_waits_while_the_game_draws_its_picture_off_its_client(monkeypatch, desk, states):
+    """2026-10-25 23:40 (and again 2026-10-26 00:29): the client 1366x768, the game drawing its picture 18 px left and
+    85 up. The perception service's newest state says so ("drawn"): her pet's tick waits as at full screen (client_fit:
+    said once, no tend, the guard's passes held too), and follows on once it's drawn right. Its one bounded try finds
+    the game in play on that picture (the HUD's buttons at the shift)."""
+    from pathlib import Path
+
+    import numpy as np
+    from PIL import Image
+
+    from gamelab.perception import framecheck
+    from test_pet import NATIVE
+    drawn = np.asarray(Image.open(Path(__file__).parent / "fixtures" / "capture" / "tree_234040_drawn.png")
+                       .convert("RGB"))
+    problem = framecheck.drawn_problem(drawn, NATIVE, (18, 85))
+    assert problem is not None and problem.kind == "drawn"
+    world = desk.world = World()
+    feed = Feed(world)
+    now = {"problem": None}
+    feed.problem = lambda: now["problem"]
+    feed.full_frame = lambda after, timeout=1.0, any_size=False: drawn
+    sup, win, built, said, tended, passes = _sized_agent(monkeypatch, world, feed,
+                                                         {"left": 2454, "top": 107, "width": 1366, "height": 768})
+    world.at(1030.0, lambda: now.update(problem=problem))
+    world.at(1100.0, lambda: now.update(problem=None))
+    _run(sup, world, 1170.0)
+    assert sum("pet: waiting: the game draws its picture (-18, -85) px off its client area" in line
+               for line in said) == 1
+    assert sum(line.startswith("pet: the game looks right again") for line in said) == 1
+    assert tended == [1000.0, 1100.0, 1160.0]  # (none while it lasts: 1060 waited)
+    assert not [t for t in passes if 1030.0 <= t < 1100.0] and [t for t in passes if t >= 1100.0]
+    assert built == [(1000.0, (1366, 768))] and world.sent == [] and world.pages == []
+    seen, at = framecheck.hud_seen(drawn)  # (what its try looks for: the game in play)
+    assert seen >= framecheck.HUD_SEEN and at == (-18, -85)
+
+
+def test_another_calibrated_size_rebuilds_the_idle_eyes(monkeypatch, desk, states):
+    """Her idle hunter's eyes made at 1920x1080 (the client stretched as the agent started), then the game back at its
+    own 1366x768, windowed: a size calibrated but not her eyes'. `pet --every` waited for ever there ("not
+    1920x1080"), unfed, and then ended for its babysitter to start it again with eyes for the size; the agent builds
+    her idle hunter again with eyes for it (Supervisor.rebuild) and goes on, no exit: her pet tended before and after
+    at its pace, by the one PetCare."""
+    world = desk.world = World()
+    feed = Feed(world)
+    feed.problem = lambda: None
+    feed.full_frame = lambda after, timeout=1.0, any_size=False: pytest.fail("no Alt+Enter try: no food due")
+    sup, win, built, said, tended, passes = _sized_agent(monkeypatch, world, feed,
+                                                         {"left": 0, "top": 0, "width": 1920, "height": 1080})
+    one = sup.pet.care
+    world.at(1070.0, win.back)
+    _run(sup, world, 1200.0)
+    assert built == [(1000.0, (1920, 1080)), (1070.25, (1366, 768))]
+    assert ("agent: her idle hunter to be built again: the game's client is 1366x768 now, a size calibrated but not "
+            "her eyes' (1920x1080)") in said
+    assert tended == [1000.0, 1060.0, 1120.0, 1180.0] and sup.hunter.pet is one
+    assert world.sent == [] and world.pages == [] and _seq(states) == ["waiting", "idle"]
 
 
 def test_the_pets_wait_is_asked_right_before_each_tend(monkeypatch, desk):
@@ -1078,10 +1339,10 @@ def test_a_hard_stop_or_the_agents_end_in_her_pets_alt_enter_try_sends_nothing_m
 # --- what moved out of gamelab.__main__ ---------------------------------------------------------------------------------
 
 def test_client_fit_and_resized_are_the_pet_hosts_with_calibrated_given(monkeypatch):
-    """client_fit and resized (gamelab.__main__'s _pet_unfit and _pet_resized, moved): the cases of `pet --every`'s
-    tests (full screen, a size the eyes have no calibration for, drawn off its client, another calibrated size), with
-    `calibrated` given in place of gamelab.__main__._calibrated; __main__'s wrappers pass theirs, as it is when they're
-    called."""
+    """client_fit and resized (the pet host's, moved out of gamelab.__main__): the cases of `pet --every`'s tests (full
+    screen, a size the eyes have no calibration for, drawn off its client, another calibrated size), with `calibrated`
+    given in place of gamelab.__main__._calibrated; the agent's (its _MainParts' `calibrated`, which agent.host hands
+    care.install) is __main__'s, as it is when it's called."""
     import gamelab.__main__ as m
     from gamelab import window
     from test_pet import _Window
@@ -1108,10 +1369,13 @@ def test_client_fit_and_resized_are_the_pet_hosts_with_calibrated_given(monkeypa
     perception.problem = lambda: Problem("window", "the game isn't in front")
     assert care.client_fit(TITLE, perception, (1366, 768), calibrated=calibrated) is None
 
+    parts = m._MainParts()
     monkeypatch.setattr(m, "_calibrated", lambda size: False)
-    assert m._pet_unfit(TITLE, None).kind == "size" and m._pet_resized(TITLE, (1920, 1080)) is None
+    assert care.client_fit(TITLE, None, calibrated=parts.calibrated).kind == "size"
+    assert care.resized(TITLE, (1920, 1080), calibrated=parts.calibrated) is None
     monkeypatch.setattr(m, "_calibrated", calibrated)
-    assert m._pet_unfit(TITLE, None) is None and m._pet_resized(TITLE, (1920, 1080)) == (1366, 768)
+    assert care.client_fit(TITLE, None, calibrated=parts.calibrated) is None
+    assert care.resized(TITLE, (1920, 1080), calibrated=parts.calibrated) == (1366, 768)
 
     monkeypatch.setattr(window, "minimized", lambda hwnd: True)
     assert care.client_fit(TITLE, perception, calibrated=calibrated) is None
@@ -1125,9 +1389,9 @@ def test_client_fit_and_resized_are_the_pet_hosts_with_calibrated_given(monkeypa
 
 
 def test_follow_keys_follows_her_keys_as_the_remembered_binding_has_them(monkeypatch):
-    """follow_keys (gamelab.__main__._pet_keys, moved): her keys as the binding last read off the game's window has them
-    now, followed if they changed (said), and published for the player with why; nothing if they didn't, nor for a
-    hunter that sends no keys."""
+    """follow_keys (the pet host's, moved out of gamelab.__main__): her keys as the binding last read off the game's
+    window has them now, followed if they changed (said), and published for the player with why; nothing if they
+    didn't, nor for a hunter that sends no keys."""
     from gamelab.control import keymap
     published, said = [], []
     config = SimpleNamespace(name="config")

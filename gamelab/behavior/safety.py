@@ -376,7 +376,7 @@ class HuntStop(Exception):
     rolling recording's last `keep_s` s are saved after (0: none), and the command exits with `exit_code`, printing
     `after` and `advice` (gamelab.__main__). `title`: its retreat's telemetry events' word (behavior.retreat.Why).
     `parks`: her retreat goes to the place a park would, however far (behavior.retreat.park_place; else STOP_S's best);
-    `later`: no retreat now (the game isn't there), the guard's to do (behavior.guard)."""
+    `later`: no retreat now (the game isn't there), the agent's guard's to do (behavior.guard; none with no agent)."""
     label = "STOP"
     title = "Stop"
     event = "stop"
@@ -442,8 +442,10 @@ class SafetyStop(HuntStop):
 
 
 class StopAsked(HuntStop):
-    """`python -m gamelab stop` (behavior.guard): the user's word, raised at the hunt's next look or glance
-    (Hunter._stop_now): her moves alone from here, no page. `later`: the game wasn't back in behavior.guard.STOP_WAIT_S."""
+    """`python -m gamelab stop` (behavior.guard), or `ctl stop` (a session's Stop): the user's word, raised at the
+    hunt's next look or glance (Hunter._stop_now): her moves alone from here, no page. `later`: the game wasn't back in
+    behavior.hunter.STOP_WAIT_S: no park now; in the agent a park is wanted, which its guard makes once the game is
+    back, and with no agent running (a dev command's hunt) nothing parks her, the pet host's guard gone."""
     label = "STOP ASKED"
     title = "Stop asked"
     event = "stop_asked"
@@ -454,8 +456,8 @@ class StopAsked(HuntStop):
 
     def __init__(self, later: bool = False):
         self.later = later
-        super().__init__("`gamelab stop`" + (": the game isn't in front, so the guard parks her at its return" if later
-                                             else ""))
+        super().__init__("`gamelab stop`" + (": the game isn't in front: a park wanted, the agent's guard's once it's "
+                                             "back (with no agent running, nothing parks her)" if later else ""))
 
     def page(self) -> None:
         return None

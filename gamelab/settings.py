@@ -722,9 +722,10 @@ def imports(lab=None, log=None) -> tuple[Features, dict]:
         guard["mode"] = "off" if mode == "off" else "on"
         notes["guard_mode"] = (f"lab/{OLD_GUARD_MODE}: {mode[:20]} ({_when(switch)}): [guard] mode {guard['mode']}"
                                + (", decision 5 (no alert-only phase)" if mode == "alert" else ""))
-        if mode == "alert":  # (the pet host's guard reads the old file each pass until the agent runs the guard)
+        if mode == "alert":  # (no guard reads the old file since the pet host went: the agent's goes by [guard] mode,
+            # which `guard` and `ctl guard` set)
             say(f"lab/{OLD_GUARD_MODE} (alert) imported as [guard] mode on (decision 5: no alert-only phase); "
-                f"lab/{OLD_GUARD_MODE} is read until the agent runs the guard")
+                f"no guard reads lab/{OLD_GUARD_MODE} any more: [guard] mode is the switch (`ctl guard`)")
     chosen = lab / OLD_CHARACTER
     try:
         which = json.loads(chosen.read_text(encoding="utf-8")).get("character")

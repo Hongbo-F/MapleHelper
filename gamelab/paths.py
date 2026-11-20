@@ -51,10 +51,13 @@ PET = LAB / "pet.json"           # when she last fed her pet (behavior.hunter.fe
 VITALS = LAB / "vitals.json"     # what the phone has been told of her potions and her death (behavior.vitals)
 HUNT = LAB / "hunt.json"         # the command hunting now, as it said at its start (behavior.guard.running_hunt)
 STOP_HUNT = LAB / "stop_hunt.json"  # `gamelab stop`: the running hunt's next look reads it (Hunter._stop_now)
-PARK_NOTE = LAB / "park_note.json"  # a stop or a park not done, for the guard to do at the game's return
+PARK_NOTE = LAB / "park_note.json"  # a stop or a park not done (behavior.retreat.told), which the pet host's guard did
+                                    # at the game's return; none reads it since (the agent's keeps its park wanted)
 PARKED = LAB / "parked.json"     # how the last park or stop's retreat came out (behavior.retreat.told)
-GUARD = LAB / "guard.json"       # the guard's state across the pet feeder's restarts (behavior.guard)
-GUARD_MODE = LAB / "guard_mode.txt"  # the guard's switch: "off" or "alert" (`gamelab guard`); none: on
+GUARD = LAB / "guard.json"       # a Guard's state kept for the next (behavior.guard: Guard(keep=True), the pet feeder's
+                                 # across its restarts; the agent's keeps it in memory)
+GUARD_MODE = LAB / "guard_mode.txt"  # the pet host's guard's switch: "off" or "alert"; none: on. The first start
+                                     # imports it (gamelab.settings.ensure); `gamelab guard` sets [guard] mode since
 SETTINGS = LAB / "settings.toml"  # gamelab's switches (gamelab.settings): the hunt policy, her pet's care, the guard's
                                   # mode, the alerts' channels, the recording and the hunt's checks; who plays among them
 SESSION = LAB / "session.json"   # the agent's crash marker: what it's doing, written at each of its loop's transitions

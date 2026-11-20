@@ -116,7 +116,8 @@ CAPTURE_KINDS = ("offset", "stale", "capture")  # the capture itself may be at f
 # what the user is doing meanwhile.
 WAIT_KINDS = ("size", "minimized", "gone", "offscreen")
 # What Alt+Enter twice (full screen and back, as the user does it) sets right: control.window_size, through the player,
-# by a command that acts (Senses.window_fix) or, bounded, the pet's babysitter (behavior.pet.PetWait).
+# by a command that acts (Senses.window_fix) or, bounded, her pet's care between hunts (the agent's PetFeature:
+# behavior.pet.PetWait).
 FIX_KINDS = ("size", "drawn")
 
 

@@ -190,7 +190,7 @@ def test_a_launch_site_or_a_hook_gone_from_the_code_stops_it(tmp_path):
         def cmd_player(args):
             return "runas"
         """})
-    with pytest.raises(live_config.Stale, match=r"LIVE\['nav-park'\]: gamelab/__main__.py _guard_pass\(\)"):
+    with pytest.raises(live_config.Stale, match=r"LIVE\['nav-park'\]: gamelab/behavior/guard.py _park_now\(\)"):
         live_config.processes(root)
     with pytest.raises(live_config.Stale, match=r"HOOKS names what the code no longer has: gamelab.attack.reach"):
         live_config.hooks(root)

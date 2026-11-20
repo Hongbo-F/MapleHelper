@@ -11,9 +11,9 @@ the service's frame loop replayed on the crowd's saved frames made 207 collectio
 longest 4.2 ms; a hunt in the simulator 0.016-0.018% of its time, no full collection in 40 minutes. So collections
 don't lag a hunt now; these say so live, and would show one that grows (a run's objects piling up). `freeze` moves
 everything there is into the permanent generation (gc.freeze): the service does it as each run is made, and the
-commands at warm-up (`tour`, `pet --every`, `nav`: gamelab.__main__._freeze; until 2026-11-17 their `gc` records all
-said `frozen: 0`, with pauses of up to 164 ms), so a full collection no longer goes through the map's templates, the
-models and the modules.
+commands at warm-up (`tour`, `nav`: gamelab.__main__._freeze; `pet --every` too until the agent's idle body took its
+place in S1; until 2026-11-17 their `gc` records all said `frozen: 0`, with pauses of up to 164 ms), so a full
+collection no longer goes through the map's templates, the models and the modules.
 
 Imports: the standard library (the Windows calls through ctypes).
 """

@@ -236,7 +236,7 @@ def test_she_hunts_tours_and_travels_but_not_the_thiefs_locks_or_combos(monkeypa
     parser = cli.build_parser()
     monkeypatch.setenv(character.ENV, "magician")
     monkeypatch.setattr(character, "_ACTIVE", [])
-    for argv in (["tour"], ["hunt", "kill"], ["nav", "--to", "1"], ["perceive"], ["pet", "--every", "1"]):
+    for argv in (["tour"], ["hunt", "kill"], ["nav", "--to", "1"], ["perceive"]):
         try:
             args = parser.parse_args(argv)
         except SystemExit:
