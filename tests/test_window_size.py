@@ -1037,6 +1037,61 @@ def test_a_starts_wait_for_its_client_and_its_restore_end_at_once_while_the_agen
     assert fronted == []
 
 
+def test_a_starts_wait_its_restore_and_its_fix_end_at_its_sessions_held_stop(monkeypatch, lab):
+    """The review of S1T-agent: a hunt's start (agent.build.hunter_for: _fit_start, its eyes' _game_geometry with
+    `restore`, the size fix's tries) went on after `tour --loop`'s held stop, which shuts no gate (it's the hunt's
+    alone): a minimized game brought back, Alt+Enter pressed. Given the session's stop (`stopped`: agent.session.Stop.
+    stopping), the wait ends at its next look once it says why (StopAsked), nothing more pressed; a minimized game isn't
+    brought back; the fix makes no try (its why said once) and hands refit its `stopped` for a try under way. A plain
+    `ctl stop` (her park at the hunt's end the agent's own) stops none of it, nor does none given."""
+    from gamelab.agent.session import Stop
+    from gamelab.behavior.safety import StopAsked
+    clock = Clock()
+    game = Game(clock, full=True).install(monkeypatch)
+    game.deaf = True  # (its Alt+Enters change nothing: the wait goes on)
+    monkeypatch.setattr(cli, "time", clock)
+    monkeypatch.setattr(cli, "_calibrated", lambda size: size in ((1366, 768), (1920, 1080)))
+    stop, said, looks = Stop(clock), [], []
+    fix = SizeFix("MapleStory", log=said.append, spot=NO_LD, in_play=lambda: looks.append(clock.now) or 1.0,
+                  stopped=stop.stopping)
+    real_sleep, plans = clock.sleep, []
+
+    def sleep(s):  # (the held stop asked once its first try is over, as the start waits)
+        real_sleep(s)
+        if game.plans and not stop.asked():
+            plans.append((len(game.plans), len(looks)))
+            stop.ask("`tour --loop`'s end", park=False)
+    clock.sleep = sleep
+    with pytest.raises(StopAsked):
+        cli._fit_start("MapleStory", fix, stopped=stop.stopping)
+    assert plans and (len(game.plans), len(looks)) == plans[0]  # (nothing pressed nor looked at after it)
+    fix.passed()
+    clock.now += 100.0
+    assert fix(WRONG, wait=False) is False and (len(game.plans), len(looks)) == plans[0]  # (its picture not asked)
+    assert said[-1].endswith("no Alt+Enter: stopped (`tour --loop`'s end): nothing more of the agent's own sent for it")
+    tried = []
+    monkeypatch.setattr(window_size, "refit", lambda *a, **kw: tried.append(kw) or window_size.Refit(
+        before=(3840, 2160), why="stopped", held=True))
+    stop.clear()
+    fix.passed()
+    clock.now += 100.0
+    fix(WRONG, wait=False)
+    assert tried and tried[-1]["stopped"] == stop.stopping  # (a try under way asks it before each Alt+Enter)
+    fronted = []
+    monkeypatch.setattr(window, "minimized", lambda hwnd: True)
+    monkeypatch.setattr(window, "bring_to_front", lambda title, wait=0.0: fronted.append(title) or True)
+    stop.ask("`tour --loop`'s end", park=False)
+    with pytest.raises(StopAsked):
+        cli._game_geometry("MapleStory", restore=True, stopped=stop.stopping)
+    assert fronted == []
+    stop.clear()
+    stop.ask("ctl stop")  # (a plain `ctl stop`: her park's the agent's own, its start goes on for it)
+    assert stop.stopping() is None
+    monkeypatch.setattr(window, "minimized", lambda hwnd: not fronted)
+    cli._game_geometry("MapleStory", restore=True, stopped=stop.stopping)
+    assert fronted == ["MapleStory"]
+
+
 @pytest.mark.parametrize("argv", [["hunt", "kill"], ["hunt", "clear"], ["nav", "23"], ["tour"]])
 def test_the_commands_that_act_record_their_telemetry_before_their_hunter_sets_the_size_right(monkeypatch, lab, argv):
     calls = []

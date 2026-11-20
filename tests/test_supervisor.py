@@ -2707,8 +2707,9 @@ def test_the_snapshot_says_how_each_hunt_ended_as_tour_loop_exited(monkeypatch):
 def test_a_hunt_asked_for_while_the_game_was_away_is_asked_until_its_session_runs(monkeypatch):
     """`ctl hunt --wait` follows a hunt asked for while the game was away by the snapshot, and takes a look that shows
     neither it asked (`hunt_asked`) nor a session running for one that never ran: so the hunt stays asked as it starts
-    once the game is back (the features told, its session made) until its session is known as running, both in one
-    hold of the lock; one refused as it starts (its session not made) is asked no more, and isn't tried again."""
+    once the game is back (its session made) until its session is known as running, both in one hold of the lock,
+    the features told then (`hunt_began`: nothing of theirs reset for a hunt that doesn't start); one refused as it
+    starts (its session not made) is asked no more, and isn't tried again."""
     _grinds(monkeypatch, world := World())
     _moves(monkeypatch, world)
     looks = []
@@ -2734,7 +2735,7 @@ def test_a_hunt_asked_for_while_the_game_was_away_is_asked_until_its_session_run
     world.at(1020.0, lambda: looks.append(("hunting", _shown(sup.snapshot()))))
     t = _run(sup, world, 1040.0, [(1002.0, Hunt(HuntPolicy(0, 10.0))), (1030.0, Stop())])
     assert t[0].reply == Reply(True, "the hunt starts once the game is back (the game is minimized)")
-    assert looks == [("hunt_began", (False, True)), ("session_for", (False, True)), ("hunting", (True, False))]
+    assert looks == [("session_for", (False, True)), ("hunt_began", (True, False)), ("hunting", (True, False))]
     assert len(sup.sessions) == 1 and sup.snapshot().hunt_asked is False
 
     # Refused as it starts (its session not made): asked no more, and not tried again at the next tick.
@@ -2751,6 +2752,460 @@ def test_a_hunt_asked_for_while_the_game_was_away_is_asked_until_its_session_run
     world.at(1015.0, lambda: looks.append(("refused", _shown(sup.snapshot()))))
     _run(sup, world, 1020.0, [(1002.0, Hunt(HuntPolicy(0, 10.0)))])
     assert len(tried) == 1 and looks[-1] == ("refused", (False, False)) and sup.state is State.IDLE
+
+
+def test_a_hunt_withdrawn_as_its_session_is_made_resets_nothing_of_the_agents(monkeypatch):
+    """The review of C29: a hunt `_hunt_unanswered` withdraws as its session is made (its reply's time over then)
+    never starts, and `_start_hunt` changes nothing before it knows the hunt starts: the park wanted (here a Lie
+    Detector's: the guard's to make) and her last outcome stay, and no feature is told a hunt began (the guard isn't
+    begun afresh). It had reset both and told `hunt_began` before that check, dropping the guard's park for a hunt that
+    never ran."""
+    from gamelab.behavior.retreat import Outcome
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    began = []
+    sup = _agent(world, features=[SimpleNamespace(tick=lambda now: None, hunt_began=lambda: began.append(world.t))])
+    wanted = WantedPark("after the Lie Detector", False, EPOCH + 1000.5, "lie detector")
+    out = Outcome(False, None, "blocked: the game isn't in front", 0.0, t=EPOCH + 1000.5, by="ctl park")
+    tickets, replies, made = [], [], sup.session_for
+
+    def making(policy):  # (its reply's time over as its session is made)
+        replies.append(sup.answer(tickets[0], 0.01))
+        return made(policy)
+    sup.session_for = making
+
+    def before():
+        sup.wanted_park, sup.last_outcome = wanted, out
+    world.at(1000.9, before)
+    world.at(1001.0, lambda: tickets.append(sup.submit(Hunt(HuntPolicy(0, 1.0)))))
+    _run(sup, world, 1030.0)
+    assert replies[0].said.endswith("the hunt not started, withdrawn (`ctl hunt` again)")
+    assert sup.last_hunt is None and [s for s in world.sent if s[1] == "hunt"] == []
+    assert len(sup.sessions) == 1 and sup.sessions[0].started is None  # (made, never started)
+    assert sup.wanted_park is wanted and sup.last_outcome is out and began == []
+
+
+def test_a_game_minimized_as_her_idle_hunter_is_built_is_a_wait_on_it_not_a_failed_build(monkeypatch, states):
+    """The review of C28: her idle hunter's build that finds the game minimized (GameAway: agent.host.unminimized, and
+    its eyes' own look) is a wait on the game, as the loop's own look at it is: WAITING on "the game is minimized", and
+    tried again at the first tick that finds the game back, not BUILD_AGAIN_S (30 s) later on a stale reason (a game
+    minimized as it was built and restored at once had left her unbuilt for 30 s: a park the guard asked for then was
+    paged "She can't park ... the game is minimized", and a Lie Detector found no idle hunter to drive her with). A
+    build that fails otherwise is tried again BUILD_AGAIN_S later, as before."""
+    from gamelab.agent.supervisor import BUILD_AGAIN_S, GameAway
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _agent(world)
+    real, builds, whys = sup.build, [], []
+
+    def build(map_id):
+        builds.append(round(world.t, 2))
+        if len(builds) == 1:  # (minimized as it's built; the person restores it a second later)
+            world.minimized = True
+            raise GameAway("the game is minimized")
+        if len(builds) == 2:
+            raise RuntimeError("not calibrated at 3840x2160 yet")
+        return real(map_id)
+    sup.build = build
+    world.at(1001.0, lambda: setattr(world, "minimized", False))
+    for t in (1000.5, 1001.5):
+        world.at(t, lambda: whys.append(sup.why))
+    _run(sup, world, 1040.0)
+    assert builds == [1000.0, 1001.0, 1001.0 + BUILD_AGAIN_S]
+    assert whys == ["the game is minimized",
+                    f"her idle hunter not built on map {MAP} (RuntimeError: not calibrated at 3840x2160 yet)"]
+    assert _seq(states) == ["waiting", "idle"] and sup.hunter is not None
+    assert f"agent: her idle hunter not built on map {MAP}: the game is minimized; built once it's back" in sup.said
+
+
+def test_a_held_stop_ends_its_running_hunt_with_no_park_and_its_park_at_its_end_where_she_is(monkeypatch):
+    """S1T-agent: the held stop (Stop's `held`: `tour --loop`'s end, naming the hunt it asked) ends that hunt as `ctl
+    stop` does but with nothing of the agent's own sent for it, whoever ended the command maybe at the game: running,
+    its plan cut and no park (StopAsked's `held`), a park wanted, the guard's, its reply saying so; at its time up's
+    park, that park stopped where she is and left wanted (the guard not stood down, as for a `ctl stop` by hand). A held
+    stop that names another hunt ends none."""
+    from gamelab.behavior.safety import StopAsked
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    t = _run(sup, world, 1030.0, [(1001.0, Hunt(HuntPolicy(0, 1.0), held="a")), (1005.0, Stop(held="b")),
+                                  (1010.0, Stop(held="a"))])
+    assert t[1].reply == Reply(True, "its hunt isn't running (`tour --loop`'s end): over, or not come yet (it doesn't "
+                                     "start if it comes)")
+    hunted = [s[0] for s in world.sent if s[1] == "hunt"]
+    assert [s for s in hunted if 1005.0 < s < 1010.0] and not [s for s in hunted if s >= 1010.0]
+    assert went == [] and world.cuts == [1010.0] and sup.sessions[0].over is Over.STOPPED
+    assert sup.wanted_park is not None and sup.wanted_park.by == str(StopAsked(held=True))
+    assert t[2].reply == Reply(False, "not parked: no retreat; a park wanted, the guard's")
+
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world, took={"park": 5.0})
+    hooks = []
+    sup = _agent(world, features=[SimpleNamespace(tick=lambda now: None, on_stood_down=hooks.append)])
+    t = _run(sup, world, 1040.0, [(1001.0, Hunt(HuntPolicy(0, 0.1), held="c")), (1010.0, Stop(held="c"))])
+    assert [w[1:] for w in went] == [("PARK", "park", "cancelled")] and 1010.0 <= went[0][0] <= 1010.25
+    assert [s for s in world.sent if s[0] > 1010.25] == [] and hooks == []
+    assert sup.last_hunt["over"] == "time up" and sup.wanted_park.by == "the hunt's time up"
+    assert t[1].reply == Reply(False, "the park was stopped where she is: not parked: cancelled; a park wanted, the "
+                                      "guard's")
+
+    # Asked as its segment's time runs out, before a look reads it (the segment over by its time): no time up's park.
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    _run(sup, world, 1030.0, [(1001.0, Hunt(HuntPolicy(0, 0.1), held="d")), (1006.8, Stop(held="d"))])
+    end = sup.sessions[0].segments[0].end
+    assert type(end).__name__ == "Stopped" and end.stop.held and went == []
+    assert sup.last_hunt["over"] == "stopped" and sup.wanted_park.by == str(StopAsked(held=True))
+
+
+@pytest.mark.parametrize("ended", ["time up", "a stop"])
+def test_a_held_stop_as_her_parks_turn_comes_still_hunting_has_no_park_begin(monkeypatch, ended):
+    """The review of S1T-agent: whether a session's end parks her was read once (`_segment`, the session's Stop's
+    `parks`) and her park took PARKING, and its cancel, only later (`_park`'s, `_after`'s for a stop's retreat). A held
+    stop posted between the two (here inside `session.end`, the line after the read) was HUNTING's: its session's stop
+    asked with no park, but nothing reached the park that followed, which was driven to its end after `tour --loop`'s
+    (the review forced it: park plans for 5 s after the stop). The held stop sets the session's cancel with it
+    (agent.session.Stop.ask with no park, as a hard stop does), so the time up's park, or a stop's retreat (a plain `ctl
+    stop` asked first: its park), never begins: nothing sent, the park left wanted, the guard's."""
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world, took={"park": 5.0})
+    sup = _agent(world)
+    made, tickets = sup.session_for, []
+
+    def session_for(policy):
+        session = made(policy)
+        real_end = session.end
+
+        def end(over):  # (the pipe's thread as the loop's has read `parks`)
+            if over in (Over.TIME_UP, Over.STOPPED) and not tickets:
+                tickets.append((world.t, sup.state, sup.submit(Stop(held="h"))))
+            return real_end(over)
+        session.end = end
+        return session
+    sup.session_for = session_for
+    posts = [(1001.0, Hunt(HuntPolicy(0, 0.1 if ended == "time up" else 1.0), held="h"))]
+    if ended == "a stop":
+        posts.append((1004.0, Stop()))
+    t = _run(sup, world, 1040.0, posts)
+    (at, state, held), = tickets
+    session = sup.sessions[0]
+    assert state is State.HUNTING and session.cancel.is_set() and not session.stop.parks
+    assert went == [] and not [s for s in world.sent if s[0] >= at]  # (no park: not one plan of it)
+    assert session.over is (Over.TIME_UP if ended == "time up" else Over.STOPPED)
+    assert sup.last_outcome.said() == "not parked: blocked: cancelled" and sup.wanted_park is not None
+    assert sup.wanted_park.by == ("the hunt's time up" if ended == "time up" else str(StopAsked()))
+    assert held.reply == Reply(False, "not parked: blocked: cancelled; a park wanted, the guard's")
+    if ended == "a stop":
+        assert t[1].reply == held.reply
+
+
+def test_a_held_stop_before_its_hunts_stack_is_built_has_none_built(monkeypatch, states):
+    """The review of S1T-agent: `tour --loop` Ctrl+C'd as its hunt's reply is awaited (her stack being built: about 6
+    s, up to 180 s in `_fit_start`'s wait) asks its held stop of a session known as running; run_session built its
+    stack all the same (it built unless the stop was a hard one), and what the build sends live went out after the stop
+    (a minimized game brought back, the size fix's Alt+Enter, her chat box's and stat window's keys and clicks). Asked
+    before its build (here as the features are told a hunt began): none is built, nothing sent, the session over
+    (Over.STOPPED, exit 9) with no segment, `ctl hunt` told it ended before it started (not that it hunts), and a park
+    wanted, the guard's, as the held stop's end in a segment has it."""
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    tickets = []
+    sup = _agent(world, features=[SimpleNamespace(tick=lambda now: None,
+                                                  hunt_began=lambda: tickets.append(sup.submit(Stop(held="h"))))])
+    t = _run(sup, world, 1030.0, [(1001.0, Hunt(HuntPolicy(0, 1.0), held="h"))])
+    session = sup.sessions[0]
+    assert sup.built == [("idle", MAP)] and session.hunter is None  # (her stack never built)
+    assert world.sent == [] and went == [] and world.cuts == [1001.0]
+    assert session.over is Over.STOPPED and session.segments == [] and sup.last_hunt == {"n": 1, "over": "stopped",
+                                                                                         "exit": 9}
+    assert t[0].reply == Reply(False, "the hunt ended before it started (stopped)")
+    held = StopAsked(held=True)
+    assert sup.wanted_park is not None and sup.wanted_park.by == str(held)
+    assert tickets[0].reply == Reply(False, "not parked: no retreat; a park wanted, the guard's")
+    assert f"STOP ASKED: {held}. The hunt ends: {held.ends} (before its first segment)" in sup.said
+    assert _seq(states)[-1] == "idle"
+
+
+@pytest.mark.parametrize("at", ["perception", "fit_start", "eyes", "max HP", "chat", "stats"])
+def test_a_held_stop_as_its_hunts_stack_is_built_cuts_its_start_short(monkeypatch, at):
+    """The review of S1T-agent, its stack's build the real agent.build.hunt_stack (test_agent_build's fake parts and
+    Hunter): `tour --loop`'s held stop asked as the build goes (`at` one of its steps, as it's taken) has none of the
+    steps after it taken (agent.session.Stop.stopping: the build's `stopped`), the build's perception client closed, the
+    session over (Over.STOPPED: not a build that failed, nothing raised) with no segment, `ctl hunt` told it ended
+    before it started, a park wanted, the guard's. It had gone on: the size fix's start, her eyes (a minimized game
+    brought back), her chat box's and stat window's plans, then "hunting on map ...", only the first segment's look
+    ending it. The parts that send are given the session's stop to ask as they go (`fit_start`, `eyes`), and her
+    hunter takes it through its start's steps (agent.build.stoppable_start)."""
+    from gamelab.agent import build
+    from gamelab.behavior import hunt, hunter as hunter_mod, tour
+    from gamelab.motion import route
+    from test_agent_build import Parts as BuildParts, _fakes
+    monkeypatch.setattr(route, "ROUTES", route.ROUTES)  # (put back after: hunt_stack sets them for the process)
+    monkeypatch.setattr(hunt, "GROUND_TIE", hunt.GROUND_TIE)
+    monkeypatch.setattr(tour, "Tour", lambda hunter, nav, log, rng: SimpleNamespace(h=hunter, nav=nav, worth=None))
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    made, closed, tickets, during, fixes = [], [], [], [], []
+    _fakes(monkeypatch, made)
+    steps = ["perception", "fit_start", "eyes", "max HP", "chat", "stats"]
+
+    def ask(step):  # (the stop asked from the pipe's thread as `step` is taken)
+        if step == at and not tickets:
+            tickets.append(sup.submit(Stop(held="h")))
+
+    class Parts(BuildParts):
+        def perception(self, model, title, name, acts, throws=False, **kw):
+            super().perception(model, title, name, acts, throws, **kw)
+            ask("perception")
+            return SimpleNamespace(name=name, close=lambda: closed.append(name))
+
+        def size_fix(self, title, perception):  # (control.window_size.SizeFix's: its tries ask `stopped`)
+            fixes.append(SimpleNamespace(stopped=None))
+            return fixes[-1]
+
+        def fit_start(self, title, fix, stopped=None):
+            self.calls.append(("fit_start", stopped is not None))
+            ask("fit_start")
+
+        def eyes(self, model, title, perception, restore, stopped=None):
+            self.calls.append(("eyes", stopped is not None))
+            ask("eyes")
+            return SimpleNamespace(geo=SimpleNamespace(client=(1366, 768)))
+    parts, fake = Parts(), hunter_mod.Hunter
+
+    def hunter(*args, **kw):  # (the fake Hunter, each of its start's steps asking the stop as it's taken)
+        h = fake(*args, **kw)
+        h.senses = SimpleNamespace(window_fix=None, waits=[], listeners=[], checks=[], glance_checks=[])
+        for name, step in (("wait_max_hp", "max HP"), ("collapse_chat", "chat"), ("read_stats", "stats")):
+            def taken(*a, real=getattr(h, name), step=step, **k):
+                during.append((step, h.stoppable, h.stop_asked()))
+                out = real(*a, **k)
+                ask(step)
+                return out
+            setattr(h, name, taken)
+        return h
+    monkeypatch.setattr(hunter_mod, "Hunter", hunter)
+
+    def session_for(policy):  # (as agent.host builds a session's stack: its start asks the session's stop)
+        session = HuntSession(policy, None, clock=world, log=sup.said.append, freeze=False)
+        session.build = lambda p: build.hunt_stack(p, parts, stopped=session.stop.stopping)
+        sup.sessions.append(session)
+        return session
+    sup.session_for = session_for
+    t = _run(sup, world, 1030.0, [(1001.0, Hunt(HuntPolicy(0, 1.0), held="h"))])
+    upto = steps[:steps.index(at) + 1]
+    assert [c[0] for c in parts.calls if isinstance(c, tuple) and c[0] in ("fit_start", "eyes")] == [
+        s for s in ("fit_start", "eyes") if s in upto]
+    assert all(c[1] for c in parts.calls if isinstance(c, tuple) and c[0] in ("fit_start", "eyes"))  # (given it)
+    assert [s for s, *_ in during] == [s for s in ("max HP", "chat", "stats") if s in upto]
+    assert all(stoppable and not stopped for _, stoppable, stopped in during)  # (stoppable on it as each was taken)
+    session, built = sup.sessions[0], at == "stats"  # (asked as its last step was taken: built, never told it hunts)
+    assert closed == ([] if built else ["tour"]) and (session.hunter is not None) is built
+    assert [fix.stopped for fix in fixes] == [session.stop.stopping]
+    assert world.sent == [] and went == [] and session.over is Over.STOPPED and session.segments == []
+    assert t[0].reply == Reply(False, "the hunt ended before it started (stopped)") and sup.last_hunt["exit"] == 9
+    assert sup.wanted_park is not None and sup.wanted_park.by == str(StopAsked(held=True))
+    assert any(line.startswith("session: its start cut short, stopped (`tour --loop`'s end)")
+               for line in sup.said) is not built
+
+
+def test_a_held_stop_withdraws_its_hunt_not_started_and_one_that_comes_after_it_never_starts(monkeypatch):
+    """S1T-agent (the review of C29: `tour --loop`'s end's stop that reached the agent before its hunt, on a connection
+    of its own, left that hunt running, held by nothing): a held stop's hunt never starts after it, wherever it waits
+    or comes from: in the loop's queue, withdrawn at once (HELD_GONE, before the loop's next tick: no session made for
+    it, and another `ctl hunt` not refused for it, ONE_HUNT); asked after the stop, refused at once; taken by the loop
+    as the stop comes, its session made but refused in the hold of the lock that would make it known as running,
+    nothing of the agent's reset and no feature told; waiting for the game, withdrawn, none started at its return; taken
+    by the loop as the stop comes while it waits for the game (the stop past the queue, before the loop's WAITING
+    holds the lock), refused (HELD_GONE), not asked (it had been told it starts once the game is back, and shown asked
+    till then). Nothing is sent for any, nor a park wanted for a hunt that never moved her. Each hunt by its minutes:
+    the sessions made are told apart (the review of S1T-agent found the queue's withdrawal and the WAITING refusal
+    untested: without them the test passed on its backstops)."""
+    from gamelab.agent.supervisor import HELD_GONE
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    began = []
+    sup = _agent(world, features=[SimpleNamespace(tick=lambda now: None, hunt_began=lambda: began.append(world.t))])
+    made, late, minutes = sup.session_for, [], []
+
+    def making(policy):  # (its held stop as the loop takes it: its session being made)
+        minutes.append(policy.minutes)
+        late.append(sup.submit(Stop(held="c")))
+        return made(policy)
+    sup.session_for = making
+    wanted = WantedPark("after the Lie Detector", False, EPOCH + 1005.0, "lie detector")
+    world.at(1005.5, lambda: setattr(sup, "wanted_park", wanted))
+    world.at(1010.0, lambda: setattr(world, "minimized", True))
+    world.at(1015.0, lambda: setattr(world, "minimized", False))
+    first = []
+
+    def a_then_its_stop():  # (both from the pipe's threads between two ticks, a's reply looked at right after)
+        first.extend((sup.submit(Hunt(HuntPolicy(0, 1.0), held="a")), sup.submit(Stop(held="a"))))
+        first.append(first[0].reply)
+        first.append(sup.submit(Hunt(HuntPolicy(0, 1.5), held="z")).answered)  # (not ONE_HUNT for a's)
+        first.append(sup.submit(Stop(held="z")).reply)
+    world.at(1001.0, a_then_its_stop)
+    t = _run(sup, world, 1030.0, [(1003.0, Stop(held="b")), (1004.0, Hunt(HuntPolicy(0, 2.0), held="b")),
+                                  (1006.0, Hunt(HuntPolicy(0, 3.0), held="c")),
+                                  (1011.0, Hunt(HuntPolicy(0, 4.0), held="d")), (1012.0, Stop(held="d"))])
+    assert first[2] == Reply(False, HELD_GONE) and first[1].reply == Reply(
+        True, "the hunt asked for withdrawn before it started (`tour --loop`'s end): nothing sent for it, no park "
+              "wanted for it")
+    assert first[3] is False and first[4] == first[1].reply  # (z queued behind none, then withdrawn the same)
+    assert t[1].reply == Reply(False, HELD_GONE)
+    assert t[2].reply == Reply(False, HELD_GONE) and late[0].reply.said.startswith("its hunt isn't running")
+    assert t[3].reply == Reply(True, "the hunt starts once the game is back (the game is minimized)")
+    assert t[4].reply == Reply(True, "the hunt asked for while the game was away withdrawn (`tour --loop`'s end): "
+                                     "nothing sent for it, no park wanted for it")
+    assert world.sent == [] and went == [] and sup.last_hunt is None and sup.snapshot().hunt_asked is False
+    assert minutes == [3.0]  # (c's alone: made, refused before it started)
+    assert len(sup.sessions) == 1 and sup.sessions[0].started is None
+    assert sup.wanted_park is wanted and began == []
+
+    # Its stop past the queue as the loop takes it while the game is away (before WAITING's hold of the lock).
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup, real, asked = _agent(world), Supervisor._on_hunt, []
+
+    def on_hunt(self, ticket):  # (the ticket off the queue: the pipe's thread's stop now)
+        if getattr(ticket.cmd, "held", None) == "e" and not asked:
+            asked.append(self.submit(Stop(held="e")))
+        real(self, ticket)
+        asked.append(self.snapshot().hunt_asked)
+    monkeypatch.setattr(Supervisor, "_on_hunt", on_hunt)
+    world.minimized = True
+    world.at(1010.0, lambda: setattr(world, "minimized", False))
+    t = _run(sup, world, 1030.0, [(1002.0, Hunt(HuntPolicy(0, 1.0), held="e"))])
+    assert t[0].reply == Reply(False, HELD_GONE) and asked[1] is False
+    assert asked[0].reply.said.startswith("its hunt isn't running") and sup.sessions == [] and world.sent == []
+
+
+def _perception_failure() -> BaseException:
+    """A failure in her perception (raised in gamelab.localization.senses: `_failed`'s second failure counts it)."""
+    import test_session
+    return test_session._raised_in("gamelab.localization.senses", ValueError("the perception service's pipe broke"))
+
+
+def test_a_held_hunt_that_fails_after_its_stop_has_no_park_of_the_agents_own(monkeypatch, states):
+    """The review of S1T-agent: `tour --loop`'s held stop asked as its hunt runs, then a look of the hunt's failing
+    before one reads the stop (its perception service's pipe broken: Failed, not the held stop's end) had the hunt's
+    failure end it as any (`_failed`): "the hunt failed ...; she's parking", her urgent park driven after the command
+    whose end promised none of the agent's own, and with her perception at fault and that park short of a safe place,
+    HALTED(ERROR) ("She can't park"). Now the failure is said and paged with where she is, no park made, an urgent park
+    wanted, the guard's, no halt: the session over on its failure (Over.ERROR, exit 1)."""
+    from gamelab.agent.supervisor import FAILURE_BY
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world, there=False)
+    sup = _agent(world)
+    made, asked = sup.session_for, []
+
+    def session_for(policy):  # (her look at 1005: the held stop from the pipe's thread, then the look failing)
+        session = made(policy)
+        real = session.build
+
+        def build(p):
+            h, nav, tour = real(p)
+
+            def look(scene):
+                if world.t >= 1005.0 and not asked:
+                    asked.append((world.t, sup.submit(Stop(held="h"))))
+                    raise _perception_failure()
+            h.senses.listeners.append(look)
+            return h, nav, tour
+        session.build = build
+        return session
+    sup.session_for = session_for
+    _run(sup, world, 1040.0, [(1001.0, Hunt(HuntPolicy(0, 10.0), held="h"))])
+    (at, held), = asked
+    session = sup.sessions[0]
+    assert not session.stop.parks and session.over is Over.ERROR and sup.last_hunt["exit"] == 1
+    assert went == [] and not [s for s in world.sent if s[0] >= at]  # (no park: not one plan after the stop)
+    assert world.pages == [(at, "MapleStory: the hunt failed", "the hunt failed: ValueError: the perception service's "
+                            "pipe broke; she stays where she is (`tour --loop`'s end: a park wanted, the guard's)",
+                            True, "hunt_stop")]
+    assert sup.wanted_park is not None and sup.wanted_park.urgent and sup.wanted_park.by == FAILURE_BY
+    assert sup.last_outcome.said() == "not parked: blocked: `tour --loop`'s end: no park of the agent's own"
+    assert "agent: no park after the failure (`tour --loop`'s end): she stays where she is" in sup.said
+    assert "halted (error)" not in _seq(states) and _seq(states)[-1] == "idle"
+
+
+@pytest.mark.parametrize("when", ["as it runs", "as it's to begin"])
+def test_a_held_stop_after_its_hunt_failed_stops_the_agents_park_after_it(monkeypatch, when):
+    """The review of S1T-agent: a held hunt that failed (its perception failing) has the agent's urgent park after it
+    (`_failed`), outside the session: `tour --loop` Ctrl+C'd as that park runs (within the 2 s it takes to see the hunt
+    over) asked its held stop, which found no session of that name ("its hunt isn't running"), stopped nothing, and the
+    park was driven to its end (a plain `ctl stop`, what `tour --loop`'s end had asked before, stopped it). The hunt's
+    name is kept through what the agent does after its session (`_ended_held`): that park, running, is stopped where
+    she is (no stand-down, the park left wanted, urgent, the guard's; its reply saying so), or, the stop come as it was
+    to begin (after `_failed`'s look at it), never begun (`_to`: its cancel set as it's taken), nothing sent after the
+    stop either way, and no halt for a park that wasn't made to its end. Once that's over, nothing of it holds: a `ctl
+    park` later drives her park."""
+    from gamelab.agent.supervisor import FAILURE_BY
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world, took={"park": 10.0}, there=False)
+    hooks, asked, seen = [], [], {}
+    sup = _agent(world, features=[SimpleNamespace(tick=lambda now: None, on_stood_down=hooks.append)])
+    world.at(1005.0, lambda: setattr(world, "failure", _perception_failure()))
+    if when == "as it runs":
+        world.at(1006.5, lambda: asked.append((world.t, sup.submit(Stop(held="h")))))
+    else:
+        real_park = Supervisor._park_now
+
+        def park_now(self, by, urgent=False):  # (the pipe's thread's stop as `_failed` has paged and parks next)
+            if by == FAILURE_BY and not asked:
+                asked.append((world.t, self.submit(Stop(held="h"))))
+            return real_park(self, by, urgent)
+        monkeypatch.setattr(Supervisor, "_park_now", park_now)
+    world.at(1029.0, lambda: seen.update(want=sup.wanted_park, out=sup.last_outcome, at=(sup.state, sup.halt),
+                                         sent=list(world.sent), went=list(went)))
+    _run(sup, world, 1045.0, [(1001.0, Hunt(HuntPolicy(0, 10.0), held="h")), (1030.0, Park())])
+    (at, held), = asked
+    assert sup.sessions[0].over is Over.ERROR and hooks == []
+    assert not [s for s in seen["sent"] if s[0] > at + 0.25]
+    assert seen["want"] is not None and seen["want"].urgent and seen["want"].by == FAILURE_BY
+    assert [p[1] for p in world.pages] == ["MapleStory: the hunt failed"]  # (no "She can't park": no halt)
+    assert seen["at"] == (State.IDLE, None)
+    if when == "as it runs":
+        assert [w[1:] for w in seen["went"]] == [("PARK", "park", "cancelled")] and at <= went[0][0] <= at + 0.25
+        assert held.reply == Reply(False, "the park was stopped where she is: not parked: cancelled; a park wanted, "
+                                          "the guard's")
+        assert "agent: her park after the failure stopped by hand (`tour --loop`'s end): no halt" in sup.said
+    else:
+        assert seen["went"] == [] and seen["out"].said() == "not parked: blocked: cancelled"
+        assert held.reply == Reply(True, "its hunt is over (`tour --loop`'s end): nothing more of the agent's own "
+                                         "begins for it")
+        assert "agent: her park after the failure never begun (`tour --loop`'s end): no halt" in sup.said
+    assert [w[1:] for w in went[len(seen["went"]):]] == [("PARK", "park", "not there")]  # (`ctl park`'s, driven)
+    assert 1040.0 <= went[-1][0] <= 1040.5 and [s for s in world.sent if s[0] >= 1030.0]
+
+
+def test_a_held_stop_as_the_lie_detector_follows_its_hunts_last_park_stops_her_retreat_from_it(monkeypatch):
+    """The review of S1T-agent, with the failure's park: what the agent does after a held hunt's session is still that
+    hunt's for its stop. The Lie Detector's alarm up as its time up's park ended (past that park's own last look at it)
+    has her retreat from it follow at once, the agent's own (`_alarm_came`, `parked`: no check that nobody plays her,
+    she was being driven); `tour --loop` Ctrl+C'd then (within the 2 s it takes to see its hunt over) stops that
+    retreat where she is, as `ctl stop` does, with no park (it had found no session of that name and stopped nothing:
+    the retreat ran to its end)."""
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world, took={"lie_detector": 5.0})
+    monkeypatch.setattr(client, "alarm_retreat", lambda: (world.t - world.alarm_at, 9.0, "mini-game notice"))
+    sup = _agent(world)
+    real_over = Supervisor._session_over
+
+    def session_over(self, ticket, session, error):  # (the alarm up as its park ended: the agent's to follow)
+        world.alarm, world.alarm_at = {"reason": "lie_detector", "at": EPOCH + world.t, "form": "mini-game notice",
+                                       "seen_first": "mini-game notice", "retreat_s": 9.0,
+                                       "forms": ["mini-game notice"]}, world.t
+        return real_over(self, ticket, session, error)
+    monkeypatch.setattr(Supervisor, "_session_over", session_over)
+    t = _run(sup, world, 1040.0, [(1001.0, Hunt(HuntPolicy(0, 0.1), held="h")), (1011.0, Stop(held="h"))])
+    assert [w[1:] for w in went] == [("PARK", "park", "there"), ("LIE DETECTOR", "lie_detector", "cancelled")]
+    assert 1011.0 <= went[1][0] <= 1011.25 and not [s for s in world.sent if s[0] > 1011.25]
+    assert "agent: the Lie Detector's alarm came while she parked: her retreat from it" in sup.said
+    assert t[1].reply.said.startswith("her retreat from the Lie Detector was stopped where she is: ")
+    assert (sup.state, sup.halt.value) == (State.HALTED, "lie detector")
 
 
 def test_the_crash_marker_of_a_dead_agent_is_an_urgent_wanted_park(monkeypatch):

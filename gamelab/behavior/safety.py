@@ -376,7 +376,8 @@ class HuntStop(Exception):
     rolling recording's last `keep_s` s are saved after (0: none), and the command exits with `exit_code`, printing
     `after` and `advice` (gamelab.__main__). `title`: its retreat's telemetry events' word (behavior.retreat.Why).
     `parks`: her retreat goes to the place a park would, however far (behavior.retreat.park_place; else STOP_S's best);
-    `later`: no retreat now (the game isn't there), the agent's guard's to do (behavior.guard; none with no agent)."""
+    `later`: no retreat now (the game isn't there; or, StopAsked's `held`, the command that held the hunt ended), the
+    agent's guard's to do (behavior.guard; none with no agent)."""
     label = "STOP"
     title = "Stop"
     event = "stop"
@@ -445,7 +446,11 @@ class StopAsked(HuntStop):
     """`ctl stop` (a session's Stop; `python -m gamelab stop` is its alias): the user's word, raised at the hunt's next
     look or glance (Hunter._stop_now): her moves alone from here, no page. `later`: the game wasn't back in
     behavior.hunter.STOP_WAIT_S: no park now, a park wanted (the agent's guard makes it once the game is back, unless
-    it's off: the stop's reply says which)."""
+    it's off or on alert only, where it makes no moves: the stop's reply says which). `held` (later too): the stop of
+    the command that held the hunt, ended (`tour --loop` by Ctrl+C, Ctrl+Break or its console's close: the agent's
+    Supervisor makes it so, Supervisor._segment, and _held_before for a hunt whose stack it cut short or never built):
+    no park of the agent's own, where nobody can tell whether the person who ended it plays her; a park wanted, the
+    guard's, which it makes only once nobody does, unless it's off or on alert only."""
     label = "STOP ASKED"
     title = "Stop asked"
     event = "stop_asked"
@@ -454,9 +459,12 @@ class StopAsked(HuntStop):
     after = "The hunt ended as asked."
     parks = True
 
-    def __init__(self, later: bool = False):
-        self.later = later
-        super().__init__("`ctl stop`" + (": the game isn't in front: no park now, a park wanted" if later else ""))
+    def __init__(self, later: bool = False, held: bool = False):
+        self.later, self.held = later or held, held
+        if held:
+            self.ends = "she stays where she is (a park wanted, the guard's)"
+        super().__init__("`ctl stop`" + (": `tour --loop` ended: no park of the agent's own, a park wanted" if held else
+                                         ": the game isn't in front: no park now, a park wanted" if later else ""))
 
     def page(self) -> None:
         return None

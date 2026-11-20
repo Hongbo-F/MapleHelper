@@ -265,6 +265,81 @@ def test_foreign_stack_refuses_a_hand_started_player_a_service_a_hunt_and_the_ba
     assert oldstack.orphan_player({**previous, "clean": True}) is None  # (it ended cleanly: a player of another's)
 
 
+# A process's command line with a word whose whitespace isn't a space or a tab: a multi-line `python -c` script (as Git
+# Bash runs one), a PowerShell script of several lines, a no-break space
+OTHER_WHITESPACE = [(41, 'python.exe -c "import time\ntime.sleep(15)"'),
+                    (42, 'powershell.exe -NoProfile -Command "$a = 1\r\n$b = 2"'), (43, 'pythonw.exe "a\xa0b"')]
+REAL_FOREIGN_STACK = oldstack.foreign_stack  # (before a test's stand-in takes its place: `_startable`)
+
+
+def test_foreign_stack_reads_every_command_line_and_passes_over_one_it_fails_on(monkeypatch):
+    """The review of S1T-agent: a command line with a word whose whitespace isn't a space or a tab had `driving` recurse
+    for ever (RecursionError) out of the stack check, failing it whole for as long as such a process ran. Such lines are
+    read as any other (none drives the game; one that runs a dev command after such a word does), the other lines'
+    findings kept, nothing said; and a line `driving` fails on whatever the reason is said with its pid and passed
+    over, never the whole check's failure."""
+    lines = [*OTHER_WHITESPACE, (21, "python.exe -m gamelab --character magician tour --map 10002073"),
+             (44, 'python.exe -X "a\nb" -m gamelab hunt kill'), (12, "python.exe -m gamelab pet --every 1")]
+    said = []
+
+    def stack() -> list:
+        return [(f.pid, f.what) for f in oldstack.foreign_stack(None, player_running=lambda: False,
+                                                                service_running=lambda: False, lines=lambda: lines,
+                                                                log=said.append)]
+    found = [(21, "a command that drives the game (-m gamelab tour)"),
+             (44, "a command that drives the game (-m gamelab hunt kill)"), (12, "a pet feeder (-m gamelab pet)")]
+    assert stack() == found and said == []
+    real = oldstack.driving
+
+    def driving(line):  # (one line `driving` fails on, whatever the reason)
+        if line == lines[1][1]:
+            raise RecursionError("maximum recursion depth exceeded")
+        return real(line)
+    monkeypatch.setattr(oldstack, "driving", driving)
+    assert stack() == found
+    assert said == ["agent: the command line of pid 42 not read (RecursionError: maximum recursion depth exceeded): "
+                    "passed over"]
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_command_line_never_keeps_the_agent_from_its_start_nor_a_dead_agents_keys_down(monkeypatch, fails):
+    """The review of S1T-agent: the agent's start after an agent that died lets go of the keys its player may have left
+    down (owner question 75: `_keys_after_a_death`) after its check of the stack before it (the real
+    oldstack.foreign_stack, its process list faked). A process with a newline in its command line (a multi-line `python
+    -c` script) had that check raise: the start failed ("its start failed: RecursionError", paged), no agent ran, and
+    the keys stayed down. Such a line is read as any other; one the check fails on all the same (`fails`) is said in
+    lab/agent.log with its pid and passed over: the agent starts and lets go of the keys."""
+    events, released, pages = [], [], []
+    _startable(monkeypatch, events)
+    monkeypatch.setattr(oldstack, "foreign_stack", REAL_FOREIGN_STACK)
+    monkeypatch.setattr("gamelab.control.player.running", lambda name=None: False)
+    monkeypatch.setattr(service, "running", lambda name=service.MUTEX: False)
+    monkeypatch.setattr(oldstack, "command_lines", lambda images=oldstack.IMAGES: OTHER_WHITESPACE)
+    monkeypatch.setattr(keys, "release_held", lambda log: released.append(True) or [])
+    monkeypatch.setattr(client, "_alive", lambda pid: False)  # (the agent before gone, its player too)
+    monkeypatch.setattr(main.Agent, "page", lambda self, title, text, critical=False: pages.append((title, text)))
+    real = oldstack.driving
+
+    def driving(line):  # (`fails`: the no-break space's line failed on)
+        if fails and "\xa0" in line:
+            raise ValueError("x")
+        return real(line)
+    monkeypatch.setattr(oldstack, "driving", driving)
+    marker.update(pid=4242, created=1, clean=False, state="hunting", children={})
+    agent = main.Agent(_args("run", "--foreground"), Parts())
+    try:
+        assert agent.startup() is None
+        assert released == [True] and pages == []
+    finally:
+        agent.shutdown("the test's end")
+    assert not winsec.agent_running()
+    log = paths.AGENT_LOG.read_text(encoding="utf-8")
+    said = [line for line in log.splitlines() if "the command line of pid" in line]
+    assert [line.endswith("agent: the command line of pid 43 not read (ValueError: x): passed over")
+            for line in said] == ([True] if fails else [])
+    assert "its start failed" not in log
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows' process list")
 def test_command_lines_reads_this_process_s_own():
     mine = dict(oldstack.command_lines((Path(sys.executable).name,)))
@@ -323,7 +398,7 @@ def _startable(monkeypatch, events: list) -> dict:
     Keeper and desktop stand-ins (what's made kept)."""
     made = {}
     monkeypatch.setattr(main, "normal_priority", lambda log: events.append("priority"))
-    monkeypatch.setattr(oldstack, "foreign_stack", lambda previous: [])
+    monkeypatch.setattr(oldstack, "foreign_stack", lambda previous, log=print: [])
     monkeypatch.setattr(desktop, "SessionWatch", lambda notice, end, log: made.setdefault("desktop", Desktop(
         notice, end, log)))
 
@@ -619,7 +694,7 @@ def test_a_stop_by_hand_while_the_agent_starts_holds_its_player_and_tells_the_co
         monkeypatch.setattr(client, "_alive", alive)
         paths.PLAYER_LOG.write_text("12:00:00 player started; ...\n", encoding="utf-8")
         if when == "its scans before an orphan's adoption":
-            monkeypatch.setattr(oldstack, "foreign_stack", lambda previous: _hand_stop() or [])
+            monkeypatch.setattr(oldstack, "foreign_stack", lambda previous, log=print: _hand_stop() or [])
         marker.update(pid=4242, created=1, clean=False, state="idle", children={"player": {"pid": 77, "created": 7}})
     agent = main.Agent(_args("run", "--foreground"), Parts())
     try:
@@ -680,7 +755,7 @@ def test_a_hard_stop_posted_before_its_loop_starts_halts_its_first_tick(monkeypa
 def test_the_stack_before_it_running_stops_the_agent_with_a_page(monkeypatch):
     events = []
     _startable(monkeypatch, events)
-    monkeypatch.setattr(oldstack, "foreign_stack", lambda previous: [
+    monkeypatch.setattr(oldstack, "foreign_stack", lambda previous, log=print: [
         oldstack.Found(12, "a pet feeder (-m gamelab pet)", "stop it first")])
     pages = []
     monkeypatch.setattr(main.Agent, "page", lambda self, title, text, critical=False: pages.append((title, text)))
@@ -694,7 +769,7 @@ def test_the_stack_before_it_running_stops_the_agent_with_a_page(monkeypatch):
     # A start that fails (the process list unreadable, say): said, paged, its mutex let go of, the marker left as it was.
     pages.clear()
 
-    def unreadable(previous):
+    def unreadable(previous, log=print):
         raise OSError("the process list can't be read")
     monkeypatch.setattr(oldstack, "foreign_stack", unreadable)
     agent = main.Agent(_args("run", "--foreground"), Parts())
@@ -1120,6 +1195,8 @@ def test_the_controller_is_the_supervisors_and_reaches_the_agents_perceive_alone
     session = sup.session_for(hunt)
     session.build(hunt)
     assert stacks[-1][1]["perception_kw"]["ensure"] is None and stacks[-1][1]["perception_kw"]["server_pid"]() == 4321
+    # ... and its start asks the session's stop as it goes (the review of S1T-agent: a held stop sends nothing more)
+    assert stacks[-1][1]["stopped"] == session.stop.stopping
     # What the process asks of it.
     assert ctl.map_id() == 10002073 and ctl.perception_heard_at() is None
     sup.hunter = SimpleNamespace(senses=SimpleNamespace(feed=SimpleNamespace(heard=5.0)))
@@ -1160,12 +1237,50 @@ def test_the_idle_build_fails_on_a_minimized_game_never_waiting_on_the_controlle
     parts = Parts()
     sup = host.build_controller(SimpleNamespace(pid=lambda name: None), lambda: settings.DEFAULT, _args("run"),
                                 parts, log=lambda line: None).supervisor
-    with pytest.raises(RuntimeError, match="^the game is minimized$"):
+    from gamelab.agent.supervisor import GameAway
+    with pytest.raises(GameAway, match="^the game is minimized$"):  # (a wait on the game: no BUILD_AGAIN_S back-off)
         sup.build(10002073)
     assert made == [] and [c.closes for c in clients] == [1]
     assert not any(call[0] == "eyes" for call in parts.calls if isinstance(call, tuple))
     minimized[0] = False
     assert sup.build(10002073) is made[-1] and made[-1].feed is clients[-1] and clients[-1].closes == 0
+
+
+def test_the_idle_builds_eyes_never_wait_for_a_game_minimized_after_its_fit(monkeypatch):
+    """The review of C28: a game minimized after her idle hunter's `fit` looked at it (host.unminimized) and before its
+    eyes read the window (gamelab.__main__._game_geometry, `restore` False) held the controller's thread in the eyes'
+    wait for the person to restore it (no tick, no alarm read, no command answered). The agent's parts don't wait
+    (build_controller sets their `waits` False): the eyes' own look fails the build at once, GameAway (a wait on the
+    game for the Supervisor: tried again once it's back), nothing slept, the game never brought back. A dev command's
+    eyes (`waits` True: `hunt look`) wait as before."""
+    import gamelab.__main__ as cli
+    from gamelab import window
+    from gamelab.agent.supervisor import GameAway
+    from test_agent_build import Parts as BuildParts, _fakes
+    made, slept = [], []
+    _fakes(monkeypatch, made)
+    looks = [False, True]  # (the fit's look, then the eyes': minimized right after the fit)
+    monkeypatch.setattr(window, "find_game", lambda title: 7)
+    monkeypatch.setattr(window, "minimized", lambda hwnd: looks.pop(0) if looks else False)
+    monkeypatch.setattr(cli.time, "sleep", slept.append)
+
+    class Parts(BuildParts):  # (her eyes as the agent's _MainParts makes them, by its `waits`)
+        def eyes(self, model, title, perception, restore):
+            super().eyes(model, title, perception, restore)
+            return cli._MainParts.eyes(self, model, title, perception, restore)
+    parts = Parts()
+    sup = host.build_controller(SimpleNamespace(pid=lambda name: None), lambda: settings.DEFAULT, _args("run"),
+                                parts, log=lambda line: None).supervisor
+    assert parts.waits is False and cli._MainParts.waits is True
+    with pytest.raises(GameAway, match="^the game is minimized$"):
+        sup.build(10002073)
+    assert slept == [] and made == [] and looks == []
+    looks[:] = [True, True]  # (`hunt look`'s eyes: waited for, as ever, a look at a time till it's restored)
+    monkeypatch.setattr(window, "client_rect", lambda hwnd: {"left": 0, "top": 0, "width": 1366, "height": 768})
+    assert cli._game_geometry("MapleStory").client == (1366, 768) and slept == [cli.MINIMIZED_POLL_S]
+    seen = []
+    monkeypatch.setattr(cli, "_eyes", lambda model, title, perception, restore: seen.append(restore) or "eyes")
+    assert cli._MainParts().eyes(SimpleNamespace(id=1), "MapleStory", None, False) == "eyes" and seen == [False]
 
 
 @pytest.mark.parametrize("asked", ["alert", "on"])

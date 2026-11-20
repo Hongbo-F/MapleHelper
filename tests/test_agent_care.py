@@ -1151,6 +1151,42 @@ def test_start_hunt_cancels_the_guards_park_and_nothing_is_pushed(monkeypatch, d
         assert _seq(states) == ["waiting", "idle", "parking", "idle", "hunting", "parking", "idle"]
 
 
+@pytest.mark.parametrize("plays", [True, False])
+def test_a_hunt_its_command_ended_leaves_her_park_to_the_guard_and_its_check_that_nobody_plays_her(monkeypatch, desk,
+                                                                                                 states, plays):
+    """S1T-agent (the review of C29: Ctrl+C on `tour --loop` parked her as whoever pressed it came to the game): the
+    held stop of `tour --loop`'s end ends its hunt where she is, nothing sent after it, and the park wanted is the
+    guard's, by its rules: "She can't park yet" (regular) while the game is behind (the console Ctrl+C was pressed in
+    in front); back in the game and playing her (`plays`), it leaves her alone, the note over, nothing sent; back and
+    not playing, it parks her once the game's return is waited out (BACK_S twice over), "Parking her" (regular: a
+    stop's note) then "She's parked"."""
+    world = desk.world = World()
+    _grinds(monkeypatch, world)
+    feed = Feed(world)
+    went = _trips(monkeypatch, world, there=("park",))
+    sup = _agent(world, feed)
+
+    def to(front: bool):
+        world.front, desk.front = front, TITLE if front else "Console"
+    world.at(1010.0, lambda: to(False))  # (Ctrl+C in `tour --loop`'s console)
+    world.at(1015.0, lambda: to(True))   # (back in the game)
+    if plays:
+        for t in range(1016, 1100):
+            world.at(float(t), lambda: setattr(desk, "input_at", world.time()))
+    _run(sup, world, 1100.0, [(1001.0, Hunt(HuntPolicy(0, 5.0), held="h")), (1010.0, Stop(held="h"))])
+    assert sup.sessions[0].over is Over.STOPPED and not [s for s in world.sent if s[1] == "hunt" and s[0] >= 1010.0]
+    if plays:
+        assert went == [] and [s for s in world.sent if s[0] >= 1010.0] == [] and sup.wanted_park is None
+        assert _guard_pages(world) == [("She can't park yet", False, "guard")]
+        assert _seq(states) == ["waiting", "idle", "hunting", "idle"]
+        return
+    assert [(w[2], w[3]) for w in went] == [("park", "there")] and went[0][0] >= 1015.0 + 2 * g.BACK_S
+    assert _guard_pages(world) == [("She can't park yet", False, "guard"), ("Parking her", False, "guard"),
+                                   ("She's parked", False, "park")]
+    assert sup.wanted_park is None and sup.last_outcome.by == "the guard" and sup.last_outcome.there
+    assert _seq(states) == ["waiting", "idle", "hunting", "idle", "parking", "idle"]
+
+
 # --- one PetCare --------------------------------------------------------------------------------------------------------
 
 def test_one_pet_care_is_shared_by_the_idle_tick_and_every_hunter_and_no_hunter_keeps_a_vitals(monkeypatch, desk,

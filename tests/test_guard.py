@@ -1008,3 +1008,8 @@ def test_the_pushes_go_as_the_lab_has_them(monkeypatch):
 
 def test_the_stop_itself_is_a_stop_the_command_line_knows():
     assert issubclass(StopAsked, HuntStop) and StopAsked().exit_code == 9 and StopAsked().page() is None
+    # (`tour --loop`'s end's, a held stop's: no retreat of the agent's own, `later` too; a park wanted, the guard's)
+    held = StopAsked(held=True)
+    assert held.later and held.held and not StopAsked().held and not StopAsked(later=True).held
+    assert str(held) == "`ctl stop`: `tour --loop` ended: no park of the agent's own, a park wanted"
+    assert held.ends == "she stays where she is (a park wanted, the guard's)" and StopAsked().ends == "she parks"

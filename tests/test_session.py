@@ -332,9 +332,14 @@ def test_stop_is_in_memory_and_the_hunter_reads_it(monkeypatch, went):
     stop = Stop(clock)
     assert not stop.asked() and stop.at is None
     stop.ask("ctl stop")
-    assert stop.asked() and (stop.by, stop.at) == ("ctl stop", EPOCH + 1000.0)
+    assert stop.asked() and (stop.by, stop.at) == ("ctl stop", EPOCH + 1000.0) and stop.parks
     stop.clear()
     assert not stop.asked() and stop.by is None
+    stop.ask("`tour --loop`'s end", park=False)  # (a held stop's: no park of the agent's own at its end) ...
+    stop.ask("ctl stop")  # (... whatever's asked after it)
+    assert stop.asked() and not stop.parks and not stop.now
+    stop.clear()
+    assert stop.parks
 
     h = Hunter.__new__(Hunter)
     h.stoppable, h.retreating, h.asked, h._stop_wait, h.senses = True, False, False, 0.0, _senses()
@@ -854,17 +859,23 @@ def test_the_session_report_says_each_segment_and_the_whole():
 
 # --- the hard stop, on the simulator: nothing sent after its cut -----------------------------------------------------
 
-def _hard_stop_on_the_simulator(scenario: str, start: tuple, build_then=None, segment=None, **kw) -> dict:
+def _hard_stop_on_the_simulator(scenario: str, start: tuple, build_then=None, segment=None, *, held: str | None = None,
+                                **kw) -> dict:
     """A session on the simulator (Tree Dungeon from `start`), driven by the real Supervisor.run_session on the
     simulator's ports, its input's cut every plan the fake player plays or has yet to take (client.cut_running, as
     test_retreat's stop has it), the session known as running (as _start_hunt sets it); `ctl stop --now` (the
     Supervisor's submit) asked from inside the run as `build_then(sim, ask, tour)` (after the stack's build: tour
-    --loop's) or `segment(self, sim, ask, holder)` (its segment's run) says. What came of it: why the session is over,
-    its segments, the plans sent before the cut, those after it (s into the run, name), how her retreat ended (if one
-    ran: `holder["retreat"]`), the gate's word (control.client.stopped) at the end, and whether her hunter's hands are
-    off then (Senses.hands_off: the game neither brought forward nor set right for her looks)."""
+    --loop's) or `segment(self, sim, ask, holder)` (its segment's run) says; with `held`, the held stop of the hunt so
+    named (`tour --loop`'s end) in its place, the build's steps taken as agent.build.hunter_for takes them (its
+    `stopped` the session's Stop's `stopping`: stoppable_start). What came of it: why the session is over, its
+    segments, the plans sent before the cut, those after it (s into the run, name), how her retreat ended (if one ran:
+    `holder["retreat"]`), the gate's word (control.client.stopped) at the end, and whether her hunter's hands are off
+    then (Senses.hands_off: the game neither brought forward nor set right for her looks) and right as the stop was
+    asked (`hands_off_asked`)."""
+    import contextlib
     import random
 
+    from gamelab.agent import build as agent_build
     from gamelab.agent.states import State
     from gamelab.agent.supervisor import Stop as StopCommand
     from gamelab.sim import scenarios
@@ -876,12 +887,16 @@ def _hard_stop_on_the_simulator(scenario: str, start: tuple, build_then=None, se
         holder, cuts = {}, []
 
         def ask():
-            holder.setdefault("ticket", holder["sup"].submit(StopCommand(now=True, by="ctl stop --now")))
+            stop = StopCommand(now=True, by="ctl stop --now") if held is None else StopCommand(held=held)
+            holder.setdefault("ticket", holder["sup"].submit(stop))
+            holder.setdefault("hands_off_asked", holder["tour"].h.senses.hands_off())
 
         def build(policy):
             tour = holder["tour"] = sim.tour_stack()
             if build_then is not None:
-                build_then(sim, ask, tour)
+                with (contextlib.nullcontext() if held is None else
+                      agent_build.stoppable_start(tour.h, tour.h.senses.eyes, holder["session"].stop.stopping)):
+                    build_then(sim, ask, tour)
             return tour.h, tour.nav, tour
 
         def cut_running():
@@ -891,18 +906,20 @@ def _hard_stop_on_the_simulator(scenario: str, start: tuple, build_then=None, se
                     sim.player.cancel(p.id)
         if segment is not None:
             Segment.run = lambda self: segment(self, sim, ask, holder)
-        session = HuntSession(HuntPolicy(scenarios.TREE, 1.0), build, clock=sim.clock, log=sim.log,
-                              rng=random.Random(1), freeze=False)
+        session = holder["session"] = HuntSession(HuntPolicy(scenarios.TREE, 1.0), build, clock=sim.clock,
+                                                  log=sim.log, rng=random.Random(1), freeze=False)
         ports = SimPorts(sim.player)
         ports.input = SimpleNamespace(up=lambda: True, cut_running=cut_running)
         sup = holder["sup"] = Supervisor(ports, log=sim.log)
-        sup.session, sup.state = session, State.HUNTING
+        sup.session, sup.state, sup._session_held = session, State.HUNTING, held
         over = sup.run_session(session)
         (at, n), = cuts
         return {"over": over.value, "segments": len(session.segments), "before": [p[1] for p in sim.trace.plans[:n]],
                 "after": [(round(sim.trace.at(t), 3), name) for t, name, _, _ in sim.trace.plans[n:]],
                 "retreat": holder.get("retreat"), "gate": client.stopped(),
-                "hands_off": holder["tour"].h.senses.hands_off()}
+                "hands_off": holder["tour"].h.senses.hands_off(), "hands_off_asked": holder.get("hands_off_asked"),
+                "built": session.hunter is not None, "parks": session.stop.parks,
+                "wanted": None if sup.wanted_park is None else sup.wanted_park.by}
 
     real = Segment.run
     try:
@@ -936,6 +953,34 @@ def test_on_the_simulator_a_hard_stop_while_a_hunts_start_reads_her_stat_window_
     assert out["over"] == "stopped" and out["segments"] == 0, out
     assert out["before"], out  # (the read under way as it came: its stats key gone)
     assert out["after"] == [] and out["gate"] == "a hard stop (ctl stop --now)" and out["hands_off"], out
+
+
+def test_on_the_simulator_a_held_stop_while_a_hunts_start_reads_her_stat_window_sends_nothing_after_its_cut():
+    """The review of S1T-agent: `tour --loop`'s held stop (Ctrl+C as its hunt's reply is awaited: her stack still
+    being built) while a hunt's start reads her stat window let the read's click on DETAIL and its keys go after its
+    cut and play, her hunter's hands not off: it takes the session's stop only once it's built, and no gate is shut for
+    a stop that isn't the hard one. Her start's steps take the session's stop that has nothing more sent
+    (agent.build.stoppable_start, as hunter_for takes them, on its Stop's `stopping`): her hands off as it's asked, the
+    read's next plan refused, its start cut short, the session over (Over.STOPPED: not a build that failed, not raised)
+    with no segment and nothing sent after the cut, a park wanted, the guard's; no gate shut (the stop is the hunt's
+    alone). The real Hunter.read_stats(at_start=True), run_session and submit; the held stop 0.7 s into the read."""
+    from gamelab.agent.supervisor import HELD_BY
+    from gamelab.behavior.safety import StopAsked
+    from gamelab.sim import harness, scenarios
+    from gamelab.sim.world import LEVEL_25, Realism
+
+    def read_then(sim, ask, tour):  # (hunter_for's start for a command that hunts: her stat window read)
+        scenarios._stat_calibrated(sim)
+        sim.world.call_at(sim.clock.now + 0.7, lambda w: ask())
+        tour.h.read_stats(at_start=True)
+    out = _hard_stop_on_the_simulator("held_stop_in_build", (23, 73.0), build_then=read_then, held="0123abcd",
+                                      monsters=set(range(0, 17)), seed=1, limit=400, attack="choice",
+                                      her=dataclasses.replace(LEVEL_25, **harness.ATTACK_HER),
+                                      realism=Realism(zero_walls=True))
+    assert out["over"] == "stopped" and out["segments"] == 0 and not out["built"] and not out["parks"], out
+    assert out["before"] and out["hands_off_asked"] is True, out  # (the read under way as it came; hands off at once)
+    assert out["after"] == [] and out["gate"] is None, out
+    assert out["wanted"] == str(StopAsked(held=True)) and HELD_BY == "`tour --loop`'s end", out
 
 
 def test_on_the_simulator_a_hard_stop_in_a_key_checks_retreat_sends_nothing_after_its_cut():

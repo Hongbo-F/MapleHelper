@@ -168,6 +168,51 @@ def test_a_build_that_fails_once_its_perception_client_is_made_closes_that_clien
     assert clients[-1].closes == 1
 
 
+def test_a_sessions_start_takes_its_stop_through_its_steps_and_gives_it_back(monkeypatch):
+    """The review of S1T-agent: a hunt session's start (hunter_for's `stopped`: its Stop's `stopping`, a held or a
+    hard stop) takes nothing more once its stop says why (`refuse`: StopAsked), and through her start's steps
+    (`stoppable_start`) her hunter is stoppable on it (Hunter.stop_asked: her looks' hands off, her plans refused) and
+    her eyes' whole frames are refused once it says why (a frame's read brings the game forward for one it can't take),
+    all as they were after them; none given (a dev command's, her idle hunter's), nothing changed. gamelab.__main__'s
+    parts hand it to _fit_start and _eyes; none given, theirs is the dev commands' call as it was."""
+    from gamelab import __main__ as cli
+    from gamelab.agent.session import Stop
+    from gamelab.behavior.safety import StopAsked
+    stop, frames = Stop(), []
+    hunter = SimpleNamespace(stoppable=False)
+    eyes = SimpleNamespace(full_frames=lambda after, any_size=False: frames.append(after) or "frame")
+    full = eyes.full_frames
+    build.refuse(None)
+    build.refuse(stop.stopping)  # (none asked)
+    stop.ask("ctl stop")  # (a plain `ctl stop`: her park at the hunt's end is the agent's own)
+    build.refuse(stop.stopping)
+    with build.stoppable_start(hunter, eyes, stop.stopping):
+        assert hunter.stoppable and not hunter.stop_asked() and eyes.full_frames(1.0) == "frame"
+        stop.ask("`tour --loop`'s end", park=False)
+        assert hunter.stop_asked()
+        with pytest.raises(StopAsked):
+            eyes.full_frames(2.0, any_size=True)
+    assert frames == [1.0] and eyes.full_frames is full and hunter.stoppable is False
+    assert not hasattr(hunter, "stop_asked")
+    with pytest.raises(StopAsked):
+        build.refuse(stop.stopping)
+    with build.stoppable_start(hunter, eyes, None):
+        assert hunter.stoppable is False and eyes.full_frames is full
+
+    calls = []
+    monkeypatch.setattr(cli, "_fit_start", lambda title, fix, **kw: calls.append(("fit", kw)))
+    monkeypatch.setattr(cli, "_eyes", lambda model, title, perception, restore=True, **kw: calls.append(("eyes", kw)))
+    parts = cli._MainParts()
+    parts.fit_start("MapleStory", "the fix")
+    parts.fit_start("MapleStory", "the fix", stopped=stop.stopping)
+    parts.eyes(None, "MapleStory", None, True)
+    parts.eyes(None, "MapleStory", None, True, stopped=stop.stopping)
+    parts.waits = False
+    parts.eyes(None, "MapleStory", None, False)
+    assert calls == [("fit", {}), ("fit", {"stopped": stop.stopping}), ("eyes", {}),
+                     ("eyes", {"wait": True, "stopped": stop.stopping}), ("eyes", {"wait": False, "stopped": None})]
+
+
 def test_hunt_stack_is_tour_loops_stack_for_the_policy(monkeypatch):
     """A session's stack (hunt_stack): her hunter as `tour --loop`'s (its perception client "tour", what a command
     that hunts reads at its start: her max HP waited for with no --low-hp; the hunt loop's `loop`), with the policy's

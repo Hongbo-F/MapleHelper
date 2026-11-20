@@ -7,9 +7,15 @@ The live parts it builds with are gamelab.__main__'s helpers (her_setup, _log, _
 _eyes), which stay there; this layer may not import gamelab.__main__, so they come in as a Parts object: __main__'s
 _MainParts for its dev commands (`_hunter(args, ...)`), and for the agent the same, handed in from the top
 (`python -m gamelab run`). The simulator builds its own stack (sim.scenarios.Sim.tour_stack, Sim.session).
+
+A hunt session's stack is built with its stop's `stopping` (`stopped`: agent.session.Stop's, a held or a hard stop):
+its start sends nothing of the agent's own once it says why (`refuse` before each step, `stoppable_start` through
+them, and the size fix's and the eyes' parts asked it as they go).
 """
 
+import contextlib
 import random
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -29,7 +35,8 @@ class Parts(Protocol):
     acts (sends keys) and tells her throws as asked; `kw` its further options), `size_fix(title, perception)` (what sets
     a client of the wrong size right: control.window_size.SizeFix), `fit_start(title, fix)` (the client set right at the
     start, waited for) and `eyes(model, title, perception, restore)` (her eyes on the game, a minimized game brought
-    back with `restore`)."""
+    back with `restore`). A hunt session's build gives `fit_start` and `eyes` its `stopped` too (`refuse`: asked at
+    each of the wait's looks and before the game is brought back); a part that takes none is never given one."""
 
     def setup(self) -> tuple: ...
 
@@ -39,9 +46,9 @@ class Parts(Protocol):
 
     def size_fix(self, title: str, perception): ...
 
-    def fit_start(self, title: str, fix) -> None: ...
+    def fit_start(self, title: str, fix, stopped: Callable[[], str | None] | None = None) -> None: ...
 
-    def eyes(self, model, title: str, perception, restore: bool): ...
+    def eyes(self, model, title: str, perception, restore: bool, stopped: Callable[[], str | None] | None = None): ...
 
 
 @dataclass(frozen=True)
@@ -76,7 +83,8 @@ class BuildArgs:
 
 
 def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws: bool = True, fit=None,
-               restore: bool = True, loop: bool = False, perception_kw: dict | None = None, **kw):
+               restore: bool = True, loop: bool = False, perception_kw: dict | None = None,
+               stopped: Callable[[], str | None] | None = None, **kw):
     """The hunter on map `policy.map` (BuildArgs: what it's built for), logging through `parts` (sim.scenarios builds
     its stack the same way): her looks and glances from the perception service (`parts.perception`), as a command
     that sends keys and tells her throws, or with `viewer` one that does neither (`hunt look`); `throws` False: it sends
@@ -98,9 +106,17 @@ def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws:
     `perception_kw`: `parts.perception`'s further options (the agent's). `kw`: the Hunter's (low_hp, potion_hp,
     attack). A build that fails once its perception client is made closes that client (`_close_client`): nothing else
     holds it, and the agent, which builds again after a failure (her idle hunter every BUILD_AGAIN_S), would keep it
-    open, taking every state the service sends, for its whole life."""
+    open, taking every state the service sends, for its whole life. `stopped` (a hunt session's build: its Stop's
+    `stopping`, agent.session): why nothing more of the agent's own is sent for its hunt (a held or a hard stop), so
+    its start sends nothing once it says why: StopAsked (`refuse`) before its client is made, the size fix's wait at
+    the start, her eyes and each step her hunter takes at the start (her max HP waited for, her chat box's check, her
+    stat window's read), and through them (the size fix's own tries and the wait's looks, `fit_start`'s, before a
+    minimized game is brought back, `eyes`', and her hunter's looks, plans and whole frames: `stoppable_start`); the
+    review of S1T-agent found `tour --loop`'s Ctrl+C as its hunt's reply was awaited let all of it go out after its
+    held stop. None (a dev command's, her idle hunter's): nothing asked."""
     from ..control import keymap
     from ..localization import mapdata
+    refuse(stopped)
     cfg, _, _ = parts.setup()
     start = keymap.at_start(cfg.keys)  # (the binding last read off the game's window, else config.toml's [keys])
     keys = start.keys
@@ -111,26 +127,31 @@ def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws:
                                   **(perception_kw or {}))
     try:
         return _hunter_on(perception, policy, parts, cfg, keys, model, viewer=viewer, throws=throws, fit=fit,
-                          restore=restore, loop=loop, **kw)
+                          restore=restore, loop=loop, stopped=stopped, **kw)
     except BaseException:
         _close_client(perception, parts.log)
         raise
 
 
 def _hunter_on(perception, policy: BuildArgs, parts: Parts, cfg, keys, model, *, viewer: bool, throws: bool, fit,
-               restore: bool, loop: bool, **kw):
+               restore: bool, loop: bool, stopped: Callable[[], str | None] | None = None, **kw):
     """hunter_for's hunter once its perception client (`perception`) is made: for her config `cfg` (its game window's
     title), her `keys` and the map (`model`), the rest as hunter_for has them."""
     from ..behavior.hunter import Hunter
     from ..control import keymap
     from ..screen import GAME_VIEW
     title = cfg.game_window_title
+    start = {} if stopped is None else {"stopped": stopped}  # (parts that take none are never given one)
     fix = parts.size_fix(title, perception) if throws and not viewer else None
     if fix is not None:
-        parts.fit_start(title, fix)
+        if stopped is not None and hasattr(fix, "stopped"):  # (its tries ask it: control.window_size.SizeFix)
+            fix.stopped = stopped
+        refuse(stopped)
+        parts.fit_start(title, fix, **start)
     if fit is not None:
         fit(perception)
-    eyes = parts.eyes(model, title, perception, restore=restore and not viewer)
+    refuse(stopped)
+    eyes = parts.eyes(model, title, perception, restore=restore and not viewer, **start)
     warming = None
     if throws and not viewer:  # (the OCR's models loaded now, not at the message bar's first read in a fight)
         from ..perception.messages import warm
@@ -151,17 +172,22 @@ def _hunter_on(perception, policy: BuildArgs, parts: Parts, cfg, keys, model, *,
     read = getattr(hunter, "read_stats", None) if hunts else None  # (her stat window: her W.DEF, behavior.statcheck)
     chat = getattr(hunter, "collapse_chat", None) if hunts else None  # (her chat box, behavior.chatcheck)
     loop = loop or policy.loop  # (`tour --loop`: a put-off of either tried again in the hunt loop)
-    waited = wait is None or wait()  # (--low-hp in HP needs her max HP too)
-    if chat is not None:  # (collapsed if it's expanded: it hides the play area's bottom left, before her stat window's
-        chat(at_start=True, loop=loop)  # quiet moment looks for monsters)
-    if not waited:
-        if read is not None:  # (her stat window shows her max HP too)
+    with stoppable_start(hunter, eyes, stopped):  # (a session's: none of its steps sends after its stop)
+        refuse(stopped)
+        waited = wait is None or wait()  # (--low-hp in HP needs her max HP too)
+        if chat is not None:  # (collapsed if it's expanded: it hides the play area's bottom left, before her stat
+            refuse(stopped)   # window's quiet moment looks for monsters)
+            chat(at_start=True, loop=loop)
+        if not waited:
+            if read is not None:  # (her stat window shows her max HP too)
+                refuse(stopped)
+                read(at_start=True, loop=loop)
+            if getattr(hunter, "max_hp", None) is None:
+                from ..behavior.safety import HP_WAIT_S, HpNotRead
+                raise HpNotRead(HP_WAIT_S, hunter.hp_why)
+        elif read is not None:
+            refuse(stopped)
             read(at_start=True, loop=loop)
-        if getattr(hunter, "max_hp", None) is None:
-            from ..behavior.safety import HP_WAIT_S, HpNotRead
-            raise HpNotRead(HP_WAIT_S, hunter.hp_why)
-    elif read is not None:
-        read(at_start=True, loop=loop)
     strong = getattr(hunter, "too_strong", None) if hunts else None
     if strong is not None and (refused := strong()) is not None:
         raise refused  # (the commands that hunt, which take --low-hp)
@@ -182,19 +208,65 @@ def _close_client(perception, log) -> None:
         log(f"its perception client not closed ({type(e).__name__}: {e})")
 
 
-def hunt_stack(policy, parts: Parts, log=None, *, perception_kw: dict | None = None) -> tuple:
+def refuse(stopped: Callable[[], str | None] | None) -> None:
+    """(a hunt session's start: `stopped`, its Stop's `stopping`) StopAsked once its stop has nothing more of the
+    agent's own sent for its hunt (a held or a hard stop: `stopped()` says why), so the start's next step isn't taken
+    (Supervisor.run_session takes it for that stop's: not a build that failed); None (a dev command's, her idle
+    hunter's): nothing asked."""
+    if stopped is not None and stopped() is not None:
+        from ..behavior.safety import StopAsked
+        raise StopAsked()
+
+
+@contextlib.contextmanager
+def stoppable_start(hunter, eyes, stopped: Callable[[], str | None] | None):
+    """(a hunt session's start: `stopped`, its Stop's `stopping`) Her start's steps (her max HP waited for, her chat
+    box's check, her stat window's read) end at its stop that sends nothing more of the agent's own, as her hunt does at
+    its stop: her hunter stoppable on it meanwhile (Hunter.stoppable and stop_asked: her looks' hands off, the game
+    neither brought forward nor set right for them, StopAsked at the next; her plans refused before they're sent,
+    Actions.before_play), and her eyes' whole frames refused (`refuse`: a frame's read brings the game forward for one
+    it can't take, localization.service.ServiceClient.full_frame, her stat window's among them); after them, all as
+    they were (her session's own stop is hers from its start, agent.session.HuntSession.start, and she's stoppable once
+    it hunts, Supervisor.run_session). None (a dev command's, her idle hunter's): nothing changed."""
+    if stopped is None:
+        yield
+        return
+    stoppable, asked = getattr(hunter, "stoppable", False), getattr(hunter, "stop_asked", None)
+    frames = getattr(eyes, "full_frames", None)
+    hunter.stoppable, hunter.stop_asked = True, lambda: stopped() is not None
+    if frames is not None:
+        def refused(*args, **kw):
+            refuse(stopped)
+            return frames(*args, **kw)
+        eyes.full_frames = refused
+    try:
+        yield
+    finally:
+        hunter.stoppable = stoppable
+        if asked is not None:
+            hunter.stop_asked = asked
+        else:
+            del hunter.stop_asked
+        if frames is not None:
+            eyes.full_frames = frames
+
+
+def hunt_stack(policy, parts: Parts, log=None, *, perception_kw: dict | None = None,
+               stopped: Callable[[], str | None] | None = None) -> tuple:
     """A hunt session's stack (agent.session.HuntSession's build), as `tour --loop` made it: her hunter for the
     policy's map as a command that hunts (hunter_for: its low HP, potion HP and attack the policy's), a fighting
     navigator and the tour, both with the policy's seed (the route choices too, as the simulator does), the tour's
     kinds worth hunting the policy's (None: the tour's own), and the route's ways and the grounds' tie the policy's,
     or the process's own when it gives none (OWN_WAYS, OWN_GROUND_TIE: `tour --ways`, `--ground-tie`, route.ROUTES and
     behavior.hunt.GROUND_TIE, are set for the process as those flags set them, so each session sets both, and one's
-    never carries into the next). `log`: the tour's (None: `parts.log`). (hunter, nav, tour)."""
+    never carries into the next). `log`: the tour's (None: `parts.log`). `stopped`: the session's Stop's `stopping`
+    (hunter_for's: its start sends nothing once its stop has nothing more sent; agent.host gives it). (hunter, nav,
+    tour)."""
     from ..behavior.tour import Tour
     _route.ROUTES = OWN_WAYS if policy.ways is None else policy.ways
     _hunt.GROUND_TIE = OWN_GROUND_TIE if policy.ground_tie is None else policy.ground_tie
     hunter = hunter_for(BuildArgs.hunt(policy), parts, low_hp=policy.low_hp, potion_hp=policy.potion_hp,
-                        attack=policy.attack, perception_kw=perception_kw)
+                        attack=policy.attack, perception_kw=perception_kw, stopped=stopped)
     nav = hunter.navigator(fighting=True, rng=random.Random(policy.seed))
     tour = Tour(hunter, nav, log=log or parts.log, rng=random.Random(policy.seed))
     if policy.kinds is not None:

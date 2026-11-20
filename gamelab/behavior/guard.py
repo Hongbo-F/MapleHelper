@@ -46,7 +46,9 @@ once she's gone to the chosen place (behavior.retreat.park_place), with no page;
 with the game away a park is wanted, which the guard makes once it's back unless it's off or on alert only (its reply
 says which: agent.supervisor, `ctl stop` in every state). With no agent running it sends nothing: a dev command's
 hunt isn't asked to stop (Ctrl+C in its console ends it). A hunt of the agent's that ends on its own time parks too
-(`ctl hunt`, and `tour --loop`, which asks it and ends it with its own end).
+(`ctl hunt`, and `tour --loop`, which asks it and ends it with its own end: that end, Ctrl+C in its console say, makes
+no park of the agent's own but leaves one wanted, this guard's, which it makes only once nobody plays her, unless it's
+off or on alert only).
 
 Input: Windows' last input (window.last_input_age) moves with the player's injected keys too (measured live: at 0.09 s
 at the median, 500 updates a minute, in a hunt on 2026-11-05), so what counts is input later than the player's last key

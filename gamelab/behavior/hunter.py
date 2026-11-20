@@ -1045,8 +1045,8 @@ class Hunter:
         """A look with nothing to act on while her hunt's stop is asked (`stop_asked`: `ctl stop`, its session's Stop;
         the game not in front): it goes on waiting, and past STOP_WAIT_S the hunt ends with no park
         (StopAsked(later=True)): a park is wanted then, which the agent's guard makes once the game is back (unless
-        it's off). (It ended so for the pet host's sake: its babysitter held the pet feeder while a hunt ran, and
-        waiting mustn't starve the pet.)"""
+        it's off or on alert only: on alert it pages and makes no moves). (It ended so for the pet host's sake: its
+        babysitter held the pet feeder while a hunt ran, and waiting mustn't starve the pet.)"""
         if not self.stoppable or self.retreating or not self.stop_asked():
             return
         self._stop_wait = self._stop_wait or time.monotonic()

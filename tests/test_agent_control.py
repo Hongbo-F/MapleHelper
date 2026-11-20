@@ -322,13 +322,17 @@ def test_a_stop_stands_when_its_client_goes_away():
 def test_a_ninth_connection_is_answered_busy_but_the_hard_stop():
     """MAX_CONNECTIONS (8) answered at once: a ninth request is told it's busy, nothing posted for it; but the hard
     stop (`ctl stop --now`, `stop-player`) is taken all the same (owner question 73: it stays available while the
-    agent runs, eight `ctl stop`s waiting for their parks or not)."""
+    agent runs, eight `ctl stop`s waiting for their parks or not), and so is `tour --loop`'s end's held stop (the
+    review of S1T-agent: asked once, its reply not waited for, it was turned away and said asked, the hunt it names
+    hunting on after the command); a held hunt isn't."""
     entered, said, go = [], [], threading.Event()
 
     def post(cmd, flags):
         entered.append(cmd)
         if getattr(cmd, "now", False):
             return Reply(True, "stopped (ctl stop --now)")
+        if isinstance(cmd, Stop) and cmd.held:
+            return Reply(True, "its hunt isn't running")
         go.wait(10.0)
         return Reply(True, "she parked")
     conns = []
@@ -347,7 +351,11 @@ def test_a_ninth_connection_is_answered_busy_but_the_hard_stop():
             assert len(entered) == 8
             assert ctl.request("stop", {"now": True}, 5.0) == Reply(True, "stopped (ctl stop --now)")
             assert entered[8:] == [Stop(now=True)]
-            assert sum("turned away: 8 being answered" in line for line in said) == 2
+            assert ctl.request("stop", {"held": "0123abcd"}, 5.0) == Reply(True, "its hunt isn't running")
+            assert ctl.request("hunt", {"held": "0123abcd"}, 5.0) == Reply(False, "busy: 8 requests are being "
+                                                                                  "answered; ask again")
+            assert entered[9:] == [Stop(held="0123abcd")]
+            assert sum("turned away: 8 being answered" in line for line in said) == 3
         finally:
             go.set()
             for conn in conns:
@@ -357,6 +365,29 @@ def test_a_ninth_connection_is_answered_busy_but_the_hard_stop():
                 conn.close()
         assert server.join(5.0)
         assert ctl.request("status", {}, 5.0) == Reply(True, "she parked")  # (free again)
+
+
+@windows
+def test_tour_loops_held_stop_is_taken_however_busy_the_agent_is(capsys):
+    """The review of S1T-agent: `tour --loop`'s end asks its held stop once and doesn't wait for its reply
+    (agent.ctl._stop_held), saying it's asked once it's sent; the agent's control server turned it away past
+    MAX_CONNECTIONS answered at once (here none: `most` 0), as anything but the hard stop, so what was said asked never
+    reached the agent: the hunt it names hunted on to its minutes after the command, and one of its come later
+    started. It's taken however busy (agent.control._taken_busy); a held hunt (`tour --loop`'s ask) is told it's
+    busy."""
+    posted, said = [], []
+    with served(lambda cmd, flags: posted.append(cmd) or Reply(True, "its hunt isn't running"), said, most=0):
+        assert ctl._stop_held("Ctrl+C", "0123abcd") is True
+        deadline = time.monotonic() + 5.0
+        while not posted and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert ctl.request("hunt", {"held": "0123abcd"}, 5.0) == Reply(False, control.BUSY.format(n=0))
+    assert posted == [Stop(held="0123abcd")]
+    assert capsys.readouterr().out.splitlines() == [f"Ctrl+C: {ctl.HELD_ASKED}"]
+    assert any(line.startswith("ctl: ctl stop (`tour --loop`'s end) from ") and line.endswith(
+        "done: its hunt isn't running") for line in said), said
+    assert any(line.startswith("ctl: ctl hunt (`tour --loop`'s) from ") and "turned away: 0 being answered" in line
+               for line in said), said
 
 
 # --- ctl ------------------------------------------------------------------------------------------------------------
@@ -1142,7 +1173,13 @@ def test_the_agents_start_sees_the_commands_that_drive_the_game_by_their_command
     (agent.oldstack.driving: lab/hunt.json, the claim it went by, went in S1), and those are the very commands
     `_drives_game` says drive it (the agent's layer doesn't import gamelab.__main__), but the key player (`player`,
     foreign_stack's own check by its mutex, whose orphan is adopted): every subcommand, the modes that differ, its
-    options before its mode, --character before the command's name or after it, and how a command line may run it."""
+    options before its mode, --character before the command's name or after it, and how a command line may run it.
+    The review of C31: the interpreter's flags in one word with its m (`-um gamelab`, `-Im gamelab`: Python takes
+    them as `-u -m gamelab`), the package's __main__ by name (`-m gamelab.__main__`), a bare `--` before the command's
+    name and the abbreviations argparse takes (`keys --rea`, `stats --rea`, `tour --loo`) run the same commands, and
+    had gone unseen (`-m gamelab -- tour`, `keys --rea`) or been read as others. The review of S1T-agent: each word as
+    Python is given it (quoted or not), and a word whose whitespace is neither a space nor a tab not looked into (it
+    had been, for ever)."""
     from gamelab.agent import oldstack
     parser = cli.build_parser()
     names = set(parser._subparsers._group_actions[0].choices)
@@ -1152,19 +1189,52 @@ def test_the_agents_start_sees_the_commands_that_drive_the_game_by_their_command
         ["stats", "--read"], ["stats", "--calibrate", "f.png"], ["bench-look", "--live"], ["window", "--recover"],
         ["tour", "--loop"], ["tour", "--map", "10002073", "--loop"], ["tour", "--stops", "2"], ["nav", "--walk", "5"],
         ["stop-player"], ["ctl", "stop", "--now"], ["ctl", "hunt", "--wait"], ["--character", "magician", "tour"],
-        ["--character=magician", "hunt", "kill"], ["tour", "--character", "magician"], ["--character", "magician", "run"]]
+        ["--character=magician", "hunt", "kill"], ["tour", "--character", "magician"],
+        ["--character", "magician", "run"], ["--", "tour"], ["--character", "thief", "--", "hunt", "kill"],
+        ["--character=thief", "--", "nav", "17"],
+        ["--", "tour", "--loop"], ["--", "hunt", "look"], ["keys", "--rea"], ["stats", "--rea"], ["keys", "--rec"],
+        ["tour", "--loo"], ["tour", "--map", "10002073", "--loo"]]
     for argv in cases:
         args = parser.parse_args(argv)
         drives = cli._drives_game(args) and args.cmd != "player"
+        quoted = " ".join(f'"{word}"' for word in argv)
         for line in (f"python.exe -m gamelab {' '.join(argv)}",
-                     f'"C:\\Program Files\\Python\\python.exe" -u -X utf8 -m gamelab {" ".join(argv)}'):
+                     f'"C:\\Program Files\\Python\\python.exe" -u -X utf8 -m gamelab {" ".join(argv)}',
+                     f"python.exe -um gamelab {' '.join(argv)}", f"python.exe -X utf8 -Im gamelab {' '.join(argv)}",
+                     f"python.exe -m gamelab.__main__ {' '.join(argv)}", f"python.exe -mgamelab {' '.join(argv)}",
+                     f'python.exe -m "gamelab" {" ".join(argv)}', f'python.exe "-m" "gamelab" {quoted}',
+                     f'"C:\\Program Files\\Python\\python.exe" "-um" "gamelab.__main__" {quoted}',
+                     f'python.exe -m"gamelab" {quoted}',
+                     f'powershell.exe -NoProfile -Command "python.exe -m gamelab {" ".join(argv)}"'):
             assert (oldstack.driving(line) is not None) is drives, line
     assert [oldstack.driving(f"python.exe -m gamelab {words}") for words in (
-        "--character magician tour --map 10002073", "hunt --kinds slime kill", "keys --read --record", "nav 17")] == [
-        "tour", "hunt kill", "keys --read", "nav"]
+        "--character magician tour --map 10002073", "hunt --kinds slime kill", "keys --read --record", "nav 17",
+        "-- tour", "keys --rea", '--character "two words" tour')] == [
+        "tour", "hunt kill", "keys --read", "nav", "tour", "keys --read", "tour"]
     for line in ("python.exe -m gamelab", "python.exe -m gamelab.sim.golden check --jobs 8", "python.exe -m pytest -q",
-                 "python.exe -m gamelabs tour", "python.exe C:/loops/grind_loop_thief.py"):
+                 "python.exe -m gamelabs tour", "python.exe C:/loops/grind_loop_thief.py",
+                 "python.exe -um gamelab.agent tour", "python.exe -m gamelab.__main__x tour",
+                 "python.exe --m gamelab tour", 'python.exe -m "gamelab tour"', 'python.exe "-m gamelab" tour',
+                 'python.exe -m "gamelab" "tour --loop"'):
         assert oldstack.driving(line) is None, line
+    # The review of S1T-agent: each word as Python is given it (the C runtime's rules: python.exe's own argv agrees,
+    # 312 lines tried), so a quoted -m or module is seen: `-m "gamelab" tour` and `"-m" "gamelab" "tour"` run `tour`.
+    assert oldstack.argv('python.exe "-m" "gamelab" "tour"') == ["python.exe", "-m", "gamelab", "tour"]
+    assert oldstack.argv('"C:\\Py thon\\python.exe" a\\\\"b c" d "e""f" g\\h "x\\"y"') == [
+        "C:\\Py thon\\python.exe", "a\\b c", "d", 'e"f', "g\\h", 'x"y']
+    # The review of S1T-agent: whitespace but a space or a tab splits no word (python.exe's own argv agrees: a
+    # newline, a vertical tab, a form feed, NEL, a no-break or an ideographic space), so a word with it alone is never
+    # looked into as a command line of its own. It had been, `argv` giving it back whole, for ever (RecursionError):
+    # any python.exe or powershell.exe with a multi-line `-c` or `-Command` script (as Git Bash runs one) failed the
+    # agent's start. A dev command after such a word is still seen.
+    for line in ('python.exe -c "import sys\nprint(sys.argv)"', "python.exe -c a\nb",
+                 'powershell.exe -NoProfile -Command "Get-Date\r\nGet-Process"',
+                 'powershell.exe -NoProfile -Command "$a = 1\n$b = 2"', 'python.exe -c "x\xa0y"',
+                 'pythonw.exe "a\xa0b"', 'python.exe "a\x0bb"', 'python.exe "a\x0cb"', 'python.exe "a\x85b"',
+                 'python.exe "a\u3000b"', 'python.exe -c "import os\n\nos.getpid()" "-m gamelab\ntour"'):
+        assert oldstack.driving(line) is None, repr(line)
+    assert oldstack.argv('python.exe -c "a\nb" c\xa0d') == ["python.exe", "-c", "a\nb", "c\xa0d"]
+    assert oldstack.driving('python.exe -X "a\nb" -m gamelab tour') == "tour"
 
 
 def test_a_command_that_drives_the_game_is_refused_while_the_agent_runs_but_not_the_agents_player(monkeypatch,
@@ -1293,6 +1363,153 @@ def test_the_hard_stop_is_done_here_when_a_pipe_not_the_agents_has_its_name(caps
     out = capsys.readouterr().out
     assert "the agent didn't answer in 0.5 s: lab/STOP touched and every plan cut here" in out
     assert "the agent didn't answer in 0.5 s: the hard stop done here: lab/STOP touched and every plan cut" in out
+
+
+@windows
+def test_the_hard_stop_is_done_here_when_a_pipe_at_the_agents_name_never_takes_its_request(capsys, monkeypatch):
+    """The review of S1S-agent: a pipe at the agent's name that takes the wire's messages but has no buffer and never
+    reads (another program's: the agent's own instances take a request whole, MAX_REQUEST bytes into BUFSIZE) held
+    `ctl.request`'s send for as long as it lived (multiprocessing's send_bytes waits for ever), so `stop-player` and
+    `ctl stop --now` never came to their fallback while it held it, nothing stopped. The send has the request's
+    deadline too (ctl._send): the ask comes back None in its time, its write cancelled, and the hard stop is done here
+    (lab/STOP touched first, then every plan cut); `tour --loop`'s end's stop, not waited for, comes back too. Each
+    runs on a thread of the test's, the pipe's handles closed whatever came (a write it holds fails then) and the
+    thread joined: none outlives the test."""
+    monkeypatch.setattr(cli, "STOP_PLAYER_ASK_S", 0.5)
+    monkeypatch.setattr(ctl, "HARD_STOP_ASK_S", 0.5)
+    cuts = []
+    monkeypatch.setattr(client, "cut_running", lambda: cuts.append(paths.STOP.exists()))
+    paths.PLAYER_LOG.write_text("12:00:01 player stopped\n", encoding="utf-8")
+
+    def against_it(fn) -> tuple:
+        """`fn()` with such a pipe at the test's agent pipe name: (whether it was over within 5 s, what it returned, how
+        long it took)."""
+        mode = _winapi.PIPE_TYPE_MESSAGE | _winapi.PIPE_READMODE_MESSAGE | _winapi.PIPE_WAIT  # (no buffer: 0, 0)
+        handles = [_winapi.CreateNamedPipe(winsec.AGENT_PIPE, _winapi.PIPE_ACCESS_DUPLEX | _winapi.FILE_FLAG_OVERLAPPED,
+                                           mode, _winapi.PIPE_UNLIMITED_INSTANCES, 0, 0, 0, _winapi.NULL)
+                   for _ in range(3)]
+        out = {}
+
+        def run():
+            started = time.monotonic()
+            try:
+                out["value"] = fn()
+            finally:
+                out["s"] = time.monotonic() - started
+        thread = threading.Thread(target=run, name="held-send", daemon=True)
+        try:
+            thread.start()
+            thread.join(5.0)
+            over = not thread.is_alive()
+        finally:
+            for handle in handles:
+                _winapi.CloseHandle(handle)
+            thread.join(10.0)
+        assert not thread.is_alive()
+        return over, out.get("value"), out.get("s")
+
+    over, value, took = against_it(lambda: ctl.hard_stop(0.5))
+    assert over and value is None and took < 2.0, (over, value, took)
+    over, value, took = against_it(lambda: ctl.request("stop", {"held": "x"}, 0.5, wait=False))
+    assert over and value is None and took < 2.0, (over, value, took)
+    with agent_running():
+        over, value, took = against_it(lambda: cli.main(["stop-player"]))
+        assert over and value == 0 and took < 3.0 and cuts == [True] and paths.STOP.exists(), (over, value, took)
+        paths.STOP.unlink()
+        over, value, took = against_it(lambda: ctl.cmd_ctl(_ctl("stop", "--now")))
+        assert over and value == 0 and took < 3.0 and cuts == [True, True] and paths.STOP.exists(), (over, value, took)
+    out = capsys.readouterr().out
+    assert "the agent didn't answer in 0.5 s: lab/STOP touched and every plan cut here" in out
+    assert "the agent didn't answer in 0.5 s: the hard stop done here: lab/STOP touched and every plan cut" in out
+
+
+@windows
+def test_ctrl_c_in_a_send_that_a_pipe_holds_cancels_its_write_and_goes_on_raised(monkeypatch):
+    """The review of S1T-agent: Ctrl+C as `ctl.request`'s send waits on a pipe at the agent's name that holds the write
+    (no buffer, never read: `tour --loop`'s or `ctl hunt`'s ask waits up to REPLY_S there) cancels its write before it
+    goes on (ctl._send's `except BaseException`): the write's end waited for in its `finally` comes at once, and the
+    KeyboardInterrupt comes out of the request. Without the cancel that wait was for as long as the pipe held the write
+    (here till its handles closed, then an OSError that ate the interrupt: None). Ctrl+C is the wait's KeyboardInterrupt
+    here (ctl's _winapi, its wait for the write raising it), on a thread of the test's, joined, the pipe's handles closed
+    whatever came."""
+    class Interrupted:  # (ctl's _winapi, Ctrl+C come in its wait for the write)
+        def __getattr__(self, name):
+            return getattr(_winapi, name)
+
+        @staticmethod
+        def WaitForMultipleObjects(handles, wait_all, ms):
+            raise KeyboardInterrupt
+    monkeypatch.setattr(ctl, "_winapi", Interrupted())
+    mode = _winapi.PIPE_TYPE_MESSAGE | _winapi.PIPE_READMODE_MESSAGE | _winapi.PIPE_WAIT  # (no buffer: 0, 0)
+    handles = [_winapi.CreateNamedPipe(winsec.AGENT_PIPE, _winapi.PIPE_ACCESS_DUPLEX | _winapi.FILE_FLAG_OVERLAPPED,
+                                       mode, _winapi.PIPE_UNLIMITED_INSTANCES, 0, 0, 0, _winapi.NULL)
+               for _ in range(2)]
+    out = {}
+
+    def run():
+        started = time.monotonic()
+        try:
+            out["value"] = ctl.request("hunt", {"minutes": 20}, 30.0)
+        except BaseException as e:  # (KeyboardInterrupt: kept for the test, never this thread's end by it)
+            out["raised"] = e
+        finally:
+            out["s"] = time.monotonic() - started
+    thread = threading.Thread(target=run, name="interrupted-send", daemon=True)
+    try:
+        thread.start()
+        thread.join(5.0)
+        over = not thread.is_alive()
+    finally:
+        for handle in handles:
+            _winapi.CloseHandle(handle)
+        thread.join(10.0)
+    assert not thread.is_alive()
+    assert over and isinstance(out.get("raised"), KeyboardInterrupt) and "value" not in out, out
+    assert out["s"] < 2.0, out
+
+
+@pytest.mark.parametrize("error", [OSError(87, "The parameter is incorrect"), RuntimeError("x")])
+def test_an_ask_that_raises_still_has_the_hard_stop_done_here(capsys, monkeypatch, error):
+    """The review of S1S-agent: `stop-player` and `ctl stop --now` while the agent runs do the hard stop here whatever
+    their ask raises but NoAgent (ctl.hard_stop's and ctl._hard_stop's catch-alls: an OSError of the pipe's, a failure
+    of the ask's own), said ("the agent not asked (...)"): lab/STOP touched first, then every plan cut, exit 0, never a
+    traceback that stops nothing. No test had reached either catch-all."""
+    cuts = []
+    monkeypatch.setattr(client, "cut_running", lambda: cuts.append(paths.STOP.exists()))
+
+    def request(*a, **k):
+        raise error
+    monkeypatch.setattr(ctl, "request", request)
+    paths.PLAYER_LOG.write_text("12:00:01 player stopped\n", encoding="utf-8")
+    with agent_running():
+        assert cli.main(["stop-player"]) == 0 and cuts == [True] and paths.STOP.exists()
+        paths.STOP.unlink()
+        assert ctl.cmd_ctl(_ctl("stop", "--now")) == 0 and cuts == [True, True] and paths.STOP.exists()
+    out = capsys.readouterr().out
+    said = f"the agent not asked ({type(error).__name__}: {error})"
+    assert out.count(said) == 2, out
+    assert f"{said}: the hard stop done here: lab/STOP touched and every plan cut" in out
+
+
+def test_a_held_hunt_and_its_ends_stop_name_it_on_the_wire():
+    """`tour --loop`'s hunt and its end's stop carry the name it gives its hunt (`held`: letters, digits and dashes,
+    64 at most; agent.ctl._held's, a uuid's hex), the stop's command a Stop naming it, the hunt's a HuntAsk with it,
+    which the controller makes the Hunt with; anything else for it is a bad request. Two asks of one hunt are equal
+    whatever names they have (HuntAsk's `held` isn't compared). The log says which they are."""
+    name = "0123456789abcdef0123456789abcdef"
+    assert parse_request(_req("stop", {"held": name})) == (Stop(held=name), {"quit": False})
+    ask = parse_request(_req("hunt", {"minutes": 20, "held": name}))[0]
+    assert ask == HuntAsk(20.0) and ask.held == name and HuntAsk(20.0, held="x") == HuntAsk(20.0)
+    for value in ("", "a b", "x" * 65, 5, None, ["x"], "naïve"):
+        for verb in ("hunt", "stop"):
+            with pytest.raises(BadRequest, match="held must be"):
+                parse_request(_req(verb, {"held": value}))
+    posted = []
+    sup = SimpleNamespace(post=lambda cmd, timeout=None: posted.append(cmd) or Reply(True, "hunting"))
+    host.SupervisorController(sup, lambda: settings.DEFAULT, log=lambda line: None).post(ask)
+    assert posted == [Hunt(ask.policy(settings.DEFAULT), held=name)]
+    assert control._what(ask, {}) == "ctl hunt (`tour --loop`'s)"
+    assert control._what(Stop(held=name), {"quit": False}) == "ctl stop (`tour --loop`'s end)"
 
 
 @windows

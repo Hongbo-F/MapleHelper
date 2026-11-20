@@ -28,14 +28,23 @@ from . import marker
 OLD = re.compile(r"babysit\d*\.ps1|idle_sims\d*\.ps1|grind_loop\w*\.py|chain_loop\.sh|"
                  r"-m gamelab (?:--character \S+ )?(?:pet|recorder)\b")
 IMAGES = ("powershell.exe", "python.exe", "pythonw.exe")  # whose command lines are matched against OLD and `driving`
-# A gamelab command's words follow `-m gamelab` on its command line (`driving`). Those of a command that drives the game,
-# as gamelab.__main__._drives_game has them (the commands `_agent_refusal` refuses while the agent runs; this layer
-# doesn't import gamelab.__main__, and a test holds the two the same): a name of DRIVING, but `hunt look` and `hunt
-# shots` (a viewer, and offline) and `tour --loop` (the agent's hunt, asked of it), and one of READ with --read. Not
-# `player`: the key player is `foreign_stack`'s own check (its mutex), and an orphan's is adopted.
-GAMELAB = re.compile(r"(?:^|\s)-m\s*gamelab(?=\s|$)")
+# A gamelab command's words follow `-m gamelab` on its command line (`driving`), each word as Python is given it
+# (`argv`: the C runtime's rules, so `-m "gamelab"` and `"-m" "gamelab" "tour"`, as a launcher or a script that quotes
+# each argument writes them, are `-m gamelab tour`): the m word with the interpreter's own flags before it as Python
+# takes them (`-um`, `-Im`: `-u -m`), the module after it in the next word or in the same (`-mgamelab`), and the
+# package's __main__ by name (`gamelab.__main__`: the same command). Those of a command that drives the game, as
+# gamelab.__main__._drives_game has them (the commands `_agent_refusal` refuses while the agent runs; this layer doesn't
+# import gamelab.__main__, and a test holds the two the same, the spellings argparse takes among them: `--` before the
+# command's name, `--rea` for --read, `--loo` for --loop): a name of DRIVING, but `hunt look` and `hunt shots` (a
+# viewer, and offline) and `tour --loop` (the agent's hunt, asked of it), and one of READ with --read. Not `player`:
+# the key player is `foreign_stack`'s own check (its mutex), and an orphan's is adopted.
+M_WORD = re.compile(r"-[A-Za-z]*?m(.*)")  # (the module in the same word, if it's there: `-mgamelab`)
+PACKAGE = re.compile(r"gamelab(?:\.__main__)?")
 DRIVING = frozenset({"calibrate", "window", "snap", "act", "do", "lock", "combo", "hunt", "nav", "tour"})
 READ = frozenset({"keys", "stats"})
+# The shortest abbreviations of --read (`keys`, `stats`: --re is --record's too) and --loop (`tour`: --lo is
+# --low-hp's too) argparse takes for them
+READ_FROM, LOOP_FROM = "--rea", "--loo"
 PLAYER_STOP_S = 35.0  # s an orphan player is given to stop (its watchdog's join, 30 s, after a Lie Detector's recording)
 POLL_S = 0.2
 TH32CS_SNAPPROCESS = 0x2
@@ -127,16 +136,87 @@ def command_lines(images=IMAGES) -> list[tuple[int, str]]:
     return found
 
 
+def argv(line: str) -> list[str]:
+    """A command line's words as the Microsoft C runtime hands them to a program's main (python.exe's: what it runs
+    by): words between whitespace outside quotes, the quotes not kept (a quoted stretch may be a word's part), 2n
+    backslashes before a quote n backslashes and the quote a quote's, 2n+1 of them n and a quote kept, `""` inside
+    quotes a quote kept, any other backslash as it is; the first word, the program's name, up to the first whitespace
+    outside quotes, its quotes not kept and its backslashes as they are."""
+    i, n, name, quoted = 0, len(line), [], False
+    while i < n and (quoted or line[i] not in " \t"):
+        if line[i] == '"':
+            quoted = not quoted
+        else:
+            name.append(line[i])
+        i += 1
+    words = ["".join(name)]
+    while True:
+        while i < n and line[i] in " \t":
+            i += 1
+        if i >= n:
+            return words
+        word, quoted = [], False
+        while i < n:
+            slashes = 0
+            while i < n and line[i] == "\\":
+                slashes, i = slashes + 1, i + 1
+            if i < n and line[i] == '"':
+                word.append("\\" * (slashes // 2))
+                if slashes % 2:  # (an escaped quote: kept)
+                    word.append('"')
+                elif quoted and i + 1 < n and line[i + 1] == '"':  # ("" inside quotes: one kept, still quoted)
+                    word.append('"')
+                    i += 1
+                else:
+                    quoted = not quoted
+                i += 1
+                continue
+            word.append("\\" * slashes)
+            if i >= n or (not quoted and line[i] in " \t"):
+                break
+            word.append(line[i])
+            i += 1
+        words.append("".join(word))
+
+
+def _after_gamelab(words: list[str]) -> list[str] | None:
+    """The words after `-m gamelab` among a command line's (`argv`'s: M_WORD and PACKAGE, each a whole word), None if
+    there's none; a word with a space or a tab in it (a command line given whole to a shell: `powershell -Command
+    "python -m gamelab tour"`) looked into as a command line of its own, as `argv` splits it: one with neither isn't,
+    as `argv` gives it back whole, and each word it gives of one that has them is shorter, so the looking ends. Any
+    other whitespace splits no word (a newline in a `python -c` script, a PowerShell script's lines, a no-break space):
+    the review of S1T-agent found such a word looked into, given back whole and looked into again for ever
+    (RecursionError), which failed the agent's start (`foreign_stack`) for as long as any such process ran."""
+    for i, word in enumerate(words):
+        if (m := M_WORD.fullmatch(word)) is not None:
+            if m.group(1):  # (`-mgamelab`)
+                if PACKAGE.fullmatch(m.group(1)):
+                    return words[i + 1:]
+            elif i + 1 < len(words) and PACKAGE.fullmatch(words[i + 1]):
+                return words[i + 2:]
+        elif (" " in word or "\t" in word) and (inner := _after_gamelab(argv(word))) is not None:
+            return inner
+    return None
+
+
 def driving(line: str) -> str | None:
-    """The gamelab command a process's command line runs, by its words after `-m gamelab` (an option before the
-    command's name, --character and its id, passed over), if it drives the game (see GAMELAB): its name, with `hunt`'s
-    mode (`hunt kill`) or READ's --read (`keys --read`); None for any other (the agent, `run`; `ctl`; `tour --loop`; the
-    key player, perceive and the viewers, the agent's children; the offline tools), and for a line that runs none."""
-    m = GAMELAB.search(line)
-    if m is None:
+    """The gamelab command a process's command line runs, by its words (`argv`: as Python is given them, quoted or not)
+    after `-m gamelab` (or `-um gamelab`, `-mgamelab`, `-m gamelab.__main__`: `_after_gamelab`; an option before the
+    command's name, --character and its id, passed over, and a bare `--`, after which the command's name comes), if it
+    drives the game (see M_WORD): its name, with `hunt`'s mode (`hunt kill`) or READ's --read (`keys --read`, `keys
+    --rea`); None for any other (the agent, `run`; `ctl`; `tour --loop`, `tour --loo`; the key player, perceive and
+    the viewers, the agent's children; the offline tools), and for a line that runs none. The review of C31 found `-um
+    gamelab tour`, `-m gamelab.__main__ tour`, `-- tour` and `keys --rea` unseen: commands argparse runs as ones that
+    drive the game; the review of S1T-agent, `-m "gamelab" tour` and `"-m" "gamelab" "tour"`, which Python runs as
+    `-m gamelab tour`."""
+    words = _after_gamelab(argv(line))
+    if words is None:
         return None
-    words = [word.strip('"') for word in line[m.end():].split()]
+    words = [word.strip("\"'") for word in words]  # (what a shell's quoting left of a command given whole)
     while words and words[0].startswith("-"):  # (--character ID, or --character=ID: the command's name after it)
+        if words[0] == "--":  # (the options' end: the command's name next)
+            del words[0]
+            break
         del words[:1 if "=" in words[0] else 2]
     if not words:
         return None
@@ -145,8 +225,13 @@ def driving(line: str) -> str | None:
         mode = next((word for word in rest if word in ("look", "kill", "clear", "shots")), None)
         return None if mode in ("look", "shots") else f"hunt {mode}" if mode else name
     if name in READ:
-        return f"{name} --read" if "--read" in rest else None
-    return name if name in DRIVING and not (name == "tour" and "--loop" in rest) else None
+        return f"{name} --read" if _given(rest, "--read", READ_FROM) else None
+    return name if name in DRIVING and not (name == "tour" and _given(rest, "--loop", LOOP_FROM)) else None
+
+
+def _given(words: list[str], option: str, shortest: str) -> bool:
+    """Whether `option` is among `words`, itself or as argparse takes an abbreviation of it (`shortest` or longer)."""
+    return any(len(word) >= len(shortest) and option.startswith(word) for word in words)
 
 
 def orphan_player(previous: dict | None) -> dict | None:
@@ -172,7 +257,8 @@ def orphan_player(previous: dict | None) -> dict | None:
 
 def foreign_stack(previous: dict | None, *, player_running: Callable[[], bool] | None = None,
                   service_running: Callable[[], bool] | None = None,
-                  lines: Callable[[], list[tuple[int, str]]] | None = None) -> list[Found]:
+                  lines: Callable[[], list[tuple[int, str]]] | None = None,
+                  log: Callable[[str], None] = print) -> list[Found]:
     """What of the stack before the agent runs now (see the top), each with how to stop it: a key player started by
     hand (control.player.running; not the orphan of an agent that died, `orphan_player`, which is adopted), a perception
     service (localization.service.running), and by their command lines (`command_lines`) a dev command that drives the
@@ -181,7 +267,10 @@ def foreign_stack(previous: dict | None, *, player_running: Callable[[], bool] |
     yet, or between two of its starts: localization.service.ensure), shows in neither check before it, and an agent
     started beside it would have its own player play that command's plans beside the agent's. (No lab file says one
     runs since S1: lab/hunt.json, its claim, went, and behavior.guard.running_hunt answers a Pass's HUNTING hook alone,
-    which nothing sets.) The callables stand in for those (tests)."""
+    which nothing sets.) A command line `driving` fails on is said (`log`: the agent's, with its pid) and passed over:
+    one process's line never fails the whole check, nor the agent's start with it, which lets go of the keys a dead
+    agent's player left down after it (the review of S1T-agent: a line `driving` recursed on for ever did). The
+    callables stand in for those (tests)."""
     from ..control import player
     from ..localization import service
     found = []
@@ -197,7 +286,13 @@ def foreign_stack(previous: dict | None, *, player_running: Callable[[], bool] |
             kind = ("the babysitter" if "babysit" in what or "idle_sims" in what else
                     "a grind loop" if "loop" in what else "a pet feeder" if "pet" in what else "an old recorder")
             found.append(Found(pid, f"{kind} ({what})", "stop it first"))
-        elif (command := driving(line)) is not None:
+            continue
+        try:
+            command = driving(line)
+        except Exception as e:  # (said, and passed over: one line read wrong stops nothing of the check's)
+            log(f"agent: the command line of pid {pid} not read ({type(e).__name__}: {e}): passed over")
+            continue
+        if command is not None:
             found.append(Found(pid, f"a command that drives the game (-m gamelab {command})",
                                "end it (Ctrl+C in its console, or end its python in Task Manager)"))
     return found

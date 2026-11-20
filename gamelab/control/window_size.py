@@ -457,13 +457,17 @@ class SizeFix:
     (framecheck.hud_seen's score; it raises with no picture), looked at before each try: below HUD_SEEN the game isn't
     in play (its login or character screen, where Enter types into a field or picks), and no try is made, AGAIN_S to
     the next look; None: not looked at. `fixer`: where the hour's tries are counted (a WindowFixer, in memory); None:
-    the process's, FIXER (the agent's: its hunts' and her pet's tries together)."""
+    the process's, FIXER (the agent's: its hunts' and her pet's tries together). `stopped()`: why nothing more may be
+    sent for its hunt now (a hunt session's stop that has nothing more of the agent's own sent, a held or a hard stop:
+    agent.session.Stop.stopping, which agent.build.hunter_for sets; None, the default: never asked), asked before a
+    try's look at the game in play and through the try (refit's `stopped`): no try then, its why said."""
 
     def __init__(self, title: str, want: tuple[int, int] = GAME_VIEW, log: Callable[[str], None] = print,
                  spot: Callable[[], object] | None = None, in_play: Callable[[], float] | None = None,
-                 fixer: WindowFixer | None = None):
+                 fixer: WindowFixer | None = None, stopped: Callable[[], str | None] | None = None):
         self.title, self.want, self.log, self.spot, self.in_play = title, want, log, spot, in_play
         self.fixer = fixer if fixer is not None else FIXER
+        self.stopped = stopped
         self.tries = 0                   # tries since it went wrong (an Alt+Enter sent)
         self.unpressed = 0               # ... and those that sent none, the game brought forward
         self.gave_up: str | None = None  # why it waits for the user (said once)
@@ -513,14 +517,17 @@ class SizeFix:
             return self._give_up(f"no Alt+Enter could be sent in {UNPRESSED} tries")
         if client.alarm_up():
             return self._not_now("the Lie Detector alarm is up")
+        if self.stopped is not None and (why := self.stopped()) is not None:  # (before the look, which may bring the
+            return self._not_now(why)                                         # game forward for its picture)
         recent = self.fixer.recent(time.time())
         if len(recent) >= HOURLY:
             return self._give_up(f"Alt+Enter was tried {len(recent)} times in the last hour ({HOURLY} at most)")
         if self.in_play is not None and (why := self._not_in_play()) is not None:
             self._last = now  # (looked at again AGAIN_S on: not a picture down the pipe at every look)
             return self._not_now(why)
+        stops = {} if self.stopped is None else {"stopped": self.stopped}  # (none: refit asked as before)
         try:
-            out = refit(self.title, self.want, self.log, self.spot, on_try=self._tried)
+            out = refit(self.title, self.want, self.log, self.spot, on_try=self._tried, **stops)
         except RuntimeError as e:  # the game window gone meanwhile
             return self._not_now(str(e))
         if out.held:

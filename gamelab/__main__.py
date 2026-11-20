@@ -85,21 +85,30 @@ def _game_title() -> str:
     return her_setup()[0].game_window_title
 
 
-def _game_geometry(title: str, restore: bool = False):
+def _game_geometry(title: str, restore: bool = False, wait: bool = True, stopped=None):
     """The game window's geometry (screen.Geometry, from its client size). Minimized, its client area isn't the
     game's (GetClientRect gave 432x54 on 2026-10-24), so it's read once the window is back: with `restore` (the
     commands that bring the game to the front anyway: their first look did, before its size was read here) the
     window is restored and brought forward first (window.bring_to_front); without (`watch`, `hunt look`, which never
-    bring it forward), this waits until whoever is at the PC restores it (the agent's idle hunter fails its build
-    first, its hunter_for `fit`: the wait held the agent's loop). Otherwise it reads the window only. Not
-    restored while the agent's hard stop holds every input (client.HardStopped: a hunt's start, the agent's)."""
+    bring it forward), this waits until whoever is at the PC restores it; and with `wait` False too (the agent's idle
+    hunter: its parts', agent.host), it doesn't: the build fails at once, a wait on the game
+    (agent.supervisor.GameAway: the look and the failure one step, where its `fit`'s look before it left a game
+    minimized in between to hold the agent's loop here, the review of C28). Otherwise it reads the window only. Not
+    restored while the agent's hard stop holds every input (client.HardStopped: a hunt's start, the agent's), nor once
+    a hunt session's stop has nothing more sent (`stopped`, its start's: agent.build.refuse, StopAsked)."""
     hwnd = window.find_game(title)
     if window.minimized(hwnd):
         if restore:
             client.refuse_stopped()
+            if stopped is not None:  # (a held stop's too: the review of S1T-agent)
+                from .agent.build import refuse
+                refuse(stopped)
             window.bring_to_front(title, wait=FRONT_WAIT_S)
             if window.minimized(hwnd):
                 raise RuntimeError("the game is minimized and didn't come back: restore it, then run this again")
+        elif not wait:
+            from .agent.supervisor import GameAway
+            raise GameAway("the game is minimized")
         else:
             print("the game is minimized: waiting for it to be restored (nothing is read; Ctrl+C stops)", flush=True)
             while window.minimized(hwnd):
@@ -999,16 +1008,18 @@ def _annotate(scene, path) -> None:
     img.save(path)
 
 
-def _eyes(model, title: str, perception=None, restore: bool = True):
+def _eyes(model, title: str, perception=None, restore: bool = True, wait: bool = True, stopped=None):
     """A command's eyes on the game, with monster templates for that map (screenshots + the game's sprites), for its
     window at the size it is now (its calibration at that size), and the map's minimap picture (_minimap_picture): what
     it reads off the frames the perception service hands it (`perception`, its client: the whole frames too,
     Eyes.full_frames). They take no shots of their own (perception.eyes.NoScreen). `restore`: a minimized game is
-    brought back (the commands that act); else it's waited for. Says where the window is, at what DPI awareness, and
-    what minimap picture was loaded: what a run that went wrong is told by (2026-10-24 16:46:50)."""
+    brought back (the commands that act; not once `stopped`, a hunt session's start's, says its stop has nothing more
+    sent: _game_geometry); else it's waited for, or with `wait` False (the agent's idle hunter) not:
+    agent.supervisor.GameAway (_game_geometry). Says where the window is, at what DPI awareness, and what minimap
+    picture was loaded: what a run that went wrong is told by (2026-10-24 16:46:50)."""
     from .perception.eyes import Eyes
     from .perception.sprites import detector_for
-    geo = _game_geometry(title, restore=restore)
+    geo = _game_geometry(title, restore=restore, wait=wait, stopped=stopped)
     area = window.client_rect(window.find_game(title))
     print(f"the game's client: {area['width']}x{area['height']} at ({area['left']}, {area['top']}) (desktop px); "
           f"DPI awareness {window.dpi_awareness()}", flush=True)
@@ -1116,8 +1127,13 @@ class _MainParts:
     _PERCEPTION is still the list _perception keeps this command's clients in. The agent gets them from the top
     (`python -m gamelab run`): gamelab.agent never imports this module. `fixer`: where its hunters' SizeFix counts
     the hour's tries (a control.window_size.WindowFixer: the agent sets its FIXER); None, the dev commands': SizeFix's
-    own, the process's FIXER, in memory as the agent's."""
+    own, the process's FIXER, in memory as the agent's. `waits`: eyes that don't bring a minimized game back wait for
+    it (`hunt look`); the agent's (agent.host sets it False) don't: its idle build fails at once, a wait on the game
+    for its loop (agent.supervisor.GameAway: _game_geometry). `stopped` (`fit_start`'s, `eyes`'): a hunt session's
+    start's (agent.build.hunter_for), its stop's why nothing more is sent (a held or a hard stop); none given, a dev
+    command's call as it was."""
     fixer = None
+    waits = True
 
     def setup(self) -> tuple:
         return her_setup(remembered=False)
@@ -1131,11 +1147,15 @@ class _MainParts:
     def size_fix(self, title: str, perception):
         return _size_fix(title, perception, fixer=self.fixer)
 
-    def fit_start(self, title: str, fix) -> None:
-        _fit_start(title, fix)
+    def fit_start(self, title: str, fix, stopped=None) -> None:
+        if stopped is None:  # (the dev commands' call, as it was)
+            return _fit_start(title, fix)
+        _fit_start(title, fix, stopped=stopped)
 
-    def eyes(self, model, title: str, perception, restore: bool):
-        return _eyes(model, title, perception, restore=restore)
+    def eyes(self, model, title: str, perception, restore: bool, stopped=None):
+        if self.waits and stopped is None:  # (the dev commands' call, as it was)
+            return _eyes(model, title, perception, restore=restore)
+        return _eyes(model, title, perception, restore=restore, wait=self.waits, stopped=stopped)
 
     def calibrated(self, size: tuple[int, int]) -> bool:
         """(the agent's care features: agent.care.install's `calibrated`) _calibrated, looked up as it's called."""
@@ -1190,19 +1210,27 @@ def _size_fix(title: str, perception, fixer=None):
                    fixer=fixer)
 
 
-def _fit_start(title: str, fix) -> None:
+def _fit_start(title: str, fix, stopped=None) -> None:
     """A command that acts, at its start: a client of a size the eyes have no calibration for (full screen at
     3840x2160, say) is set right with Alt+Enter twice at once (`fix`, without its STEADY_S wait), and waited for while
     it isn't (said once; the fix's second try AGAIN_S later, then it's the user's), START_WAIT_S at most: then it ends
     (RuntimeError), as it ended at once with "not calibrated at 3840x2160 yet" before. The Lie Detector alarm stops
-    it, as at any such command's start, and so does the agent's hard stop (client.HardStopped: a hunt's start)."""
+    it, as at any such command's start, and so does the agent's hard stop (client.HardStopped: a hunt's start), and a
+    hunt session's stop that has nothing more sent (`stopped`, its start's: a held stop too, agent.build.refuse,
+    StopAsked; the fix's tries ask it themselves, control.window_size.SizeFix's `stopped`)."""
     from .perception.framecheck import size_problem
     from .screen import NATIVE
     said, start = None, time.monotonic()
+    held = {} if stopped is None else {"stopped": stopped}  # (none: the dev commands' look, as it was)
+    if stopped is not None:
+        from .agent.build import refuse
     while True:
         client.check_alarm()
         client.refuse_stopped()
-        geo = _game_geometry(title, restore=True)  # (a minimized game brought back first, as its first look did)
+        if stopped is not None:
+            refuse(stopped)
+        # (a minimized game brought back first, as its first look did)
+        geo = _game_geometry(title, restore=True, **held)
         if _calibrated(geo.client):
             if said is not None:
                 _log(f"the game's client is {geo.client[0]}x{geo.client[1]}: going on")
@@ -1754,10 +1782,15 @@ def _tour_loop(args) -> int:
     and its exit code is `tour --loop`'s as before (agent.supervisor.hunt_exit: 0 its time up, 3 after a Lie Detector
     that ended it, a stop's own code), its own session followed (by the number the agent's reply gave it: one whose
     stack is still being built past the reply's time too). Its hunt is this command's, as when it hunted in its own
-    process: Ctrl+C, its console's close, Ctrl+Break, a logoff or shutdown end it (`ctl stop`: she parks; a hunt still
-    waiting for the game withdrawn), but a kill asks nothing: the agent's hunt runs on to its minutes, until `ctl
-    stop` or `stop-player` ends it. A character named (--character, GAMELAB_CHARACTER) that the agent doesn't play
-    asks nothing (2): its keys, attack and physics are the one it plays. With no agent running nothing is hunted: said,
+    process: Ctrl+C, its console's close or Ctrl+Break end it (agent.ctl's held stop, which names it: she stays where
+    she is, no park of the agent's own, as nobody can tell whether whoever ended it plays her: a park wanted, the
+    guard's, which it makes only once nobody does, unless it's off or on alert only; a hunt not started yet withdrawn,
+    one whose stack is still being built cut short or never built, or never started if it reaches the agent after the
+    stop); a kill ends nothing: the agent's hunt runs on to its minutes, until `ctl stop` or `stop-player` ends it; a
+    logoff or a shutdown (no console handler is called for them in a process with user32 loaded, as this one) ends the
+    agent, and its hunt, with the session. Its control pipe gone while the agent runs isn't the hunt's end: said, with
+    the stops that still work. A character named (--character, GAMELAB_CHARACTER) that the agent doesn't play asks
+    nothing (2): its keys, attack and physics are the one it plays. With no agent running nothing is hunted: said,
     TOUR_LOOP_NO_AGENT (4 is a safety stop's, and `ctl`'s with no agent), and so with one that ends by its asks
     (agent.ctl.REFUSED, the same 2)."""
     from . import character
@@ -3117,9 +3150,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--loop", action="store_true",
                    help="the hunt loop instead of the sweep's stops (gamelab/docs/hunt-modes.md), the agent's: `ctl "
                         "hunt --wait` with the flags given (none given: lab/settings.toml's [hunt], but --minutes), "
-                        "its hunt ended with this command (Ctrl+C or its console closed: `ctl stop`, she parks; a kill "
-                        "ends nothing: `ctl stop` does); the agent must run (`python -m gamelab run`), as the one "
-                        "--character names")
+                        "its hunt ended with this command (Ctrl+C or its console closed: she stays where she is, the "
+                        "park left to the guard, which makes it once nobody plays her, unless it's off or on alert "
+                        "only; a kill ends nothing: `ctl stop` does); the agent must run (`python -m gamelab run`), as "
+                        "the one --character names")
     s.add_argument("--minutes", type=float, default=TOUR_LOOP_MINUTES,
                    help=f"with --loop: how long to hunt, wall clock, then she parks (default {TOUR_LOOP_MINUTES:g})")
     # Grinding is the default since 2026-10-27 (the user: "Yes make that the default"; live it made 318-408 EXP a

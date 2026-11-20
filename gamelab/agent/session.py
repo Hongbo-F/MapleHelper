@@ -20,9 +20,10 @@ EXPIRE_PASS_S (behavior.ledger). The simulator's loop_tree_lie_detector_age_out 
 
 Its stop is in memory (Stop: in place of lab/stop_hunt.json and the grind loops' STOP file): the hunter reads it as its
 `stop_asked`, StopAsked at its next look; asked `now` (a hard stop), it ends the session with no park and no resume, and
-the session's `cancel` ends a retreat or park of its driver's at her next look. With the game minimized or behind she
-stands still as before (Senses.regain); with no game window at all for GAME_GONE_S the session is over (GameWatch,
-GameGone: no park, after a relaunch she's at login or in town, and a hunt standing still would go on there).
+the session's `cancel` ends a retreat or park of its driver's at her next look (so does a held stop's, which asks no
+park). With the game minimized or behind she stands still as before (Senses.regain); with no game window at all for
+GAME_GONE_S the session is over (GameWatch, GameGone: no park, after a relaunch she's at login or in town, and a hunt
+standing still would go on there).
 """
 
 import enum
@@ -216,7 +217,14 @@ class Stop:
     any thread (`ctl stop`), `asked()` (the session's hunter's stop_asked: StopAsked at its next look), `clear()`; when
     it was asked (`at`, the clock's wall time) and by whom (`by`); None until it is. `ask(by, now=True)`: a hard stop
     (`ctl stop --now`), every input stopped: the session over with no park and no resume (Supervisor.run_session), and
-    `cancel` set (the session's: her retreat or park running ends at her next look); `now` says so, False until then."""
+    `cancel` set (the session's: her retreat or park running ends at her next look); `now` says so, False until then.
+    `ask(by, park=False)`: the stop of the command that held the hunt, ended (`tour --loop`'s: Supervisor's held stop):
+    the hunt ends with no park of the agent's own, a park wanted, the guard's (Supervisor._segment: StopAsked's
+    `held`); `parks` says whether its end parks her, False from the first stop that asks none, whatever's asked after
+    it (where the agent can't tell whether someone plays her it sends nothing of its own); `cancel` set too, so a
+    retreat or park of the session's, under way or begun after it, ends at her next look or never starts (the review
+    of S1T-agent: one asked as her time up's park was about to begin, still HUNTING, let that park run whole).
+    `stopping()`: why nothing more of the agent's own is sent for the hunt, once either is asked."""
 
     def __init__(self, clock=time, cancel: Cancel | None = None):
         self._clock, self._cancel = clock, cancel
@@ -224,22 +232,36 @@ class Stop:
         self.at: float | None = None
         self.by: str | None = None
         self.now = False
+        self.parks = True
 
-    def ask(self, by: str = "ctl stop", now: bool = False) -> None:
+    def ask(self, by: str = "ctl stop", now: bool = False, park: bool = True) -> None:
         self.at, self.by = self._clock.time(), by
+        self.parks = self.parks and park  # (before it shows as asked: whoever sees it asked sees whether it parks)
         if now:  # (before the stop shows as asked: whoever sees it asked sees it's now)
             self.now = True
-            if self._cancel is not None:
-                self._cancel.set()
+        if (now or not park) and self._cancel is not None:
+            self._cancel.set()
         self._event.set()
 
     def asked(self) -> bool:
         return self._event.is_set()
 
+    def stopping(self) -> str | None:
+        """Why nothing more of the agent's own is sent for the hunt now, in words (None: it may go on): a hard stop
+        asked (`now`), or a stop that asks no park (`parks` False: the held stop, `tour --loop`'s end); never a plain
+        `ctl stop`, whose park at the hunt's end is the agent's own, asked. Its stack's build asks it as it goes
+        (agent.build.hunter_for's `stopped`: its start's next step, plan or look isn't taken once it says why), and the
+        Supervisor builds none and starts no segment once it does (Supervisor.run_session)."""
+        if self.now:
+            return f"stopped now ({self.by})"
+        if self.asked() and not self.parks:
+            return f"stopped ({self.by}): nothing more of the agent's own sent for it"
+        return None
+
     def clear(self) -> None:
         self._event.clear()
         self.at = self.by = None
-        self.now = False
+        self.now, self.parks = False, True
 
 
 @dataclass
@@ -285,8 +307,9 @@ class HuntSession:
         self.rng, self.telemetry, self.freeze = rng, telemetry, freeze
         self.hunter = self.nav = self.tour = None
         self.patrol = None  # the grind's loop and belief (behavior.patrol.Patrol), carried from segment to segment
-        # Set from any thread (a hard stop: Stop.ask(now=True)), her retreat or park its driver runs (Supervisor:
-        # the Lie Detector's, a stop's, the time-up park) ends at her next look (behavior.retreat.retreat_to_safety)
+        # Set from any thread (a hard stop: Stop.ask(now=True); a held stop: Stop.ask(park=False)), her retreat or park
+        # its driver runs (Supervisor: the Lie Detector's, a stop's, the time-up park) ends at her next look, or never
+        # starts (behavior.retreat.retreat_to_safety)
         self.cancel = Cancel()
         self.stop = Stop(clock, self.cancel)
         self.game = GameWatch(clock)  # the game window gone while she hunts (GameGone), on its hunter from its start

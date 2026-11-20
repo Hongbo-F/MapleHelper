@@ -395,7 +395,7 @@ class Agent:
             return 1
         normal_priority(self.log)
         previous = marker.read()
-        found = oldstack.foreign_stack(previous)
+        found = oldstack.foreign_stack(previous, log=self.log)
         if found:
             said = "; ".join(f"{f.what}" + (f" (pid {f.pid})" if f.pid else "") + f": {f.how}" for f in found)
             self.log(f"agent: the stack before it runs, so it doesn't start: {said}")

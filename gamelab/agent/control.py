@@ -8,10 +8,13 @@ agent.states.Reply's). Its verbs (VERBS, owner question 45) are high-level alone
 process that isn't elevated can't steer the elevated one's input around UIPI with anything finer. Each verb's args,
 and the command it becomes (agent.supervisor's):
 - hunt: `tour --loop`'s policy flags (HUNT_ARGS: minutes over 0 and 1440 at most, map, camp, attack, low_hp,
-  potion_hp, seed, ways, ground_tie, kinds, no_resume; each absent, lab/settings.toml's [hunt] or the hunt's own):
-  HuntAsk, which the controller makes a Hunt (agent.host);
-- stop: `now` and `quit`, true or false (false by default): Stop(now), `now` the hard stop (`ctl stop --now`,
-  `stop-player`); `quit`, kept here, the agent's end once it's answered (`ctl stop --quit`);
+  potion_hp, seed, ways, ground_tie, kinds, no_resume; each absent, lab/settings.toml's [hunt] or the hunt's own),
+  and `held`, the name a command that holds the hunt gives it (`tour --loop`'s: agent.ctl._held; HELD, letters,
+  digits and dashes, 64 at most): HuntAsk, which the controller makes a Hunt (agent.host);
+- stop: `now` and `quit`, true or false (false by default), and `held`: Stop(now, held), `now` the hard stop (`ctl
+  stop --now`, `stop-player`); `quit`, kept here, the agent's end once it's answered (`ctl stop --quit`); `held` the
+  stop of that command's end, which ends the hunt so named alone (agent.supervisor's held stop: no park of the agent's
+  own, and a hunt that comes after it never starts);
 - park, status: nothing: Park(), Status();
 - guard: `mode` (off, alert or on), or nothing to say it: Guard(mode);
 - resume: `map`, or nothing: Resume(map).
@@ -28,7 +31,8 @@ the agent runs instead (gamelab.__main__._drives_game: owner question 46), and t
   (`agent-ctl-<n>`): its request read within READ_S (a client that sends nothing by then is dropped), `post(cmd,
   flags)` asked (agent.main.Agent._post), its reply sent. MAX_CONNECTIONS are answered at once: a request past them is
   told it's busy, but the hard stop (`ctl stop --now`, `stop-player`), which is taken whatever else waits (owner
-  question 73: it stays available while the agent runs; eight `ctl stop`s waiting for their parks don't turn it away).
+  question 73: it stays available while the agent runs; eight `ctl stop`s waiting for their parks don't turn it away),
+  and so is `tour --loop`'s end's held stop, asked once with its reply not waited for (`_taken_busy`).
   A client gone before its reply doesn't take its command back: a stop or a park stands. Each request is logged with
   the caller's pid and image ("ctl: ctl stop from pid 1234 (python.exe): ...").
 
@@ -39,11 +43,12 @@ It imports nothing of the stack at its top (agent.states' Reply, winsec, gamelab
 import itertools
 import json
 import math
+import re
 import sys
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from multiprocessing import connection
 
 from .. import settings, winsec
@@ -66,6 +71,7 @@ REPLY_S = 70.0
 STATUS_S = 10.0
 MAX_MINUTES = 1440.0     # a hunt's minutes at most (a day)
 MAX_KINDS, MAX_KIND = 32, 40  # monster kinds a hunt is given at most, and a kind's characters
+HELD = re.compile(r"[0-9A-Za-z-]{1,64}")  # a held hunt's name (`held`: agent.ctl._held's, a uuid's hex)
 BUSY = "busy: {n} requests are being answered; ask again"
 GONE = (OSError, EOFError)  # what a connection whose other end went raises
 
@@ -85,7 +91,9 @@ class HuntAsk:
     Lie Detector wait, its shortest segment, its attack and low HP), these over it. None: the setting's (`minutes`:
     [hunt] minutes, its 0 until stopped; `map`: the agent's) or the hunt's own (`seed`: random, `ways` and
     `ground_tie`: the route's and the hunt's defaults, `kinds`: the tour's, `potion_hp`: 0.45); `camp` a Hunt in place
-    of a Grind (the policy's `grind` off), `no_resume` no resume after a Lie Detector."""
+    of a Grind (the policy's `grind` off), `no_resume` no resume after a Lie Detector. `held`: the hunt's name, given by
+    the command that holds it (`tour --loop`), for its end's stop (None: none; not the policy's, nor compared: two asks
+    of the same hunt are equal)."""
     minutes: float | None = None
     map: int | None = None
     camp: bool = False
@@ -97,6 +105,7 @@ class HuntAsk:
     ground_tie: float | None = None
     kinds: tuple[str, ...] | None = None
     no_resume: bool = False
+    held: str | None = field(default=None, compare=False)
 
     def policy(self, features):
         """The session's policy (agent.session.HuntPolicy) by `features` (gamelab.settings.Features)."""
@@ -149,6 +158,12 @@ def _kinds(name: str, value) -> tuple[str, ...]:
     return tuple(value)
 
 
+def _held(name: str, value) -> str:
+    if not isinstance(value, str) or HELD.fullmatch(value) is None:
+        raise BadRequest(f"{name} must be 1 to 64 letters, digits or dashes, not {_shown(value)}")
+    return value
+
+
 def _shown(value) -> str:
     text = json.dumps(value)
     return text if len(text) <= 40 else text[:37] + "..."
@@ -167,10 +182,11 @@ HUNT_ARGS = {
     "ground_tie": lambda n, v: _number(n, v, 0.0, 1.0),
     "kinds": _kinds,
     "no_resume": _flag,
+    "held": _held,
 }
 ARGS = {
     "hunt": HUNT_ARGS,
-    "stop": {"now": _flag, "quit": _flag},
+    "stop": {"now": _flag, "quit": _flag, "held": _held},
     "park": {},
     "guard": {"mode": lambda n, v: _one_of(n, v, settings.GUARD_MODES)},
     "status": {},
@@ -220,7 +236,7 @@ def parse_request(data: bytes) -> tuple[object, dict]:
     if verb == "hunt":
         return HuntAsk(**got), {}
     if verb == "stop":
-        return Stop(now=got.get("now", False)), {"quit": got.get("quit", False)}
+        return Stop(now=got.get("now", False), held=got.get("held")), {"quit": got.get("quit", False)}
     if verb == "park":
         return Park(), {}
     if verb == "guard":
@@ -350,7 +366,7 @@ class ControlServer:
 
     def _hand(self, handle: int) -> None:
         """A connection to a thread of its own (`_one`), told whether it's past MAX_CONNECTIONS answered at once
-        (`over`: its request read all the same, and answered busy unless it's the hard stop)."""
+        (`over`: its request read all the same, and answered busy unless it's the hard stop or a held stop)."""
         conn = connection.PipeConnection(handle)
         with self._lock:
             self._busy += 1
@@ -383,7 +399,8 @@ class ControlServer:
     def _one(self, conn, over: bool = False) -> None:
         """One connection (its own thread): its request read within `read_s` (none: dropped), parsed (a bad request
         answered so), posted and its reply sent; `over` (past MAX_CONNECTIONS answered at once), answered busy unless
-        it's the hard stop. A client gone before its reply doesn't take its command back."""
+        it's the hard stop or a held stop (`_taken_busy`). A client gone before its reply doesn't take its command
+        back."""
         who, what = self._who(conn), "a request"
         try:
             if not conn.poll(self.read_s):
@@ -404,7 +421,7 @@ class ControlServer:
                 self._send(conn, Reply(False, f"bad request: {e}"), "a bad request's reply")
                 return
             what = _what(cmd, flags)
-            if over and not getattr(cmd, "now", False):
+            if over and not _taken_busy(cmd):
                 self.log(f"ctl: {what} from {who} turned away: {self.most} being answered")
                 self._send(conn, Reply(False, BUSY.format(n=self.most)), "its busy reply")
                 return
@@ -444,12 +461,23 @@ class ControlServer:
         return f"pid {pid} ({_image(pid)})" if pid is not None else "a process Windows won't name"
 
 
+def _taken_busy(cmd) -> bool:
+    """Whether `cmd` is taken past MAX_CONNECTIONS answered at once, never told it's busy: the hard stop (`now`: owner
+    question 73), and a held stop (agent.supervisor.Stop's `held`: `tour --loop`'s end, asked once with its reply not
+    waited for, agent.ctl._stop_held, so one turned away was said to be asked while the hunt it names hunted on after
+    the command, and a hunt of it come later started: the review of S1T-agent). Not a held hunt (a HuntAsk's `held`)."""
+    from .supervisor import Stop  # (the agent's process: loaded there already)
+    return bool(getattr(cmd, "now", False)) or (isinstance(cmd, Stop) and cmd.held is not None)
+
+
 def _what(cmd, flags: dict) -> str:
-    """A command in words, for the log: `ctl <verb> [--now] [--quit]`."""
+    """A command in words, for the log: `ctl <verb> [--now] [--quit]`, and a held hunt's or its end's stop said so."""
     name = {"HuntAsk": "hunt"}.get(type(cmd).__name__, type(cmd).__name__.lower())
     words = [f"ctl {name}"]
     if getattr(cmd, "now", False):
         words.append("--now")
     if flags.get("quit"):
         words.append("--quit")
+    if getattr(cmd, "held", None):
+        words.append("(`tour --loop`'s" + (" end)" if name == "stop" else ")"))
     return " ".join(words)

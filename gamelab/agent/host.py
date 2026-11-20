@@ -13,9 +13,11 @@ sends every plan, behind an interface that keeps the process's code (agent.main,
   which its clients' pipe must be: ServiceClient's server_pid).
 - `SupervisorController` and `build_controller`: the live one, a Supervisor (agent.supervisor) on LivePorts for the game
   window's title, agent=True, with her idle hunter's `build` (agent.build.hunter_for, sending keys but not hunting, a
-  minimized game neither brought back nor waited for: `unminimized`), its sessions' (agent.session.HuntSession on
-  agent.build.hunt_stack), each activity's own telemetry file, the crash marker as the process read it before writing
-  its own (`previous`), and the care features (agent.care.install: one Vitals, the guard, her pet). Every hunter it
+  minimized game neither brought back nor waited for: `unminimized` and its eyes' own look, the parts' `waits` False,
+  a wait on the game, Supervisor.GameAway), its sessions' (agent.session.HuntSession on agent.build.hunt_stack, its
+  start asking the session's stop as it goes: agent.session.Stop.stopping, a held or a hard stop sending nothing
+  more), each activity's own telemetry file, the crash marker as the process read it before writing its own
+  (`previous`), and the care features (agent.care.install: one Vitals, the guard, her pet). Every hunter it
   builds reaches the agent's perceive alone: its client starts no perceive (`ensure` None: one started by WMI would be
   outside the agent's Jobs) and checks the pipe's server is the Keeper's perceive before it unpickles a thing
   (`server_pid`). The parts are gamelab.__main__'s (_MainParts, handed in from the top: this layer never imports
@@ -124,10 +126,11 @@ class SupervisorController:
 
     def _command(self, cmd):
         """`cmd` as the Supervisor takes it: agent.control's HuntAsk (`ctl hunt`'s flags) a Hunt by lab/settings.toml's
-        [hunt] as the agent reads it now (`settings`, `run --guard` aside); any other as it is."""
+        [hunt] as the agent reads it now (`settings`, `run --guard` aside), named as its command held it (`held`:
+        `tour --loop`'s); any other as it is."""
         from .control import HuntAsk
         from .supervisor import Hunt
-        return Hunt(cmd.policy(self.settings())) if isinstance(cmd, HuntAsk) else cmd
+        return Hunt(cmd.policy(self.settings()), held=cmd.held) if isinstance(cmd, HuntAsk) else cmd
 
     def hard_stop(self, by: str) -> None:
         from .supervisor import HardStop
@@ -183,6 +186,7 @@ def build_controller(port: AgentPort, settings: Callable, args, parts, *, previo
     from .supervisor import Hunt, Supervisor, telemetry_activity
     title = parts.setup()[0].game_window_title
     parts.fixer = window_size.FIXER
+    parts.waits = False  # (her eyes never wait for a minimized game on the loop's thread: GameAway, as `unminimized`)
     perception_kw = {"ensure": None, "server_pid": lambda: port.pid("perceive")}
     fit = unminimized(title)  # (her idle build's: a minimized game fails it, never waited for on the loop's thread)
     ports = LivePorts(title, log=log)
@@ -195,8 +199,10 @@ def build_controller(port: AgentPort, settings: Callable, args, parts, *, previo
                           perception_kw=perception_kw)
 
     def session_for(policy) -> HuntSession:
-        return HuntSession(policy, lambda p: hunt_stack(p, parts, log, perception_kw=perception_kw), log=log,
-                           telemetry=record)
+        def stack(p):  # (its start sends nothing once its stop has nothing more sent: a held or a hard stop)
+            return hunt_stack(p, parts, log, perception_kw=perception_kw, stopped=session.stop.stopping)
+        session = HuntSession(policy, stack, log=log, telemetry=record)
+        return session
 
     supervisor = Supervisor(ports, settings, agent=True, log=log, build=idle, session_for=session_for,
                             map_id=getattr(args, "map", None) or None, telemetry=record,
@@ -209,16 +215,19 @@ def build_controller(port: AgentPort, settings: Callable, args, parts, *, previo
 
 def unminimized(title: str) -> Callable:
     """Her idle hunter's `fit` (agent.build.hunter_for's, right before her eyes are made, its perception client made):
-    the game minimized is an error, so the build fails and is tried again BUILD_AGAIN_S later (Supervisor._idle_hunter).
-    Its eyes (`restore` False: never brought back) waited for the person to restore it on the controller's thread: a
-    game minimized after the loop's look at it (Supervisor._why_waiting) and before them held the loop until then: no
-    tick, no alarm read, none of the commands the loop answers answered (a hard stop still shut the gate and cut every
-    plan, from the pipe's thread). The review of C28."""
+    the game minimized fails the build (Supervisor.GameAway), a wait on the game, not a failure: it's tried again at
+    the next tick that finds the game there, with no back-off (Supervisor._idle_hunter). Its eyes (`restore` False:
+    never brought back) waited for the person to restore it on the controller's thread: a game minimized after the
+    loop's look at it (Supervisor._why_waiting) and before them held the loop until then: no tick, no alarm read, none
+    of the commands the loop answers answered (a hard stop still shut the gate and cut every plan, from the pipe's
+    thread). The review of C28. An early exit: the eyes' own look raises the same for a game minimized after this one
+    (the parts' `waits` False, as build_controller sets them: gamelab.__main__._game_geometry), never waiting."""
     from .. import window
+    from .supervisor import GameAway
 
     def fit(perception) -> None:
         if window.minimized(window.find_game(title)):
-            raise RuntimeError("the game is minimized")
+            raise GameAway("the game is minimized")
     return fit
 
 

@@ -30,11 +30,13 @@ gamelab.settings for the agent's next start. With its mutex held but its control
 that failed), 1, NOT_SERVED said, but `ctl stop --now`, which does the hard stop here as `stop-player` does
 (`stop_here`: lab/STOP, a stop by hand for the agent's Keeper, then every plan cut).
 
-`request(verb, args, timeout)`: one request over the pipe and its reply (None: none in time, or no connection that
-takes the wire; NoAgent: no pipe to reach); `status_now`, `hard_stop` and `stop_here` are what `run` (agent.main,
-agent.elevate) and `stop-player` (gamelab.__main__) ask of it, and `hunt_held` is `tour --loop`'s: `ctl hunt --wait`
-whose hunt ends with the command (Ctrl+C, its console's close, Ctrl+Break: `ctl stop`, she parks; a kill ends nothing:
-the hunt runs to its minutes, or till `ctl stop`), none asked for a character the agent doesn't play.
+`request(verb, args, timeout)`: one request over the pipe and its reply (None: none in time, its connection, its send
+and its reply each by the same deadline, or no connection that takes the wire; NoAgent: no pipe to reach);
+`status_now`, `hard_stop` and `stop_here` are what `run` (agent.main, agent.elevate) and `stop-player`
+(gamelab.__main__) ask of it, and `hunt_held` is `tour --loop`'s: `ctl hunt --wait` whose hunt ends with the command
+(Ctrl+C, its console's close, Ctrl+Break: the held stop, which names its hunt alone: she stays where she is, no park of
+the agent's own, a park wanted, the guard's to make, unless it's off or on alert only; a kill ends nothing: the hunt
+runs to its minutes, or till `ctl stop`), none asked for a character the agent doesn't play.
 """
 
 import contextlib
@@ -43,6 +45,7 @@ import signal
 import sys
 import threading
 import time
+import uuid
 from collections.abc import Callable
 from multiprocessing import connection
 
@@ -60,11 +63,21 @@ INTERRUPTED = 130       # the exit code after Ctrl+C (`ctl hunt --wait` no longe
                         # stopped)
 HARD_STOP_ASK_S = 2.0   # s `ctl stop --now` waits for the agent's answer, then does the hard stop here (`stop_here`),
                         # as `stop-player` waits (gamelab.__main__.STOP_PLAYER_ASK_S)
-HELD_STOP_S = 2.0       # s `tour --loop` ending before its hunt gives its `ctl stop` to reach the agent (Windows ends a
+HELD_STOP_S = 2.0       # s `tour --loop` ending before its hunt gives its held stop to reach the agent (Windows ends a
                         # process 5 s into its console's close)
+# What `tour --loop` says of its held stop, asked (`_stop_held`), by what's known as it's sent: the hunt running (its
+# stack built or being built, its park at its end, the agent's park after its failure), no park of the agent's own and
+# the park left to the guard by its mode, which is the agent's to say (`run --guard` may be over lab/settings.toml's: off
+# or on alert only, nothing parks her); not started yet (in the agent's queue, waiting for the game, or not come),
+# withdrawn, no park wanted for it (Supervisor._held_posted)
+HELD_ASKED = ("`ctl stop` asked: the hunt ends with `tour --loop`, where she is (running: no park of the agent's own, "
+              "a park wanted, the guard's to make, unless it's off or on alert only; not started yet: withdrawn, "
+              "nothing wanted; `ctl status` says how it came out)")
 CTRL_C_EVENT, CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT = 0, 1, 2, 5, 6
+# (`console_ends`' events, in words; Windows calls no handler for a logoff or a shutdown in a process that has user32
+# loaded, as gamelab's have, ending it with the session: theirs are words alone)
 CONSOLE_ENDS = {CTRL_BREAK_EVENT: "Ctrl+Break", CTRL_CLOSE_EVENT: "its console closed", CTRL_LOGOFF_EVENT: "a logoff",
-                CTRL_SHUTDOWN_EVENT: "a shutdown"}  # (`console_ends`' events, in words)
+                CTRL_SHUTDOWN_EVENT: "a shutdown"}
 WAIT_POLL_S = 2.0       # s between `ctl hunt --wait`'s looks at the agent
 UP_POLL_S = 2.0         # s a look at whether the agent is up waits for its answer (agent.elevate.wait_until_up's)
 PERCEIVE_WAIT_S = 10.0  # s `ctl check` waits for perceive's welcome, and for a state of its
@@ -104,13 +117,34 @@ def _open(address: str, deadline: float):
     return connection.PipeConnection(handle)
 
 
+def _send(conn, data: bytes, deadline: float) -> bool:
+    """`data` written on `conn` (`_open`'s) as one message by `deadline`: whether it was. Past it, its write cancelled
+    and waited for to be over (what was taken of it, if anything, stands). multiprocessing's own send_bytes waits for
+    ever for a pipe that holds the write: one with no buffer that never reads (another program's at the agent's
+    name: the agent's own instances take a request whole, MAX_REQUEST bytes into BUFSIZE), which kept `stop-player`
+    and `ctl stop --now` from their fallback for as long as it held it (the review of S1S-agent)."""
+    ov, err = _winapi.WriteFile(conn.fileno(), data, overlapped=True)
+    try:
+        if err == _winapi.ERROR_IO_PENDING:
+            left_ms = max(0, int((deadline - time.monotonic()) * 1000))
+            if _winapi.WaitForMultipleObjects([ov.event], False, left_ms) != _winapi.WAIT_OBJECT_0:
+                ov.cancel()
+    except BaseException:  # (Ctrl+C in the wait: the write cancelled before it goes on)
+        ov.cancel()
+        raise
+    finally:
+        written, err = ov.GetOverlappedResult(True)
+    return err == 0 and written == len(data)
+
+
 def request(verb: str, args: dict | None = None, timeout: float = control.REPLY_S, *, address: str | None = None,
             wait: bool = True, seen: Callable[[object], None] | None = None) -> Reply | None:
     """`verb` with `args` asked of the agent over its control pipe (`address`; None: winsec.AGENT_PIPE as it is now),
-    its reply waited for `timeout` s at most (the connection's making counted): None if none came (the agent hung or
-    slow, busy all along, or the connection broken: what was asked stands if it took it). `wait` False: sent and not
-    waited for (a reply saying so). NoAgent: no pipe to reach. `seen(conn)`: the connection, once made (`ctl check`
-    reads its pipe's security there)."""
+    its reply waited for `timeout` s at most, the connection's making and the request's send counted (`_open`,
+    `_send`: each by the same deadline): None if none came (the agent hung or slow, busy all along, a pipe that took
+    no request in that time, or the connection broken: what was asked stands if it took it). `wait` False: sent and
+    not waited for (a reply saying so). NoAgent: no pipe to reach. `seen(conn)`: the connection, once made (`ctl
+    check` reads its pipe's security there)."""
     deadline = time.monotonic() + timeout
     conn = _open(address or winsec.AGENT_PIPE, deadline)
     if conn is None:
@@ -118,7 +152,8 @@ def request(verb: str, args: dict | None = None, timeout: float = control.REPLY_
     try:
         if seen is not None:
             seen(conn)
-        conn.send_bytes(control.encode_request(verb, args))
+        if not _send(conn, control.encode_request(verb, args), deadline):
+            return None
         if not wait:
             return Reply(True, f"asked: `ctl {verb}` (its reply not waited for)")
         if not conn.poll(max(0.0, deadline - time.monotonic())):
@@ -144,10 +179,10 @@ def status_now(timeout: float = control.STATUS_S) -> dict | None:
 
 
 def hard_stop(timeout: float) -> Reply | None:
-    """`ctl stop --now` asked of the agent (`stop-player`'s, while it runs), its reply waited for `timeout` s: None if
-    none came, whatever kept it (no pipe to reach, the agent silent, a pipe that failed or isn't the agent's, an ask
-    that raised: said), so the caller stops the player itself (`stop_here`), as it does for a reply that says it
-    wasn't done: it never raises but to Ctrl+C."""
+    """`ctl stop --now` asked of the agent (`stop-player`'s, while it runs), its reply waited for `timeout` s, its
+    connection and send too (`request`): None if none came, whatever kept it (no pipe to reach, the agent silent, a
+    pipe that failed, isn't the agent's or takes no request, an ask that raised: said), so the caller stops the
+    player itself (`stop_here`), as it does for a reply that says it wasn't done: it never raises but to Ctrl+C."""
     try:
         return request("stop", {"now": True}, timeout)
     except NoAgent:
@@ -158,11 +193,11 @@ def hard_stop(timeout: float) -> Reply | None:
 
 
 def stop_here() -> None:
-    """The hard stop done here, with no word from the agent that it did it (its control pipe silent or not served, or
-    its reply that it wasn't done: `stop-player`'s, and `ctl stop --now`'s with the pipe not served): lab/STOP touched
-    first (the key player reads it inside a plan too, and a cut that fails stops nothing), then every plan cut, the
-    Lie Detector's alarm up too. The agent's Keeper takes that STOP as a stop by hand: the player held until `ctl
-    resume`, its controller told (HardStop). A cut that fails is said."""
+    """The hard stop done here, with no word from the agent that it did it (its control pipe silent, failing, not the
+    agent's or not served, an ask that raised, or its reply that it wasn't done: `stop-player`'s, and `ctl stop
+    --now`'s, `_hard_stop`): lab/STOP touched first (the key player reads it inside a plan too, and a cut that fails
+    stops nothing), then every plan cut, the Lie Detector's alarm up too. The agent's Keeper takes that STOP as a stop
+    by hand: the player held until `ctl resume`, its controller told (HardStop). A cut that fails is said."""
     from .. import paths
     from ..control import client
     paths.STOP.parent.mkdir(parents=True, exist_ok=True)
@@ -390,8 +425,9 @@ def _hunt(args, character: str | None = None, held: bool = False) -> int:
     to its end (`_follow`: its own session, by the number the reply gave it; one whose stack is still being built past
     the reply's time too, the reply not ok but with that number: it stands), how its last hunt ended read before it
     was asked (not given, busy or failed: said, 1, and no hunt asked, as its end couldn't be told from the one before
-    by an agent that numbers none). Ctrl+C as it's followed: no longer followed, the hunt goes on (INTERRUPTED).
-    `character` and `held`: `tour --loop`'s (`hunt_held`)."""
+    by an agent that numbers none). Ctrl+C as it's followed: no longer followed, the hunt goes on (INTERRUPTED); its
+    control pipe gone while the agent runs: said, 1 (`_follow`). `character` and `held`: `tour --loop`'s
+    (`hunt_held`)."""
     before = 0
     if args.wait:
         reply, code = _ask("status", {}, control.STATUS_S)
@@ -419,6 +455,8 @@ def _hunt(args, character: str | None = None, held: bool = False) -> int:
     except KeyboardInterrupt:
         print("no longer followed: the hunt goes on (`ctl stop` ends it)")
         return INTERRUPTED
+    except NoAgent:  # (its control pipe gone, the agent up: said by `_follow`)
+        return 1
 
 
 def hunt_held(args, character: str | None = None) -> int:
@@ -428,9 +466,12 @@ def hunt_held(args, character: str | None = None) -> int:
     GAMELAB_CHARACTER; None, none) isn't the one the agent plays, whose keys, attack and physics its hunt has
     (`_plays_other`), and with no agent running by its asks (REFUSED too, said: an agent ended since
     `_tour_loop`'s look; 4 is a safety stop's); once asked, ended with this command's end as the command sees it
-    (`_held`: Ctrl+C, its console's close, Ctrl+Break, a logoff or shutdown, no reply in time, anything raised). A kill
-    ends nothing: the hunt asked names no process of the command's for the agent to watch, so it runs on to its
-    minutes (the grind loops pass their time left), until `ctl stop` or `stop-player` ends it."""
+    (`_held`: Ctrl+C, its console's close, Ctrl+Break, no reply in time, anything raised), with no park of the
+    agent's own. A kill ends nothing: the hunt asked names no process of the command's for the agent to watch, so it
+    runs on to its minutes (the grind loops pass their time left), until `ctl stop` or `stop-player` ends it. A logoff
+    or a shutdown asks nothing either (Windows calls no console handler for them in a process with user32 loaded:
+    `console_ends`), but ends the agent, and its hunt, with the session (the agent's own end at Windows' session end:
+    agent.main's fast shutdown, no park)."""
     return _hunt(args, character=character, held=True)
 
 
@@ -450,22 +491,27 @@ def _plays_other(status, character: str) -> str | None:
 def _held(args, before: int) -> int:
     """`tour --loop`'s hunt (`hunt_held`): asked and followed as `ctl hunt --wait` does (its own session, by the number
     the reply gave it: one whose stack is still being built past the reply's time too, followed as taken: the review
-    of C29 found that reply read as a refusal, and the hunt left to start held by nothing), and ended with this command
-    once the connection that asks it is made (it may have been asked from then): whatever ends the command before the
-    hunt's end is known asks `ctl stop` once (`_stop_held`: the hunt ends and she parks, a hunt still waiting for the
-    game withdrawn), Ctrl+C as its reply is awaited or as it's followed (INTERRUPTED), no reply in time, anything
-    raised, and its console's close, Ctrl+Break, a logoff or shutdown (`console_ends`, on Windows' thread); with no
+    of C29 found that reply read as a refusal, and the hunt left to start held by nothing), named for its end's stop
+    (`held`: a name of this command's own, a uuid's), and ended with this command once the connection that asks it is
+    made (it may have been asked from then): whatever ends the command before the hunt's end is known asks the held
+    stop once (`_stop_held`: that hunt alone ends where she is, no park of the agent's own, a park wanted, the
+    guard's to make, unless it's off or on alert only; one not started yet withdrawn, one still being built cut short
+    or never built, one that reaches the agent after it never started; over, what the agent does after it stopped
+    where she is or never begun, the park after its failure among it), Ctrl+C as its reply is awaited or as it's
+    followed (INTERRUPTED), no reply in time, anything raised, its control pipe gone while the agent runs (said, 1:
+    its end not known), and its console's close or Ctrl+Break (`console_ends`, on Windows' thread); with no
     connection made yet nothing is stopped (no agent running then: REFUSED, said). Its end known (over, never run,
     the agent ended) or the hunt refused (a reply not ok with no number: refused, or withdrawn by the agent past its
     reply's time, so none stands), none is asked."""
     lock, asked, settled = threading.Lock(), [], []
+    held = uuid.uuid4().hex
 
     def end(why: str) -> None:
         with lock:
             if not asked or settled:
                 return
             settled.append(why)
-        _stop_held(why)
+        _stop_held(why, held)
 
     def known() -> None:  # (the hunt's end known, or none taken: nothing of it to stop)
         with lock:
@@ -473,7 +519,8 @@ def _held(args, before: int) -> int:
 
     with console_ends(lambda kind: end(CONSOLE_ENDS.get(kind, f"console event {kind}"))):
         try:
-            reply, code = _ask("hunt", hunt_args(args), control.REPLY_S, seen=lambda conn: asked.append(True))
+            reply, code = _ask("hunt", {**hunt_args(args), "held": held}, control.REPLY_S,
+                               seen=lambda conn: asked.append(True))
             if reply is None:  # (no agent runs since its look: nothing asked, as with none; no reply: stopped below)
                 return REFUSED if code == NOT_RUNNING else code
             print(reply.said)
@@ -488,22 +535,29 @@ def _held(args, before: int) -> int:
                 print("Ctrl+C: no hunt asked")
             end("Ctrl+C")
             return INTERRUPTED
+        except NoAgent:  # (its control pipe gone, the agent up: said by `_follow`; its stop's ask below says it too)
+            return 1
         finally:
             end("`tour --loop` ended before its hunt")
 
 
-def _stop_held(why: str) -> bool:
-    """`tour --loop` ending before its hunt (`why`): `ctl stop` asked of the agent, its reply not waited for
-    (HELD_STOP_S to reach it, Ctrl+C held off meanwhile: asked whole), so its hunt ends with it and she parks; said.
-    Whether it was asked."""
+def _stop_held(why: str, held: str) -> bool:
+    """`tour --loop` ending before its hunt (`why`): the held stop asked of the agent (`ctl stop` naming the hunt
+    `held`: agent.supervisor's held stop), its reply not waited for (HELD_STOP_S to reach it, Ctrl+C held off
+    meanwhile: asked whole; the agent's control server takes it however busy, agent.control._taken_busy), so that
+    hunt alone ends with it, where she is: no park of the agent's own, whoever ended the command may be at the game (a
+    park wanted, the guard's, which it makes once nobody plays her, unless it's off or on alert only: said so, as the
+    mode in effect is the agent's to say, `ctl status`); said. Whether it was asked. With its control pipe gone while
+    the agent runs, said with the stops that still work (NOT_SERVED)."""
     with _ctrl_c_held():
         try:
-            asked = request("stop", {}, HELD_STOP_S, wait=False) is not None
-            said = ("`ctl stop` asked: the hunt ends with `tour --loop`, and she parks (`ctl status` says how it came "
-                    "out)" if asked else f"`ctl stop` not asked: the agent didn't take it in {HELD_STOP_S:g} s (`ctl "
-                                         "stop` ends the hunt)")
+            asked = request("stop", {"held": held}, HELD_STOP_S, wait=False) is not None
+            said = HELD_ASKED if asked else (f"`ctl stop` not asked: the agent didn't take it in {HELD_STOP_S:g} s "
+                                             "(`ctl stop` ends the hunt)")
         except NoAgent:
-            asked, said = False, "no agent runs: its hunt has ended with it"
+            asked = False
+            said = (f"`ctl stop` not asked: {NOT_SERVED}" if winsec.agent_running() else
+                    "no agent runs: its hunt has ended with it")
         except Exception as e:  # (said: nothing of the ask outlives the command)
             asked, said = False, f"`ctl stop` not asked ({type(e).__name__}: {e}): `ctl stop` ends the hunt"
         try:
@@ -536,10 +590,12 @@ def _kernel32():
 
 @contextlib.contextmanager
 def console_ends(fn: Callable[[int], None]):
-    """While the block runs, `fn(kind)` on this process's console's close, Ctrl+Break, a logoff or a shutdown (a
-    CTRL_*_EVENT `kind`), on the thread Windows calls its handler on, before the process ends as the event has it
-    (Windows gives a close 5 s); Ctrl+C is Python's own (KeyboardInterrupt on the main thread). None with no console
-    (pythonw), or where the handler can't be set (said). Its handler let go of as the block ends."""
+    """While the block runs, `fn(kind)` on this process's console's close or Ctrl+Break (a CTRL_*_EVENT `kind`), on
+    the thread Windows calls its handler on, before the process ends as the event has it (Windows gives a close 5 s);
+    Ctrl+C is Python's own (KeyboardInterrupt on the main thread). Not on a logoff or a shutdown: Windows calls no
+    handler for those in a process that has user32 loaded (gamelab's have it from their imports: maplehelper.win32),
+    and ends it with the session. None with no console (pythonw), or where the handler can't be set (said). Its
+    handler let go of as the block ends."""
     import ctypes
     from ctypes import wintypes
     k32 = handler = None
@@ -581,12 +637,18 @@ def _follow(before: int, hunt: int | None = None) -> int:
     whose count is past `before`, read before it was asked. Its exit code (agent.supervisor.hunt_exit's, as `tour
     --loop` exited); 1 if another hunt is over since it (its own end not known), if it never ran (withdrawn by a `ctl
     stop` or a `ctl park`, dropped by a halt while it waited for the game) or the agent ended. No answer, or one with no
-    status of its controller's (busy, failed: said), is asked again: the hunt goes on."""
+    status of its controller's (busy, failed: said), is asked again: the hunt goes on. No pipe to reach while the agent
+    runs (its mutex held: winsec.agent_running) isn't its end: its control pipe failed (paged) and its hunt may run on,
+    so it's said with the stops that still work (NOT_SERVED) and NoAgent raised (the review of C29 found it taken for
+    the agent's end, `tour --loop` saying its hunt ended while it ran on)."""
     said = None
     while True:
         try:
             reply = request("status", {}, control.STATUS_S)
         except NoAgent:
+            if winsec.agent_running():
+                print(f"the hunt can't be followed, and may run on: {NOT_SERVED}")
+                raise
             print("the agent has ended: the hunt with it")
             return 1
         c, why = (None, "") if reply is None else _controller_of(reply)
