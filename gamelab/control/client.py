@@ -566,13 +566,15 @@ CUT_ROUNDS = 10  # cut_running's listings of the inbox at most (each but the las
 
 
 def cut_running() -> None:
-    """Cut short whatever the player is playing or is yet to take, whoever sent it (`gamelab stop`, from its own process:
-    a throw's key not pressed yet isn't pressed): each one's cancel file, read before its next key, its first's too (and
-    what's spliced in with it). Never a plan withdrawn from here: its sender's `wait` would get no result for `timeout`.
-    The plans waiting are listed before those playing, and the inbox again once their cancel files are made, until it
-    shows none not cut yet: a plan the player took between the two listings (its .json, then its .running) had been in
-    neither, and a splice that took over as the cancel files were made (its own .running new, the plan it took over
-    from answered, that one's cancel file never read) had played whole (the review of C18S, 2026-11-18)."""
+    """Cut short whatever the player is playing or is yet to take, whoever sent it (a throw's key not pressed yet isn't
+    pressed): each one's cancel file, read before its next key, its first's too (and what's spliced in with it). Asked
+    by the agent in its own process (its Supervisor's `ctl stop` and hard stop, through its ports; its Keeper as it
+    stops the player; its start, of an orphan player: agent.oldstack), and by `stop-player` and `ctl stop --now` from
+    theirs (agent.ctl.stop_here). Never a plan withdrawn from here: its sender's `wait` would get no result for
+    `timeout`. The plans waiting are listed before those playing, and the inbox again once their cancel files are made,
+    until it shows none not cut yet: a plan the player took between the two listings (its .json, then its .running) had
+    been in neither, and a splice that took over as the cancel files were made (its own .running new, the plan it took
+    over from answered, that one's cancel file never read) had played whole (the review of C18S, 2026-11-18)."""
     cut: set[str] = set()
     for _ in range(CUT_ROUNDS):
         found = {path.stem for path in [*INBOX.glob("*.json"), *INBOX.glob("*.running")]} - cut

@@ -2,10 +2,11 @@
 unelevated processes) asks the elevated agent for a thing, and what it answers.
 
 No pickle crosses it either way. One UTF-8 JSON object a message: a request, at most MAX_REQUEST bytes, is
-`{"v": 1, "cmd": <verb>, "args": {...}}`, its reply `{"v": 1, "ok": bool, "said": str, "status": {...}}` (`status`
-only for a status). Its verbs (VERBS, owner question 45) are high-level alone, never keys, events or plans, so a process
-that isn't elevated can't steer the elevated one's input around UIPI with anything finer. Each verb's args, and the
-command it becomes (agent.supervisor's):
+`{"v": 1, "cmd": <verb>, "args": {...}}`, its reply `{"v": 1, "ok": bool, "said": str, "status": {...}, "hunt": n}`
+(`status` only for a status; `hunt` only for a hunt's that leaves it standing: the number its session has or gets,
+agent.states.Reply's). Its verbs (VERBS, owner question 45) are high-level alone, never keys, events or plans, so a
+process that isn't elevated can't steer the elevated one's input around UIPI with anything finer. Each verb's args,
+and the command it becomes (agent.supervisor's):
 - hunt: `tour --loop`'s policy flags (HUNT_ARGS: minutes over 0 and 1440 at most, map, camp, attack, low_hp,
   potion_hp, seed, ways, ground_tie, kinds, no_resume; each absent, lab/settings.toml's [hunt] or the hunt's own):
   HuntAsk, which the controller makes a Hunt (agent.host);
@@ -235,15 +236,18 @@ def encode_request(verb: str, args: dict | None = None) -> bytes:
 
 
 def encode_reply(reply: Reply) -> bytes:
-    """A reply's bytes: `ok`, `said` and, with one, `status` (what JSON can't hold in it said as text)."""
+    """A reply's bytes: `ok`, `said` and, with one, `status` (what JSON can't hold in it said as text) and `hunt` (a
+    hunt's that leaves it standing: its session's number)."""
     message = {"v": V, "ok": bool(reply.ok), "said": str(reply.said)}
     if reply.status is not None:
         message["status"] = reply.status
+    if reply.hunt is not None:
+        message["hunt"] = int(reply.hunt)
     return json.dumps(message, separators=(",", ":"), default=str).encode("utf-8")
 
 
 def parse_reply(data: bytes) -> Reply:
-    """A reply's bytes as a Reply (BadReply: not the wire's)."""
+    """A reply's bytes as a Reply (BadReply: not the wire's; a `hunt` that isn't a whole number from 1 neither)."""
     try:
         message = json.loads(bytes(data).decode("utf-8"))
     except (UnicodeDecodeError, ValueError, RecursionError) as e:
@@ -251,7 +255,10 @@ def parse_reply(data: bytes) -> Reply:
     if not isinstance(message, dict) or message.get("v") != V or type(message.get("ok")) is not bool \
             or not isinstance(message.get("said"), str) or not isinstance(message.get("status", {}), dict):
         raise BadReply("not the agent's reply")
-    return Reply(message["ok"], message["said"], message.get("status"))
+    hunt = message.get("hunt")
+    if hunt is not None and (type(hunt) is not int or hunt < 1):
+        raise BadReply("not the agent's reply")
+    return Reply(message["ok"], message["said"], message.get("status"), hunt)
 
 
 # --- the server ---------------------------------------------------------------------------------------------------

@@ -203,18 +203,19 @@ def feed_reads(events, meter: ExpMeter) -> list[tuple]:
 
 
 def stop_file_asked() -> bool:
-    """`gamelab stop`'s request there (paths.STOP_HUNT, behavior.guard.stop's): a hunt's stop asked, as a hunter reads
-    it by default (Hunter.stop_asked) while `gamelab stop` writes it; an agent's hunt session
+    """A stop's request there (paths.STOP_HUNT, which `gamelab stop` wrote before it was `ctl stop`'s alias: nothing
+    writes it now): a hunt's stop asked, as a hunter reads it by default (Hunter.stop_asked); an agent's hunt session
     gives its hunter its own, in memory (gamelab.agent.session.Stop)."""
     return paths.STOP_HUNT.exists()
 
 
 class Hunter:
     """The agent: her senses, her keys and her looter, and what she did (`report`); runs the fights."""
-    stoppable = False  # a hunting command (gamelab.agent's Supervisor.run_once): `gamelab stop` is for it
+    stoppable = False  # a hunting command's or a hunt session's (gamelab.agent's Supervisor): its stop asked is read
     vitals = None      # her potions and her death on the phone (behavior.vitals: the command line's; None: not told)
     # Whether her hunt's stop is asked (StopAsked at the next look: `_stop_asked`, `_stop_waiting`; and no game brought
-    # forward meanwhile: Senses.hands_off): `gamelab stop`'s file by default; a hunt session's Stop's `asked`, its own.
+    # forward meanwhile: Senses.hands_off): the stop's file by default (stop_file_asked); a hunt session's Stop's
+    # `asked` (`ctl stop`), its own.
     stop_asked: Callable[[], bool] = staticmethod(stop_file_asked)
 
     def __init__(self, eyes: Eyes, keys: GameKeys, model: MapModel, *, log: Callable[[str], None] = print,
@@ -1048,12 +1049,11 @@ class Hunter:
             self.actions.choose = None
 
     def _stop_waiting(self, problem) -> None:
-        """A look with nothing to act on while her hunt's stop is asked (`stop_asked`; the game not in front): it goes
-        on waiting, and past STOP_WAIT_S the hunt ends with no park (StopAsked(later=True)). In the agent (`ctl stop`,
-        its session's Stop) a park is wanted then, which its guard makes once the game is back; a dev command's hunt
-        (`gamelab stop`, no agent running) ends with a note no guard reads (paths.PARK_NOTE: behavior.retreat.told),
-        and nothing parks her. (It ended so for the pet host's sake: its babysitter held the pet feeder while a hunt
-        ran, and waiting mustn't starve the pet.)"""
+        """A look with nothing to act on while her hunt's stop is asked (`stop_asked`: `ctl stop`, its session's Stop;
+        the game not in front): it goes on waiting, and past STOP_WAIT_S the hunt ends with no park
+        (StopAsked(later=True)): a park is wanted then, which the agent's guard makes once the game is back (unless
+        it's off). (It ended so for the pet host's sake: its babysitter held the pet feeder while a hunt ran, and
+        waiting mustn't starve the pet.)"""
         if not self.stoppable or self.retreating or not self.stop_asked():
             return
         self._stop_wait = self._stop_wait or time.monotonic()

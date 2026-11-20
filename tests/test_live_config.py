@@ -186,11 +186,19 @@ def test_a_gamelab_name_read_but_not_listed_stops_it(tmp_path):
 
 
 def test_a_launch_site_or_a_hook_gone_from_the_code_stops_it(tmp_path):
-    root = _tree(tmp_path, {"gamelab/__init__.py": "", "gamelab/__main__.py": """\
+    """LIVE's launch sites in the repository are checked to be there (LIVE['player']'s, cmd_player's ShellExecute
+    "runas", its one since `stop`'s child `nav --park` went with `stop`'s own park in C29); one gone stops it."""
+    root = _tree(tmp_path / "there", {"gamelab/__init__.py": "", "gamelab/__main__.py": """\
         def cmd_player(args):
             return "runas"
         """})
-    with pytest.raises(live_config.Stale, match=r"LIVE\['nav-park'\]: gamelab/behavior/guard.py _park_now\(\)"):
-        live_config.processes(root)
+    assert live_config.processes(root)["player"]["started_by"] == ("gamelab/__main__.py cmd_player() (the user, "
+                                                                   "elevated by ShellExecute)")
+    gone = _tree(tmp_path / "gone", {"gamelab/__init__.py": "", "gamelab/__main__.py": """\
+        def cmd_player(args):
+            return "elevated"
+        """})
+    with pytest.raises(live_config.Stale, match=r"LIVE\['player'\]: gamelab/__main__.py cmd_player\(\) no longer has "):
+        live_config.processes(gone)
     with pytest.raises(live_config.Stale, match=r"HOOKS names what the code no longer has: gamelab.attack.reach"):
-        live_config.hooks(root)
+        live_config.hooks(gone)

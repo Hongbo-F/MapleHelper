@@ -35,17 +35,19 @@ alert only, the push and no moves. Her potions and her death are told in any mod
 The agent hands a Pass its mode, its note, what's hunting and how her last park came out as callables (`mode`, `note`,
 `busy`, `parked`), and the Vitals it reads without feeding them (`feed_vitals`); a Guard its note's end (`note_done`)
 and no file of its state (`keep`). Each defaults to the lab file it read before (paths.GUARD_MODE, PARK_NOTE, HUNT,
-PARKED, GUARD), as the commands below still have them with no agent running; the module hooks HUNTING and MODE_OF, when
-set, answer `running_hunt` and `read_mode` in the files' place.
+PARKED, GUARD), a default only the tests take since the pet host went (S1's C31 drops the files); the module hooks
+HUNTING and MODE_OF, when set, answer `running_hunt` and `read_mode` in the files' place (lab/hunt.json, which a dev
+command hunting claims, is read by `nav --park` and by the agent's start: `claim`, `running_hunt`).
 
-`python -m gamelab stop` (`stop`, refused while the agent runs: `ctl stop` there): the way to stop a dev command's hunt.
-It asks the running hunt to stop (paths.STOP_HUNT, read at its next look or glance: Hunter._stop_now,
-behavior.safety.StopAsked, so no plan after it but her moves), cuts the plan playing (client.cut_running: a throw's key
-not pressed yet isn't), sets the grind loop's STOP too, and waits to say what came of it: she goes to the chosen place
-(behavior.retreat.park_place) as on any stop, with no page. The game not in front: the request stands, nothing brings
-it forward, and she goes when it's back; after behavior.hunter.STOP_WAIT_S the hunt ends with a note
-(paths.PARK_NOTE). With no hunt running it parks her (`nav --park`). A hunt that ends on its own time parks too (`tour
---loop`); a command hunting claims paths.HUNT (`claim`), which `over` removes at its clean end.
+`python -m gamelab stop` is `ctl stop`'s alias (gamelab.agent.ctl), whatever runs: the agent's Supervisor stops her
+hunt (its stop in memory, read at the hunt's next look or glance: Hunter._stop_now, behavior.safety.StopAsked, so no
+plan after it but her moves), cuts the plan playing (not with the Lie Detector's alarm up) and says what came of it
+once she's gone to the chosen place (behavior.retreat.park_place), with no page; with no hunt running she parks, and
+with the game away a park is wanted, which the guard makes once it's back unless it's off or on alert only (its reply
+says which: agent.supervisor, `ctl stop` in every state). With no agent running it sends nothing: a dev command's
+hunt isn't asked to stop (Ctrl+C in its console ends it). A hunt of the agent's that ends on its own time parks too
+(`ctl hunt`, and `tour --loop`, which asks it and ends it with its own end); a dev command hunting claims paths.HUNT
+(`claim`), which `over` removes at its clean end.
 
 Input: Windows' last input (window.last_input_age) moves with the player's injected keys too (measured live: at 0.09 s
 at the median, 500 updates a minute, in a hunt on 2026-11-05), so what counts is input later than the player's last key
@@ -59,8 +61,6 @@ game and the player; read off the process list, not tried: the README's live che
 import json
 import os
 import re
-import subprocess
-import sys
 import time
 from collections import deque
 from collections.abc import Callable
@@ -88,11 +88,8 @@ LOG_TAIL = 2048      # bytes of the player's log read for it: only once somethin
 PARK_AGAIN_S = 120.0 # s between parks an episode, and ...
 PARK_MOST = 3        # ... parks at most: a park that fails doesn't loop
 EPISODE_S = 300.0    # s with nothing setting it off that end an episode: what comes next is told afresh
-STOP_SAY_S = 300.0   # s `stop` waits to say what came of it
 OFF, ALERT, ON = "off", "alert", "on"
 RAN = re.compile(rb"^(\d\d):(\d\d):(\d\d) (?:ran|spliced) ", re.M)
-LOOP_STOP = Path("D:/MapleHelper-scratch/mageq/empty/STOP")  # the grind loops' (grind_loop.py, grind_loop_thief.py): read
-                                                             # between grinds, so the loop starts no other
 # The agent's hooks (None: the lab files): what hunts now (running_hunt's answer, in place of paths.HUNT), and the
 # guard's mode now (read_mode's, in place of paths.GUARD_MODE: lab/settings.toml's [guard] mode)
 HUNTING: Callable[[], dict | None] | None = None
@@ -389,11 +386,12 @@ def running_hunt() -> dict | None:
 
 
 def claim(command: str) -> None:
-    """`command`, this process, is hunting (gamelab.__main__._record, if it's one of HUNTS), for `stop`, `nav --park`
-    and the agent's start (agent.oldstack.foreign_stack), which see it while its process runs (`running_hunt`). One
-    already running keeps its entry, but for a park: a hunt ends that (retreat._taken_over). What a guard and a stop
-    left is over; but a stop's request just made stands, for this hunt's first look: the one it asked may have ended
-    just then, and the grind loop's next begun."""
+    """`command`, this process, a dev command, is hunting (gamelab.__main__._record, if it's one of HUNTS), for `nav
+    --park` and the agent's start (agent.oldstack.foreign_stack), which see it while its process runs (`running_hunt`).
+    One already running keeps its entry, but for a park: a hunt ends that (retreat._taken_over). The files a park, a
+    stop's retreat or a guard left (retreat.told's, Guard(keep=True)'s) are over; a stop's request under STALE_S old
+    stands for this hunt's first look (`gamelab stop` wrote one before it was `ctl stop`'s alias, for the hunt it
+    asked or the grind loop's next; nothing writes one now: S1's C31 drops it with this)."""
     now = running_hunt()
     if now is not None and not now.get("command", "").endswith("park"):
         return
@@ -428,7 +426,7 @@ def left_behind() -> None:
 
 
 def read_note() -> dict:
-    """The note (paths.PARK_NOTE: {'t', 'why', 'urgent'}): `retreat.told`'s, `stop`'s, `left_behind`'s; {} if none."""
+    """The note (paths.PARK_NOTE: {'t', 'why', 'urgent'}): `retreat.told`'s, `left_behind`'s; {} if none."""
     try:
         note = json.loads(paths.PARK_NOTE.read_text(encoding="utf-8"))
     except OSError:
@@ -451,8 +449,8 @@ def _note_gone() -> None:
 
 
 def later() -> str:
-    """What comes of her once the game's back, as `stop` and `nav --park` say it, with no agent running (both are
-    refused while one runs): the guard runs in the agent alone, and its park wanted is its own, not their note."""
+    """What comes of her once the game's back, as `nav --park` says it, with no agent running (it's refused while one
+    runs): the guard runs in the agent alone, and its park wanted is its own, not its note."""
     if read_mode() == OFF:
         return "the guard is off: nothing parks her then"
     return "nothing parks her then: the guard runs in the agent alone (`python -m gamelab run`)"
@@ -466,47 +464,3 @@ def parked_said(since: float) -> tuple[bool, str] | None:
     except (OSError, ValueError):
         return None
     return (row["there"], row["said"]) if row.get("t", 0.0) >= since else None
-
-
-def stop(title: str, say: Callable[[str], None] = print, park: Callable[[], int] | None = None, sleep=time.sleep) -> int:
-    """`python -m gamelab stop` (see the top). 0 once the stop is done or standing, said; 1 if it can't tell."""
-    start = time.time()
-    if LOOP_STOP.parent.exists():
-        LOOP_STOP.touch()
-    hunt = running_hunt()
-    if hunt is None:
-        if client.alarm_up():
-            say("no hunt is running, and with the Lie Detector alarm up nothing moves her")
-            return 0
-        if window.foreground_title() != title:
-            paths.PARK_NOTE.write_text(json.dumps({"t": start, "why": "`stop` with no hunt"}), encoding="utf-8")
-            say(f"no hunt is running; the game isn't in front: {later()}")
-            return 0
-        (park or _park_now)()
-        hunt = running_hunt()  # (a grind the loop began meanwhile: it reads STOP only between grinds)
-    if hunt is not None:
-        if not hunt.get("command", "").endswith("park"):
-            paths.STOP_HUNT.write_text(json.dumps({"t": start}), encoding="utf-8")
-            if not client.alarm_up():  # (with it up the plans there are her retreat's, and the Lie Detector's cursor and OK)
-                client.cut_running()
-        say(f"asked `{hunt.get('command')}` (pid {hunt.get('pid')}) to stop")
-        while _running(hunt) and time.time() - start < STOP_SAY_S:
-            sleep(0.2)
-    done = parked_said(start)
-    if done is not None:
-        say(done[1])
-        return 0 if done[0] else 1
-    if hunt is not None and _running(hunt):
-        say(f"`{hunt.get('command')}` hasn't stopped in {STOP_SAY_S:g} s (the game not in front?): the request stands")
-        return 1
-    if hunt is not None:
-        paths.STOP_HUNT.unlink(missing_ok=True)
-    paths.PARK_NOTE.write_text(json.dumps({"t": start, "why": "`stop`: nothing said of a park"}), encoding="utf-8")
-    say(f"it ended without saying where she is: {later()}")
-    return 1
-
-
-def _park_now() -> int:
-    """`nav --park`, its own process (as the babysitter's regex wanted it, to hold the pet feeder meanwhile), waited
-    for."""
-    return subprocess.run([sys.executable, "-X", "utf8", "-m", "gamelab", "nav", "--park"], cwd=paths.REPO).returncode

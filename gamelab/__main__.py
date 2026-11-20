@@ -66,9 +66,9 @@ LIE_DETECTOR_EXIT = 3   # exit code after the Lie Detector stopped a command (th
 SW_SHOWMINNOACTIVE = 7  # ShellExecute: start the player minimized, not activated
 SHELL_ERRORS = {5: "the UAC prompt was declined", 2: "python not found", 3: "folder not found"}
 STOP_PLAYER_ASK_S = 2.0  # s `stop-player` waits for the agent's answer to its hard stop, then stops the player itself
-# Commands that drive the game besides GAME_COMMANDS (they send it input or bring its window forward): `stop` (it parks
-# her itself, `nav --park`, with no hunt running); refused while the agent runs, as they are (_agent_refusal)
-DRIVES_TOO = {"stop"}
+TOUR_LOOP_NO_AGENT = 2  # `tour --loop`'s exit code with no agent running (its hunt is the agent's: _tour_loop)
+TOUR_LOOP_MINUTES = 20.0  # `tour --loop`'s hunt with no --minutes, as long as its own loop hunted before S1 (`ctl
+                          # hunt` with none: [hunt] minutes, 0 there until stopped)
 
 TAP_MS = 40             # a key tap: down, and up this much later
 SETTLE_S = 0.6          # rest between recorded runs (lock, combo)
@@ -147,9 +147,14 @@ def cmd_ctl(args) -> int:
 
 
 def cmd_stop(args) -> int:
-    """`stop`: the running hunt stops and she parks; with none running she parks (behavior.guard.stop)."""
-    from .behavior import guard
-    return guard.stop(_game_title())
+    """`stop`: `ctl stop` (agent.ctl), whatever runs (owner question 50: the command's name kept as its two-line
+    alias): the agent's hunt stops and she parks (with none, she parks; parking or retreating, she stops where she is),
+    its reply once her park is over, 0 she's there, 1 not. With no agent running nothing is sent, exit 4 (no agent): a
+    dev command's hunt isn't asked to stop, nor is she parked (Ctrl+C in its console ends it). Nor is the grind loops'
+    STOP file touched any more ([AGT] 9.3: the loops go with S1; a grind of theirs is the agent's hunt, `tour
+    --loop`'s, which `ctl stop` ends)."""
+    from .agent.ctl import cmd_ctl as ctl
+    return ctl(SimpleNamespace(verb="stop", now=False, quit=False, no_wait=False))
 
 
 def cmd_guard(args) -> int:
@@ -1473,8 +1478,8 @@ def _freeze(what: str, hunter=None) -> None:
 def _told(outcome, by: str) -> None:
     """A dev command's Supervisor's `on_outcome` (gamelab.agent: its end handler writes no file): how her retreat at
     the Lie Detector or a stop came out (`outcome`, its Retreat with it), for whom (`by`), told as before
-    (behavior.retreat.told: lab/parked.json, the guard's note if she isn't there, `gamelab stop`'s request over), for
-    `gamelab stop`, which reads lab/parked.json (the agent's guard keeps its own in memory)."""
+    (behavior.retreat.told: lab/parked.json, the guard's note if she isn't there, a stop's request over), though no
+    command reads them since `gamelab stop` is `ctl stop`'s alias (the agent's guard keeps its own in memory)."""
     from .behavior import retreat
     retreat.told(outcome.retreat, by)
 
@@ -1688,7 +1693,7 @@ def _nav_park(args) -> int:
     from .behavior import guard, retreat
     from .control import notify
     if (hunt := guard.running_hunt()) is not None:
-        print(f"`{hunt.get('command')}` is running: nothing sent (`gamelab stop` asks it to stop, and she parks)")
+        print(f"`{hunt.get('command')}` is running: nothing sent")
         return 1
     title = _game_title()
     if window.foreground_title() != title:
@@ -1795,6 +1800,9 @@ def _nav_walk(args, hunter, nav) -> int:
 
 
 def cmd_tour(args) -> int:
+    """`tour`: the sweep's stops, a dev command (until S2); `--loop`, the hunt loop, is the agent's (`_tour_loop`)."""
+    if args.loop:
+        return _tour_loop(args)
     from .behavior.tour import Tour
     _ways(args)
     _record("tour", args.map)  # (before the hunter, whose start may set the client right: _fit_start)
@@ -1806,33 +1814,41 @@ def cmd_tour(args) -> int:
     kinds = set(args.kinds.split(",")) if args.kinds else None
     from .agent.ports import LivePorts
     from .agent.supervisor import FnActivity, Supervisor
-    from .behavior.retreat import park
-    if args.loop:  # the hunt loop (gamelab/docs/hunt-modes.md): one decision per look, for --minutes
-        from .behavior import hunt
-        if kinds is not None:
-            tour.worth = kinds
-        if args.ground_tie is not None:  # grounds about as good: the one she left longest ago (README: Route diversity)
-            hunt.GROUND_TIE = args.ground_tie
-        if args.grind:  # going round the map as a player grinds (behavior.grind; README: Grinding; the default)
-            from .behavior.grind import Grind
-            runner = Grind(tour, log=_log)  # (made before the freeze, its patrol with it; making it sends no keys)
-        else:  # --camp: one ground at a time, waiting there for its respawns
-            runner = hunt.Hunt(tour, log=_log)
-        _freeze("tour", hunter)
-
-        def loop():
-            report = runner.run(minutes=args.minutes)
-            park(hunter, log=_log)  # (the time's up, and the grind loop ends here: she isn't left among them)
-            return report
-        # the Lie Detector seen: she retreats to a safe place, then the command stops
-        report = Supervisor(LivePorts(_game_title()), on_outcome=_told).run_once(FnActivity("tour", hunter, loop)).end
-        print(f"hunt done: {report}")
-        return 0
     _freeze("tour", hunter)
     report = Supervisor(LivePorts(_game_title()), on_outcome=_told).run_once(FnActivity("tour", hunter, lambda: (
         tour.run(stops=args.stops, kinds=kinds, kills_per_stop=args.kills, seconds_per_stop=args.seconds)))).end
     print(f"tour done: {report}")
     return 0
+
+
+def _tour_loop(args) -> int:
+    """`tour --loop`: `ctl hunt --wait` (agent.ctl.hunt_held) with its flags, those that have a value given or not
+    (--map, --attack, --potion-hp: _Given's) only as given, so none given is the agent's (lab/settings.toml's [hunt]:
+    its map, its attack) or the hunt's own, never `tour`'s defaults (Victoria Road's map); --minutes TOUR_LOOP_MINUTES
+    unless given, as its own loop hunted (the review of C29: none given had been [hunt] minutes, until stopped by
+    default). The agent's session hunts (a Grind, or a Hunt with --camp: agent.session.Segment), followed to its end,
+    and its exit code is `tour --loop`'s as before (agent.supervisor.hunt_exit: 0 its time up, 3 after a Lie Detector
+    that ended it, a stop's own code), its own session followed (by the number the agent's reply gave it: one whose
+    stack is still being built past the reply's time too). Its hunt is this command's, as when it hunted in its own
+    process: Ctrl+C, its console's close, Ctrl+Break, a logoff or shutdown end it (`ctl stop`: she parks; a hunt still
+    waiting for the game withdrawn), but a kill asks nothing: the agent's hunt runs on to its minutes, until `ctl
+    stop` or `stop-player` ends it. A character named (--character, GAMELAB_CHARACTER) that the agent doesn't play
+    asks nothing (2): its keys, attack and physics are the one it plays. With no agent running nothing is hunted: said,
+    TOUR_LOOP_NO_AGENT (4 is a safety stop's, and `ctl`'s with no agent), and so with one that ends by its asks
+    (agent.ctl.REFUSED, the same 2)."""
+    from . import character
+    from .agent import ctl
+    if not winsec.agent_running():
+        print("no agent runs: `tour --loop` is the agent's hunt (`ctl hunt`): start it with `python -m gamelab run`")
+        return TOUR_LOOP_NO_AGENT
+    given = getattr(args, "given", frozenset())
+    asked = SimpleNamespace(verb="hunt", wait=True, minutes=args.minutes, camp=not args.grind, skill=args.skill,
+                            low_hp=args.low_hp, seed=args.seed, ways=args.ways, ground_tie=args.ground_tie,
+                            kinds=args.kinds, no_resume=False,
+                            **{name: getattr(args, name) if name in given else None
+                               for name in ("map", "attack", "potion_hp")})
+    named = getattr(args, "character", None) or (character.active_id() if character.named() else None)
+    return ctl.hunt_held(asked, named)
 
 
 # --- the mini-map and the simulator ----------------------------------------------------------------------
@@ -2854,8 +2870,18 @@ def cmd_patrol(args) -> int:
 
 # --- the command line ------------------------------------------------------------------------------------
 
-def attack_arg(s) -> None:
-    s.add_argument("--attack", choices=["choice", "skill", "regular"], default="choice",
+class _Given(argparse.Action):
+    """An option's value stored as `store` stores it, and its name kept in the namespace's `given` (a frozenset): for
+    `tour`'s that have a value whether given or not (--map, --attack, --potion-hp), so `tour --loop` asks the agent's
+    hunt for the ones given alone (_tour_loop)."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, self.dest, values)
+        namespace.given = getattr(namespace, "given", frozenset()) | {self.dest}
+
+
+def attack_arg(s, action: type[argparse.Action] | str = "store") -> None:
+    s.add_argument("--attack", choices=["choice", "skill", "regular"], default="choice", action=action,
                    help="which attack a throw is (behavior.attacks): choice (the default), Lucky Seven but the regular "
                         "attack to finish a monster and while her MP is under a cast; skill, Lucky Seven while she has "
                         "the MP for a cast; regular, the regular attack always (out of darts, behavior.darts, is "
@@ -2935,18 +2961,27 @@ def _ctl_parser(sub) -> None:
     s.set_defaults(func=cmd_ctl)
 
 
+def _forwarded(args) -> bool:
+    """Whether the command `args` parsed is the agent's, asked of it (`tour --loop`: `ctl hunt --wait`, _tour_loop):
+    it sends nothing of its own."""
+    return args.cmd == "tour" and bool(getattr(args, "loop", False))
+
+
 def _drives_game(args) -> bool:
     """Whether the command `args` parsed drives the game: sends it input or brings its window forward. While the agent
     runs it alone sends plans, so such a command is refused then (`_agent_refusal`, owner question 46). GAME_COMMANDS,
-    but `hunt look` (a viewer) and `hunt shots` (offline); DRIVES_TOO (`stop`); `keys --read` and `stats
-    --read`, each opening a window of the game's. Not: `stop-player` (the hard stop while the agent runs), `run`,
-    `ctl`, `clear-alarm`, the viewers (`map`, `watch`, `minimap`, `web`, `spot`), the perception service (its own mutex
-    keeps one), and the offline tools, `stats --calibrate` (a saved frame) and `bench-look --live` (it times a look,
-    never bringing the game forward) among them."""
+    but `hunt look` (a viewer), `hunt shots` (offline) and `tour --loop` (the agent's hunt: `_forwarded`); `keys
+    --read` and `stats --read`, each opening a window of the game's. Not: `stop` and `guard` (`ctl stop`'s and `ctl
+    guard`'s aliases), `stop-player` (the hard stop while the agent runs), `run`, `ctl`, `clear-alarm`, the viewers
+    (`map`, `watch`, `minimap`, `web`, `spot`), the perception service (its own mutex keeps one), and the offline
+    tools, `stats --calibrate` (a saved frame) and `bench-look --live` (it times a look, never bringing the game
+    forward) among them."""
     cmd = args.cmd
     if cmd == "hunt":
         return getattr(args, "mode", None) not in ("look", "shots")
-    if cmd in GAME_COMMANDS or cmd in DRIVES_TOO:
+    if _forwarded(args):
+        return False
+    if cmd in GAME_COMMANDS:
         return True
     return cmd in ("keys", "stats") and bool(getattr(args, "read", False))
 
@@ -3001,9 +3036,9 @@ def build_parser() -> argparse.ArgumentParser:
                                                           "parks, then it shuts down), then started again")
     s.set_defaults(func=cmd_run)
     _ctl_parser(sub)
-    sub.add_parser("stop", help="stop the running hunt: no attack after it, she parks on a safe place of the map she's "
-                                "on and it says where (behavior.guard); with no hunt running, she parks").set_defaults(
-        func=cmd_stop)
+    sub.add_parser("stop", help="`ctl stop`: the agent's hunt stops (no attack after it) and she parks on a safe place "
+                                "of the map she's on, and it says where; with no hunt running, she parks (parking or "
+                                "retreating, she stops where she is); 0 once she's there").set_defaults(func=cmd_stop)
     s = sub.add_parser("guard", help="`ctl guard`: the agent's guard's mode (lab/settings.toml [guard] mode; it parks "
                                      "her while no hunt runs, behavior.guard): off, alert (the push and no moves) or "
                                      "on; no word: how it is. With no agent, set for its next start")
@@ -3149,18 +3184,24 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("tour", help="hunt the map: sweep the platforms worth hunting (nearest next, varied a "
                                       "little), clear each, collect the drops, then stand by on a safe platform")
-    attack_arg(s)
+    attack_arg(s, _Given)
     s.add_argument("--stops", type=int, default=None,
                    help="how many hunting platforms to visit (default: every one worth it)")
     s.add_argument("--kills", type=int, default=5, help="kills per stop")
     s.add_argument("--seconds", type=float, default=90, help="time per stop")
     s.add_argument("--kinds", help="only these monsters, e.g. slime,pig")
     s.add_argument("--seed", type=int, help="random seed for the order and the route choices (default: random)")
-    s.add_argument("--potion-hp", type=float, default=0.45, help="drink an HP potion below this while fighting")
+    s.add_argument("--potion-hp", type=float, default=0.45, action=_Given,
+                   help="drink an HP potion below this while fighting")
     safety_arg(s)
     s.add_argument("--loop", action="store_true",
-                   help="hunt with the hunt loop instead of the sweep's stops (gamelab/docs/hunt-modes.md)")
-    s.add_argument("--minutes", type=float, default=20, help="with --loop: how long to hunt, then stand by")
+                   help="the hunt loop instead of the sweep's stops (gamelab/docs/hunt-modes.md), the agent's: `ctl "
+                        "hunt --wait` with the flags given (none given: lab/settings.toml's [hunt], but --minutes), "
+                        "its hunt ended with this command (Ctrl+C or its console closed: `ctl stop`, she parks; a kill "
+                        "ends nothing: `ctl stop` does); the agent must run (`python -m gamelab run`), as the one "
+                        "--character names")
+    s.add_argument("--minutes", type=float, default=TOUR_LOOP_MINUTES,
+                   help=f"with --loop: how long to hunt, wall clock, then she parks (default {TOUR_LOOP_MINUTES:g})")
     # Grinding is the default since 2026-10-27 (the user: "Yes make that the default"; live it made 318-408 EXP a
     # minute on Tree Dungeon on 2026-10-26, camping 283 and 340 on 10-24 and 10-25); --grind is still taken.
     mode = s.add_mutually_exclusive_group()
@@ -3170,7 +3211,8 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--camp", dest="grind", action="store_false",
                       help="with --loop: hunt one ground at a time instead, waiting there for its respawns and "
                            "leaving by its rate (behavior.hunt; gamelab/docs/hunt-modes.md)")
-    s.add_argument("--map", type=int, default=DEFAULT_MAP)
+    s.add_argument("--map", type=int, default=DEFAULT_MAP, action=_Given,
+                   help="the map (default: Thicket Around the Beach II; with --loop, the agent's)")
     s.add_argument("--ways", type=int, metavar="N",
                    help="each trip chooses among the N best distinct ways by their times (route.ROUTES; default 1: "
                         "the quickest, varied by the moves' random weights; README: Route diversity)")
@@ -3443,7 +3485,9 @@ def main(argv=None) -> int:
     if refused := _refused_as(args):
         print(refused)
         return 2
-    if args.cmd in HUNTS_AS_ANY:  # (the magician's Magic Claw in the attack layer's constants: nothing for the thief)
+    # (the magician's Magic Claw in the attack layer's constants: nothing for the thief, nor for `tour --loop`, which
+    # hunts in the agent's process)
+    if args.cmd in HUNTS_AS_ANY and not _forwarded(args):
         from . import character
         from .attack import magic
         if magic.apply(character.active()):
@@ -3453,7 +3497,7 @@ def main(argv=None) -> int:
     from maplehelper.win32 import enable_dpi_awareness
     enable_dpi_awareness()
     try:
-        if args.cmd in GAME_COMMANDS:
+        if args.cmd in GAME_COMMANDS and not _forwarded(args):  # (the agent's asked: it answers with the alarm up)
             client.check_alarm()
         code = args.func(args)
         _hunt_over()

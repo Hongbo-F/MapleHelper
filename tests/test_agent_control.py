@@ -154,6 +154,22 @@ def test_no_pickle_crosses_the_control_pipe():
         assert not {"send", "recv"} & calls, module.__name__
 
 
+def test_a_hunts_reply_carries_its_sessions_number_over_the_wire():
+    """A hunt's reply that leaves it standing carries the number its session has or gets (Reply.hunt: `ctl hunt --wait`
+    and `tour --loop` follow that one; the second review of C29), both ways on the wire; a reply with none carries none,
+    and one whose number isn't a whole number from 1 isn't the agent's. Two replies are the same answer by what they
+    say: the number isn't compared."""
+    stands = Reply(False, "no answer in 60 s (hunting): her stack still being built, the hunt stands", hunt=3)
+    data = control.encode_reply(stands)
+    assert json.loads(data)["hunt"] == 3 and control.parse_reply(data).hunt == 3
+    plain = control.encode_reply(Reply(True, "x"))
+    assert "hunt" not in json.loads(plain) and control.parse_reply(plain).hunt is None
+    for hunt in (0, -1, 1.5, True, "3", [3], {}):
+        with pytest.raises(control.BadReply):
+            control.parse_reply(json.dumps({"v": 1, "ok": True, "said": "x", "hunt": hunt}).encode("utf-8"))
+    assert Reply(True, "x", hunt=1) == Reply(True, "x", hunt=2) == Reply(True, "x")
+
+
 def test_hold_and_release_are_bad_requests_resume_parses_and_stop_takes_now_and_quit_as_booleans_only():
     """Owner questions 45 and 46 at their defaults: the six verbs (`resume` the sixth), no `hold`/`release` (a command
     that drives the game is refused while the agent runs instead) and no `pet-read` (owner question 51); `stop`'s
@@ -548,6 +564,47 @@ def test_ctl_hunt_wait_follows_the_session_and_exits_as_tour_loop_did(monkeypatc
                                                       "10002073)"
     script[:] = []
     assert ctl.cmd_ctl(_ctl("hunt")) == 0 and asked[-1] == ("hunt", {})  # (without --wait: its reply alone)
+
+
+def test_ctl_hunt_wait_follows_its_own_session_by_the_number_its_reply_gave(monkeypatch, capsys):
+    """The second review of C29: `ctl hunt --wait` (and `tour --loop`) follows the session the agent's reply numbered
+    (Reply.hunt), not the first whose count is past the one read before it was asked: another's end in between (one
+    over as this was asked) is none of its own (it had been taken for it: its words, its exit code, while this one
+    hunted on). Its own over: its exit code; one past it (it and another over between two looks): over, its end not
+    known, 1. A reply not ok but numbered (her stack still being built past the reply's time: it stands) is followed
+    too; one not ok with no number leaves nothing standing: 1, nothing followed. Without --wait, its reply alone."""
+    def status(state, session=False, n=1, code=0, over="time up"):
+        return Reply(True, "the agent runs", {"controller": {
+            "state": state, "halt": None, "why": None, "map": 10002073, "session": {"map": 10002073} if session else
+            None, "hunt_asked": False, "last_outcome": None, "last_hunt": {"n": n, "over": over, "exit": code}}})
+    script, asked, hunt = [], [], []
+
+    def request(verb, args=None, timeout=None, **kw):
+        asked.append(verb)
+        return hunt[0] if verb == "hunt" else script.pop(0)
+    monkeypatch.setattr(ctl, "request", request)
+    monkeypatch.setattr(ctl, "WAIT_POLL_S", 0.0)
+    hunt[:] = [Reply(True, "hunting on map 10002073 for 30 min", hunt=3)]
+    script[:] = [status("parking", True, n=1), status("hunting", True, n=2, code=9, over="stopped"),
+                 status("idle", n=3)]
+    assert ctl.cmd_ctl(_ctl("hunt", "--wait")) == 0 and script == []
+    assert capsys.readouterr().out.splitlines() == ["hunting on map 10002073 for 30 min", "it's hunting (map 10002073)",
+                                                    "the hunt is over (time up)"]
+    hunt[:] = [Reply(False, "no answer in 60 s (hunting): her stack still being built, the hunt stands", hunt=2)]
+    script[:] = [status("idle", n=1), status("hunting", True, n=1), status("idle", n=2, code=4, over="safety stop")]
+    assert ctl.cmd_ctl(_ctl("hunt", "--wait")) == 4 and script == []
+    assert capsys.readouterr().out.splitlines()[-1] == "the hunt is over (safety stop)"
+    hunt[:] = [Reply(True, "hunting on map 10002073 for 30 min", hunt=2)]
+    script[:] = [status("idle", n=1), status("idle", n=3, code=0)]
+    assert ctl.cmd_ctl(_ctl("hunt", "--wait")) == 1 and script == []
+    assert capsys.readouterr().out.splitlines()[-1] == ("the hunt is over, and another since: how it ended isn't known "
+                                                        "(it's idle (map 10002073))")
+    hunt[:] = [Reply(False, "no answer in 60 s (idle): the hunt not started, withdrawn (`ctl hunt` again)")]
+    script[:] = [status("idle", n=1)]
+    asked.clear()
+    assert ctl.cmd_ctl(_ctl("hunt", "--wait")) == 1 and script == [] and asked == ["status", "hunt"]
+    hunt[:] = [Reply(True, "hunting on map 10002073 for 30 min", hunt=2)]
+    assert ctl.cmd_ctl(_ctl("hunt")) == 0 and asked[-1] == "hunt"
 
 
 def test_ctl_hunt_wait_reads_no_status_from_a_busy_or_failed_reply(monkeypatch, capsys):
@@ -1049,11 +1106,11 @@ def test_a_stop_by_hand_after_ctl_resume_is_asked_holds_the_player_and_halts_the
 # --- the commands that drive the game, and stop-player ----------------------------------------------------------
 
 # Every subcommand, classed: the ones that drive the game (send it input or bring its window forward) and the rest.
-DRIVES = {"player", "calibrate", "window", "snap", "act", "do", "lock", "combo", "hunt", "nav", "tour", "stop"}
-DOESNT = {"run", "ctl", "guard", "stop-player", "clear-alarm", "notify", "character", "stats", "spot", "lie-target",
-          "map", "keys", "perceive", "watch", "minimap", "web", "sim", "sheet", "track", "check", "list", "bench-look",
-          "bench-capture", "bench-paste", "learn-colours", "bodies", "save-recent", "heading", "lab-usage", "coverage",
-          "jitter", "respawn", "memory", "patrol"}
+DRIVES = {"player", "calibrate", "window", "snap", "act", "do", "lock", "combo", "hunt", "nav", "tour"}
+DOESNT = {"run", "ctl", "stop", "guard", "stop-player", "clear-alarm", "notify", "character", "stats", "spot",
+          "lie-target", "map", "keys", "perceive", "watch", "minimap", "web", "sim", "sheet", "track", "check", "list",
+          "bench-look", "bench-capture", "bench-paste", "learn-colours", "bodies", "save-recent", "heading", "lab-usage",
+          "coverage", "jitter", "respawn", "memory", "patrol"}
 # The fewest words each subcommand parses with (its positionals)
 ARGV = {"act": ["left"], "do": ["walk"], "lock": ["attack", "100"], "combo": ["jump_throw"], "hunt": ["kill"],
         "sheet": ["r"], "track": ["r"], "check": ["r"], "memory": ["f"], "patrol": ["f"], "sim": ["s"],
@@ -1064,7 +1121,8 @@ def test_every_subcommand_is_classed_as_driving_the_game_or_not():
     """Each of build_parser()'s subcommands is classed here, so a new one must be (owner question 46: the ones that
     drive the game are refused while the agent runs); and `_drives_game` says so of each, with the modes that differ
     (`hunt look` and `hunt shots` don't; `keys --read` and `stats --read` do; `stats --calibrate`, a saved frame, and
-    `bench-look --live`, which never brings the game forward, don't)."""
+    `bench-look --live`, which never brings the game forward, don't; nor does `tour --loop`, the agent's hunt asked of
+    it, while `tour`'s stops do; `stop` and `guard` are `ctl`'s aliases)."""
     parser = cli.build_parser()
     names = set(parser._subparsers._group_actions[0].choices)
     assert names == DRIVES | DOESNT and not DRIVES & DOESNT, sorted(names ^ (DRIVES | DOESNT))
@@ -1074,16 +1132,17 @@ def test_every_subcommand_is_classed_as_driving_the_game_or_not():
     for argv, drives in ((["hunt", "look"], False), (["hunt", "shots"], False), (["hunt", "clear"], True),
                          (["keys", "--read"], True), (["keys", "--frame", "f.png"], False), (["stats", "--read"], True),
                          (["stats", "--calibrate", "f.png"], False), (["bench-look", "--live"], False),
-                         (["window", "--recover"], True), (["nav", "--park"], True), (["tour", "--loop"], True),
-                         (["stop-player"], False), (["ctl", "stop", "--now"], False)):
+                         (["window", "--recover"], True), (["nav", "--park"], True), (["tour", "--loop"], False),
+                         (["tour", "--stops", "2"], True), (["stop-player"], False), (["ctl", "stop", "--now"], False)):
         assert cli._drives_game(parser.parse_args(argv)) is drives, argv
 
 
 def test_a_command_that_drives_the_game_is_refused_while_the_agent_runs_but_not_the_agents_player(monkeypatch,
                                                                                                     capsys):
     """While the agent runs (its mutex held), a command that drives the game is refused (exit 1, said, nothing run):
-    the agent alone sends plans (owner question 46). The viewers go on; the agent's own key player (its environment's
-    GAMELAB_AGENT_CHILD, the pid its crash marker names) passes, another's doesn't. With no agent, all run as ever."""
+    the agent alone sends plans (owner question 46). The viewers go on, and so do `ctl`'s alias `stop` and `tour
+    --loop` (the agent's hunt, asked of it); the agent's own key player (its environment's GAMELAB_AGENT_CHILD, the pid
+    its crash marker names) passes, another's doesn't. With no agent, all run as ever."""
     ran = []
     for name in ("cmd_tour", "cmd_hunt", "cmd_player", "cmd_keys", "cmd_stats", "cmd_stop", "cmd_window", "cmd_map",
                  "cmd_clear_alarm"):
@@ -1093,13 +1152,14 @@ def test_a_command_that_drives_the_game_is_refused_while_the_agent_runs_but_not_
     refused = "refused: the agent runs (pid 4242) and alone sends plans: use `python -m gamelab ctl`, or `ctl stop " \
               "--quit` first"
     with agent_running():
-        for argv in (["tour"], ["tour", "--loop"], ["hunt", "kill"], ["keys", "--read"], ["stats", "--read"],
-                     ["stop"], ["window", "--recover"], ["player"]):
+        for argv in (["tour"], ["hunt", "kill"], ["keys", "--read"], ["stats", "--read"], ["window", "--recover"],
+                     ["player"]):
             assert cli.main(argv) == 1, argv
-        assert ran == [] and capsys.readouterr().out.count(refused) == 8
-        for argv in (["hunt", "look"], ["map", "--offline"], ["keys"], ["stats"], ["clear-alarm"]):
+        assert ran == [] and capsys.readouterr().out.count(refused) == 6
+        for argv in (["hunt", "look"], ["map", "--offline"], ["keys"], ["stats"], ["clear-alarm"], ["stop"],
+                     ["tour", "--loop"]):
             assert cli.main(argv) == 0, argv
-        assert ran == ["cmd_hunt", "cmd_map", "cmd_keys", "cmd_stats", "cmd_clear_alarm"]
+        assert ran == ["cmd_hunt", "cmd_map", "cmd_keys", "cmd_stats", "cmd_clear_alarm", "cmd_stop", "cmd_tour"]
         monkeypatch.setenv(winsec.AGENT_CHILD_ENV, "4242")  # (the agent's own player)
         assert cli.main(["player"]) == 0 and ran[-1] == "cmd_player"
         monkeypatch.setenv(winsec.AGENT_CHILD_ENV, "999")  # (another agent's: not this one's)
@@ -1234,6 +1294,94 @@ def test_the_guard_command_is_ctl_guard_whatever_runs(capsys):
     assert cli.main(["guard", "off"]) == 0  # (no agent: the guard of the agent started next is off)
     nxt = _agent(World())
     assert care.GuardFeature(nxt, "MapleStory", Vitals(keep=False))._mode() == "off"
+
+
+def test_the_stop_command_is_ctl_stop_whatever_runs(capsys):
+    """`python -m gamelab stop` is `ctl stop` (C29; behavior.guard.stop went): no command that drives the game, so not
+    refused while the agent runs, where it's asked over its pipe (test_ctl_stop_while_hunting_parks_her_and_says_where);
+    with no agent running it sends nothing: no dev command's hunt asked to stop (no lab/stop_hunt.json, which `gamelab
+    stop` wrote: nothing writes it now), no park and none promised (the review of C28 had a dev command's hunt it ended
+    with the game away told the guard would park her, where no guard ran), exit 4 (no agent)."""
+    assert not winsec.agent_running() and not cli._drives_game(cli.build_parser().parse_args(["stop"]))
+    assert cli.main(["stop"]) == ctl.NOT_RUNNING
+    assert capsys.readouterr().out.splitlines() == [ctl.NO_AGENT]
+    assert not any(p.exists() for p in (paths.STOP_HUNT, paths.PARK_NOTE, paths.PARKED, paths.STOP))
+
+
+def test_the_stop_command_is_ctl_stops_two_line_alias_and_nothing_more(capsys, monkeypatch):
+    """`gamelab stop` is `ctl stop` and nothing more (owner question 50's two-line alias; the second review of C29):
+    with no agent running and a dev command hunting (its claim in lab/hunt.json, its process this one), it says no
+    agent runs and no more (no word of lab/hunt.json's command), nothing sent to it (no lab/stop_hunt.json, no
+    lab/STOP), exit 4; and it asks `ctl stop` exactly as `ctl stop` does (no --now, --quit or --no-wait), its exit code
+    `ctl`'s, nothing else done (the grind loops' STOP file isn't touched: [AGT] 9.3, the loops go with S1)."""
+    from gamelab.behavior import guard
+    guard.claim("tour")
+    try:
+        assert cli.main(["stop"]) == ctl.NOT_RUNNING
+    finally:
+        guard.over()
+    assert capsys.readouterr().out.splitlines() == [ctl.NO_AGENT]
+    assert not any(p.exists() for p in (paths.STOP_HUNT, paths.STOP))
+    asked = []
+    monkeypatch.setattr(ctl, "cmd_ctl", lambda args: asked.append(args) or 7)
+    assert cli.main(["stop"]) == 7 and capsys.readouterr().out == ""
+    assert asked == [SimpleNamespace(verb="stop", now=False, quit=False, no_wait=False)]
+
+
+@windows
+def test_the_stop_command_while_the_agent_runs_asks_its_ctl_stop(capsys):
+    """`gamelab stop` while the agent runs: a plain `ctl stop` over its pipe (Stop(), not the hard stop), its reply
+    said, exit 0 she's there."""
+    asked = []
+    with agent_running(), served(lambda cmd, flags: asked.append((cmd, flags)) or Reply(True, "she parked on "
+                                                                                         "platform 27"), []):
+        assert cli.main(["stop"]) == 0
+    assert asked == [(Stop(), {"quit": False})]
+    assert capsys.readouterr().out.splitlines() == ["she parked on platform 27"]
+
+
+@windows
+def test_ctl_stop_while_hunting_parks_her_and_says_where(monkeypatch, capsys):
+    """`gamelab stop`, `ctl stop`'s alias, while the agent hunts (test_guard's
+    test_stop_with_a_hunt_running_asks_it_and_says_what_came_of_it, `gamelab stop`'s own, retired with it): asked over
+    the agent's control pipe (Agent._post on the pipe's thread, the Supervisor's loop on its own, on test_supervisor's
+    fake world), her hunt's stop asked and the plan playing cut at once, StopAsked at its next look and she parks
+    (PARK's terms, nobody paged), and once her park is over it says where: exit 0 she's there; short of a safe place,
+    1, a park wanted (the guard's)."""
+    from test_supervisor import WENT, World, _agent, _grinds, _moves, _run
+    for there, code, said in ((True, 0, WENT.said()), (False, 1, "not parked: too late; a park wanted, the guard's")):
+        _grinds(monkeypatch, world := World())
+        went = _moves(monkeypatch, world, there=there)
+        sup = _agent(world)
+        agent = main.Agent(cli.build_parser().parse_args(["run", "--foreground"]), None)
+        agent.controller = host.SupervisorController(sup, settings.current, log=lambda line: None)
+        submitted, threads, codes, real_submit = threading.Event(), [], [], sup.submit
+
+        def submit(cmd, real_submit=real_submit, submitted=submitted):  # (the world waits for the pipe's post)
+            ticket = real_submit(cmd)
+            if isinstance(cmd, Stop):
+                submitted.set()
+            return ticket
+        sup.submit = submit
+
+        def stop(threads=threads, codes=codes, submitted=submitted):  # (`python -m gamelab stop`, as from a console)
+            thread = threading.Thread(target=lambda: codes.append(cli.main(["stop"])), name="gamelab-stop",
+                                      daemon=True)
+            threads.append(thread)
+            thread.start()
+            assert submitted.wait(5.0)
+        world.at(1011.0, stop)
+        with agent_running(), served(agent._post, []):
+            try:
+                _run(sup, world, 1060.0, [(1001.0, Hunt(HuntPolicy(0, 10.0)))])
+            finally:
+                for thread in threads:
+                    thread.join(10.0)
+        assert threads and not any(thread.is_alive() for thread in threads)
+        assert codes == [code] and capsys.readouterr().out.splitlines() == [said]
+        assert world.cuts == [1011.0] and sup.sessions[0].over.value == "stopped" and world.pages == []
+        assert [w[1:] for w in went] == [("STOP ASKED", "park", "there" if there else "not there")]
+        assert not [s for s in world.sent if s[1] == "hunt" and s[0] > 1011.5]
 
 
 # --- run: its status, --restart, and the wait for the agent it started -------------------------------------------

@@ -9,11 +9,11 @@ potions not keeping her up; out of darts, behavior.darts), the same way, from th
 first (decision 4: "send alert and find safety, then stop"), and out of darts the rolling recording's last minutes
 saved after it (the end handler of gamelab.agent's Supervisor: `run_once`, through `retreat_to_safety`).
 
-Who does it: a running hunt (`hunt kill`, `hunt clear`, `nav`, `tour`, `tour --loop`: agent.supervisor's run_once around
-it), which has the map, the danger model and the navigator. From the sighting the player refuses its plans, so its next
-key plan, or its next look (Hunter.look, a navigator's pass: client.check_alarm), raises client.LieDetectorAlarm; the
-retreat runs there, and the alarm goes on: the command stops (exit code 3) as before. With no hunt running nothing moves
-her: the player only raises the alarm and records, as before (it knows neither the map nor where she is).
+Who does it: a running hunt (`hunt kill`, `hunt clear`, `nav`, `tour`: agent.supervisor's run_once around it), which has
+the map, the danger model and the navigator. From the sighting the player refuses its plans, so its next key plan, or
+its next look (Hunter.look, a navigator's pass: client.check_alarm), raises client.LieDetectorAlarm; the retreat runs
+there, and the alarm goes on: the command stops (exit code 3) as before. With no hunt running nothing moves her: the
+player only raises the alarm and records, as before (it knows neither the map nor where she is).
 
 Where to (`choose`; the user, 2026-11-05: "you should have gone to safe platform or rope upon stop, on lie detector, on
 hp safety trigger"): of the places she gets to in the time she has (Why.seconds: her window from the sighting on the
@@ -437,7 +437,7 @@ def _blocked(ports, terms: Why, cancel: Cancel | None, since: float | None = Non
     ld = terms.kind == "lie_detector"
     if (ld and since is None) or (since is not None and not _past(since)):  # (fail closed, as the player: a window
         return "when the Lie Detector was seen isn't known" if ld else "when it began isn't known"  # with no start)
-    if terms.kind != "lie_detector" and ports.alarm.info() is not None:  # (guard.stop's words)
+    if terms.kind != "lie_detector" and ports.alarm.info() is not None:  # (`gamelab stop`'s words, as they were)
         return "the Lie Detector alarm is up: nothing moves her"
     for ask, well, no, what in (
             (ports.window.present, True, "no game window", "whether the game window is there"),
@@ -642,8 +642,8 @@ def park(h, log: Callable[[str], None] | None = None, rng: random.Random | None 
 
 
 def _taken_over() -> bool:
-    """Another command is hunting now, her keys its (paths.HUNT: behavior.guard.claim; the grind loop's next grind, come
-    while a park went on): the park ends. Its process running, and the same one (behavior.guard's `_running`): a dead
+    """Another command is hunting now, her keys its (paths.HUNT: behavior.guard.claim, a dev command's, begun while a
+    park went on): the park ends. Its process running, and the same one (behavior.guard's `_running`): a dead
     command's entry (one killed, or ended by an error or Ctrl+C, which gamelab.__main__.main leaves) takes nothing
     over. Nothing removes such an entry since the pet host's guard went (guard.left_behind), and it ended every park of
     the agent's at its first go ("a hunt took over", nothing sent: the guard's, `ctl park`, a session's at its end)."""
@@ -653,9 +653,9 @@ def _taken_over() -> bool:
 
 
 def told(out: Retreat | None, by: str) -> None:
-    """How a park or a stop's retreat came out, for whoever asked (paths.PARKED: `gamelab stop`, `nav --park`); not
-    there (or none: the game wasn't), a note (paths.PARK_NOTE: the pet host's guard's to do, none's since it went), and
-    any request's over either way."""
+    """How a park or a stop's retreat came out, for whoever asked (paths.PARKED: no command reads it since `gamelab
+    stop` is `ctl stop`'s alias, whose reply says it); not there (or none: the game wasn't), a note (paths.PARK_NOTE:
+    the pet host's guard's to do, none's since it went), and any request's over either way."""
     now, there = time.time(), out is not None and out.there()
     said = out.said() if out is not None else f"{by}: not parked"
     try:

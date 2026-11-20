@@ -139,7 +139,9 @@ HOOKS = (
 # 2026-11-16; in it by (file, function, a line of that function's, what it is), the function checked to hold that line
 # still), the environment it gets of gamelab's and who plays. The babysitter starts perceive through WMI with its $set
 # alone (babysit3.ps1:266). (Its rolling recorder went in S0, with `gamelab recorder`; its pet feeder in S1, with
-# `gamelab pet`, whose guard started `nav --park --tell`: the agent's guard parks her in its own process.)
+# `gamelab pet`, whose guard started `nav --park --tell`: the agent's guard parks her in its own process.) `stop`'s
+# child, `nav --park` with no hunt running, went as `stop` became `ctl stop`'s alias in S1 (the agent parks her), and
+# the grind loops' `tour --loop` asks the agent's hunt (`ctl hunt --wait`) since.
 BABYSIT = "D:/MapleHelper-scratch/live/babysit3.ps1"
 LOOPS = "D:/MapleHelper-scratch/mageq/empty"
 _SET = {"PYTHONUNBUFFERED": "1", "OPENBLAS_NUM_THREADS": "1"}
@@ -153,10 +155,6 @@ LIVE = {
                                "10002073"],
                       "started_by": f"{LOOPS}/grind_loop.py:91", "env": {"GAMELAB_CHARACTER": "magician"},
                       "character": "magician"},
-    "nav-park": {"argv": ["nav", "--park"],
-                 "started_by": ("gamelab/behavior/guard.py", "_park_now", '"nav", "--park"',
-                                "`stop` with no hunt running, its child"),
-                 "env": {}, "character": "lab default"},
     "player": {"argv": ["player", "--elevate"],
                "started_by": ("gamelab/__main__.py", "cmd_player", '"runas"', "the user, elevated by ShellExecute"),
                "env": {}, "character": "-"},

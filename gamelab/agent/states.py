@@ -4,7 +4,7 @@ agent.supervisor, so `ctl` and `stop-player`, its control pipe's clients, load n
 anything."""
 
 import enum
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 class State(enum.Enum):
@@ -78,7 +78,12 @@ class Snapshot:
 @dataclass(frozen=True)
 class Reply:
     """A command's answer: whether it did what was asked (`ctl` exits 0 or 1 by it), in words, and the status
-    (`Status`: Snapshot.as_dict; the agent's process's, agent.main.Agent.status)."""
+    (`Status`: Snapshot.as_dict; the agent's process's, agent.main.Agent.status). A hunt's that leaves it standing
+    (taken: running, waiting for the game, or its stack still being built past the reply's time, not ok then) carries
+    the number its session has, or gets once it starts (`hunt`: the snapshot's last_hunt `n` at its end), which `ctl
+    hunt --wait` and `tour --loop` follow; a hunt's reply with none leaves no hunt standing. (`hunt` isn't compared:
+    two replies are the same answer by what they say.)"""
     ok: bool
     said: str
     status: dict | None = None
+    hunt: int | None = field(default=None, compare=False)

@@ -1038,7 +1038,7 @@ def test_a_starts_wait_for_its_client_and_its_restore_end_at_once_while_the_agen
     assert fronted == []
 
 
-@pytest.mark.parametrize("argv", [["hunt", "kill"], ["hunt", "clear"], ["nav", "23"], ["tour"], ["tour", "--loop"]])
+@pytest.mark.parametrize("argv", [["hunt", "kill"], ["hunt", "clear"], ["nav", "23"], ["tour"]])
 def test_the_commands_that_act_record_their_telemetry_before_their_hunter_sets_the_size_right(monkeypatch, lab, argv):
     calls = []
     monkeypatch.setattr(cli, "_record", lambda command, map_id: calls.append("record"))

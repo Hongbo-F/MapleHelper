@@ -160,7 +160,7 @@ def foreign_stack(previous: dict | None, *, player_running: Callable[[], bool] |
     hunt = (hunting or guard.running_hunt)()
     if hunt:
         found.append(Found(hunt.get("pid"), f"`{hunt.get('command', 'a command')}` hunting",
-                           "`python -m gamelab stop`, or end it"))
+                           "end it (Ctrl+C in its console, or end its python in Task Manager)"))
     for pid, line in (lines or command_lines)():
         if (m := OLD.search(line)) is not None:
             what = m.group(0)

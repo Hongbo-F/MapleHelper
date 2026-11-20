@@ -3,6 +3,7 @@ hunter and its Hunt take their map's worth, on Tree Dungeon's from the game data
 the simulator's loop_* scenarios."""
 
 import random
+import sys
 import time
 from types import SimpleNamespace
 
@@ -108,37 +109,530 @@ def test_grounds_about_as_good_go_to_the_one_she_was_at_longest_ago(monkeypatch)
 
 def test_the_hunt_loop_grinds_by_default_and_camps_with_camp(monkeypatch):
     # Since 2026-10-27 `tour --loop` grinds (behavior.grind); `--camp` hunts one ground at a time (Hunt); `--grind` is
-    # still taken, and not with `--camp`.
-    from gamelab import __main__ as cli
+    # still taken, and not with `--camp`. Since C29 the hunt loop is the agent's: `tour --loop` asks it (`ctl hunt`,
+    # camp with `--camp` alone, for its 20 minutes), and the agent's session runs each segment as a Grind, or a Hunt
+    # with grind off.
+    from gamelab import __main__ as cli, settings, winsec
     p = cli.build_parser()
     assert p.parse_args(["tour", "--loop"]).grind and p.parse_args(["tour", "--loop", "--grind"]).grind
     assert not p.parse_args(["tour", "--loop", "--camp"]).grind
     with pytest.raises(SystemExit):
         p.parse_args(["tour", "--loop", "--grind", "--camp"])
-    from gamelab.agent import supervisor
-    from gamelab.behavior import grind, retreat, tour as tour_mod
+    from gamelab.agent import ctl
+    from gamelab.agent.control import HuntAsk, encode_request, parse_request
+    from gamelab.agent.session import HuntSession
+    from gamelab.behavior import grind
+    asked = []
+    monkeypatch.setattr(winsec, "agent_running", lambda: True)  # (an agent runs: asked of it, its pipe below)
+    monkeypatch.setattr(ctl, "hunt_held", lambda args, character=None: asked.append(ctl.hunt_args(args)) or 0)
+    for argv in (["tour", "--loop"], ["tour", "--loop", "--grind"], ["tour", "--loop", "--camp"]):
+        assert cli.cmd_tour(p.parse_args(argv)) == 0
+    assert asked == [{"minutes": 20.0}, {"minutes": 20.0}, {"minutes": 20.0, "camp": True}]
+    asks = [parse_request(encode_request("hunt", args))[0] for args in asked]  # (as the agent takes them)
+    assert asks == [HuntAsk(20.0), HuntAsk(20.0), HuntAsk(20.0, camp=True)]
     ran = []
 
     class Ran:
-        def __init__(self, tour, log):
-            self.name = type(self).__name__
+        def __init__(self, tour, log, patrol=None):
+            self.name, self.patrol = type(self).__name__, patrol
 
         def run(self, minutes):
             ran.append(self.name)
             return "ok"
     monkeypatch.setattr(grind, "Grind", type("Grind", (Ran,), {}))
     monkeypatch.setattr(hunt, "Hunt", type("Hunt", (Ran,), {}))
-    # (the activity runner: its run and nothing else)
-    monkeypatch.setattr(supervisor.Supervisor, "run_once", lambda self, activity: supervisor.Done(end=activity.run()))
-    monkeypatch.setattr(retreat, "park", lambda hunter, log=None: ran.append("park"))  # (the time up: she isn't left there)
-    monkeypatch.setattr(tour_mod, "Tour", lambda hunter, nav, log, rng: SimpleNamespace())
-    monkeypatch.setattr(cli, "_record", lambda *a: None)
-    monkeypatch.setattr(cli, "_to_game", lambda: True)
-    monkeypatch.setattr(cli, "_game_title", lambda: "game")  # (the activity runner's ports: no config.toml read)
-    monkeypatch.setattr(cli, "_hunter", lambda args, **kw: SimpleNamespace(navigator=lambda **kw: None))
-    for argv in (["tour", "--loop"], ["tour", "--loop", "--camp"]):
-        assert cli.cmd_tour(p.parse_args(argv)) == 0
-    assert ran == ["Grind", "park", "Hunt", "park"]
+    for ask in asks[1:]:  # (its policy as the agent makes it: HuntAsk.policy, over lab/settings.toml's [hunt])
+        h = SimpleNamespace(senses=SimpleNamespace(waits=[], listeners=[]))
+        session = HuntSession(ask.policy(settings.DEFAULT), lambda policy: (h, None, object()), log=lambda text: None,
+                              freeze=False)
+        session.start()
+        assert session.segment().run().report == "ok"
+    assert ran == ["Grind", "Hunt"]
+
+
+def _hunts_nothing_here(monkeypatch):
+    """`tour --loop`'s own hunt gone (C29): what it built, sent and brought forward, refused."""
+    from gamelab import __main__ as cli
+    for name in ("_record", "_hunter", "_to_game", "_freeze", "_ways"):
+        monkeypatch.setattr(cli, name, lambda *a, name=name, **k: pytest.fail(f"`tour --loop` hunts here ({name})"))
+
+
+def test_tour_loop_with_no_agent_says_to_start_run_and_exits_2(monkeypatch, capsys):
+    """`tour --loop` with no agent running: its hunt is the agent's (`ctl hunt`), so nothing is hunted, recorded or
+    brought forward here and nothing is asked over a pipe; it says to start the agent (`python -m gamelab run`) and
+    exits 2 (4 is a safety stop's code, and `ctl`'s with no agent: neither is taken for the other). It reads no
+    Lie Detector alarm of its own (the agent's hunt is refused with it up, by the agent): 2 with the alarm up too."""
+    from gamelab import __main__ as cli, winsec
+    from gamelab.agent import ctl
+    from gamelab.control import client
+    _hunts_nothing_here(monkeypatch)
+    monkeypatch.setattr(ctl, "request", lambda *a, **k: pytest.fail("nothing is asked with no agent"))
+    assert not winsec.agent_running()
+    assert cli.main(["tour", "--loop", "--minutes", "30"]) == cli.TOUR_LOOP_NO_AGENT == 2
+    out = capsys.readouterr().out
+    assert "no agent runs" in out and "`python -m gamelab run`" in out
+    client.ALARM.write_text('{"time": "23:59:00"}', encoding="utf-8")  # (conftest's: the test's own alarm file)
+    assert cli.main(["tour", "--loop"]) == 2 and "LIE DETECTOR" not in capsys.readouterr().out
+    assert cli.main(["tour", "--stops", "1"]) == cli.LIE_DETECTOR_EXIT  # (the stops, a dev command: refused on it)
+
+
+class _Console:
+    """kernel32 as agent.ctl.console_ends asks it, a console there: the handlers it sets (`handlers`, each its own
+    ctypes callback, called by the test in Windows' place), none of them set on the worker's console."""
+
+    def __init__(self):
+        self.handlers = []
+        self.GetConsoleWindow = lambda: 1
+        self.SetConsoleCtrlHandler = lambda handler, add: self._set(handler, add)
+
+    def _set(self, handler, add) -> int:
+        (self.handlers.append if add else self.handlers.remove)(handler)
+        return 1
+
+
+def _fake_agent(posted: list, *, character: str | None = "thief", said: str = "hunting on map 10002073 for 20 min",
+                waits: bool = False):
+    """The agent on the test's pipe (its `post`): each command but a status kept in `posted`; a hunt asked taken
+    (`said`, or `waits` for the game: asked, not running) and running until a stop, then over (`ctl stop`'s 9); its
+    status says who it plays (`character`; None: not said)."""
+    from gamelab.agent.control import HuntAsk
+    from gamelab.agent.states import Reply
+    from gamelab.agent.supervisor import Status, Stop
+
+    def post(cmd, flags):
+        if not isinstance(cmd, Status):
+            posted.append(cmd)
+        if isinstance(cmd, HuntAsk):
+            return Reply(True, said)
+        if isinstance(cmd, Stop):
+            return Reply(True, "she parked on a safe platform (27)")
+        hunts = [c for c in posted if isinstance(c, HuntAsk)]
+        stopped = any(isinstance(c, Stop) for c in posted)
+        running = bool(hunts) and not stopped
+        controller = {"state": "waiting" if running and waits else "hunting" if running else "idle", "halt": None,
+                      "why": None, "map": 10002073, "session": {"map": 10002073} if running and not waits else None,
+                      "hunt_asked": running and waits, "last_outcome": None,
+                      "last_hunt": {"n": len(hunts), "over": "stopped", "exit": 9} if hunts and stopped else None}
+        agent = {"agent": {"character": character}} if character else {}
+        return Reply(True, "the agent runs", {**agent, "controller": controller})
+    return post
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a Windows named pipe")
+def test_tour_loop_sends_its_flags_as_ctl_hunt(monkeypatch, capsys):
+    """`tour --loop` while the agent runs is `ctl hunt --wait` with its flags (a fake agent on the test's own pipe:
+    conftest's, never the live agent's): the flags given alone go, as the wire's (agent.control.HuntAsk), its `--camp`
+    the hunt's camp; none given is none asked, never `tour`'s own defaults (Victoria Road's map, its attack, its potion
+    threshold: the agent's [hunt] or the hunt's own decide), a default given by name going all the same; but --minutes,
+    20 unless given (TOUR_LOOP_MINUTES: as its own loop hunted; the review of C29 found none given asked [hunt]
+    minutes, until stopped by default). The hunt is followed to its end (`ctl status`) and its exit code is the hunt's
+    (a safety stop's 4), the agent's words said; nothing is hunted here, and with its end known no stop is asked, its
+    console handler let go of. A character named that the agent plays: nothing said."""
+    from gamelab import __main__ as cli
+    from gamelab.agent import ctl
+    from gamelab.agent.control import HuntAsk
+    from gamelab.agent.states import Reply
+    from test_agent_control import agent_running, served
+    _hunts_nothing_here(monkeypatch)
+    monkeypatch.setattr(ctl, "WAIT_POLL_S", 0.0)
+    monkeypatch.setattr(ctl, "_kernel32", lambda: console)
+    monkeypatch.delenv("GAMELAB_CHARACTER", raising=False)
+    console, asked, others = _Console(), [], []
+
+    def post(cmd, flags):  # (the agent: a hunt asked and over at once, a safety stop's end)
+        if isinstance(cmd, HuntAsk):
+            asked.append(cmd)
+            return Reply(True, "hunting on map 10002073 for 30 min")
+        others.append(type(cmd).__name__)
+        return Reply(True, "the agent runs", {"agent": {"character": "thief"}, "controller": {
+            "state": "idle", "halt": None, "why": None, "map": 10002073, "session": None, "hunt_asked": False,
+            "last_outcome": None, "last_hunt": {"n": len(asked), "over": "safety stop", "exit": 4}}})
+    with agent_running(), served(post, []):
+        assert cli.main(["tour", "--loop", "--minutes", "30", "--map", "10002073", "--camp", "--attack", "skill",
+                         "--low-hp", "0.4", "--potion-hp", "0.6", "--seed", "7", "--ways", "2", "--ground-tie", "0.1",
+                         "--kinds", "slime,pig"]) == 4
+        assert capsys.readouterr().out.splitlines() == ["hunting on map 10002073 for 30 min",
+                                                        "the hunt is over (safety stop)"]
+        assert cli.main(["tour", "--loop"]) == 4
+        assert cli.main(["tour", "--loop", "--skill", "--map", str(cli.DEFAULT_MAP), "--potion-hp", "0.45"]) == 4
+        assert cli.main(["tour", "--loop", "--attack", "choice"]) == 4
+        capsys.readouterr()
+        monkeypatch.setenv("GAMELAB_CHARACTER", "thief")  # (what --character sets in this process: gone at the end)
+        assert cli.main(["--character", "thief", "tour", "--loop"]) == 4
+        assert capsys.readouterr().out.splitlines() == ["hunting on map 10002073 for 30 min",
+                                                        "the hunt is over (safety stop)"]
+    assert asked == [HuntAsk(30.0, 10002073, True, "skill", 0.4, 0.6, 7, 2, 0.1, ("slime", "pig"), False),
+                     HuntAsk(20.0), HuntAsk(20.0, map=cli.DEFAULT_MAP, attack="skill", potion_hp=0.45),
+                     HuntAsk(20.0, attack="choice"), HuntAsk(20.0)]
+    assert set(others) == {"Status"} and console.handlers == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a Windows named pipe")
+def test_tour_loop_with_another_character_than_the_agents_asks_no_hunt(monkeypatch, capsys):
+    """`tour --loop` naming a character (--character, GAMELAB_CHARACTER) that the agent doesn't play asks no hunt and
+    exits 2, saying whom it plays and how to start it as the one named (the review of C29: it asked the hunt all the
+    same, so the agent's keys, attack and physics drove whoever the command named: the grind loops' `--character
+    magician` with the agent started as the thief); one whose status doesn't say whom it plays, none either."""
+    from gamelab import __main__ as cli
+    from gamelab.agent import ctl
+    from test_agent_control import agent_running, served
+    _hunts_nothing_here(monkeypatch)
+    monkeypatch.setattr(ctl, "_kernel32", lambda: pytest.fail("no hunt asked: no console handler set"))
+    posted = []
+    with agent_running(), served(_fake_agent(posted), []):
+        monkeypatch.setenv("GAMELAB_CHARACTER", "magician")  # (--character's, as main sets it: gone at the end)
+        assert cli.main(["tour", "--loop"]) == ctl.REFUSED == 2
+        assert capsys.readouterr().out.splitlines() == [
+            "refused: the agent plays thief (`ctl status`), not magician: no hunt asked. `python -m gamelab run "
+            "--restart --character magician` starts it again as magician"]
+        monkeypatch.delenv("GAMELAB_CHARACTER")
+        args = cli.build_parser().parse_args(["tour", "--character", "magician", "--loop"])
+        assert cli._tour_loop(args) == 2  # (named after the command's name: the grind loops' way)
+    with agent_running(), served(_fake_agent(posted, character=None), []):
+        assert cli._tour_loop(args) == 2
+    assert capsys.readouterr().out.splitlines()[-1] == ("refused: the agent didn't say who it plays (`ctl status`): no "
+                                                        "hunt asked for magician")
+    assert posted == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a Windows named pipe")
+@pytest.mark.parametrize("waits", [False, True])
+def test_ctrl_c_on_tour_loop_stops_its_hunt(monkeypatch, capsys, waits):
+    """Ctrl+C on `tour --loop` as it follows its hunt (KeyboardInterrupt in its wait between statuses) asks `ctl stop`
+    of the agent (its reply not waited for): the hunt ends with the command and she parks, a hunt still waiting for
+    the game withdrawn (`waits`: agent.supervisor's `ctl stop` in WAITING), said, exit 130. The review of C29 found it
+    left the agent's hunt going ("no longer followed: the hunt goes on"), where the hunt `tour --loop` ran in its own
+    process had ended with it."""
+    from gamelab import __main__ as cli
+    from gamelab.agent import ctl
+    from gamelab.agent.supervisor import Stop
+    from test_agent_control import agent_running, served
+    _hunts_nothing_here(monkeypatch)
+    monkeypatch.setattr(ctl, "_kernel32", lambda: console)
+    monkeypatch.delenv("GAMELAB_CHARACTER", raising=False)
+    console, posted, slept = _Console(), [], []
+
+    def sleep(s):  # (the follower's wait between statuses: Ctrl+C there)
+        slept.append(s)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(ctl, "time", SimpleNamespace(monotonic=time.monotonic, time=time.time, sleep=sleep))
+    said = "the hunt starts once the game is back (the game is minimized)" if waits else None
+    with agent_running(), served(_fake_agent(posted, waits=waits, **({"said": said} if said else {})), []):
+        assert cli.main(["tour", "--loop"]) == ctl.INTERRUPTED == 130
+    assert [type(c).__name__ for c in posted] == ["HuntAsk", "Stop"] and slept == [ctl.WAIT_POLL_S]
+    assert posted[1] == Stop()  # (the soft stop: she parks; not the hard stop)
+    out = capsys.readouterr().out.splitlines()
+    assert out[-1] == ("Ctrl+C: `ctl stop` asked: the hunt ends with `tour --loop`, and she parks (`ctl status` says "
+                       "how it came out)")
+    assert "no longer followed: the hunt goes on (`ctl stop` ends it)" not in out and console.handlers == []
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a Windows named pipe")
+def test_ctrl_c_on_tour_loop_as_its_hunts_reply_is_awaited_stops_it_and_before_its_ask_asks_nothing(monkeypatch,
+                                                                                                 capsys):
+    """Ctrl+C on `tour --loop` while the agent's reply to its hunt is awaited (her stack being built: about 6 s), the
+    hunt asked: `ctl stop` asked, exit 130 (the review of C29: KeyboardInterrupt came out of main, the hunt asked and
+    left going). Before the connection that asks it is made, nothing asked: none stopped either (no park for a hunt
+    never asked), said, 130."""
+    from gamelab import __main__ as cli
+    from gamelab.agent import ctl
+    from test_agent_control import agent_running, served
+    _hunts_nothing_here(monkeypatch)
+    monkeypatch.setattr(ctl, "_kernel32", lambda: _Console())
+    monkeypatch.delenv("GAMELAB_CHARACTER", raising=False)
+    real, posted = ctl.request, []
+
+    def asked_then_ctrl_c(verb, args=None, timeout=None, *, wait=True, seen=None, **kw):
+        if verb == "hunt":
+            real(verb, args, timeout, wait=False, seen=seen)  # (asked: the agent takes it)
+            raise KeyboardInterrupt  # (as its reply is awaited)
+        return real(verb, args, timeout, wait=wait, seen=seen, **kw)
+
+    def tour_loop() -> int:  # (a Ctrl+C come out of it a failure of the test's, not the end of the test run)
+        try:
+            return cli.main(["tour", "--loop"])
+        except KeyboardInterrupt:
+            pytest.fail("Ctrl+C came out of `tour --loop`")
+    monkeypatch.setattr(ctl, "request", asked_then_ctrl_c)
+    with agent_running(), served(_fake_agent(posted), []):
+        assert tour_loop() == 130
+    assert sorted(type(c).__name__ for c in posted) == ["HuntAsk", "Stop"]  # (each on its connection's thread)
+    assert capsys.readouterr().out.splitlines()[-1].startswith("Ctrl+C: `ctl stop` asked: the hunt ends with")
+
+    def ctrl_c_first(verb, args=None, timeout=None, *, wait=True, seen=None, **kw):
+        if verb == "hunt":
+            raise KeyboardInterrupt  # (as the connection is being made: nothing written)
+        return real(verb, args, timeout, wait=wait, seen=seen, **kw)
+    monkeypatch.setattr(ctl, "request", ctrl_c_first)
+    posted.clear()
+    with agent_running(), served(_fake_agent(posted), []):
+        assert tour_loop() == 130
+    assert posted == [] and capsys.readouterr().out.splitlines() == ["Ctrl+C: no hunt asked"]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a Windows named pipe")
+def test_tour_loops_console_closed_or_no_reply_to_its_hunt_stops_it(monkeypatch, capsys):
+    """`tour --loop`'s console closed as it follows its hunt (its console control handler, agent.ctl.console_ends: on
+    Windows' thread, before the process ends) asks `ctl stop` once, said; Ctrl+C's own event is Python's (no stop
+    from the handler), and the handler is let go of at the end. No reply to its hunt in time: what was asked may
+    stand, so it's stopped too (the review of C29: the command's end is its hunt's end)."""
+    from gamelab import __main__ as cli
+    from gamelab.agent import control, ctl
+    from gamelab.agent.control import HuntAsk
+    from gamelab.agent.supervisor import Stop
+    from test_agent_control import agent_running, served
+    _hunts_nothing_here(monkeypatch)
+    monkeypatch.setattr(ctl, "_kernel32", lambda: console)
+    monkeypatch.delenv("GAMELAB_CHARACTER", raising=False)
+    console, posted, handled = _Console(), [], []
+
+    def sleep(s):  # (the console's events while it follows: Ctrl+C's, then its close)
+        if not handled:
+            handled.append(console.handlers[-1](ctl.CTRL_C_EVENT))
+            handled.append(console.handlers[-1](ctl.CTRL_CLOSE_EVENT))
+    monkeypatch.setattr(ctl, "time", SimpleNamespace(monotonic=time.monotonic, time=time.time, sleep=sleep))
+    with agent_running(), served(_fake_agent(posted), []):
+        assert cli.main(["tour", "--loop"]) == 9  # (its process not ended here: the stop's own end followed)
+    assert [type(c).__name__ for c in posted] == ["HuntAsk", "Stop"] and handled == [0, 0]
+    assert console.handlers == []
+    assert ("its console closed: `ctl stop` asked: the hunt ends with `tour --loop`, and she parks (`ctl status` says "
+            "how it came out)") in capsys.readouterr().out.splitlines()
+
+    posted = []
+    real_post = _fake_agent(posted)
+
+    def slow(cmd, flags):  # (the hunt's reply later than REPLY_S)
+        if isinstance(cmd, HuntAsk):
+            time.sleep(2.5)
+        return real_post(cmd, flags)
+    monkeypatch.setattr(control, "REPLY_S", 1.0)
+    with agent_running(), served(slow, []):
+        assert cli.main(["tour", "--loop"]) == 1
+    assert sorted(type(c).__name__ for c in posted) == ["HuntAsk", "Stop"]  # (the stop's own thread may come first)
+    assert [c for c in posted if isinstance(c, Stop)] == [Stop()]
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "the agent didn't answer in 1 s (see lab/agent.log): what was asked stands if it took it"
+    assert out[1].startswith("`tour --loop` ended before its hunt: `ctl stop` asked")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a Windows named pipe")
+def test_ctrl_c_on_tour_loop_withdraws_its_hunt_waiting_for_the_game(monkeypatch, capsys):
+    """End to end (the test's pipe, Agent._post, the Supervisor's loop on test_supervisor's fake world): `tour --loop`
+    with the game minimized asks a hunt that waits for it ("the hunt starts once the game is back"); Ctrl+C as it
+    follows asks `ctl stop`, which withdraws it (a park wanted for the guard, by `ctl stop`), so none starts at the
+    game's return and nothing is sent (the review of C29: the hunt asked waited on and started at the game's return,
+    whoever played her then)."""
+    import threading
+
+    from gamelab import __main__ as cli, settings
+    from gamelab.agent import ctl, host, main
+    from gamelab.agent.supervisor import Hunt, Stop
+    from test_agent_control import agent_running, served
+    from test_supervisor import World, _agent, _grinds, _moves, _run
+    _hunts_nothing_here(monkeypatch)
+    monkeypatch.setattr(ctl, "_kernel32", lambda: _Console())
+    monkeypatch.delenv("GAMELAB_CHARACTER", raising=False)
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    agent = main.Agent(cli.build_parser().parse_args(["run", "--foreground"]), None)
+    agent.controller = host.SupervisorController(sup, settings.current, log=lambda line: None)
+    world.minimized = True
+    world.at(1020.0, lambda: setattr(world, "minimized", False))
+    submitted, real_submit = {Hunt: threading.Event(), Stop: threading.Event()}, sup.submit
+
+    def submit(cmd):  # (the world waits for the pipe's posts)
+        ticket = real_submit(cmd)
+        for kind, event in submitted.items():
+            if isinstance(cmd, kind):
+                event.set()
+        return ticket
+    sup.submit = submit
+
+    def sleep(s):  # (Ctrl+C as `tour --loop` follows its hunt)
+        raise KeyboardInterrupt
+    monkeypatch.setattr(ctl, "time", SimpleNamespace(monotonic=time.monotonic, time=time.time, sleep=sleep))
+    threads, codes = [], []
+
+    def tour_loop():  # (`python -m gamelab tour --loop`, as from a console)
+        thread = threading.Thread(target=lambda: codes.append(cli.main(["tour", "--loop"])), name="tour-loop",
+                                  daemon=True)
+        threads.append(thread)
+        thread.start()
+        assert submitted[Hunt].wait(5.0)
+    world.at(1002.0, tour_loop)
+    world.at(1005.0, lambda: submitted[Stop].wait(5.0))  # (its stop in, before the game is back)
+    with agent_running(), served(agent._post, []):
+        try:
+            _run(sup, world, 1060.0)
+        finally:
+            for thread in threads:
+                thread.join(10.0)
+    assert threads and not any(thread.is_alive() for thread in threads) and codes == [130]
+    assert submitted[Stop].is_set() and not sup.sessions and world.sent == [] and went == []
+    assert sup.wanted_park is not None and sup.wanted_park.by == "ctl stop"
+    assert "agent: the hunt asked for while the game was away withdrawn" in sup.said
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "the hunt starts once the game is back (the game is minimized)"
+    assert out[-1].startswith("Ctrl+C: `ctl stop` asked: the hunt ends with `tour --loop`")
+
+
+def _agent_served(monkeypatch, took: dict | None = None):
+    """The agent for `tour --loop` on the test's pipe (served by the test: Agent._post, the Supervisor's loop on
+    test_supervisor's fake world, her fake retreats and parks taking `took` s by kind; nothing hunted, recorded or
+    brought forward in the test's process, its console handler faked): (world, sup, agent, went, posted), each Hunt and
+    Stop the Supervisor is posted kept in `posted` as (the world's time, the command), `sup.posted` told of each."""
+    import threading
+
+    from gamelab import __main__ as cli, settings
+    from gamelab.agent import ctl, host, main
+    from gamelab.agent.supervisor import Hunt, Stop
+    from test_supervisor import World, _agent, _grinds, _moves
+    _hunts_nothing_here(monkeypatch)
+    monkeypatch.setattr(ctl, "_kernel32", lambda: _Console())
+    monkeypatch.setattr(ctl, "WAIT_POLL_S", 0.05)
+    monkeypatch.delenv("GAMELAB_CHARACTER", raising=False)
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world, took=took)
+    sup = _agent(world)
+    agent = main.Agent(cli.build_parser().parse_args(["run", "--foreground"]), None)
+    agent.controller = host.SupervisorController(sup, settings.current, log=lambda line: None)
+    posted, real_submit, sup.posted = [], sup.submit, threading.Condition()
+
+    def submit(cmd):
+        ticket = real_submit(cmd)
+        if isinstance(cmd, (Hunt, Stop)):
+            with sup.posted:
+                posted.append((round(world.t, 2), cmd))
+                sup.posted.notify_all()
+        return ticket
+    sup.submit = submit
+    return world, sup, agent, went, posted
+
+
+def _tour_loop_asked(sup, posted: list, argv: list, codes: list, threads: list, hunts: int = 1) -> None:
+    """`python -m gamelab tour --loop ARGV` as from a console (a daemon thread of the test's, joined by it: main), the
+    world held until its hunt is posted (the `hunts`-th Hunt the Supervisor is posted)."""
+    import threading
+
+    from gamelab import __main__ as cli
+    from gamelab.agent.supervisor import Hunt
+    thread = threading.Thread(target=lambda: codes.append(cli.main(["tour", "--loop", *argv])), name="tour-loop",
+                              daemon=True)
+    threads.append(thread)
+    thread.start()
+    with sup.posted:
+        assert sup.posted.wait_for(lambda: sum(isinstance(c, Hunt) for _, c in posted) >= hunts, 10.0)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a Windows named pipe")
+def test_tour_loop_follows_a_hunt_whose_start_outlasts_the_agents_reply(monkeypatch, capsys):
+    """The second review of C29, end to end (the test's pipe, Agent._post, the Supervisor's loop on test_supervisor's
+    world): `tour --loop` asks its hunt and her stack's build outlasts the Supervisor's reply time (REPLY_S: 60 s, here
+    0.2 s, the build 2 s; live, `_fit_start` waits up to 180 s for a client set right). Its reply, not ok, says the
+    hunt stands and carries its session's number: `tour --loop` follows it as taken, to its time up (exit 0), still
+    running as its first plan goes, and asks no `ctl stop` (its end known). It had taken that reply for a refusal (exit
+    1 at once), and the hunt started after it, held by nothing."""
+    from gamelab.agent import supervisor
+    from gamelab.agent.supervisor import Stop
+    from test_agent_control import agent_running, served
+    from test_supervisor import WENT, _run
+    monkeypatch.setattr(supervisor, "REPLY_S", 0.2)
+    world, sup, agent, went, posted = _agent_served(monkeypatch)
+    made = sup.session_for
+
+    def slow_for(policy):  # (her stack built in 2 s of real time: the reply's wait is real time)
+        session = made(policy)
+        build = session.build
+        session.build = lambda policy: time.sleep(2.0) or build(policy)
+        return session
+    sup.session_for = slow_for
+    threads, codes, first, real_send = [], [], [], world.send
+
+    def send(what):  # (whether `tour --loop` still ran as its hunt's first plan went)
+        if what == "hunt" and not first:
+            first.append(threads[0].is_alive())
+        real_send(what)
+    world.send = send
+    world.at(1002.0, lambda: _tour_loop_asked(sup, posted, ["--minutes", "0.2"], codes, threads))
+    world.at(1040.0, lambda: threads[0].join(10.0))  # (the world held till it has seen its hunt's end)
+    with agent_running(), served(agent._post, []):
+        try:
+            _run(sup, world, 1060.0)
+        finally:
+            for thread in threads:
+                thread.join(10.0)
+    assert not threads[0].is_alive() and codes == [0] and first == [True]
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "no answer in 0.2 s (hunting): her stack still being built, the hunt stands"
+    assert out[-1] == f"the hunt is over (time up); her last park: {WENT.said()}"
+    assert not [c for _, c in posted if isinstance(c, Stop)]
+    assert len(sup.sessions) == 1 and sup.sessions[0].policy.minutes == 0.2 and sup.last_hunt["n"] == 1
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a Windows named pipe")
+def test_tour_loop_asked_as_the_last_hunt_parks_at_its_end_is_refused_and_that_park_goes_on(monkeypatch, capsys):
+    """The second review of C29, end to end: a hunt of 0.1 min (`ctl hunt`) parks her at its time up (3 s here);
+    `tour --loop` asked meanwhile is refused at once (exit 1, said: that park is that hunt's own), the park going on to
+    its end, no other hunt started and no `ctl stop` asked. It had cancelled that park and followed the session that
+    ended as its own ("the hunt is over (time up)", exit 0) while its own 20 minutes ran on, held by nothing."""
+    from gamelab.agent.session import HuntPolicy
+    from gamelab.agent.supervisor import SESSION_ENDING, Hunt, Stop
+    from test_agent_control import agent_running, served
+    from test_supervisor import _run
+    world, sup, agent, went, posted = _agent_served(monkeypatch, took={"park": 3.0})
+    threads, codes = [], []
+    world.at(1008.0, lambda: _tour_loop_asked(sup, posted, [], codes, threads, hunts=2))
+    world.at(1009.0, lambda: threads[0].join(10.0))
+    with agent_running(), served(agent._post, []):
+        try:
+            _run(sup, world, 1060.0, [(1001.0, Hunt(HuntPolicy(0, 0.1)))])
+        finally:
+            for thread in threads:
+                thread.join(10.0)
+    assert not threads[0].is_alive() and codes == [1]
+    assert capsys.readouterr().out.splitlines() == [f"parking: {SESSION_ENDING}"]
+    assert [w[1:] for w in went] == [("PARK", "park", "there")] and len(sup.sessions) == 1
+    assert not [c for _, c in posted if isinstance(c, Stop)]
+
+
+def test_tour_loop_whose_agent_ended_since_its_look_exits_2(monkeypatch, capsys):
+    """The second review of C29: an agent that ends between `tour --loop`'s look at it and its asks (the status before
+    its hunt, or the hunt itself): no agent runs, said, exit 2 as with none at its start (TOUR_LOOP_NO_AGENT), not
+    `ctl`'s 4, a safety stop's code; nothing asked, so nothing stopped."""
+    from gamelab import __main__ as cli, winsec
+    from gamelab.agent import ctl
+    from gamelab.agent.states import Reply
+    _hunts_nothing_here(monkeypatch)
+    monkeypatch.setattr(ctl, "_kernel32", lambda: _Console())
+    monkeypatch.delenv("GAMELAB_CHARACTER", raising=False)
+    running = [True]  # (at `_tour_loop`'s look; none at its status's: the test's pipe isn't served)
+    monkeypatch.setattr(winsec, "agent_running", lambda: running.pop(0) if running else False)
+    assert cli.main(["tour", "--loop"]) == cli.TOUR_LOOP_NO_AGENT == ctl.REFUSED
+    assert capsys.readouterr().out.splitlines() == [ctl.NO_AGENT]
+    status = Reply(True, "the agent runs", {"agent": {"character": "thief"}, "controller": {
+        "state": "idle", "halt": None, "why": None, "map": 10002073, "session": None, "hunt_asked": False,
+        "last_outcome": None, "last_hunt": None}})
+    asked = []
+
+    def request(verb, args=None, timeout=None, **kw):  # (its status answered; the agent gone by its hunt)
+        asked.append(verb)
+        if verb == "hunt":
+            raise ctl.NoAgent(winsec.AGENT_PIPE)
+        return status
+    monkeypatch.setattr(ctl, "request", request)
+    running[:] = [True]
+    assert cli.main(["tour", "--loop"]) == 2 and asked == ["status", "hunt"]
+    assert capsys.readouterr().out.splitlines() == [ctl.NO_AGENT]
+
+
+def test_the_console_handler_of_tour_loop_meets_the_conftest_refusal():
+    """`tour --loop`'s console control handler (agent.ctl.console_ends, by agent.ctl._kernel32) is never set on a
+    worker's console: conftest refuses it, so a test of `tour --loop` with an agent fakes it."""
+    from gamelab.agent import ctl
+    with pytest.raises(AssertionError, match="gamelab.agent.ctl._kernel32"):
+        with ctl.console_ends(lambda kind: None):
+            pass
 
 
 def test_a_pile_objective_no_longer_worth_it_ends_the_trip_to_it():

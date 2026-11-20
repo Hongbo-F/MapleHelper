@@ -50,7 +50,8 @@ STAT_TEMPLATES = LAB / "stat_window"    # ... and the panels cut from the live f
 PET = LAB / "pet.json"           # when she last fed her pet (behavior.hunter.feed_pet_if_due)
 VITALS = LAB / "vitals.json"     # what the phone has been told of her potions and her death (behavior.vitals)
 HUNT = LAB / "hunt.json"         # the command hunting now, as it said at its start (behavior.guard.running_hunt)
-STOP_HUNT = LAB / "stop_hunt.json"  # `gamelab stop`: the running hunt's next look reads it (Hunter._stop_now)
+STOP_HUNT = LAB / "stop_hunt.json"  # a stop's request, read at a dev command's hunt's next look (Hunter._stop_now):
+                                    # nothing writes it since `gamelab stop` is `ctl stop`'s alias (S1's C31 drops it)
 PARK_NOTE = LAB / "park_note.json"  # a stop or a park not done (behavior.retreat.told), which the pet host's guard did
                                     # at the game's return; none reads it since (the agent's keeps its park wanted)
 PARKED = LAB / "parked.json"     # how the last park or stop's retreat came out (behavior.retreat.told)

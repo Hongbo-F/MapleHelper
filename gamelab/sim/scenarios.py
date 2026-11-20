@@ -1165,8 +1165,9 @@ PLAYED_ROUND_S = 1e-4  # (lie_detector) what fakes.FakePlayer rounds the times i
 
 
 def lie_detector(after: float, minutes: float = 5, grind: bool = False, form: str = "mini-game notice"):
-    """The hunt loop as `tour --loop` runs it (by gamelab.agent's Supervisor.run_once; with `grind`, grinding,
-    behavior.grind, as `tour --loop --grind` does), the player seeing the Lie Detector `after` s into the run, `form`
+    """The hunt loop as the agent's hunt session runs it for `tour --loop` and `ctl hunt` (its end through the
+    Supervisor's one end handler, here by gamelab.agent's Supervisor.run_once; with `grind`, grinding, behavior.grind,
+    as `tour --loop --grind` asks), the player seeing the Lie Detector `after` s into the run, `form`
     the form seen first (by default the mini-game's notice: the commonest, 18 of the 33 alarm clips, and the shortest
     window, 9 s; owner question 38). The result: how the hunt stopped (`stopped`: the alarm's message), the retreat
     (Retreat.record), where the world has her at her window's end and whether that's a safe place (`then`: at that very
@@ -1608,8 +1609,9 @@ def loop_tree_lie_detector_age_out(sim):
 # the game's formula at the world's own DEF and level, not against any number written here.
 
 def safety_stop(minutes: float = 5, grind: bool = False):
-    """The hunt loop as `tour --loop` runs it (by gamelab.agent's Supervisor.run_once; with `grind`, grinding, as `tour
-    --loop --grind` does). The result: how the hunt stopped (`stopped`: the safety stop's message, her HP, how long and
+    """The hunt loop as the agent's hunt session runs it for `tour --loop` and `ctl hunt` (its end through the
+    Supervisor's one end handler, here by gamelab.agent's Supervisor.run_once; with `grind`, grinding, as `tour --loop
+    --grind` asks). The result: how the hunt stopped (`stopped`: the safety stop's message, her HP, how long and
     over how many looks it was under), when (`at`: s into the run, the look that stopped it), her retreat
     (Retreat.record), whether the world has her on a safe place once it's over (`safe`, as retreat counts one:
     safe_there), what was paged (`pages`: [s, title, text]), every key and mouse event played from the stop on
@@ -1789,8 +1791,9 @@ def loop_tree_safety_stop_session(sim):
 # for nothing. Realism.darts runs her out: the Lucky Seven key does nothing then (no MP), the attack key only swipes.
 
 def darts_stop(minutes: float = 5, grind: bool = False):
-    """The hunt loop as `tour --loop` runs it (by gamelab.agent's Supervisor.run_once; with `grind`, grinding), her
-    throwing stars running out (Realism.darts). The result: how it stopped (`stopped`: the stop's message, its presses
+    """The hunt loop as the agent's hunt session runs it for `tour --loop` and `ctl hunt` (its end through the
+    Supervisor's one end handler, here by gamelab.agent's Supervisor.run_once; with `grind`, grinding), her throwing
+    stars running out (Realism.darts). The result: how it stopped (`stopped`: the stop's message, its presses
     and seconds, whether the game's pickup log said so), when (`at`, s into the run), when she ran out (`out_at`: the
     world's first press with too few stars), her presses the stop's count needs (`needs`: behavior.darts.presses_for),
     her retreat, whether she's on a safe place after it, what was paged, the recording's saves asked (`kept`: [s,
@@ -1878,8 +1881,9 @@ def loop_tree_out_of_darts(sim):
 # pictures with the world's keys (sim.fakes.FakeEyes._capture) and read as in game.
 
 def key_check_run(minutes: float = 4, grind: bool = True):
-    """The hunt loop as `tour --loop` runs it (by gamelab.agent's Supervisor.run_once; `grind`, grinding, the
-    default), the game's key bindings as the scenario's Realism.game_keys has them. The result: the doubts and the
+    """The hunt loop as the agent's hunt session runs it for `tour --loop` and `ctl hunt` (its end through the
+    Supervisor's one end handler, here by gamelab.agent's Supervisor.run_once; `grind`, grinding, the default), the
+    game's key bindings as the scenario's Realism.game_keys has them. The result: the doubts and the
     check's lines said in capitals (`said`: [s, line]), the window's key plans ([s, name, keys]), what was paged, how
     the hunt ended (`stopped`: a HuntStop's text, else None), the kills of hers after the check's outcome
     (`kills_after`), her regular attack's keys pressed after it (`attack_keys_after`: key -> presses), and the world's
@@ -2332,11 +2336,11 @@ def _stat_calibrated(sim) -> None:
 
 def stat_run(minutes: float = 1.5, grind: bool = True, calibrated: bool = True):
     """A hunt's start as gamelab.__main__'s _hunter has it (her stat window read if it's due: Hunter.read_stats), then
-    the hunt loop as `tour --loop --grind` runs it (by gamelab.agent's Supervisor.run_once; `grind` False, the hunt
-    loop alone). The result: the start's outcome (`start`: what, and what was sent), the lines that speak of her stat
-    window (`said`: [s, line]), its plans ([s, name, keys and buttons down]), how the hunt ended (`stopped`: a
-    HuntStop's text, else None), what was paged, her DEF at the end (`defence`: where from, its low end) and her
-    reserve then."""
+    the hunt loop as the agent's hunt session runs it for `tour --loop --grind` (its end through the Supervisor's one
+    end handler, here by gamelab.agent's Supervisor.run_once; `grind` False, the hunt loop alone). The result: the
+    start's outcome (`start`: what, and what was sent), the lines that speak of her stat window (`said`: [s, line]),
+    its plans ([s, name, keys and buttons down]), how the hunt ended (`stopped`: a HuntStop's text, else None), what
+    was paged, her DEF at the end (`defence`: where from, its low end) and her reserve then."""
     def run(sim):
         from ..agent.supervisor import FnActivity, Supervisor
         from ..behavior.grind import Grind

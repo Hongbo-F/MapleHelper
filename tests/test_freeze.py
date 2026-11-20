@@ -4,7 +4,8 @@ models' load waited for, 3 s at most), its navigator and what they run are made,
 trip's first key). `nav --park`, which lives seconds, never does. Live until 2026-11-17, every `gc` record of `tour`
 (1,501 in 25 h), `pet` and `nav` said `frozen: 0`, with pauses of up to 164 ms. One test a command, so a command that
 goes takes its test with it (`pet --every`'s went with the pet host: the agent's idle body is frozen once after its
-build, test_agent_care). The freeze is faked: the tests' own process isn't frozen."""
+build, test_agent_care; `tour --loop`'s with its own hunt, the agent's now: a session is frozen once after its start,
+test_session). The freeze is faked: the tests' own process isn't frozen."""
 
 from types import SimpleNamespace
 
@@ -51,32 +52,7 @@ def _hunter(monkeypatch, seen, nav=None, **kw):
     return hunter
 
 
-def test_tour_loop_freezes_once_after_its_runner_is_built(seen, monkeypatch, capsys):
-    """`tour --loop`: its runner (Grind, its patrol with it; Hunt with --camp) is made before the freeze, which comes
-    once, the OCR's load waited for first, and before the hunt and the park at its end."""
-    from gamelab.behavior import grind, hunt, tour
-    _hunter(monkeypatch, seen)
-    monkeypatch.setattr(tour, "Tour", lambda hunter, nav, log, rng: seen.append("tour") or SimpleNamespace())
-
-    class Runner:
-        def __init__(self, tour, log):
-            seen.append(type(self).__name__)
-
-        def run(self, minutes):
-            seen.append("run")
-            return "ok"
-    monkeypatch.setattr(grind, "Grind", type("Grind", (Runner,), {}))
-    monkeypatch.setattr(hunt, "Hunt", type("Hunt", (Runner,), {}))
-    monkeypatch.setattr(retreat, "park", lambda hunter, log=None: seen.append("park"))
-    for argv, runner in ((["tour", "--loop"], "Grind"), (["tour", "--loop", "--camp"], "Hunt")):
-        seen.clear()
-        assert cli.cmd_tour(cli.build_parser().parse_args(argv)) == 0
-        assert seen == [("record", "tour"), "hunter", "to game", "tour", runner, ("ocr joined", 3.0), "freeze",
-                        "run once", "run", "park"], argv
-    assert "tour: 123,456 objects frozen for the garbage collector in 50 ms" in capsys.readouterr().out
-
-
-def test_a_tour_freezes_once_after_its_tour_is_built(seen, monkeypatch):
+def test_a_tour_freezes_once_after_its_tour_is_built(seen, monkeypatch, capsys):
     """A tour of the stops (no --loop): once its Tour is made, before it runs."""
     from gamelab.behavior import tour
 
@@ -91,6 +67,7 @@ def test_a_tour_freezes_once_after_its_tour_is_built(seen, monkeypatch):
     monkeypatch.setattr(tour, "Tour", Tour)
     assert cli.cmd_tour(cli.build_parser().parse_args(["tour"])) == 0
     assert seen == [("record", "tour"), "hunter", "to game", "tour", ("ocr joined", 3.0), "freeze", "run once", "run"]
+    assert "tour: 123,456 objects frozen for the garbage collector in 50 ms" in capsys.readouterr().out
 
 
 def test_nav_freezes_once_after_to_game(seen, monkeypatch):

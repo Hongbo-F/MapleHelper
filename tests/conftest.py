@@ -194,8 +194,9 @@ def offline(monkeypatch, tmp_path):
                                                         "set)"))
     monkeypatch.setattr(main.Agent, "_console_handler", refuse("gamelab.agent.main.Agent._console_handler (a console "
                                                                "control handler set)"))
-    from gamelab.behavior import guard
-    monkeypatch.setattr(guard, "LOOP_STOP", tmp_path / "loop_STOP")
+    # ... nor does `tour --loop` set one (agent.ctl.console_ends: its hunt stopped at its console's close)
+    from gamelab.agent import ctl
+    monkeypatch.setattr(ctl, "_kernel32", refuse("gamelab.agent.ctl._kernel32 (a console control handler set)"))
     from gamelab.localization import service
     monkeypatch.setattr(service, "_start_detached", refuse("gamelab.localization.service._start_detached (the "
                                                            "perception service started)"))

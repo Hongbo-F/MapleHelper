@@ -44,7 +44,6 @@ def lab(tmp_path, monkeypatch):
     """The lab's files of all this in the test's own folder."""
     for name in ("VITALS", "HUNT", "STOP_HUNT", "PARK_NOTE", "PARKED", "GUARD", "GUARD_MODE"):
         monkeypatch.setattr(paths, name, tmp_path / getattr(paths, name).name)
-    monkeypatch.setattr(g, "LOOP_STOP", tmp_path / "loop" / "STOP")
     return tmp_path
 
 
@@ -535,85 +534,12 @@ def test_a_pass_reads_the_switch_each_time_and_a_hunt_running_holds_it(lab, monk
     assert p.tick() == "park"
 
 
-# --- `stop` ------------------------------------------------------------------------------------------------------------
-
-def test_stop_with_a_hunt_running_asks_it_and_says_what_came_of_it(lab, monkeypatch):
-    (lab / "loop").mkdir()
-    paths.HUNT.write_text(json.dumps({"pid": 4242, "command": "tour"}))
-    alive = [True, True, False, False]
-    monkeypatch.setattr(client, "_alive", lambda pid: alive.pop(0) if alive else False)
-    cut = []
-    monkeypatch.setattr(client, "cut_running", lambda: cut.append(1))
-    said = []
-
-    def sleep(s):  # (the hunt, meanwhile)
-        assert paths.STOP_HUNT.exists()
-        paths.PARKED.write_text(json.dumps({"t": time.time() + 1, "there": True, "said": "parked on platform 27"}))
-    assert g.stop("game", said.append, sleep=sleep) == 0
-    assert said[-1] == "parked on platform 27" and g.LOOP_STOP.exists() and cut
-
-
-def test_stop_with_no_hunt_parks_her_and_with_the_game_away_leaves_the_note(lab, monkeypatch):
-    monkeypatch.setattr(client, "alarm_up", lambda: False)
-    monkeypatch.setattr(g.window, "foreground_title", lambda: "game")
-    said, went = [], []
-
-    def park():
-        went.append(1)
-        paths.PARKED.write_text(json.dumps({"t": time.time() + 1, "there": True, "said": "stays on platform 26"}))
-    assert g.stop("game", said.append, park=park) == 0 and went and said == ["stays on platform 26"]
-    monkeypatch.setattr(g.window, "foreground_title", lambda: "another")
-    said.clear()
-    went.clear()
-    assert g.stop("game", said.append, park=park) == 0 and not went and paths.PARK_NOTE.exists()
-    assert "isn't in front" in said[0]
-
-
-def test_stop_looks_again_after_parking_for_a_grind_the_loop_began_meanwhile(lab, monkeypatch):
-    monkeypatch.setattr(client, "alarm_up", lambda: False)
-    monkeypatch.setattr(g.window, "foreground_title", lambda: "game")
-    alive = [True, False]
-    monkeypatch.setattr(client, "_alive", lambda pid: alive.pop(0) if alive else False)
-    monkeypatch.setattr(client, "cut_running", lambda: None)
-    said = []
-
-    def park():
-        paths.HUNT.write_text(json.dumps({"pid": 4242, "command": "tour"}))
-    def sleep(s):
-        pass
-    alive[:] = [True, True, False]
-    assert g.stop("game", said.append, park=park, sleep=sleep) == 1
-    assert paths.PARK_NOTE.exists() and any("asked `tour`" in m for m in said)
-
-
-def test_stop_cuts_no_plan_with_the_alarm_up(lab, monkeypatch):
-    paths.HUNT.write_text(json.dumps({"pid": 4242, "command": "tour"}))
-    monkeypatch.setattr(client, "alarm_up", lambda: True)
-    monkeypatch.setattr(client, "_alive", lambda pid: False)
-    alive = [True, False]
-    monkeypatch.setattr(client, "_alive", lambda pid: alive.pop(0) if alive else False)
-    monkeypatch.setattr(client, "cut_running", lambda: pytest.fail("the Lie Detector's cursor and OK are plans too"))
-    assert g.stop("game", lambda m: None, sleep=lambda s: None) == 1 and paths.PARK_NOTE.exists()
-
-
-def test_with_the_guard_off_stop_doesnt_say_it_parks_her(lab, monkeypatch):
-    paths.GUARD_MODE.write_text("off")
-    monkeypatch.setattr(client, "alarm_up", lambda: False)
-    monkeypatch.setattr(g.window, "foreground_title", lambda: "another")
-    said = []
-    g.stop("game", said.append)
-    assert "the guard is off" in said[0]
-
-
-def test_stop_with_the_alarm_up_moves_nothing(lab, monkeypatch):
-    monkeypatch.setattr(client, "alarm_up", lambda: True)
-    went, said = [], []
-    assert g.stop("game", said.append, park=lambda: went.append(1)) == 0 and not went and not paths.PARK_NOTE.exists()
-
+# --- a stop asked (`stop` is `ctl stop`'s alias: its own tests are test_supervisor's and test_agent_control's) ---------
 
 def test_a_stop_asked_goes_to_the_parks_place_pages_nobody_and_says_how_it_came_out(monkeypatch):
-    """`gamelab stop` in a hunting command (gamelab.agent's Supervisor, its ports all well): her retreat to a park's
-    place, nobody paged, how it came out kept (its last_outcome) and, through the dev commands' on_outcome
+    """A stop's request in a hunting command (paths.STOP_HUNT, written here: `gamelab stop` wrote it before it was
+    `ctl stop`'s alias, and reaches no dev command now; gamelab.agent's Supervisor, its ports all well): her retreat
+    to a park's place, nobody paged, how it came out kept (its last_outcome) and, through the dev commands' on_outcome
     (gamelab.__main__._told), told as before: lab/parked.json, the guard's note gone, the request over."""
     from gamelab import __main__ as cli
     from test_supervisor import Ports
@@ -660,22 +586,6 @@ def test_a_stop_asked_with_the_game_away_ends_with_a_note_and_no_retreat(monkeyp
         sup.run_once(FnActivity("tour", SimpleNamespace(log=lambda m: None), _raises(StopAsked(later=True))))
     assert not went and paths.PARK_NOTE.exists() and not json.loads(paths.PARKED.read_text())["there"]
     assert sup.wanted_park is not None and not sup.wanted_park.urgent and not sup.last_outcome.there
-
-
-def test_a_dev_hunts_stop_with_the_game_away_doesnt_promise_a_park(monkeypatch, capsys):
-    """The review of C28: a dev command's hunt (no agent running) that `gamelab stop` ended with the game away said
-    "the guard parks her at its return", where its note (paths.PARK_NOTE) has had no guard to read it since the pet
-    host went: she was left where she was. It says the agent's guard parks her (a park wanted there), and with no agent
-    nothing does, as `stop` says it then (guard.later)."""
-    from gamelab import __main__ as cli
-
-    def tour(args):
-        raise StopAsked(later=True)
-    monkeypatch.setattr(cli, "cmd_tour", tour)
-    assert cli.main(["tour"]) == StopAsked.exit_code
-    out = capsys.readouterr().out
-    assert "the guard parks her" not in out and "with no agent running, nothing parks her" in out
-    assert out.startswith("STOP ASKED: `gamelab stop`: the game isn't in front: a park wanted, the agent's guard's ")
 
 
 def test_a_stops_look_reads_the_request_and_a_look_with_nothing_to_act_on_waits_then_ends(monkeypatch):
@@ -1082,8 +992,9 @@ def test_a_parking_height_keeps_clear_of_the_models_edge():
 # --- in the simulator --------------------------------------------------------------------------------------------------
 
 def _stop_in_a_grind(run_after: float, frames=None):
-    """`gamelab stop` `run_after` s into a grind on Tree Dungeon (its request as a file, as live: the fake player cuts no
-    plan for it, the command's client.cut_running being another process's): how it stopped, her keys from then on."""
+    """A stop `run_after` s into a grind on Tree Dungeon (its request as a file, as `gamelab stop` wrote it before it was
+    `ctl stop`'s alias: the fake player cuts no plan for it, the command's client.cut_running being another process's):
+    how it stopped, her keys from then on."""
     def fn(sim):
         from gamelab.behavior.grind import Grind
         tour = sim.tour_stack()
@@ -1092,7 +1003,7 @@ def _stop_in_a_grind(run_after: float, frames=None):
             sim.fail_frames(sim.clock.elapsed + run_after - 2.0, sim.clock.elapsed + 900.0, frames)
         sim.world.call_at(asked, lambda w: paths.STOP_HUNT.write_text("{}"))
         out = {}
-        sup = Supervisor(fakes.SimPorts(sim.player))  # (the grind as `tour --loop` runs it: gamelab.agent's)
+        sup = Supervisor(fakes.SimPorts(sim.player))  # (the grind as `tour --loop` ran it, run_once: gamelab.agent's)
         try:
             sup.run_once(FnActivity("tour", tour.h, lambda: Grind(tour, log=sim.log).run(minutes=5)))
         except StopAsked as e:

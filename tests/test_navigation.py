@@ -792,7 +792,7 @@ def test_tour_seed_seeds_the_route_choices_too(monkeypatch):
     assert rngs["nav"].random() == want and rngs["tour"].random() == want
 
 
-@pytest.mark.parametrize("argv", [["tour"], ["tour", "--loop"], ["nav", "3"], ["hunt", "clear"], ["hunt", "kill"]])
+@pytest.mark.parametrize("argv", [["tour"], ["nav", "3"], ["hunt", "clear"], ["hunt", "kill"]])
 def test_a_hunting_command_brings_the_game_forward_and_stops_if_it_wont_come(argv, monkeypatch, capsys):
     """Before its first look and plan, a hunting command brings the game to the front and waits for it
     (FRONT_WAIT_S): the player refuses every plan while another window is in front (live on 2026-10-21 at

@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "ef4d9474280fa5928ffc6c3c11d1346e0dce6356"
+  "commit": "1367bb057cd9b973e1cf3d6a8312c15b3ade3268"
  },
  "config_toml": {
   "capture.fence": true,
@@ -252,7 +252,7 @@
    "means": "the handle of an event the agent hands the perceive it starts, which stops on it as on Ctrl+C (localization.service.stop_on_event)",
    "name": "GAMELAB_STOP_EVENT",
    "read_at": [
-    "gamelab/__main__.py:2562"
+    "gamelab/__main__.py:2578"
    ]
   },
   {
@@ -2912,15 +2912,6 @@
   }
  },
  "processes": {
-  "nav-park": {
-   "argv": [
-    "nav",
-    "--park"
-   ],
-   "character": "lab default",
-   "env": {},
-   "started_by": "gamelab/behavior/guard.py _park_now() (`stop` with no hunt running, its child)"
-  },
   "perceive": {
    "argv": [
     "perceive",

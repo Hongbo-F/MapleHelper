@@ -442,10 +442,10 @@ class SafetyStop(HuntStop):
 
 
 class StopAsked(HuntStop):
-    """`python -m gamelab stop` (behavior.guard), or `ctl stop` (a session's Stop): the user's word, raised at the
-    hunt's next look or glance (Hunter._stop_now): her moves alone from here, no page. `later`: the game wasn't back in
-    behavior.hunter.STOP_WAIT_S: no park now; in the agent a park is wanted, which its guard makes once the game is
-    back, and with no agent running (a dev command's hunt) nothing parks her, the pet host's guard gone."""
+    """`ctl stop` (a session's Stop; `python -m gamelab stop` is its alias): the user's word, raised at the hunt's next
+    look or glance (Hunter._stop_now): her moves alone from here, no page. `later`: the game wasn't back in
+    behavior.hunter.STOP_WAIT_S: no park now, a park wanted (the agent's guard makes it once the game is back, unless
+    it's off: the stop's reply says which)."""
     label = "STOP ASKED"
     title = "Stop asked"
     event = "stop_asked"
@@ -456,8 +456,7 @@ class StopAsked(HuntStop):
 
     def __init__(self, later: bool = False):
         self.later = later
-        super().__init__("`gamelab stop`" + (": the game isn't in front: a park wanted, the agent's guard's once it's "
-                                             "back (with no agent running, nothing parks her)" if later else ""))
+        super().__init__("`ctl stop`" + (": the game isn't in front: no park now, a park wanted" if later else ""))
 
     def page(self) -> None:
         return None
