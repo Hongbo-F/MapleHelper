@@ -90,8 +90,8 @@ def _game_geometry(title: str, restore: bool = False):
     game's (GetClientRect gave 432x54 on 2026-10-24), so it's read once the window is back: with `restore` (the
     commands that bring the game to the front anyway: their first look did, before its size was read here) the
     window is restored and brought forward first (window.bring_to_front); without (`watch`, `hunt look`, which never
-    bring it forward), this waits until whoever is at the PC restores it (the agent's idle hunter and `nav --park` fail
-    their build first, their hunter_for `fit`: the wait held the agent's loop). Otherwise it reads the window only. Not
+    bring it forward), this waits until whoever is at the PC restores it (the agent's idle hunter fails its build
+    first, its hunter_for `fit`: the wait held the agent's loop). Otherwise it reads the window only. Not
     restored while the agent's hard stop holds every input (client.HardStopped: a hunt's start, the agent's)."""
     hwnd = window.find_game(title)
     if window.minimized(hwnd):
@@ -1142,16 +1142,15 @@ class _MainParts:
         return _calibrated(size)
 
 
-def _hunter(args, viewer: bool = False, throws: bool = True, fit=None, restore: bool = True,
-            perception: dict | None = None, **kw):
+def _hunter(args, viewer: bool = False, throws: bool = True, perception: dict | None = None, **kw):
     """The hunter on map `args.map`, as a dev command builds it: gamelab.agent.build.hunter_for, for what it reads off
     the command's args (BuildArgs: the map, the command and its mode, --low-hp and whether it takes one, --loop), with
-    this module's helpers (_MainParts). `viewer`, `throws`, `fit`, `restore` and `kw` as hunter_for has them;
-    `perception`: its perception client's further options (_perception's `ensure` and `server_pid`: hunter_for's
-    perception_kw), None: a dev command's."""
+    this module's helpers (_MainParts). `viewer`, `throws` and `kw` as hunter_for has them (its `fit` and `restore`
+    are the agent's idle hunter's alone since `nav --park` went: agent.host); `perception`: its perception client's
+    further options (_perception's `ensure` and `server_pid`: hunter_for's perception_kw), None: a dev command's."""
     from .agent import build
-    return build.hunter_for(build.BuildArgs.of(args), _MainParts(), viewer=viewer, throws=throws, fit=fit,
-                            restore=restore, perception_kw=perception, **kw)
+    return build.hunter_for(build.BuildArgs.of(args), _MainParts(), viewer=viewer, throws=throws,
+                            perception_kw=perception, **kw)
 
 
 START_POLL_S = 1.0  # s between looks at the window (no capture) while a command that acts waits at its start for it
@@ -1663,75 +1662,9 @@ def _ways(args) -> None:
         route.ROUTES = args.ways
 
 
-def _park_map(args) -> bool:
-    """`nav --park`'s map: what the perception service looks at now (its info file, not a --map default: at 08:18 on
-    2026-11-05 a `nav` with none took the service off her map), in `args.map`. False if none's running."""
-    from .localization import service
-    try:
-        args.map = int(json.loads(service.info_path(False).read_text(encoding="utf-8"))["map"])
-        return True
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
-
-
-def _not_minimized(title: str):
-    """`_hunter`'s `fit` for `nav --park`: a game minimized as it starts is an error, where its eyes would wait for it for
-    good (the pet feeder held meanwhile, by the babysitter's regex; the agent's idle hunter has its own:
-    agent.host.unminimized)."""
-    def fit(perception) -> None:
-        if window.minimized(window.find_game(title)):
-            raise RuntimeError("the game is minimized")
-    return fit
-
-
-def _nav_park(args) -> int:
-    """`nav --park`: she goes to the chosen place on the map she's on (behavior.retreat.park, park_place), her moves alone,
-    again while she's knocked back or blocked, and it ends once she's there; never brings the game forward: not in front,
-    a note (which no guard reads since the pet host's went) and no keys. `--tell`: the outcome on the phone too (as the
-    pet host's guard started it). Log, telemetry and paths.PARKED say where and why. Exit code 0 if she's there, or
-    stays for a reason it says."""
-    from .behavior import guard, retreat
-    from .control import notify
-    if (hunt := guard.running_hunt()) is not None:
-        print(f"`{hunt.get('command')}` is running: nothing sent")
-        return 1
-    title = _game_title()
-    if window.foreground_title() != title:
-        retreat.told(None, "the game isn't in front")
-        print(f"the game isn't in front: nothing sent; {guard.later()}")
-        return 1
-    if not _park_map(args):
-        print("no perception service is running: she stays where she is")
-        return 1
-    _record("nav-park", args.map)
-    try:
-        hunter = _hunter(args, throws=False, restore=False, fit=_not_minimized(title))
-    except (RuntimeError, OSError, KeyError, ValueError) as e:  # (no game data for it, the service refused, minimized)
-        said = f"she stays: nothing to drive her with on map {args.map} ({type(e).__name__}: {e})"
-        _log(said)
-        if window.foreground_title() != title:
-            retreat.told(None, "the game isn't in front")
-        if args.tell:
-            notify.phone("She can't park", said, True, log=_log)
-        return 1
-    from .agent.ports import LivePorts
-    from .agent.supervisor import FnActivity, Supervisor
-    out = Supervisor(LivePorts(title), on_outcome=_told).run_once(
-        FnActivity("nav-park", hunter, lambda: retreat.park(hunter, log=_log))).end
-    said, safe = out.said(), out.there() and "no safe place" not in out.place.why
-    if args.tell and not safe and "took over" in out.result:
-        return 0  # (the hunt's now: nothing for the phone)
-    _log(f"park: {said}")
-    if args.tell:
-        notify.phone("She's parked" if safe else "She can't park", said, not safe, log=_log)
-    return 0 if out.there() else 1
-
-
 def cmd_nav(args) -> int:
-    if args.park:
-        return _nav_park(args)
     if args.walk is None and args.platform is None:
-        print("nav: a platform to go to, --walk MINUTES or --park")
+        print("nav: a platform to go to, or --walk MINUTES")
         return 2
     _ways(args)
     _record("nav", args.map)  # (before the hunter, whose start may set the client right: _fit_start)
@@ -1766,7 +1699,9 @@ def _nav_walk(args, hunter, nav) -> int:
     """`nav --walk MINUTES`: movement only, random trips in one navigator for MINUTES (behavior.walk; the live QA walk
     in one process), the rolling recording saved every walk.SAVE_S (save-recent's, named qa-walk; none if the recorder
     isn't running), the Lie Detector's or the safety stop's retreat ending it as any hunt's; then she parks
-    (behavior.retreat.park) and the recording is saved once more."""
+    (behavior.retreat.park, on the agent's parks' terms: the Supervisor's ports asked first, ended at the Lie Detector's
+    alarm, which ends the walk there as at any of its trips: her retreat from it, exit 3) and the recording is saved
+    once more."""
     from .agent.ports import LivePorts
     from .agent.supervisor import FnActivity, Supervisor
     from .behavior import walk
@@ -1783,12 +1718,13 @@ def _nav_walk(args, hunter, nav) -> int:
         except rolling.NotRunning as e:
             _log(f"walk: the recording not saved: {e}")
     rng = random.Random(args.seed)
+    ports = LivePorts(_game_title())
 
     def walk_then_park():
         trips = walk.walk(nav, hunter.model, rng, minutes=args.walk, log=_log, save=save)
-        _log(f"walk: {park(hunter, log=_log).said()}")
+        _log(f"walk: {park(hunter, ports, log=_log).said()}")
         return trips
-    supervisor = Supervisor(LivePorts(_game_title()), on_outcome=_told)
+    supervisor = Supervisor(ports, on_outcome=_told)
     start = time.monotonic()
     # the Lie Detector or a stop: she retreats to a safe place, then the command stops
     trips = supervisor.run_once(FnActivity("nav-walk", hunter, walk_then_park)).end
@@ -3163,12 +3099,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("platform", type=int, nargs="?", help="platform id (see `map`); none with --walk")
     s.add_argument("--walk", type=float, metavar="MINUTES",
                    help="movement only: random trips for MINUTES in one navigator (behavior.walk: the QA walk), the "
-                        "rolling recording saved every 270 s, then she parks (as --park)")
-    s.add_argument("--park", action="store_true",
-                   help="to the safe place of the map she's on, chosen from the live scene (behavior.retreat.park_place), "
-                        "her moves alone, retried until she's there; never brings the game forward")
-    s.add_argument("--tell", action="store_true", help="--park: the outcome on the phone too (as the pet host's guard "
-                                                         "started it)")
+                        "rolling recording saved every 270 s, then she parks (behavior.retreat.park: the safe place "
+                        "of the map she's on, chosen from the live scene)")
     s.add_argument("--seed", type=int, help="--walk's random seed for its trips and their route choices")
     s.add_argument("--x", type=float, help="and walk to this map x on it")
     s.add_argument("--map", type=int, default=DEFAULT_MAP)

@@ -20,7 +20,7 @@ from gamelab import paths, settings
 from gamelab.agent import care
 from gamelab.agent.session import HuntPolicy, HuntSession, Over
 from gamelab.agent.states import State, WantedPark
-from gamelab.agent.supervisor import NO_MAP, NOT_KNOWN, HardStop, Hunt, Reply, Resume, Status, Stop, Supervisor
+from gamelab.agent.supervisor import NO_MAP, NOT_KNOWN, HardStop, Hunt, Park, Reply, Resume, Status, Stop, Supervisor
 from gamelab.behavior import guard as g
 from gamelab.behavior import pet as pet_module
 from gamelab.behavior import retreat
@@ -893,6 +893,78 @@ def test_the_guard_reads_the_settings_mode_its_check_by_hand_and_a_dead_agents_m
     assert status["vitals"] == {"told": {}, "queued": 0, "zero": False}
 
 
+# `ctl park` and the guard's park in place of `nav --park` (deleted in C30), what test_guard's `nav --park` tests
+# proved, by [GVP] 10.1's names (the map it parked her on: test_the_idle_map_is_the_setting_else_the_last_live_tours,
+# below; with a hunt running: test_supervisor's test_ctl_park_while_hunting_sends_nothing)
+
+def test_a_park_with_the_game_not_in_front_sends_nothing_and_leaves_the_guard_a_note(monkeypatch, desk, states):
+    """`ctl park` with the game behind another window (test_guard's test_nav_park_with_the_game_not_in_front_sends_
+    nothing_and_leaves_the_note: `nav --park` sent nothing then and left the guard its note): IDLE, nothing sent and
+    the game never brought forward (her park blocked at its first check), its reply saying why and that the park is
+    wanted, the guard's (not ok); that park wanted is the guard's note: "She can't park yet" (regular: a note alone)
+    while the game is behind, and once it's back in front, its return waited out (BACK_S twice over), the guard parks
+    her ("Parking her", regular, then "She's parked"), the note over."""
+    monkeypatch.setattr(g.window, "bring_to_front", lambda *a, **k: pytest.fail("she never steals the focus"))
+    world = desk.world = World()
+    went = _trips(monkeypatch, world)
+    world.front, desk.front = False, "Claude"
+    sup = _agent(world, Feed(world))
+    back, notes = 1030.0, []
+
+    def returned():
+        notes.append(sup.wanted_park)
+        world.front, desk.front = True, TITLE
+    world.at(back, returned)
+    [ticket] = _run(sup, world, back + 30.0, [(1002.0, Park())])
+    assert ticket.reply == Reply(False, "not parked: blocked: the game isn't in front; a park wanted, the guard's")
+    [note] = notes
+    assert (note.why, note.urgent, note.by) == ("not parked: blocked: the game isn't in front", False, "ctl park")
+    assert [(w[2], w[3]) for w in went] == [("park", "there")] and went[0][0] >= back + 2 * g.BACK_S
+    assert world.sent and all(t >= back + 2 * g.BACK_S for t, _ in world.sent) and world.cuts == []
+    assert _guard_pages(world) == [("She can't park yet", False, "guard"), ("Parking her", False, "guard"),
+                                   ("She's parked", False, "park")]
+    assert world.pages[0][0] < back and world.pages[0][2].endswith("the game isn't in front: she parks once it's put "
+                                                                   "right")
+    assert sup.wanted_park is None and sup.last_outcome.by == "the guard" and sup.last_outcome.there
+    assert _seq(states) == ["waiting", "idle", "parking", "idle", "parking", "idle"]
+
+
+def test_start_hunt_cancels_the_guards_park_and_nothing_is_pushed(monkeypatch, desk, states):
+    """A hunt asked for while the guard parks her (test_guard's test_a_hunt_taking_over_ends_a_park: a hunt begun in
+    another command ended a park at its next go, "a hunt took over", nothing more sent, and an entry of the park's own
+    took nothing over): her park's cancel set at once, it ends at its next plan where she is ("cancelled"), nothing
+    pushed of how it came out (the guard's "Parking her" alone), nothing more of it sent, then the hunt starts, the
+    guard afresh (hunt_began: no park wanted, no episode, so no park after it on the touches before it). With no hunt
+    asked, the same park goes on to its end and she's there ("She's parked")."""
+    for hunt in (True, False):
+        states.clear()
+        world = desk.world = World()
+        _grinds(monkeypatch, world)
+        feed = Feed(world)
+        went = _trips(monkeypatch, world, took={"park": 30.0})
+        sup = _agent(world, feed)
+        world.at(1010.0, feed.touched)
+        world.at(1012.0, feed.touched)
+        t = _run(sup, world, 1120.0, [(1015.0, Hunt(HuntPolicy(0, 1.0)))] if hunt else [])
+        guards = [w for w in went if w[0] < 1015.0]
+        assert [w[2] for w in guards] == ["park"] and 1012.0 <= guards[0][0] <= 1012.5, hunt
+        if not hunt:
+            assert [(w[2], w[3]) for w in went] == [("park", "there")] and guards[0][1] >= 1042.0
+            assert _guard_pages(world) == [("Parking her", True, "guard"), ("She's parked", False, "park")]
+            assert sup.last_outcome.by == "the guard" and _seq(states) == ["waiting", "idle", "parking", "idle"]
+            continue
+        assert guards[0][3] == "cancelled" and 1015.0 <= guards[0][1] <= 1015.25
+        assert t[0].reply == Reply(True, f"hunting on map {MAP} for 1 min") and len(sup.sessions) == 1
+        assert [(w[2], w[3]) for w in went] == [("park", "cancelled"), ("park", "there")]  # (then the hunt's own)
+        assert [(p[1], p[3], p[4]) for p in world.pages] == [("Parking her", True, "guard")]
+        hunted = [s[0] for s in world.sent if s[1] == "hunt"]
+        assert hunted and min(hunted) >= guards[0][1]
+        assert not [s for s in world.sent if s[1] == "park" and guards[0][1] < s[0] < went[1][0]]
+        assert sup.sessions[0].over is Over.TIME_UP and sup.last_outcome.by == "the hunt's time up"
+        assert sup.wanted_park is None and sup.guard.status()["episode"] is None
+        assert _seq(states) == ["waiting", "idle", "parking", "idle", "hunting", "parking", "idle"]
+
+
 # --- one PetCare --------------------------------------------------------------------------------------------------------
 
 def test_one_pet_care_is_shared_by_the_idle_tick_and_every_hunter_and_no_hunter_keeps_a_vitals(monkeypatch, desk,
@@ -1438,6 +1510,44 @@ def test_the_map_between_hunts_is_the_settings_and_with_none_she_has_no_idle_hun
     assert any(line.startswith("agent: no map between hunts (none: [hunt] map is 0") for line in sup.said)
     assert [(p[1], p[3], p[4]) for p in world.pages] == [("The guard can't see her", False, "guard")]
     assert "no usable state from the perception service" in world.pages[0][2]
+
+
+def test_the_idle_map_is_the_setting_else_the_last_live_tours(monkeypatch, desk, states):
+    """The map her idle hunter and the guard watch between hunts, given none (test_guard's test_nav_parks_map_is_the_
+    perception_services_not_a_map_default: `nav --park` parked her on the perception service's map, never on a --map
+    default), as the loop's start finds it (gamelab.settings.map_source): lab/settings.toml's [hunt] map; else the last
+    live tour's (the newest live hunt's session record in lab/telemetry), over the perception service's; else the
+    perception service's (lab/perceive.json), its start map named; never that service's own default (a `perceive`
+    with no --map: 10000012), and with none no idle hunter. Her idle hunter is built on it, and it's said where it came
+    from."""
+    lab = paths.SETTINGS.parent
+
+    def started() -> tuple:
+        states.clear()
+        world = desk.world = World()
+        sup = _agent(world, Feed(world), map_id=None)
+        _run(sup, world, 1005.0)
+        return sup.map_id, sup.hunter_map, len(sup.hunters), [line for line in sup.said if "between hunts" in line]
+
+    (lab / "perceive.json").write_text(json.dumps({"pid": 1, "map": 10000012, "map_named": False}), encoding="utf-8")
+    assert started() == (None, None, 0, ["agent: no map between hunts (none: [hunt] map is 0, no hunt is recorded and "
+                                         "no perception service names one (set [hunt] map)): no idle hunter, so the "
+                                         "guard is blind"])
+    (lab / "perceive.json").write_text(json.dumps({"pid": 1, "map": 10002073, "map_named": True}), encoding="utf-8")
+    assert started() == (10002073, 10002073, 1, ["agent: the map between hunts: 10002073, the perception service's "
+                                                 "(lab/perceive.json)"])
+    tele = lab / "telemetry"
+    tele.mkdir(exist_ok=True)
+    for name, record in (("20261105-191441-tour.jsonl", {"map": 10002002, "command": "tour", "mode": "live"}),
+                         ("20261106-080000-tour.jsonl", {"map": 10002003, "command": "tour", "mode": "sim"}),
+                         ("20261106-090000-pet.jsonl", {"map": 10002004, "command": "pet", "mode": "live"})):
+        (tele / name).write_text(json.dumps({"t": 1.0, "topic": "session", **record}) + "\n", encoding="utf-8")
+    # (the live tour's: not the newer simulated one's, nor an idle stretch's)
+    assert started() == (10002002, 10002002, 1, ["agent: the map between hunts: 10002002, the last hunt's "
+                                                 "(lab/telemetry/20261105-191441-tour.jsonl)"])
+    settings.save({"hunt": {"map": 100000000}})
+    assert started() == (100000000, 100000000, 1, ["agent: the map between hunts: 100000000, [hunt] map"])
+    assert _seq(states) == ["waiting", "idle"]
 
 
 def test_a_hunter_the_agent_drops_or_replaces_has_its_perception_client_closed(monkeypatch, desk, states):

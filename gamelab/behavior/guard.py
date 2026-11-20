@@ -37,7 +37,7 @@ The agent hands a Pass its mode, its note, what's hunting and how her last park 
 and no file of its state (`keep`). Each defaults to the lab file it read before (paths.GUARD_MODE, PARK_NOTE, HUNT,
 PARKED, GUARD), a default only the tests take since the pet host went (S1's C31 drops the files); the module hooks
 HUNTING and MODE_OF, when set, answer `running_hunt` and `read_mode` in the files' place (lab/hunt.json, which a dev
-command hunting claims, is read by `nav --park` and by the agent's start: `claim`, `running_hunt`).
+command hunting claims, is read by the agent's start: `claim`, `running_hunt`).
 
 `python -m gamelab stop` is `ctl stop`'s alias (gamelab.agent.ctl), whatever runs: the agent's Supervisor stops her
 hunt (its stop in memory, read at the hunt's next look or glance: Hunter._stop_now, behavior.safety.StopAsked, so no
@@ -386,12 +386,13 @@ def running_hunt() -> dict | None:
 
 
 def claim(command: str) -> None:
-    """`command`, this process, a dev command, is hunting (gamelab.__main__._record, if it's one of HUNTS), for `nav
-    --park` and the agent's start (agent.oldstack.foreign_stack), which see it while its process runs (`running_hunt`).
-    One already running keeps its entry, but for a park: a hunt ends that (retreat._taken_over). The files a park, a
-    stop's retreat or a guard left (retreat.told's, Guard(keep=True)'s) are over; a stop's request under STALE_S old
-    stands for this hunt's first look (`gamelab stop` wrote one before it was `ctl stop`'s alias, for the hunt it
-    asked or the grind loop's next; nothing writes one now: S1's C31 drops it with this)."""
+    """`command`, this process, a dev command, is hunting (gamelab.__main__._record, if it's one of HUNTS), for the
+    agent's start (agent.oldstack.foreign_stack), which sees it while its process runs (`running_hunt`). One already
+    running keeps its entry, but for a park's (none is claimed since `nav --park` went): a hunt ends that
+    (retreat._taken_over). The files a park, a stop's retreat or a guard left (retreat.told's, Guard(keep=True)'s) are
+    over; a stop's request under STALE_S old stands for this hunt's first look (`gamelab stop` wrote one before it was
+    `ctl stop`'s alias, for the hunt it asked or the grind loop's next; nothing writes one now: S1's C31 drops it with
+    this)."""
     now = running_hunt()
     if now is not None and not now.get("command", "").endswith("park"):
         return
@@ -446,14 +447,6 @@ def _file_note() -> dict:
 def _note_gone() -> None:
     """A Guard's note over, in the file (its `note_done` by default): paths.PARK_NOTE gone."""
     paths.PARK_NOTE.unlink(missing_ok=True)
-
-
-def later() -> str:
-    """What comes of her once the game's back, as `nav --park` says it, with no agent running (it's refused while one
-    runs): the guard runs in the agent alone, and its park wanted is its own, not its note."""
-    if read_mode() == OFF:
-        return "the guard is off: nothing parks her then"
-    return "nothing parks her then: the guard runs in the agent alone (`python -m gamelab run`)"
 
 
 def parked_said(since: float) -> tuple[bool, str] | None:

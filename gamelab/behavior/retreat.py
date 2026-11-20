@@ -30,16 +30,18 @@ a Green Mushroom's touch is under DANGER_MIN, and hunting's measure read 'safe e
 11:15-11:18 with one walking up to her. Hanging on a rope she's safe on already, she stays on it (`safe_rope`). A key
 check keeps to platforms (Why.ropes): its window opens only with her on one (behavior.keycheck.unquiet).
 
-A park (`park`, `park_place`: `nav --park`, `gamelab stop`, a grind's time up, behavior.guard): the same choice with no
-time limit, from a look sure of her place (`sure_look`), again and again from wherever a go left her, on whatever map the
-hunter has; no map's platform or coordinates anywhere. A map where nothing can touch her, or with no safe place: she stays
-and it says so. `told` says how it came out, any retreat's, for whoever asked.
+A park (`park`, `park_place`: the agent's, `ctl park`, `ctl stop`, a hunt's time up, behavior.guard's; `nav --walk`'s at
+its end): the same choice with no time limit, from a look sure of her place (`sure_look`), again and again from wherever
+a go left her, on whatever map the hunter has; no map's platform or coordinates anywhere. A map where nothing can touch
+her, or with no safe place: she stays and it says so. `told` says how it came out, any retreat's, for whoever asked.
 
 Both choices are `nearest_safe_place`'s, from the map, her danger model, the route planner and a look alone: nothing
 there sends a key or takes a look (`choose` and `park_place` hand it the hunter's and the navigator's). For whoever
 drives her from outside a hunt (gamelab.agent: a park, a stop's or the Lie Detector's retreat), `retreat_to_safety`
 asks its ports first and sends nothing unless all's well (the alarm, the game window there, not minimized, in front, the
 player up), ends at her next look, glance or plan once its `Cancel` is set, and says how it went (`Outcome`): no file.
+`park`, a dev command's at its activity's end (`nav --walk`'s), is the same park, ended at the Lie Detector's alarm as
+the agent's are, which it raises for the activity's end handler: her retreat from it, then the command stops.
 
 How: her moves alone, as the navigator plans them keeping clear of monsters (navigator.AVOID: never a fight; the
 quickest way; a monster in the way of a move waited out where she can stand, or gone round, as on any trip), its plans of
@@ -76,6 +78,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from types import SimpleNamespace
 
 from .. import paths, telemetry
 from ..attack import ropes as rope_model  # (the module: `ropes` here says whether a rope will do, Why.ropes)
@@ -198,13 +201,17 @@ class Place:
 class Retreat:
     """How a retreat went: s after the sighting when it began, where it went and why (`place`; None: it didn't
     choose), the trip's result, s after the sighting at her last look, and where that put her (platform, x; platform
-    None: on a rope or in the air)."""
+    None: on a rope or in the air). `alarmed`: the Lie Detector stopped it (`_away`): a plan of hers the player refused
+    or cut on it (client.LieDetectorAlarm: past her window, a test on screen, a chain sent before the sighting; the
+    alarm file maybe not written yet), or its alarm found up at a look, glance or plan (retreat_to_safety's
+    `alarm_ends`: AlarmUp), for whoever runs it to go on from (`park`: the alarm raised again)."""
     began: float
     place: Place | None = None
     result: str = ""
     took: float | None = None
     where: tuple[int | None, float] | None = None
     air: bool = False  # ... in the air, that look
+    alarmed: bool = False
 
     def there(self) -> bool:
         """Whether her last look has her where it went: on its platform, or hanging (on no platform, not in the air) for
@@ -622,9 +629,10 @@ def _away(h, seen: float, why: Why, log: Callable[[str], None] | None = None,
             if why.seconds - (time.monotonic() - seen) <= TRIP_S:
                 break
     except client.LieDetectorAlarm as e:  # a plan past the player's window, or one it refused
-        out.result = f"stopped: {e}"
+        out.result, out.alarmed = f"stopped: {e}", True
     except Cancelled as e:  # (retreat_to_safety's cancel, at the look, glance or plan after it was set, or the alarm
         out.result = f"stopped: {e}" if isinstance(e, AlarmUp) else "cancelled"  # found up then, AlarmUp: she stays)
+        out.alarmed = isinstance(e, AlarmUp)
     except client.PlayerError as e:  # (its words can name another window: the log's, not what's said on the phone)
         log(f"{why.label}: retreat: {e}")
         out.result = "stopped: the player refused a plan"
@@ -633,11 +641,22 @@ def _away(h, seen: float, why: Why, log: Callable[[str], None] | None = None,
     return _end(out, seen, log, nav, why=why)
 
 
-def park(h, log: Callable[[str], None] | None = None, rng: random.Random | None = None) -> Retreat:
-    """`nav --park`: to `park_place` from now, however far, again from wherever a go leaves her; `told` says how it came
-    out."""
-    out = away(h, time.monotonic(), PARK, log, rng)
-    told(out, "`nav --park`")
+def park(h, ports, log: Callable[[str], None] | None = None, rng: random.Random | None = None) -> Outcome:
+    """A park as a function, for a dev command's activity that ends parked (`nav --walk`'s at its end), on the agent's
+    parks' terms: retreat_to_safety by PARK, `ports` asked first (nothing sent with the Lie Detector alarm up, the game
+    gone, minimized or not in front, the player down), then to `park_place` from now, however far, again from wherever
+    a go leaves her, ended at her next look, glance or plan once the alarm is up (`alarm_ends`); `told` says how it
+    came out. The Lie Detector at it (its alarm up as the park ends: it blocked the park, ended it, or came up as it
+    went; or the player's refusal of a plan of hers on it, Retreat.alarmed, its alarm file maybe not written yet)
+    raises client.LieDetectorAlarm, as a hunt's next plan or look does: her retreat from it is the activity's end's
+    (gamelab.agent's Supervisor.run_once: within what's left of her window), and the command stops on it (exit code
+    3). The review of C30: it had asked nothing, so with the alarm up its moves (kind alarm.RETREAT, which the player
+    takes all through her window) went on for its own place, the player's refusal at her window's end was swallowed
+    (`_away`), and her retreat from the Lie Detector was never made: `nav --walk` said "walk done" and exited 0."""
+    out = retreat_to_safety(SimpleNamespace(hunter=h, log=log, rng=rng, ports=ports), PARK, alarm_ends=True)
+    told(out.retreat, "a park")
+    if (out.retreat is not None and out.retreat.alarmed) or ports.alarm.info() is not None:
+        raise client.LieDetectorAlarm(f"the Lie Detector at her park ({out.said()})")
     return out
 
 

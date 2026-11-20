@@ -6,6 +6,7 @@ and in the simulator the player seeing it (sim.fakes.FakePlayer.lie_detector: it
 and the retreat on Tree Dungeon. The real-map tests are skipped without the game data."""
 
 import dataclasses
+import json
 import math
 import random
 import time
@@ -1320,6 +1321,190 @@ def test_a_cancel_while_her_first_plan_waits_out_her_attack_lock_lets_nothing_go
     assert out["went"] == [first], (out, log)  # (... her first plan's: a chain's, or a watched move's)
     assert out["after"] == [] and out["outcome"] == "cancelled", (out, log)  # nothing sent from the stop on
     assert out["where"] is not None and out["where"][0] == start[0], (out, log)  # (her last look: where she was)
+
+
+# --- `park`: a dev command's park at its activity's end (`nav --walk`'s), on the agent's parks' terms --------------
+
+PARK_AT, SAFE_AT = 27, 26  # (the walk's end park's place, far; her retreat's from the Lie Detector, 2 s away)
+# The alarm file at the mini-game notice's sighting (its `at` added as it's written): her window 9 s
+NOTICE_UP = {"reason": "lie_detector", "time": "21:02:00", "form": "mini-game notice", "seen_first": "mini-game notice",
+             "retreat_s": 9.0, "forms": ["mini-game notice"]}
+
+
+class _WalkWorld:
+    """`python -m gamelab nav --walk` with its end park (behavior.retreat.park) and her retreat from the Lie Detector
+    after it run as they are (retreat_to_safety, `_away`, gamelab.agent's Supervisor.run_once and its end handler, the
+    dev commands' live ports: gamelab.agent.ports.LivePorts, the game's window and the player faked there, in front
+    and up, the alarm file the test's own), on a fake world: her place a platform (`at`), each look of her navigator
+    taking the checks her retreat's looks take (Senses.checks), each of its trips first the wait her plans take
+    (Actions.hold_back, retreat_to_safety's check after it), then handed to the player and kept (`sent`: where to, and
+    whether the Lie Detector's alarm was up). A trip to a place in `reach` gets her there; the walk's end park's place
+    isn't in it to begin with (knocked back on the way, 30 s of it: she's where she was). The player takes
+    `window_goes` trips with the alarm up (her window), then refuses the next (client.LieDetectorAlarm), as at her
+    window's end; `refusal`, when set, is its answer to the next trip instead. The walk itself is faked (`after_walk`
+    runs at its end)."""
+
+    def __init__(self, monkeypatch, said: list, window_goes: int = 3):
+        from gamelab import __main__ as cli
+        from gamelab import window
+        from gamelab.behavior import walk
+        from gamelab.control import rolling
+        self.at, self.sent, self.reach, self.window_goes = 5, [], {SAFE_AT}, window_goes
+        self.refusal = self.on_go = self.after_walk = None
+        self.front = "MapleStory"
+        self.senses = SimpleNamespace(checks=[], glance_checks=[], waits=[])
+        self.hunter = SimpleNamespace(senses=self.senses, actions=SimpleNamespace(moves_only=self._moves_only),
+                                      model=None, log=said.append, danger=None, memory=None, ocr_warm=None,
+                                      navigator=lambda **kw: SimpleNamespace())
+        monkeypatch.setattr(retreat, "Navigator", self._navigator)
+        monkeypatch.setattr(retreat, "sure_look", lambda nav: nav.mover.locate(tries=retreat.LOCATE_TRIES))
+        monkeypatch.setattr(retreat, "park_place", lambda h, nav, s, hang=True: Place(
+            PARK_AT, None, "a safe platform", 0.0 if s.where.platform.id == PARK_AT else 30.0))
+        monkeypatch.setattr(retreat, "choose", lambda h, nav, s, left, hang=True: Place(
+            SAFE_AT, None, "a safe platform", 0.0 if s.where.platform.id == SAFE_AT else 2.0))
+        monkeypatch.setattr(window, "find_game", lambda title: 4242)
+        monkeypatch.setattr(window, "minimized", lambda hwnd: False)
+        monkeypatch.setattr(window, "foreground_title", lambda: self.front)
+        monkeypatch.setattr(client, "player_up", lambda: True)
+        monkeypatch.setattr(cli, "_record", lambda command, map_id: None)
+        monkeypatch.setattr(cli, "_to_game", lambda: True)
+        monkeypatch.setattr(cli, "_freeze", lambda what, hunter=None: None)
+        monkeypatch.setattr(cli, "_game_title", lambda: "MapleStory")
+        monkeypatch.setattr(cli, "_hunter", lambda args, **kw: self.hunter)
+        monkeypatch.setattr(cli, "_log", said.append)
+        monkeypatch.setattr(walk, "walk", self._walk)
+        monkeypatch.setattr(rolling, "ask", lambda seconds, name: {"folder": name})
+
+    def nav_walk(self) -> int:
+        """`python -m gamelab nav --walk 1`'s exit code."""
+        from gamelab import __main__ as cli
+        return cli.main(["nav", "--walk", "1"])
+
+    @staticmethod
+    def alarm(ago: float = 0.5) -> None:
+        """The Lie Detector's alarm raised (its file), its mini-game notice seen `ago` s ago: her window 9 s."""
+        client.ALARM.write_text(json.dumps(dict(NOTICE_UP, at=round(time.time() - ago, 3))), encoding="utf-8")
+
+    def _walk(self, nav, model, rng, minutes=None, log=None, save=None):
+        if self.after_walk is not None:
+            self.after_walk()
+        return []
+
+    @staticmethod
+    def _moves_only():
+        return SimpleNamespace(hold_back=lambda events: None)
+
+    def _look(self, **kw):
+        s = SimpleNamespace(where=SimpleNamespace(platform=SimpleNamespace(id=self.at), x=0.0, y=0.0), monsters=[],
+                            confidence=0.99, t=time.monotonic(), mode="ground")
+        for check in list(self.senses.checks):  # (her look's checks: retreat_to_safety's among them)
+            check(s)
+        return s
+
+    def _navigator(self, senses, actions, model, **kw):
+        def go(platform, **kw):
+            actions.hold_back([])  # (her trip's first plan waits for her locks: retreat_to_safety's check after it)
+            up = client.alarm_up()
+            if self.refusal is not None:
+                refusal, self.refusal = self.refusal, None
+                raise refusal
+            if up and sum(1 for _, was in self.sent if was) >= self.window_goes:
+                raise client.LieDetectorAlarm(f"{alarm.LIE_DETECTOR_ERROR}: her retreat's window is over")
+            self.sent.append((platform, up))
+            if self.on_go is not None:
+                self.on_go(platform)
+            if platform in self.reach:
+                self.at = platform
+                return SimpleNamespace(result="arrived", short="")
+            return SimpleNamespace(result="timeout", short="")
+        return SimpleNamespace(mover=SimpleNamespace(locate=self._look), go=go, _onto_platform=lambda s: s)
+
+
+def test_nav_walks_end_park_with_the_lie_detector_alarm_up_sends_nothing_and_her_retreat_from_it_follows(
+        monkeypatch, capsys):
+    """The review of C30: `nav --walk`'s end park (behavior.retreat.park, its one caller) asked nothing, so with the
+    Lie Detector's alarm up (its notice seen as the walk's time ran out) its moves (kind RETREAT, which the player takes
+    all through her window) went on for its own place, however far, the player's refusal at her window's end was
+    swallowed (retreat._away), and her retreat from the Lie Detector was never made: "walk done", exit 0. Now it's the
+    agent's park (retreat_to_safety, its ports asked first: the Supervisor's): with the alarm up nothing of it is sent,
+    and the alarm raised from it ends the walk's activity as at any of its trips: her retreat from it within what's left
+    of her window (the end handler: gamelab.agent's Supervisor.run_once), then the command stops on it, exit 3."""
+    said = []
+    world = _WalkWorld(monkeypatch, said)
+    world.after_walk = world.alarm
+    assert world.nav_walk() == 3
+    out = capsys.readouterr().out
+    assert world.sent == [(SAFE_AT, True)], said  # (nothing of the park: her retreat from the Lie Detector alone)
+    assert "PARK: nothing sent: the Lie Detector alarm is up: nothing moves her" in said
+    assert "LIE DETECTOR: her window is 9 s from the sighting, the mini-game notice seen first" in said
+    assert any(line.startswith(f"LIE DETECTOR: retreat over (arrived): on platform {SAFE_AT}") for line in said), said
+    assert "LIE DETECTOR: the Lie Detector at her park (not parked: blocked: the Lie Detector alarm is up: nothing " \
+           "moves her)" in out and "walk done" not in out
+    assert world.senses.checks == [] and world.senses.glance_checks == [] and world.senses.waits == []
+
+
+def test_the_lie_detector_come_while_the_walks_end_park_goes_ends_it_at_her_next_look_and_her_retreat_follows(
+        monkeypatch, capsys):
+    """The review of C30: the notice seen as `nav --walk`'s end park sets off (its alarm file written as her first trip
+    goes) ended nothing, her trips for the park's place going on under the alarm until the player refused one at her
+    window's end, swallowed: "walk done", exit 0, her retreat from it never made. Now her next look ends the park there
+    (retreat_to_safety's `alarm_ends`: "stopped: the Lie Detector alarm is up"), and her retreat from the Lie Detector
+    follows at once, with what's left of her window; the command stops on it, exit 3."""
+    said = []
+    world = _WalkWorld(monkeypatch, said)
+    world.on_go = lambda platform: world.alarm(0.1) if platform == PARK_AT else None
+    assert world.nav_walk() == 3
+    out = capsys.readouterr().out
+    assert world.sent == [(PARK_AT, False), (SAFE_AT, True)], said  # (the park's first trip, then her retreat alone)
+    assert any(line.startswith("PARK: retreat over (stopped: the Lie Detector alarm is up): on platform 5")
+               for line in said), said
+    assert any(line.startswith(f"LIE DETECTOR: retreat over (arrived): on platform {SAFE_AT}") for line in said), said
+    assert "LIE DETECTOR: the Lie Detector at her park (not parked: stopped: the Lie Detector alarm is up, on the way " \
+           f"to platform {PARK_AT})" in out and "walk done" not in out
+
+
+def test_the_players_refusal_of_the_walks_end_park_before_its_alarm_file_is_written_stops_the_walk_on_it(
+        monkeypatch, capsys):
+    """The player sets its alarm and refuses (or cuts) the plan it's handed a few ms before it writes the alarm file
+    (a test seen first: no window): the park's refusal (client.LieDetectorAlarm) was swallowed in retreat._away, and
+    with no alarm file to look at after it the walk went on to "walk done", exit 0 (the review of C30: `_away` swallows
+    it). Now the park keeps it (Retreat.alarmed) and raises the alarm all the same: the walk's end handler takes it
+    (her window not known with no file: she stays, nothing sent), and the command stops on it, exit 3."""
+    said = []
+    world = _WalkWorld(monkeypatch, said)
+
+    def refused() -> None:  # (the test seen first, as the park sets off: no window at all)
+        world.refusal = client.LieDetectorAlarm(alarm.LIE_DETECTOR_ERROR, alarm={
+            "age": 0.05, "retreat_s": 0.0, "seen_first": "mini-game", "closed": True})
+    world.after_walk = refused
+    assert world.nav_walk() == 3
+    out = capsys.readouterr().out
+    assert world.sent == [] and not client.ALARM.exists(), said
+    assert any(line.startswith(f"PARK: retreat over (stopped: {alarm.LIE_DETECTOR_ERROR}): on platform 5")
+               for line in said), said
+    assert "LIE DETECTOR: the Lie Detector's window isn't known: she stays where she is" in said
+    assert f"LIE DETECTOR: the Lie Detector at her park (not parked: stopped: {alarm.LIE_DETECTOR_ERROR}, on the way " \
+           f"to platform {PARK_AT})" in out and "walk done" not in out
+
+
+def test_the_walks_end_park_asks_the_ports_first_as_the_agents_parks_do(monkeypatch, capsys):
+    """`nav --walk`'s end park on the agent's parks' terms (retreat_to_safety: the Supervisor's live ports asked
+    first): with all well it goes to its place and the walk is done (exit 0); with the game behind another window it
+    sends nothing (nothing here brings the game forward), says so, and the walk is done all the same, exit 0, no Lie
+    Detector up. Its ports' checks are taken off her looks after it either way."""
+    said = []
+    world = _WalkWorld(monkeypatch, said)
+    world.reach = {SAFE_AT, PARK_AT}
+    assert world.nav_walk() == 0
+    assert world.sent == [(PARK_AT, False)] and "walk done" in capsys.readouterr().out
+    assert any(line.startswith(f"walk: parked on platform {PARK_AT} (a safe platform), ") for line in said), said
+    world.at, world.sent, world.front = 5, [], "Claude"
+    del said[:]
+    assert world.nav_walk() == 0
+    assert world.sent == [] and "walk done" in capsys.readouterr().out
+    assert "PARK: nothing sent: the game isn't in front" in said
+    assert "walk: not parked: blocked: the game isn't in front" in said
+    assert world.senses.checks == [] and world.senses.glance_checks == [] and world.senses.waits == []
 
 
 # (loop_tree_lie_detector, _28 and _23 are checked with every scenario: test_sim's

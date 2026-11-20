@@ -1208,7 +1208,8 @@ class Supervisor:
         """A park wanted, in words, as a stop's or a park's reply says it: the guard's (`when`: once the game is back),
         or with the guard off or on alert only (lab/settings.toml's [guard] mode as the agent reads it now) that
         nothing parks her (on alert it pages and makes no moves: behavior.guard.Guard.act), as `gamelab stop` said it
-        then (behavior.guard.later): no park promised that the guard won't make (turned on, it makes it)."""
+        then (behavior.guard.later, gone with `nav --park`, its last caller): no park promised that the guard won't make
+        (turned on, it makes it)."""
         mode = self._guard_mode()
         if mode == "off":
             return "a park wanted, but the guard is off: nothing parks her then"

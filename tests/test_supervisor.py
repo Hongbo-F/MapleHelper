@@ -1152,6 +1152,34 @@ def test_ctl_stop_while_idle_with_the_alarm_up_moves_nothing(monkeypatch, states
     assert _seq(states) == ["waiting", "idle", "halted (lie detector)"]
 
 
+# `ctl park` in place of `nav --park` (deleted in C30), what its test with a hunt running proved, by [GVP] 10.1's name
+# (its others are test_agent_care's: the game not in front, the map between hunts, a hunt asked as the guard parks her)
+
+def test_ctl_park_while_hunting_sends_nothing(monkeypatch, states):
+    """`ctl park` while she hunts (test_guard's test_nav_park_with_a_hunt_running_sends_nothing: `nav --park` sent
+    nothing with a hunt running, and said which): refused at once, not ok, its reply saying she hunts and that `ctl
+    stop` ends a hunt and parks her; no park of hers sent for it and nothing cut, nobody paged, the hunt going on to its
+    time up and its own park then."""
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    asked = []
+
+    def park() -> None:
+        ticket = sup.submit(Park())
+        asked.append((ticket.answered, ticket.reply))  # (as `submit` returns: the loop not back yet)
+    world.at(1011.0, park)
+    t = _run(sup, world, 1100.0, [(1001.0, Hunt(HuntPolicy(0, 1.0)))])
+    assert asked == [(True, Reply(False, "hunting: `ctl stop` ends a hunt and parks her"))]
+    assert t[0].reply.ok
+    assert [w[1:] for w in went] == [("PARK", "park", "there")] and went[0][0] > 1061.0  # (its time up's, alone)
+    assert world.cuts == [] and world.pages == [] and sup.wanted_park is None
+    assert min(s[0] for s in world.sent if s[1] == "park") >= 1061.0  # (nothing of a park's before its time up)
+    assert max(s[0] for s in world.sent if s[1] == "hunt") > 1060.0  # (the hunt went on)
+    assert sup.sessions[0].over is Over.TIME_UP and sup.last_outcome.by == "the hunt's time up"
+    assert _seq(states) == ["waiting", "idle", "hunting", "parking", "idle"]
+
+
 def test_a_stop_or_a_park_withdraws_a_hunt_asked_for_while_the_game_was_away(monkeypatch, states):
     """A hunt asked for while the game is away waits for it ("the hunt starts once the game is back"); a `ctl stop` or
     a `ctl park` since withdraws it, said in its reply and the log, so none starts once the game is back and nothing is

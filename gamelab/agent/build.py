@@ -84,8 +84,8 @@ def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws:
     Alt+Enter twice (control.window_size.SizeFix: `parts.size_fix`): at its start if the eyes have no calibration at
     its size (`parts.fit_start`: it waits START_WAIT_S at most, where it stopped), and on its looks later
     (Senses.window_fix), the game at its own 1366x768. `fit(perception)`: what else is checked before the eyes are
-    made (a minimized game an error: `nav --park`'s _not_minimized, the agent's idle hunter's agent.host.unminimized,
-    where the wait below held the agent's loop). `restore` False: a minimized game isn't brought back, but waited for
+    made (a minimized game an error: the agent's idle hunter's, agent.host.unminimized, where the wait below held the
+    agent's loop). `restore` False: a minimized game isn't brought back, but waited for
     (`hunt look`). A command that hunts has the OCR's models loaded at its start, on a thread of their own
     (perception.messages.warm: the message bar's first read comes in a fight), which the hunter keeps (`ocr_warm`, None
     without one: gamelab.__main__._freeze and the session's freeze wait for it). A command that hunts (one that takes

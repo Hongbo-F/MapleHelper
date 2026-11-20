@@ -1132,7 +1132,7 @@ def test_every_subcommand_is_classed_as_driving_the_game_or_not():
     for argv, drives in ((["hunt", "look"], False), (["hunt", "shots"], False), (["hunt", "clear"], True),
                          (["keys", "--read"], True), (["keys", "--frame", "f.png"], False), (["stats", "--read"], True),
                          (["stats", "--calibrate", "f.png"], False), (["bench-look", "--live"], False),
-                         (["window", "--recover"], True), (["nav", "--park"], True), (["tour", "--loop"], False),
+                         (["window", "--recover"], True), (["tour", "--loop"], False),
                          (["tour", "--stops", "2"], True), (["stop-player"], False), (["ctl", "stop", "--now"], False)):
         assert cli._drives_game(parser.parse_args(argv)) is drives, argv
 

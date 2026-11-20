@@ -811,8 +811,8 @@ def test_the_service_publishes_what_it_sees_as_watch_did(tmp_path, monkeypatch):
 
 def test_the_commands_attach_as_what_they_are_and_none_has_a_feed_or_sweep_flag(monkeypatch):
     # The hunting commands send keys and tell her throws (the hunt's pace); a hunter built not to throw (the agent's
-    # idle one, `nav --park`'s) sends keys but doesn't hunt; `hunt look` is a viewer. No command looks for itself any
-    # more: --feed/--no-feed and --sweep are gone.
+    # idle one) sends keys but doesn't hunt; `hunt look` is a viewer. No command looks for itself any more:
+    # --feed/--no-feed and --sweep are gone.
     from gamelab import __main__ as cli
     from gamelab.behavior import hunter as hunter_mod
     from gamelab.localization import mapdata

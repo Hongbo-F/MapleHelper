@@ -707,48 +707,6 @@ def test_a_senses_look_with_hands_off_waits_for_no_first_try_of_the_window_fix(m
     assert brought == [] and tried == [] and fix.tries == 0
 
 
-def test_nav_park_with_the_game_not_in_front_sends_nothing_and_leaves_the_note(monkeypatch, capsys):
-    from gamelab import __main__ as cli
-    monkeypatch.setattr(cli, "_game_title", lambda: "game")
-    monkeypatch.setattr(cli.window, "foreground_title", lambda: "another")
-    monkeypatch.setattr(cli, "_hunter", lambda *a, **k: pytest.fail("no hunter: nothing to send keys"))
-    monkeypatch.setattr(cli.window, "bring_to_front", lambda *a, **k: pytest.fail("she never steals the focus"))
-    assert cli.cmd_nav(SimpleNamespace(park=True, walk=None, platform=None, tell=False)) == 1
-    assert paths.PARK_NOTE.exists() and "isn't in front" in capsys.readouterr().out
-
-
-def test_nav_park_with_a_hunt_running_sends_nothing(monkeypatch, capsys):
-    from gamelab import __main__ as cli
-    paths.HUNT.write_text(json.dumps({"pid": 4242, "command": "tour"}))
-    monkeypatch.setattr(client, "_alive", lambda pid: True)
-    monkeypatch.setattr(cli, "_game_title", lambda: pytest.fail("no further"))
-    assert cli.cmd_nav(SimpleNamespace(park=True, walk=None, platform=None, tell=False)) == 1
-    assert "`tour` is running" in capsys.readouterr().out
-
-
-def test_a_minimized_game_a_park_says_so_never_bringing_it_back(monkeypatch):
-    """`nav --park` on a minimized game ends at once (its `fit`), never bringing it back. (A pet feeder's start on it,
-    the pet host's half of this test, is the agent's now: test_agent_care's
-    test_waiting_on_a_minimized_game_a_wanted_park_is_told_and_nothing_brings_it_back.)"""
-    from gamelab import __main__ as cli
-    monkeypatch.setattr(cli.window, "find_game", lambda title: 1)
-    monkeypatch.setattr(cli.window, "minimized", lambda hwnd: True)
-    monkeypatch.setattr(cli.window, "bring_to_front", lambda *a, **k: pytest.fail("she never steals the focus"))
-    with pytest.raises(RuntimeError):
-        cli._not_minimized("game")(None)
-
-
-def test_nav_parks_map_is_the_perception_services_not_a_map_default(tmp_path, monkeypatch):
-    from gamelab import __main__ as cli
-    from gamelab.localization import service
-    info = tmp_path / "perceive.json"
-    monkeypatch.setattr(service, "info_path", lambda saved=None: info)
-    args = SimpleNamespace(map=10000012)
-    assert not cli._park_map(args) and args.map == 10000012  # (no service: it says so, she stays)
-    info.write_text(json.dumps({"pid": 1, "map": 10002073}))
-    assert cli._park_map(args) and args.map == 10002073
-
-
 # --- the place ---------------------------------------------------------------------------------------------------------
 
 def _tree():
@@ -927,17 +885,6 @@ def test_the_players_words_about_another_window_stay_off_the_phone(monkeypatch):
                         danger=None, memory=None)
     out = retreat._away(h, time.monotonic(), retreat.LIE_DETECTOR)
     assert "secret" not in out.said() and "secret" not in out.result and any("secret" in m for m in logged)
-
-
-def test_a_hunt_taking_over_ends_a_park(monkeypatch):
-    monkeypatch.setattr(client, "_alive", lambda pid: pid in (4242, g.os.getpid()))  # (the grind loop's next grind)
-    monkeypatch.setattr(client, "started", lambda pid: 111 if pid == 4242 else None)
-    paths.HUNT.write_text(json.dumps({"pid": 4242, "started": 111, "command": "tour"}))
-    out = _hunted(monkeypatch, _on(5))
-    assert out.result == "a hunt took over" and not out.there()
-    paths.HUNT.write_text(json.dumps({"pid": g.os.getpid(), "command": "tour"}))
-    out = _hunted(monkeypatch, _on(27), there=[Place(27, 0.0, "here: a safe platform", 0.0)])
-    assert out.there()
 
 
 @pytest.mark.parametrize("alive, started", [(False, 111), (True, 222)], ids=["gone", "its pid another's since"])
