@@ -164,15 +164,14 @@ def offline(monkeypatch, tmp_path):
         made(self, *a, **k)
         notifiers.append(self)
     monkeypatch.setattr(agent_ports.Notifier, "__init__", notifier)
-    # Nor `gamelab stop`'s request, the guard's notes and what the phone's been told: a suite in the main checkout read
-    # them live, a hunt's stop among them. Nor the settings (lab/settings.toml: gamelab.settings), `gamelab character
-    # use`'s choice of who plays among them: the tests play the thief unless they say otherwise, and a test that writes
-    # a setting writes its own file. Nor the agent's crash marker (lab/session.json: gamelab.agent.marker), which a
-    # test's agent loop writes and reads, its process's logs (lab/agent.log, its player's console and its viewer's),
-    # and the running player's file and log as the agent reads them (lab/player.json: its orphan player,
-    # gamelab.agent.oldstack; lab/player.log: how the player before ended, the keys let go of or not).
-    for name in ("VITALS", "HUNT", "STOP_HUNT", "PARK_NOTE", "PARKED", "GUARD", "GUARD_MODE", "SETTINGS", "SESSION",
-                 "AGENT_LOG", "PLAYER_CONSOLE", "VIEWER_LOG", "PLAYER_INFO", "PLAYER_LOG"):
+    # Nor the settings (lab/settings.toml: gamelab.settings), `gamelab character use`'s choice of who plays and the
+    # guard's mode among them (and the old switch the first start imports beside it, lab/guard_mode.txt): the tests
+    # play the thief unless they say otherwise, and a test that writes a setting writes its own file. Nor the agent's
+    # crash marker (lab/session.json: gamelab.agent.marker), which a test's agent loop writes and reads, its process's
+    # logs (lab/agent.log, its player's console and its viewer's), and the running player's file and log as the agent
+    # reads them (lab/player.json: its orphan player, gamelab.agent.oldstack; lab/player.log: how the player before
+    # ended, the keys let go of or not).
+    for name in ("SETTINGS", "SESSION", "AGENT_LOG", "PLAYER_CONSOLE", "VIEWER_LOG", "PLAYER_INFO", "PLAYER_LOG"):
         monkeypatch.setattr(paths, name, tmp_path / getattr(paths, name).name)
     # ... the same crash marker as winsec names it without paths (winsec.agent_child's by default): the test's own
     monkeypatch.setattr(winsec, "MARKER", paths.SESSION)

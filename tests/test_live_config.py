@@ -46,7 +46,7 @@ def test_a_check_names_the_first_difference_and_leaves_lab_and_code_aside(made, 
     out = tmp_path / "live_config.json"
     assert live_config.main(["--check", "--out", str(out)]) == 1
     assert "no file" in capsys.readouterr().out
-    other = {**json.loads(json.dumps(made)), "lab": {"guard_mode.txt": "off", "settings.toml": {"hunt.character": "x"}},
+    other = {**json.loads(json.dumps(made)), "lab": {"settings.toml": {"guard.mode": "off", "hunt.character": "x"}},
              "code": {"commit": "0" * 40, "code_id": None}}
     out.write_text(live_config.text(other), encoding="utf-8")
     assert live_config.main(["--check", "--out", str(out)]) == 0  # (where and when it was written: not the code)
@@ -69,15 +69,16 @@ def test_a_plain_run_writes_the_file_sorted_with_the_lab_and_the_commit(made, mo
     monkeypatch.setattr(live_config.baseline, "head", lambda: "a" * 40)
     lab = tmp_path / "lab"
     lab.mkdir()
-    (lab / "guard_mode.txt").write_text("alert\n", encoding="utf-8")
-    (lab / "settings.toml").write_text('[hunt]\ncharacter = "magician"\n', encoding="utf-8")
+    (lab / "guard_mode.txt").write_text("off\n", encoding="utf-8")  # (the switch until S1: imported at a first start)
+    (lab / "settings.toml").write_text('[guard]\nmode = "alert"\n\n[hunt]\ncharacter = "magician"\n', encoding="utf-8")
     out = tmp_path / "native" / "live_config.json"
     assert live_config.main(["--out", str(out)], lab=lab) == 0
     text = out.read_text(encoding="utf-8")
     written = json.loads(text)
-    # (who plays as the lab chooses her: settings.toml's [hunt] character, the setting `character use` writes; none: "")
-    assert written["lab"] == {"guard_mode.txt": "alert", "settings.toml": {"hunt.character": "magician"}}
-    assert live_config.lab_files(tmp_path / "none") == {"guard_mode.txt": None, "settings.toml": {"hunt.character": ""}}
+    # (who plays as the lab chooses her: settings.toml's [hunt] character, the setting `character use` writes; none: "";
+    # the guard's switch: its [guard] mode, `ctl guard`'s, not lab/guard_mode.txt; none: on)
+    assert written["lab"] == {"settings.toml": {"guard.mode": "alert", "hunt.character": "magician"}}
+    assert live_config.lab_files(tmp_path / "none") == {"settings.toml": {"guard.mode": "on", "hunt.character": ""}}
     assert written["code"] == {"commit": "a" * 40, "code_id": None}
     assert {k: v for k, v in written.items() if k not in ("lab", "code")} == made
     assert text == json.dumps(written, indent=1, sort_keys=True, ensure_ascii=False) + "\n"

@@ -1,9 +1,10 @@
 """The stack before the agent, refused rather than mixed with it (the plan's S1, [AGT] 6.1, 7.4): looked for once at
 the agent's start, before any child of its own exists, so anything found isn't the agent's: a key player started by
-hand, a perception service, a command hunting, and the babysitter, a grind loop or a pet feeder by their command lines
-(`OLD`). The agent then says each and how to stop it, pages, and doesn't start (`foreign_stack`). This is the one place
-a pattern still sees processes, and only to refuse. (The rolling recorder's mutex went with the old recorder in S0:
-`gamelab recorder` is matched by its command line instead.)
+hand, a perception service, and by their command lines a dev command that drives the game (`driving`: one hunting, or
+one that sends keys or brings the game forward) and the babysitter, a grind loop or a pet feeder (`OLD`). The agent
+then says each and how to stop it, pages, and doesn't start (`foreign_stack`). This is the one place a pattern still
+sees processes, and only to refuse. (The rolling recorder's mutex went with the old recorder in S0: `gamelab recorder`
+is matched by its command line instead; so is a dev command hunting since lab/hunt.json, which it claimed, went in S1.)
 
 An agent that died leaves its player running (its leash failed: the Task Scheduler's end, say): that one isn't
 refused but adopted (`adopt_orphan_player`): stopped as the agent stops its own (lab/STOP, its plans cut unless the Lie
@@ -26,7 +27,15 @@ from . import marker
 
 OLD = re.compile(r"babysit\d*\.ps1|idle_sims\d*\.ps1|grind_loop\w*\.py|chain_loop\.sh|"
                  r"-m gamelab (?:--character \S+ )?(?:pet|recorder)\b")
-IMAGES = ("powershell.exe", "python.exe", "pythonw.exe")  # whose command lines are matched against OLD
+IMAGES = ("powershell.exe", "python.exe", "pythonw.exe")  # whose command lines are matched against OLD and `driving`
+# A gamelab command's words follow `-m gamelab` on its command line (`driving`). Those of a command that drives the game,
+# as gamelab.__main__._drives_game has them (the commands `_agent_refusal` refuses while the agent runs; this layer
+# doesn't import gamelab.__main__, and a test holds the two the same): a name of DRIVING, but `hunt look` and `hunt
+# shots` (a viewer, and offline) and `tour --loop` (the agent's hunt, asked of it), and one of READ with --read. Not
+# `player`: the key player is `foreign_stack`'s own check (its mutex), and an orphan's is adopted.
+GAMELAB = re.compile(r"(?:^|\s)-m\s*gamelab(?=\s|$)")
+DRIVING = frozenset({"calibrate", "window", "snap", "act", "do", "lock", "combo", "hunt", "nav", "tour"})
+READ = frozenset({"keys", "stats"})
 PLAYER_STOP_S = 35.0  # s an orphan player is given to stop (its watchdog's join, 30 s, after a Lie Detector's recording)
 POLL_S = 0.2
 TH32CS_SNAPPROCESS = 0x2
@@ -118,6 +127,28 @@ def command_lines(images=IMAGES) -> list[tuple[int, str]]:
     return found
 
 
+def driving(line: str) -> str | None:
+    """The gamelab command a process's command line runs, by its words after `-m gamelab` (an option before the
+    command's name, --character and its id, passed over), if it drives the game (see GAMELAB): its name, with `hunt`'s
+    mode (`hunt kill`) or READ's --read (`keys --read`); None for any other (the agent, `run`; `ctl`; `tour --loop`; the
+    key player, perceive and the viewers, the agent's children; the offline tools), and for a line that runs none."""
+    m = GAMELAB.search(line)
+    if m is None:
+        return None
+    words = [word.strip('"') for word in line[m.end():].split()]
+    while words and words[0].startswith("-"):  # (--character ID, or --character=ID: the command's name after it)
+        del words[:1 if "=" in words[0] else 2]
+    if not words:
+        return None
+    name, rest = words[0], words[1:]
+    if name == "hunt":
+        mode = next((word for word in rest if word in ("look", "kill", "clear", "shots")), None)
+        return None if mode in ("look", "shots") else f"hunt {mode}" if mode else name
+    if name in READ:
+        return f"{name} --read" if "--read" in rest else None
+    return name if name in DRIVING and not (name == "tour" and "--loop" in rest) else None
+
+
 def orphan_player(previous: dict | None) -> dict | None:
     """The key player the agent before started, still running after that agent died: the crash marker before
     (`previous`) not clean, its agent gone, and its `children.player` (pid and when Windows says it started) the same
@@ -140,14 +171,17 @@ def orphan_player(previous: dict | None) -> dict | None:
 
 
 def foreign_stack(previous: dict | None, *, player_running: Callable[[], bool] | None = None,
-                  service_running: Callable[[], bool] | None = None, hunting: Callable[[], dict | None] | None = None,
+                  service_running: Callable[[], bool] | None = None,
                   lines: Callable[[], list[tuple[int, str]]] | None = None) -> list[Found]:
     """What of the stack before the agent runs now (see the top), each with how to stop it: a key player started by
     hand (control.player.running; not the orphan of an agent that died, `orphan_player`, which is adopted), a perception
-    service (localization.service.running), a command hunting (behavior.guard.running_hunt), and the babysitter, a
-    grind loop or a pet feeder or old recorder by their command lines (`command_lines` against OLD). The callables
-    stand in for those (tests)."""
-    from ..behavior import guard
+    service (localization.service.running), and by their command lines (`command_lines`) a dev command that drives the
+    game (`driving`), the babysitter, a grind loop, a pet feeder or an old recorder (OLD). A dev command is seen by its
+    process for as long as it runs: one hunting on the orphan player, its own perception service not up (not started
+    yet, or between two of its starts: localization.service.ensure), shows in neither check before it, and an agent
+    started beside it would have its own player play that command's plans beside the agent's. (No lab file says one
+    runs since S1: lab/hunt.json, its claim, went, and behavior.guard.running_hunt answers a Pass's HUNTING hook alone,
+    which nothing sets.) The callables stand in for those (tests)."""
     from ..control import player
     from ..localization import service
     found = []
@@ -157,16 +191,15 @@ def foreign_stack(previous: dict | None, *, player_running: Callable[[], bool] |
     if (service_running or service.running)():
         found.append(Found(_pid_of(service.info_path(False)), "a perception service (lab/perceive.json)",
                            "end it (Ctrl+C in its console, or end its python in Task Manager)"))
-    hunt = (hunting or guard.running_hunt)()
-    if hunt:
-        found.append(Found(hunt.get("pid"), f"`{hunt.get('command', 'a command')}` hunting",
-                           "end it (Ctrl+C in its console, or end its python in Task Manager)"))
     for pid, line in (lines or command_lines)():
         if (m := OLD.search(line)) is not None:
             what = m.group(0)
             kind = ("the babysitter" if "babysit" in what or "idle_sims" in what else
                     "a grind loop" if "loop" in what else "a pet feeder" if "pet" in what else "an old recorder")
             found.append(Found(pid, f"{kind} ({what})", "stop it first"))
+        elif (command := driving(line)) is not None:
+            found.append(Found(pid, f"a command that drives the game (-m gamelab {command})",
+                               "end it (Ctrl+C in its console, or end its python in Task Manager)"))
     return found
 
 

@@ -47,18 +47,8 @@ STAT_WINDOW = LAB / "stat_window.json"  # what a live capture of her stat window
                                          # Calibration: whose pictures, where each panel opened): a hunt opens it only
                                          # with this (behavior.statcheck); the client's, not a character's
 STAT_TEMPLATES = LAB / "stat_window"    # ... and the panels cut from the live frame where the game data's didn't match
-PET = LAB / "pet.json"           # when she last fed her pet (behavior.hunter.feed_pet_if_due)
-VITALS = LAB / "vitals.json"     # what the phone has been told of her potions and her death (behavior.vitals)
-HUNT = LAB / "hunt.json"         # the command hunting now, as it said at its start (behavior.guard.running_hunt)
-STOP_HUNT = LAB / "stop_hunt.json"  # a stop's request, read at a dev command's hunt's next look (Hunter._stop_now):
-                                    # nothing writes it since `gamelab stop` is `ctl stop`'s alias (S1's C31 drops it)
-PARK_NOTE = LAB / "park_note.json"  # a stop or a park not done (behavior.retreat.told), which the pet host's guard did
-                                    # at the game's return; none reads it since (the agent's keeps its park wanted)
-PARKED = LAB / "parked.json"     # how the last park or stop's retreat came out (behavior.retreat.told)
-GUARD = LAB / "guard.json"       # a Guard's state kept for the next (behavior.guard: Guard(keep=True), the pet feeder's
-                                 # across its restarts; the agent's keeps it in memory)
-GUARD_MODE = LAB / "guard_mode.txt"  # the pet host's guard's switch: "off" or "alert"; none: on. The first start
-                                     # imports it (gamelab.settings.ensure); `gamelab guard` sets [guard] mode since
+PET = LAB / "pet.json"           # her pet's fullness followed and when she last fed it (behavior.pet: PetCare, its only
+                                 # writer in the agent)
 SETTINGS = LAB / "settings.toml"  # gamelab's switches (gamelab.settings): the hunt policy, her pet's care, the guard's
                                   # mode, the alerts' channels, the recording and the hunt's checks; who plays among them
 SESSION = LAB / "session.json"   # the agent's crash marker: what it's doing, written at each of its loop's transitions

@@ -1137,6 +1137,36 @@ def test_every_subcommand_is_classed_as_driving_the_game_or_not():
         assert cli._drives_game(parser.parse_args(argv)) is drives, argv
 
 
+def test_the_agents_start_sees_the_commands_that_drive_the_game_by_their_command_lines():
+    """The review of C31: the agent's start refuses a dev command that drives the game by its process's command line
+    (agent.oldstack.driving: lab/hunt.json, the claim it went by, went in S1), and those are the very commands
+    `_drives_game` says drive it (the agent's layer doesn't import gamelab.__main__), but the key player (`player`,
+    foreign_stack's own check by its mutex, whose orphan is adopted): every subcommand, the modes that differ, its
+    options before its mode, --character before the command's name or after it, and how a command line may run it."""
+    from gamelab.agent import oldstack
+    parser = cli.build_parser()
+    names = set(parser._subparsers._group_actions[0].choices)
+    cases = [[name, *ARGV.get(name, [])] for name in sorted(names)] + [
+        ["hunt", "look"], ["hunt", "shots"], ["hunt", "clear"], ["hunt", "--kinds", "slime", "kill"],
+        ["hunt", "--every", "1", "look"], ["keys", "--read"], ["keys", "--read", "--record"], ["keys", "--frame", "f.png"],
+        ["stats", "--read"], ["stats", "--calibrate", "f.png"], ["bench-look", "--live"], ["window", "--recover"],
+        ["tour", "--loop"], ["tour", "--map", "10002073", "--loop"], ["tour", "--stops", "2"], ["nav", "--walk", "5"],
+        ["stop-player"], ["ctl", "stop", "--now"], ["ctl", "hunt", "--wait"], ["--character", "magician", "tour"],
+        ["--character=magician", "hunt", "kill"], ["tour", "--character", "magician"], ["--character", "magician", "run"]]
+    for argv in cases:
+        args = parser.parse_args(argv)
+        drives = cli._drives_game(args) and args.cmd != "player"
+        for line in (f"python.exe -m gamelab {' '.join(argv)}",
+                     f'"C:\\Program Files\\Python\\python.exe" -u -X utf8 -m gamelab {" ".join(argv)}'):
+            assert (oldstack.driving(line) is not None) is drives, line
+    assert [oldstack.driving(f"python.exe -m gamelab {words}") for words in (
+        "--character magician tour --map 10002073", "hunt --kinds slime kill", "keys --read --record", "nav 17")] == [
+        "tour", "hunt kill", "keys --read", "nav"]
+    for line in ("python.exe -m gamelab", "python.exe -m gamelab.sim.golden check --jobs 8", "python.exe -m pytest -q",
+                 "python.exe -m gamelabs tour", "python.exe C:/loops/grind_loop_thief.py"):
+        assert oldstack.driving(line) is None, line
+
+
 def test_a_command_that_drives_the_game_is_refused_while_the_agent_runs_but_not_the_agents_player(monkeypatch,
                                                                                                     capsys):
     """While the agent runs (its mutex held), a command that drives the game is refused (exit 1, said, nothing run):
@@ -1282,46 +1312,43 @@ def test_the_guard_command_is_ctl_guard_whatever_runs(capsys):
     with agent_running(), served(agent._post, []):
         assert cli.main(["guard", "off"]) == 0 and settings.current().guard.mode == "off"
         assert cli.main(["guard"]) == 0
-    assert not paths.GUARD_MODE.exists()
+    old_switch = paths.SETTINGS.parent / settings.OLD_GUARD_MODE  # (lab/guard_mode.txt, which the first start imports)
+    assert not old_switch.exists()
     assert capsys.readouterr().out.splitlines() == ["the guard is off (lab/settings.toml [guard] mode)",
                                                     "the guard is off"]
     assert cli.main(["guard", "alert"]) == 0 and settings.current().guard.mode == "alert"  # (no agent)
     assert cli.main(["guard"]) == ctl.NOT_RUNNING
-    assert not paths.GUARD_MODE.exists()
+    assert not old_switch.exists()
     assert capsys.readouterr().out.splitlines() == [
         "the guard is alert (lab/settings.toml [guard] mode): set for the agent's next start (no agent runs)",
         f"{ctl.NO_AGENT}; the guard is alert at its start (lab/settings.toml [guard] mode)"]
     assert cli.main(["guard", "off"]) == 0  # (no agent: the guard of the agent started next is off)
     nxt = _agent(World())
-    assert care.GuardFeature(nxt, "MapleStory", Vitals(keep=False))._mode() == "off"
+    assert care.GuardFeature(nxt, "MapleStory", Vitals())._mode() == "off"
 
 
 def test_the_stop_command_is_ctl_stop_whatever_runs(capsys):
     """`python -m gamelab stop` is `ctl stop` (C29; behavior.guard.stop went): no command that drives the game, so not
     refused while the agent runs, where it's asked over its pipe (test_ctl_stop_while_hunting_parks_her_and_says_where);
-    with no agent running it sends nothing: no dev command's hunt asked to stop (no lab/stop_hunt.json, which `gamelab
-    stop` wrote: nothing writes it now), no park and none promised (the review of C28 had a dev command's hunt it ended
-    with the game away told the guard would park her, where no guard ran), exit 4 (no agent)."""
+    with no agent running it sends nothing: no dev command's hunt asked to stop (lab/stop_hunt.json, which `gamelab
+    stop` wrote, went in S1, with the guard's note and lab/parked.json), no lab/STOP, no park and none promised (the
+    review of C28 had a dev command's hunt it ended with the game away told the guard would park her, where no guard
+    ran), exit 4 (no agent)."""
     assert not winsec.agent_running() and not cli._drives_game(cli.build_parser().parse_args(["stop"]))
     assert cli.main(["stop"]) == ctl.NOT_RUNNING
     assert capsys.readouterr().out.splitlines() == [ctl.NO_AGENT]
-    assert not any(p.exists() for p in (paths.STOP_HUNT, paths.PARK_NOTE, paths.PARKED, paths.STOP))
+    assert not paths.STOP.exists()
 
 
 def test_the_stop_command_is_ctl_stops_two_line_alias_and_nothing_more(capsys, monkeypatch):
     """`gamelab stop` is `ctl stop` and nothing more (owner question 50's two-line alias; the second review of C29):
-    with no agent running and a dev command hunting (its claim in lab/hunt.json, its process this one), it says no
-    agent runs and no more (no word of lab/hunt.json's command), nothing sent to it (no lab/stop_hunt.json, no
-    lab/STOP), exit 4; and it asks `ctl stop` exactly as `ctl stop` does (no --now, --quit or --no-wait), its exit code
-    `ctl`'s, nothing else done (the grind loops' STOP file isn't touched: [AGT] 9.3, the loops go with S1)."""
-    from gamelab.behavior import guard
-    guard.claim("tour")
-    try:
-        assert cli.main(["stop"]) == ctl.NOT_RUNNING
-    finally:
-        guard.over()
+    with no agent running (a dev command hunting or not: nothing names one since lab/hunt.json went in S1), it says no
+    agent runs and no more, nothing sent (no lab/STOP), exit 4; and it asks `ctl stop` exactly as `ctl stop` does (no
+    --now, --quit or --no-wait), its exit code `ctl`'s, nothing else done (the grind loops' STOP file isn't touched:
+    [AGT] 9.3, the loops go with S1)."""
+    assert cli.main(["stop"]) == ctl.NOT_RUNNING
     assert capsys.readouterr().out.splitlines() == [ctl.NO_AGENT]
-    assert not any(p.exists() for p in (paths.STOP_HUNT, paths.STOP))
+    assert not paths.STOP.exists()
     asked = []
     monkeypatch.setattr(ctl, "cmd_ctl", lambda args: asked.append(args) or 7)
     assert cli.main(["stop"]) == 7 and capsys.readouterr().out == ""

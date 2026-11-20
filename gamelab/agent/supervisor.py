@@ -19,8 +19,8 @@ it; 4: a stop sends its alert, then finds her safety, then stops), in this order
 - what goes wrong in her retreat is logged ("retreat: failed (...)") and hides neither;
 - how her retreat came out (behavior.retreat.Outcome, with its wall time and for whom) is `last_outcome`, and a park
   is wanted (`wanted_park`: WantedPark, for the guard) if she isn't there; `on_outcome` is told it too, when given.
-  It writes no file: gamelab.__main__'s dev commands tell lab/parked.json and the guard's note through `on_outcome`
-  (behavior.retreat.told); the simulator's hunts tell nothing;
+  It writes no file (gamelab.__main__'s dev commands and the simulator's hunts give no `on_outcome`: lab/parked.json
+  and the guard's note went in S1);
 then the pages are flushed (FLUSH_S at most) and the alarm or the stop goes on, raised again: gamelab.__main__'s
 handlers and exit codes as before. What came of it (Done: her retreat, the recording kept, the end) is
 `supervisor.done`, set before it's raised again. Anything else an activity raises goes on untouched, nothing done.
@@ -394,10 +394,9 @@ def telemetry_activity(name: str, map_id: int | None, log: Callable[[str], None]
     """An agent activity's own telemetry file (lab/telemetry/<stamp>-<name>.jsonl), as gamelab.__main__._record starts a
     command's: its `session` record with the map, the command's name as before (`tour` a hunt's segment, which
     analysis.walkfit picks; `nav-park` a park of the agent's own; `pet` an idle stretch), mode live, her physics as the
-    run plans her moves and the stance switches; with no hunt claimed (the agent knows what it runs: no lab/hunt.json)
-    and no gc report of its own (the agent starts that once: gcstats.report_every). In telemetry.FOLDER as it is at
-    the call (record_to's default is the folder as it was at its import). The file (None: not written,
-    telemetry.record_to said why)."""
+    run plans her moves and the stance switches; no gc report of its own (the agent starts that once:
+    gcstats.report_every). In telemetry.FOLDER as it is at the call (record_to's default is the folder as it was at its
+    import). The file (None: not written, telemetry.record_to said why)."""
     from ..attack.stance import aside_on, hop_on
     from ..motion import physics
     path = telemetry.record_to(name, telemetry.FOLDER)

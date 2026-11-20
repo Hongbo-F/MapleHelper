@@ -12,7 +12,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from gamelab import paths
 from gamelab.agent.supervisor import FnActivity, Supervisor
 from gamelab.attack.choice import MP_STEPS
 from gamelab.behavior import darts, retreat
@@ -305,7 +304,6 @@ def test_at_the_stop_she_is_paged_first_retreats_and_the_recording_is_kept_after
     assert order[:3] == [("page", "MapleStory: out of darts"), "retreat", ("kept", darts.KEEP_S, "out-of-darts")]
     assert ports.pages[0][1].endswith("She's going to a safe place. Give her throwing stars.")
     assert said[-1] == "OUT OF DARTS: kept: lab/recent/x" and sup.done.kept == "kept: lab/recent/x"
-    assert not paths.PARKED.exists() and not paths.PARK_NOTE.exists()
 
 
 def test_keeping_the_recording_never_raises(monkeypatch):

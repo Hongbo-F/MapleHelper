@@ -1,8 +1,8 @@
 """The agent's crash marker, lab/session.json (paths.SESSION): what the agent is doing, written whole at each of its
 loop's transitions (agent.supervisor's Supervisor.loop; never by run_once or run_session alone, the dev commands' and
 the simulator's), so that its next start can tell an agent that died while she hunted, parked or retreated from the
-Lie Detector, and park her (`left_behind`: an urgent WantedPark, as behavior.guard.left_behind made an urgent note of a
-dead hunt's lab/hunt.json).
+Lie Detector, and park her (`left_behind`: an urgent WantedPark, as the pet host's guard made an urgent note of a dead
+hunt's lab/hunt.json before S1).
 
 Its fields, the union of the specs' (one file, one writer at a time): `pid` and `created` (the agent's process, and
 when Windows says it started: a pid given again later isn't it), `started` (the agent's start, wall time), `state` and

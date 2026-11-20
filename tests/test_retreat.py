@@ -14,7 +14,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from gamelab import paths
 from gamelab.agent.supervisor import FnActivity, Supervisor
 from gamelab.attack import danger
 from gamelab.behavior import retreat
@@ -241,7 +240,6 @@ def test_on_the_alarm_the_retreat_runs_and_the_alarm_goes_on(monkeypatch):
     with pytest.raises(client.LieDetectorAlarm):  # what goes wrong in the retreat doesn't hide the alarm
         sup.run_once(FnActivity("tour", h, _raises(client.LieDetectorAlarm("x"))))
     assert said[-1] == "retreat: failed (ValueError: rope out of reach)"
-    assert not paths.PARKED.exists() and not paths.PARK_NOTE.exists()
 
 
 def test_too_late_for_a_retreat_she_stays_and_nothing_is_sent(monkeypatch):
@@ -969,7 +967,6 @@ def test_retreat_to_safety_sends_nothing_when_blocked(monkeypatch):
     assert out == retreat.Outcome(True, done.place, "arrived", 3.5, done) and out.said() == done.said()
     out = retreat.retreat_to_safety(session(), retreat.PARK)
     assert went[-1][1] is retreat.PARK and out.there and hooked[-1] is False  # (no cancel: nothing asked)
-    assert not any(p.exists() for p in (paths.PARKED, paths.PARK_NOTE, paths.STOP_HUNT))
 
 
 def test_a_cancel_ends_a_park_at_its_next_look():

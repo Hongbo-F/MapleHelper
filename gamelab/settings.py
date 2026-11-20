@@ -50,7 +50,7 @@ VIEWERS = ("web", "minimap", "off")  # what the agent starts beside perceive and
                                      # window too, or none (owner question 67)
 NEVER_OFF = ("lie_detector", "truth_booth")  # the alerts that always go somewhere
 HUNTS = ("tour", "hunt", "nav")  # a telemetry session's command that hunts, by its first word (hunt-kill, nav-park:
-                                 # behavior.guard.HUNTS)
+                                 # gamelab.__main__'s commands that hunt, and the agent's `tour` and `nav-park`)
 TELEMETRY = "telemetry"          # the lab's folder of runs (paths.TELEMETRY)
 SERVICE_INFO = "perceive.json"   # the perception service's file of where it is and its map (localization.service)
 OLD_GUARD_MODE = "guard_mode.txt"  # the guard's switch until S1 (`gamelab guard`): imported once (ensure)

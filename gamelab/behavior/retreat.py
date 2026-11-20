@@ -33,7 +33,7 @@ check keeps to platforms (Why.ropes): its window opens only with her on one (beh
 A park (`park`, `park_place`: the agent's, `ctl park`, `ctl stop`, a hunt's time up, behavior.guard's; `nav --walk`'s at
 its end): the same choice with no time limit, from a look sure of her place (`sure_look`), again and again from wherever
 a go left her, on whatever map the hunter has; no map's platform or coordinates anywhere. A map where nothing can touch
-her, or with no safe place: she stays and it says so. `told` says how it came out, any retreat's, for whoever asked.
+her, or with no safe place: she stays and it says so.
 
 Both choices are `nearest_safe_place`'s, from the map, her danger model, the route planner and a look alone: nothing
 there sends a key or takes a look (`choose` and `park_place` hand it the hunter's and the navigator's). For whoever
@@ -70,9 +70,7 @@ parks.
 """
 
 import dataclasses
-import json
 import math
-import os
 import random
 import threading
 import time
@@ -80,7 +78,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from types import SimpleNamespace
 
-from .. import paths, telemetry
+from .. import telemetry
 from ..attack import ropes as rope_model  # (the module: `ropes` here says whether a rope will do, Why.ropes)
 from ..attack.danger import every_kind
 from ..attack.ropes import Refuge
@@ -564,9 +562,6 @@ def _away(h, seen: float, why: Why, log: Callable[[str], None] | None = None,
     s = None
     try:
         for go in range(why.tries):
-            if why.park and _taken_over():
-                out.result = "a hunt took over"
-                break
             s = sure_look(nav) if why.park else nav.mover.locate(tries=LOCATE_TRIES, mobs=True, wide=True)
             if s is None:  # (a long fall, her tag hidden: again from the next look)
                 out.result = "her place isn't sure"
@@ -645,47 +640,19 @@ def park(h, ports, log: Callable[[str], None] | None = None, rng: random.Random 
     """A park as a function, for a dev command's activity that ends parked (`nav --walk`'s at its end), on the agent's
     parks' terms: retreat_to_safety by PARK, `ports` asked first (nothing sent with the Lie Detector alarm up, the game
     gone, minimized or not in front, the player down), then to `park_place` from now, however far, again from wherever
-    a go leaves her, ended at her next look, glance or plan once the alarm is up (`alarm_ends`); `told` says how it
-    came out. The Lie Detector at it (its alarm up as the park ends: it blocked the park, ended it, or came up as it
-    went; or the player's refusal of a plan of hers on it, Retreat.alarmed, its alarm file maybe not written yet)
-    raises client.LieDetectorAlarm, as a hunt's next plan or look does: her retreat from it is the activity's end's
-    (gamelab.agent's Supervisor.run_once: within what's left of her window), and the command stops on it (exit code
-    3). The review of C30: it had asked nothing, so with the alarm up its moves (kind alarm.RETREAT, which the player
-    takes all through her window) went on for its own place, the player's refusal at her window's end was swallowed
-    (`_away`), and her retreat from the Lie Detector was never made: `nav --walk` said "walk done" and exited 0."""
+    a go leaves her, ended at her next look, glance or plan once the alarm is up (`alarm_ends`); how it came out (its
+    Outcome) returned, no file written. The Lie Detector at it (its alarm up as the park ends: it blocked the park,
+    ended it, or came up as it went; or the player's refusal of a plan of hers on it, Retreat.alarmed, its alarm file
+    maybe not written yet) raises client.LieDetectorAlarm, as a hunt's next plan or look does: her retreat from it is
+    the activity's end's (gamelab.agent's Supervisor.run_once: within what's left of her window), and the command
+    stops on it (exit code 3). The review of C30: it had asked nothing, so with the alarm up its moves (kind
+    alarm.RETREAT, which the player takes all through her window) went on for its own place, the player's refusal at
+    her window's end was swallowed (`_away`), and her retreat from the Lie Detector was never made: `nav --walk` said
+    "walk done" and exited 0."""
     out = retreat_to_safety(SimpleNamespace(hunter=h, log=log, rng=rng, ports=ports), PARK, alarm_ends=True)
-    told(out.retreat, "a park")
     if (out.retreat is not None and out.retreat.alarmed) or ports.alarm.info() is not None:
         raise client.LieDetectorAlarm(f"the Lie Detector at her park ({out.said()})")
     return out
-
-
-def _taken_over() -> bool:
-    """Another command is hunting now, her keys its (paths.HUNT: behavior.guard.claim, a dev command's, begun while a
-    park went on): the park ends. Its process running, and the same one (behavior.guard's `_running`): a dead
-    command's entry (one killed, or ended by an error or Ctrl+C, which gamelab.__main__.main leaves) takes nothing
-    over. Nothing removes such an entry since the pet host's guard went (guard.left_behind), and it ended every park of
-    the agent's at its first go ("a hunt took over", nothing sent: the guard's, `ctl park`, a session's at its end)."""
-    from .guard import _entry, _running
-    hunt = _entry()
-    return hunt is not None and hunt.get("pid") != os.getpid() and _running(hunt)
-
-
-def told(out: Retreat | None, by: str) -> None:
-    """How a park or a stop's retreat came out, for whoever asked (paths.PARKED: no command reads it since `gamelab
-    stop` is `ctl stop`'s alias, whose reply says it); not there (or none: the game wasn't), a note (paths.PARK_NOTE:
-    the pet host's guard's to do, none's since it went), and any request's over either way."""
-    now, there = time.time(), out is not None and out.there()
-    said = out.said() if out is not None else f"{by}: not parked"
-    try:
-        paths.PARKED.write_text(json.dumps({"t": now, "by": by, "there": there, "said": said}), encoding="utf-8")
-        paths.STOP_HUNT.unlink(missing_ok=True)
-        if there:
-            paths.PARK_NOTE.unlink(missing_ok=True)
-        else:
-            paths.PARK_NOTE.write_text(json.dumps({"t": now, "why": said}), encoding="utf-8")
-    except OSError:  # (the disk full, say: it hides no alarm or stop)
-        pass
 
 
 def sure_look(nav: Navigator) -> Scene | None:

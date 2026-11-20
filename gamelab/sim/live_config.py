@@ -27,7 +27,7 @@ evidence (the launchers outside the repository by file and line, those in it by 
 
 Written sorted, indent 1. `--check` makes it again in memory and compares: 0 when the file agrees, else 1 with the
 first difference (a flag moved, added, gone or set somewhere new: run it without --check and commit the file). `lab`
-(guard_mode.txt and settings.toml's [hunt] character as this computer's lab has them) and `code` (the commit the
+(settings.toml's [guard] mode and [hunt] character as this computer's lab has them) and `code` (the commit the
 checkout was at, and its sim.baseline code_id while its code was as committed: null when written from changes not yet
 committed) say where and when it was written, not what the code is, and aren't compared.
 
@@ -541,16 +541,13 @@ def config_switches(config: Path = paths.CONFIG) -> dict:
 
 
 def lab_files(lab: Path) -> dict:
-    """The lab's switches as this computer has them (not the code: --check doesn't compare them): guard_mode.txt as it
-    reads (null: none), and settings.toml's [hunt] character, who plays when nothing names her (settings.current: ""
-    with no file, none chosen or a file that isn't good), which with config_toml's characters.default says who the
-    processes' "lab default" is."""
-    try:
-        mode = (lab / "guard_mode.txt").read_text(encoding="utf-8").strip()
-    except OSError:
-        mode = None
-    chosen = settings.current(lab / "settings.toml").hunt.character
-    return {"guard_mode.txt": mode, "settings.toml": {"hunt.character": chosen}}
+    """The lab's switches as this computer has them (not the code: --check doesn't compare them), settings.toml's as
+    settings.current reads it (the defaults with no file or one that isn't good): its [guard] mode, the guard's switch
+    ("on" by default; lab/guard_mode.txt, the switch until S1, is only imported once, at the agent's first start:
+    settings.ensure), and its [hunt] character, who plays when nothing names her ("" with none chosen), which with
+    config_toml's characters.default says who the processes' "lab default" is."""
+    features = settings.current(lab / "settings.toml")
+    return {"settings.toml": {"guard.mode": features.guard.mode, "hunt.character": features.hunt.character}}
 
 
 def generate(root: Path = paths.REPO, config: Path = paths.CONFIG) -> dict:

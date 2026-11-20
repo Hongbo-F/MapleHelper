@@ -1453,9 +1453,6 @@ def _record(command: str, map_id: int) -> None:
     from .attack.stance import aside_on, hop_on
     from .motion import physics
     path = telemetry.record_to(command)
-    from .behavior import guard
-    if command.split("-")[0] in guard.HUNTS:
-        guard.claim(command)
     telemetry.emit("session", map=map_id, command=command, mode="live", physics=physics.record(), jump_aside=aside_on(), hop_up=hop_on())
     gcstats.report_every(telemetry.emit, when=telemetry.to_file)
     _log(f"telemetry: {path} (watch it with `python -m gamelab minimap`: a window, and a page for a phone)")
@@ -1472,15 +1469,6 @@ def _freeze(what: str, hunter=None) -> None:
         warm.join(3.0)
     frozen, took = gcstats.freeze()
     _log(f"{what}: {frozen:,} objects frozen for the garbage collector in {1000 * took:.0f} ms")
-
-
-def _told(outcome, by: str) -> None:
-    """A dev command's Supervisor's `on_outcome` (gamelab.agent: its end handler writes no file): how her retreat at
-    the Lie Detector or a stop came out (`outcome`, its Retreat with it), for whom (`by`), told as before
-    (behavior.retreat.told: lab/parked.json, the guard's note if she isn't there, a stop's request over), though no
-    command reads them since `gamelab stop` is `ctl stop`'s alias (the agent's guard keeps its own in memory)."""
-    from .behavior import retreat
-    retreat.told(outcome.retreat, by)
 
 
 def cmd_hunt(args) -> int:
@@ -1516,7 +1504,7 @@ def cmd_hunt(args) -> int:
     from .agent.ports import LivePorts
     from .agent.supervisor import FnActivity, Supervisor
     # the Lie Detector seen: she retreats to a safe place, then the command stops
-    final = Supervisor(LivePorts(_game_title()), on_outcome=_told).run_once(
+    final = Supervisor(LivePorts(_game_title())).run_once(
         FnActivity(f"hunt-{args.mode}", hunter, hunt)).end
     if final is None:
         return 1
@@ -1680,7 +1668,7 @@ def cmd_nav(args) -> int:
     _freeze("nav", hunter)
     from .agent.ports import LivePorts
     from .agent.supervisor import FnActivity, Supervisor
-    supervisor = Supervisor(LivePorts(_game_title()), on_outcome=_told)
+    supervisor = Supervisor(LivePorts(_game_title()))
     start = time.monotonic()
     # the Lie Detector seen: she retreats to a safe place, then the command stops
     trip = supervisor.run_once(FnActivity("nav", hunter,
@@ -1724,7 +1712,7 @@ def _nav_walk(args, hunter, nav) -> int:
         trips = walk.walk(nav, hunter.model, rng, minutes=args.walk, log=_log, save=save)
         _log(f"walk: {park(hunter, ports, log=_log).said()}")
         return trips
-    supervisor = Supervisor(ports, on_outcome=_told)
+    supervisor = Supervisor(ports)
     start = time.monotonic()
     # the Lie Detector or a stop: she retreats to a safe place, then the command stops
     trips = supervisor.run_once(FnActivity("nav-walk", hunter, walk_then_park)).end
@@ -1751,7 +1739,7 @@ def cmd_tour(args) -> int:
     from .agent.ports import LivePorts
     from .agent.supervisor import FnActivity, Supervisor
     _freeze("tour", hunter)
-    report = Supervisor(LivePorts(_game_title()), on_outcome=_told).run_once(FnActivity("tour", hunter, lambda: (
+    report = Supervisor(LivePorts(_game_title())).run_once(FnActivity("tour", hunter, lambda: (
         tour.run(stops=args.stops, kinds=kinds, kills_per_stop=args.kills, seconds_per_stop=args.seconds)))).end
     print(f"tour done: {report}")
     return 0
@@ -3396,13 +3384,6 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
-def _hunt_over() -> None:
-    """`main`: this command ended as it should, not killed or crashed (behavior.guard.over)."""
-    if paths.HUNT.exists():
-        from .behavior import guard
-        guard.over()
-
-
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
     if refused := _agent_refusal(args):  # (the agent alone sends plans while it runs)
@@ -3431,11 +3412,8 @@ def main(argv=None) -> int:
     try:
         if args.cmd in GAME_COMMANDS and not _forwarded(args):  # (the agent's asked: it answers with the alarm up)
             client.check_alarm()
-        code = args.func(args)
-        _hunt_over()
-        return code
+        return args.func(args)
     except client.LieDetectorAlarm as e:
-        _hunt_over()
         print(f"LIE DETECTOR: {e}. gamelab stopped all input (a running player stays up, locked, recording it; it "
               "takes only a hunt's retreat to a safe place, until a second before the countdown runs out or the "
               "test shows).\n"
@@ -3449,7 +3427,6 @@ def main(argv=None) -> int:
         from .behavior.safety import HuntStop
         if not isinstance(e, HuntStop):  # (the safety stop, out of darts: behavior.safety, behavior.darts)
             raise
-        _hunt_over()
         print(f"{e.label}: {e}. {e.after} {e.advice}")
         return e.exit_code
     finally:

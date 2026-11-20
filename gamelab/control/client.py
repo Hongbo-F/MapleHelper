@@ -375,7 +375,7 @@ def _alive(pid) -> bool:
 
 def started(pid) -> int | None:
     """When process `pid` started (Windows' creation time), which tells it from a later one given its pid; None if it can't
-    be told (behavior.guard.running_hunt)."""
+    be told (agent.marker.alive, the agent's crash marker; agent.oldstack's orphan player)."""
     if os.name != "nt" or not isinstance(pid, int) or pid <= 0:
         return None
     import ctypes

@@ -262,8 +262,8 @@ class VitalsTap:
 
 class GuardFeature:
     """The guard in the agent (see the top), for `supervisor` and the game window titled `title`: its Guard and Pass
-    (behavior.guard), their state in memory (Guard(keep=False): no lab/guard.json) and fresh at every hunt's start
-    (`hunt_began`, as the hunt's claim and the babysitter's restart of the pet host had it), the Pass's inputs the
+    (behavior.guard), their state in memory and fresh at every hunt's start (`hunt_began`, as a dev command's claim of
+    lab/hunt.json and the babysitter's restart of the pet host had it before S1), the Pass's inputs the
     Supervisor's (`mode` [guard] mode as it is now, `note` its wanted park, `busy` anything but IDLE or WAITING,
     `parked` its last outcome since that time) and `vitals` read, not fed (Pass(feed_vitals=False): the VitalsTap feeds
     them). Its pushes go through the Supervisor's notifier: the guard's own as alert "guard", how its parks came out as
@@ -284,7 +284,7 @@ class GuardFeature:
         her and since when, all new (her input not looked at yet for them); `activity`: as one starts (a hunt), its
         plans to hide the person's keys (HIDDEN_S), not the agent's start."""
         self.guard = Guard(_pager(self.supervisor, "guard"), self._start_park, log=self.log, clock=self.clock,
-                           note_done=self._note_done, keep=False)
+                           note_done=self._note_done)
         self.pass_ = Pass(self.guard, self._latest, self._low, self.title, self.vitals, mode=self._mode,
                           note=self._note, busy=self._busy, parked=self._parked, feed_vitals=False)
         self._looked_at = float("-inf")  # when her input was last looked at for them (the Supervisor's monotonic) ...
@@ -629,7 +629,7 @@ def install(supervisor, title: str, *, calibrated: Callable[[tuple[int, int]], b
     (the one PetCare: `care`, made if None). `calibrated`: gamelab.__main__._calibrated, for the client's fit (None:
     not looked at); `log`: their lines (None: the Supervisor's). (tap, guard, pet)."""
     log = log or supervisor.log
-    vitals = Vitals(_pager(supervisor, "vitals"), log=log, keep=False)
+    vitals = Vitals(_pager(supervisor, "vitals"), log=log)
     tap = VitalsTap(vitals)
     guard = GuardFeature(supervisor, title, vitals, log=log, calibrated=calibrated)
     pet = PetFeature(supervisor, title, care, log=log, calibrated=calibrated)

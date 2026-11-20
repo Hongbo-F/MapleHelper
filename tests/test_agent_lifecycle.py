@@ -221,31 +221,47 @@ def test_a_second_agent_exits_0_on_the_mutex(monkeypatch):
 
 
 def test_foreign_stack_refuses_a_hand_started_player_a_service_a_hunt_and_the_babysitter(monkeypatch, tmp_path):
+    """A key player started by hand, a perception service, and by their command lines a dev command that drives the
+    game (a hunt among them: no lab file says one runs since S1) and the old stack; not the agent's own commands, `tour
+    --loop`, a viewer, its key player's process; nor the orphan player of an agent that died, adopted, but for a dev
+    command hunting on it (the review of C31), seen by the agent's own checks with its perception service not up."""
     (tmp_path / "player.json").write_text('{"pid": 31}', encoding="utf-8")  # (paths.PLAYER_INFO: conftest's)
     monkeypatch.setattr(service, "info_path", lambda saved_frames=None: tmp_path / "perceive.json")
     lines = [(11, "powershell.exe -NoProfile -File C:\\live\\babysit3.ps1"),
              (12, "python.exe -m gamelab --character magician pet --every 1 --map 10002073"),
              (13, "python.exe C:/loops/grind_loop_thief.py"),
              (14, "python.exe -u -m gamelab recorder"),
+             (21, "python.exe -m gamelab --character magician tour --map 10002073"),
+             (22, "python.exe -X utf8 -m gamelab hunt clear --ground 17,18"),
              (15, "python.exe -m pytest -q"), (16, "pythonw.exe -X utf8 -m gamelab run --foreground"),
-             (17, "python.exe -m gamelab petrol")]
+             (17, "python.exe -m gamelab petrol"), (18, "python.exe -m gamelab hunt look --every 1"),
+             (19, "python.exe -m gamelab tour --loop"), (20, "python.exe -u -X utf8 -m gamelab player")]
     found = oldstack.foreign_stack(None, player_running=lambda: True, service_running=lambda: True,
-                                   hunting=lambda: {"pid": 21, "command": "tour"}, lines=lambda: lines)
+                                   lines=lambda: lines)
     assert [(f.pid, f.what) for f in found] == [
         (31, "a key player started by hand"), (None, "a perception service (lab/perceive.json)"),
-        (21, "`tour` hunting"), (11, "the babysitter (babysit3.ps1)"),
+        (11, "the babysitter (babysit3.ps1)"),
         (12, "a pet feeder (-m gamelab --character magician pet)"), (13, "a grind loop (grind_loop_thief.py)"),
-        (14, "an old recorder (-m gamelab recorder)")]
+        (14, "an old recorder (-m gamelab recorder)"), (21, "a command that drives the game (-m gamelab tour)"),
+        (22, "a command that drives the game (-m gamelab hunt clear)")]
     assert found[0].how == "`python -m gamelab stop-player`"
+    assert found[6].how == "end it (Ctrl+C in its console, or end its python in Task Manager)"
     assert oldstack.foreign_stack(None, player_running=lambda: False, service_running=lambda: False,
-                                  hunting=lambda: None, lines=lambda: lines[4:6]) == []
-    # The key player an agent that died left running is its orphan: adopted, not refused.
+                                  lines=lambda: lines[6:]) == []
+    # The key player an agent that died left running is its orphan: adopted, not refused ...
     monkeypatch.setattr(client, "_alive", lambda pid: pid == 31)
     monkeypatch.setattr(client, "started", lambda pid: 9)
     previous = {"pid": 4242, "created": 1, "clean": False, "children": {"player": {"pid": 31, "created": 9}}}
     assert oldstack.orphan_player(previous) == {"pid": 31, "created": 9}
     assert oldstack.foreign_stack(previous, player_running=lambda: True, service_running=lambda: False,
-                                  hunting=lambda: None, lines=lambda: []) == []
+                                  lines=lambda: lines[6:]) == []
+    # ... but a dev command hunting on it is refused, its own perception service not up (not started yet, or between
+    # two of its starts): the agent's own checks as it starts, the process list's command lines alone faked.
+    monkeypatch.setattr("gamelab.control.player.running", lambda name=None: True)
+    monkeypatch.setattr(service, "running", lambda name=service.MUTEX: False)
+    monkeypatch.setattr(oldstack, "command_lines", lambda images=oldstack.IMAGES: [lines[4], *lines[6:]])
+    assert [(f.pid, f.what) for f in oldstack.foreign_stack(previous)] == [
+        (21, "a command that drives the game (-m gamelab tour)")]
     assert oldstack.orphan_player({**previous, "clean": True}) is None  # (it ended cleanly: a player of another's)
 
 
@@ -687,6 +703,36 @@ def test_the_stack_before_it_running_stops_the_agent_with_a_page(monkeypatch):
                                                             "read")]
     assert not winsec.agent_running() and agent._done.is_set()
     assert marker.read() == {"pid": 4242, "created": 1, "clean": False, "state": "hunting"}
+
+
+def test_a_dev_command_hunting_on_the_orphan_player_stops_the_agents_start(monkeypatch):
+    """The review of C31: a dev command hunting (`tour`) on the key player an agent that died left running, its own
+    perception service not up (not started yet): the agent's start sees it by its command line (no lab file says one
+    runs since S1), pages it and doesn't start. The orphan isn't adopted (no lab/STOP touched, none of its plans cut),
+    nor a player of the agent's started to play that command's plans beside its own; its mutex let go of, the marker
+    left for the next."""
+    monkeypatch.setattr(main, "normal_priority", lambda log: None)
+    monkeypatch.setattr("gamelab.control.player.running", lambda name=None: True)  # (the orphan's mutex)
+    monkeypatch.setattr(service, "running", lambda name=service.MUTEX: False)
+    # (the agent before gone, its player not, until a STOP: an adoption's wait has nothing to wait for)
+    monkeypatch.setattr(client, "_alive", lambda pid: pid == 31 and not paths.STOP.exists())
+    monkeypatch.setattr(client, "started", lambda pid: 9)
+    cuts, pages = [], []
+    monkeypatch.setattr(client, "cut_running", lambda: cuts.append("cut"))
+    monkeypatch.setattr(oldstack, "command_lines", lambda images=oldstack.IMAGES: [
+        (21, "python.exe -m gamelab --character magician tour --map 10002073"),
+        (22, "pythonw.exe -X utf8 -m gamelab --character magician run --foreground")])
+    monkeypatch.setattr(main.Agent, "page", lambda self, title, text, critical=False: pages.append((title, text)))
+    before = {"pid": 4242, "created": 1, "clean": False, "state": "idle",
+              "children": {"player": {"pid": 31, "created": 9}}}
+    marker.update(**before)
+    assert oldstack.orphan_player(before) == {"pid": 31, "created": 9}
+    agent = main.Agent(_args("run", "--foreground"), Parts())
+    assert agent.startup() == 1
+    assert pages == [("MapleStory: the agent didn't start", "the stack before it runs: a command that drives the game "
+                      "(-m gamelab tour) (pid 21): end it (Ctrl+C in its console, or end its python in Task Manager)")]
+    assert not paths.STOP.exists() and cuts == [] and agent.keeper is None and not winsec.agent_running()
+    assert marker.read() == before
 
 
 def test_an_orphan_player_is_stopped_then_killed_then_keys_released(monkeypatch):

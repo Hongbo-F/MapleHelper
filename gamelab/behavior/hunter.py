@@ -202,21 +202,14 @@ def feed_reads(events, meter: ExpMeter) -> list[tuple]:
     return reads
 
 
-def stop_file_asked() -> bool:
-    """A stop's request there (paths.STOP_HUNT, which `gamelab stop` wrote before it was `ctl stop`'s alias: nothing
-    writes it now): a hunt's stop asked, as a hunter reads it by default (Hunter.stop_asked); an agent's hunt session
-    gives its hunter its own, in memory (gamelab.agent.session.Stop)."""
-    return paths.STOP_HUNT.exists()
-
-
 class Hunter:
     """The agent: her senses, her keys and her looter, and what she did (`report`); runs the fights."""
     stoppable = False  # a hunting command's or a hunt session's (gamelab.agent's Supervisor): its stop asked is read
     vitals = None      # her potions and her death on the phone (behavior.vitals: the command line's; None: not told)
     # Whether her hunt's stop is asked (StopAsked at the next look: `_stop_asked`, `_stop_waiting`; and no game brought
-    # forward meanwhile: Senses.hands_off): the stop's file by default (stop_file_asked); a hunt session's Stop's
-    # `asked` (`ctl stop`), its own.
-    stop_asked: Callable[[], bool] = staticmethod(stop_file_asked)
+    # forward meanwhile: Senses.hands_off): never by default (a dev command's hunt ends by Ctrl+C in its console: no lab
+    # file asks it since S1); a hunt session's Stop's `asked` (`ctl stop`), its own (gamelab.agent.session.Stop).
+    stop_asked: Callable[[], bool] = staticmethod(lambda: False)
 
     def __init__(self, eyes: Eyes, keys: GameKeys, model: MapModel, *, log: Callable[[str], None] = print,
                  low_hp: float | None = None, potion_hp: float = 0.5, skill: bool = False, feed=None,

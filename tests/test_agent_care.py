@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import pytest
 
 from gamelab import paths, settings
-from gamelab.agent import care
+from gamelab.agent import care, marker
 from gamelab.agent.session import HuntPolicy, HuntSession, Over
 from gamelab.agent.states import State, WantedPark
 from gamelab.agent.supervisor import NO_MAP, NOT_KNOWN, HardStop, Hunt, Park, Reply, Resume, Status, Stop, Supervisor
@@ -99,7 +99,7 @@ def _hunter(world: World, said: list, feed: Feed) -> SimpleNamespace:
                                 feed_pet=lambda: fed.append(round(world.t, 2)) or True),
         _pet_key_trusted=lambda: True, _pet_doubted=lambda text: None,
         max_hp=None, hp_watch=SimpleNamespace(threshold=lambda most: 0.2 if most is None else 0.2 * most),
-        vitals=Vitals(keep=False))
+        vitals=Vitals())
 
 
 def _agent(world: World, feed: Feed, *, map_id: int | None = MAP, calibrated=None, **kw) -> Supervisor:
@@ -169,7 +169,7 @@ def test_the_vitals_tap_feeds_every_usable_state_of_her_map_in_order_and_nothing
         def see(self, hp, mp, number=None, t=None):
             seen.append((threading.get_ident(), hp, mp, number, t))
             super().see(hp, mp, number, t)
-    tap = care.VitalsTap(Seen(keep=False))
+    tap = care.VitalsTap(Seen())
 
     def client_of(name):
         feed = ServiceClient(name, acts=True, map_id=MAP, start=False, ensure=None, log=lambda line: None)
@@ -207,7 +207,6 @@ def test_the_vitals_tap_feeds_every_usable_state_of_her_map_in_order_and_nothing
     other._take(("state", WorldState(7, now, True, hp=0.7, mp=0.3, epoch=1)))
     hunter.senses.listeners[0](SimpleNamespace())  # (a look)
     assert [(hp, mp) for _, hp, mp, _, _ in seen[2:]] == [(0.7, 0.3)] and tap.status()["queued"] == 0
-    assert not paths.VITALS.exists()
 
 
 def test_vitals_are_fed_halted_too_and_while_a_hunt_waits_on_the_lie_detector(monkeypatch, desk, states):
@@ -234,6 +233,40 @@ def test_vitals_are_fed_halted_too_and_while_a_hunt_waits_on_the_lie_detector(mo
         died = [p for p in world.pages if p[1] == "She died"]
         assert len(died) == 1 and begin < died[0][0] < end and died[0][3:] == (True, "vitals"), posts
         assert asked[0] == asked[1] == feed.asked and not [t for t in tended if begin <= t < end], posts
+
+
+def test_one_vitals_fed_by_every_state_tells_once_across_idle_and_hunting(monkeypatch, desk, states):
+    """One Vitals, the agent's (the VitalsTap's, in memory), across its idle stretches and its hunts (test_guard's
+    test_what_was_told_survives_a_new_process: lab/vitals.json kept what was told across the pet feeder's restarts
+    around every hunt, each command with a Vitals of its own): her death told once while she idles, and not again while
+    she hunts nor once the hunt is over, she dead in every state of hers it's fed (no hunter the agent builds keeps a
+    Vitals of its own: a hunt's looks drain the one); alive again, it's re-armed, and her next death is told."""
+    world = desk.world = World()
+    _grinds(monkeypatch, world)
+    _trips(monkeypatch, world)
+    feed = Feed(world)
+    sup = _agent(world, feed)
+    t = [500.0]
+
+    # (a state of hers on the perception client's thread, twice DEAD_S after the one before: each is drained by itself,
+    # at its wall time as that drain's clocks give it, VitalsTap.drain's shift, which moves by some microseconds from
+    # one drain to the next: a pair exactly DEAD_S apart could come out just under it, her death not told at its second)
+    def handed(hp):
+        def hand():
+            t[0] += 2 * DEAD_S
+            feed.on_state(WorldState(int(t[0]), t[0], True, hp=hp, mp=0.5, hp_of=(round(hp * 1244), 1244)))
+        return hand
+    for at, hp in ((1003.0, 0.0), (1004.0, 0.0), (1030.0, 0.0), (1031.0, 0.0), (1090.0, 0.0), (1091.0, 0.0),
+                   (1100.0, 0.5), (1101.0, 0.0), (1102.0, 0.0)):
+        world.at(at, handed(hp))
+    _run(sup, world, 1110.0, [(1010.0, Hunt(HuntPolicy(0, 1.0)))])
+    (hunt_from, hunt_to), = _spans(states, "hunting", 1110.0)
+    died = [p for p in world.pages if p[1] == "She died"]
+    assert [p[3:] for p in died] == [(True, "vitals")] * 2, world.pages
+    assert 1004.0 <= died[0][0] < hunt_from and died[1][0] >= 1102.0  # (told once, then again once she's lived)
+    assert hunt_from < 1031.0 < hunt_to < 1090.0 and sup.sessions[0].over is Over.TIME_UP
+    assert len(sup.hunters) == 2 and all(h.vitals is None for h in sup.hunters)  # (her idle hunter, the hunt's)
+    assert sup.tap.status()["told"]["dead"] is not None and sup.tap.status()["zero"]
 
 
 # --- the guard in the agent --------------------------------------------------------------------------------------------
@@ -295,7 +328,7 @@ def test_the_agents_guard_reads_her_hp_against_the_stop_rule_as_the_hunters_rese
     hunter = SimpleNamespace(max_hp=1000, hp_watch=SimpleNamespace(threshold=lambda most: 378.0 if most else 0.5),
                              senses=SimpleNamespace(feed=SimpleNamespace(latest=latest)))
     sup = Supervisor(world.ports(), log=lambda line: None, map_id=MAP)
-    p = care.GuardFeature(sup, TITLE, Vitals(keep=False)).pass_
+    p = care.GuardFeature(sup, TITLE, Vitals()).pass_
     assert p.latest() is None and not p.low(SimpleNamespace(hp=0.1, hp_of=(30, 1244))) and asked == []
     sup.hunter = hunter
     assert p.latest() is None and len(asked) == 1
@@ -394,6 +427,100 @@ def test_the_guards_park_runs_in_process_on_her_idle_hunter_and_says_how_it_came
         assert "she's being touched" in world.pages[0][2] and world.pages[1][2] == said
         assert sup.last_outcome.by == "the guard" and (sup.wanted_park is None) == bool(there)
         assert _seq(states) == ["waiting", "idle", "parking", "idle"]
+
+
+def test_the_guards_episode_outlasts_its_own_park_and_a_hunts_start_begins_afresh(monkeypatch, desk, states):
+    """The guard's episode is in memory across its own park (IDLE, PARKING, IDLE: test_guard's
+    test_its_state_survives_the_pet_feeder_being_stopped_for_the_park, whose lab/guard.json kept it across the pet
+    feeder the babysitter stopped and started for the park): touched again right after it, within PARK_AGAIN_S, no
+    second park and nothing pushed again (its cool-down, its alert told). A hunt's start begins it afresh
+    (hunt_began: a new Guard, no episode, no cool-down, nothing told), so touched again after the hunt, still within
+    PARK_AGAIN_S of its first park, she parks at once and the guard's page goes again."""
+    world = desk.world = World()
+    _grinds(monkeypatch, world)
+    feed = Feed(world)
+    went = _trips(monkeypatch, world)
+    sup = _agent(world, feed)
+    for at in (1010.0, 1012.0, 1020.0, 1022.0, 1104.0, 1106.0):
+        world.at(at, feed.touched)
+    kept = []
+    world.at(1030.0, lambda: kept.append((sup.guard.guard, dict(sup.guard.guard.state))))
+    _run(sup, world, 1130.0, [(1040.0, Hunt(HuntPolicy(0, 1.0)))])
+    assert 1106.0 - 1012.0 < g.PARK_AGAIN_S  # (the cool-down of the guard before the hunt would have held it)
+    [(before, episode)] = kept
+    assert episode["parks"] == 1 and episode["told"] == ["parking"] and episode["pending"]  # (touched again: held)
+    assert [(round(w[0]), w[2], w[3]) for w in went] == [  # (the guard's, the hunt's at its time up, the guard's)
+        (1012, "park", "there"), (1100, "park", "there"), (1106, "park", "there")]
+    assert _guard_pages(world) == [("Parking her", True, "guard"), ("She's parked", False, "park")] * 2
+    assert sup.guard.guard is not before and sup.guard.guard.state["parks"] == 1
+    assert _seq(states) == ["waiting", "idle", "parking", "idle", "hunting", "parking", "idle", "parking", "idle"]
+
+
+def test_a_hunts_start_clears_the_guards_note_parked_row_and_episode(monkeypatch, desk, states):
+    """A hunt's start (`ctl hunt`) begins the guard afresh, as a dev command's claim of lab/hunt.json did (test_guard's
+    test_a_hunt_claims_its_entry_a_live_ones_stays_a_parks_goes_and_only_an_old_request_is_cleared: the guard's note,
+    lab/parked.json and lab/guard.json gone): the park wanted (its note), how her last park came out (whether she's
+    known parked) and its episode (its cool-down, its parks, the alerts told) all over at once, before the hunt's
+    stack is built: the Supervisor's wanted_park and last_outcome reset, then GuardFeature.hunt_began's new Guard and
+    Pass. The note isn't made after the hunt either, nor anything pushed of the hunt's own park."""
+    world = desk.world = World()
+    _grinds(monkeypatch, world)
+    feed = Feed(world)
+    went = _trips(monkeypatch, world)
+    sup = _agent(world, feed)
+    world.at(1010.0, feed.touched)
+    world.at(1012.0, feed.touched)
+    wanted = WantedPark("not parked: blocked: the game isn't in front", False, EPOCH + 1020.0, "ctl park")
+    world.at(1020.0, lambda: setattr(sup, "wanted_park", wanted))  # (a park wanted: the guard's note)
+    seen, real = [], sup.guard.hunt_began
+    world.at(1029.0, lambda: seen.append((sup.wanted_park, sup.last_outcome, sup.guard.guard, sup.guard.pass_,
+                                          dict(sup.guard.guard.state))))
+
+    def hunt_began():
+        real()
+        seen.append((sup.wanted_park, sup.last_outcome, sup.guard.guard, sup.guard.pass_, dict(sup.guard.guard.state)))
+    sup.guard.hunt_began = hunt_began
+    _run(sup, world, 1120.0, [(1030.0, Hunt(HuntPolicy(0, 1.0)))])
+    (note, out, guard, pass_, episode), (note_after, out_after, guard_after, pass_after, episode_after) = seen
+    assert note is wanted and out.by == "the guard" and out.there  # (known parked, a park wanted all the same)
+    assert episode["parks"] == 1 and episode["told"] == ["parking"] and episode["pending"]
+    assert note_after is None and out_after is None and episode_after == {}
+    assert guard_after is not guard and pass_after is not pass_ and pass_after.guard is guard_after
+    assert [(round(w[0]), w[2]) for w in went] == [(1012, "park"), (1090, "park")]  # (the guard's; the hunt's)
+    assert _guard_pages(world) == [("Parking her", True, "guard"), ("She's parked", False, "park")]
+    assert sup.wanted_park is None and sup.last_outcome.by == "the hunt's time up"
+
+
+def test_only_hunting_parking_and_retreating_hold_the_guard(desk):
+    """What hunts now as the guard's passes see it (Pass.busy: GuardFeature's, by the Supervisor's state, in place of a
+    dev command's claim of lab/hunt.json, which only a command that hunts made: test_guard's
+    test_only_a_hunting_command_claims_the_entry): hunting, parking or retreating hold it (what runs, by its telemetry
+    name, and the state), so a pass that something sets off starts no park and pushes nothing; IDLE and WAITING don't,
+    and the same pass parks her. (Halted, no pass is made at all: conflict 16,
+    test_vitals_are_fed_halted_too_and_while_a_hunt_waits_on_the_lie_detector.)"""
+    world = desk.world = World()
+    feed = Feed(world)
+    sup = Supervisor(world.ports(), log=lambda line: None, map_id=MAP)
+    sup.hunter = _hunter(world, [], feed)
+    feature = care.GuardFeature(sup, TITLE, Vitals())
+    held = {}
+    for state, activity in ((State.WAITING, None), (State.IDLE, None), (State.HUNTING, "tour"),
+                            (State.PARKING, "nav-park"), (State.RETREATING, "tour")):
+        sup.state, sup.activity = state, activity
+        held[state] = feature.pass_.busy()
+    assert held == {State.WAITING: None, State.IDLE: None, State.HUNTING: {"command": "tour", "state": "hunting"},
+                    State.PARKING: {"command": "nav-park", "state": "parking"},
+                    State.RETREATING: {"command": "tour", "state": "retreating"}}
+    parks = []
+    feature.guard.start_park = lambda: parks.append(world.t)
+    feed.hp = 0.1  # (under the stop rule: it sets the passes off)
+    for state, activity in ((State.HUNTING, "tour"), (State.PARKING, "nav-park"), (State.RETREATING, "tour")):
+        sup.state, sup.activity = state, activity
+        assert [feature.pass_.tick() for _ in range(3)] == [None] * 3, state
+    assert parks == [] and world.pages == []
+    sup.state, sup.activity = State.IDLE, None
+    assert feature.pass_.tick() == "park" and parks == [world.t]
+    assert [(p[1], p[3], p[4]) for p in world.pages] == [("Parking her", True, "guard")]
 
 
 def test_a_safety_stops_retreat_that_got_her_there_leaves_her_known_parked_against_low_hp_alone(monkeypatch, desk,
@@ -891,6 +1018,65 @@ def test_the_guard_reads_the_settings_mode_its_check_by_hand_and_a_dead_agents_m
     assert status["guard"]["mode"] == "on" and status["guard"]["parks"] == 1 and status["guard"]["note"] is None
     assert status["pet"]["fullness"] == pytest.approx(90.0, abs=1.0) and not status["pet"]["due"]
     assert status["vitals"] == {"told": {}, "queued": 0, "zero": False}
+
+
+def test_a_crash_marker_saying_she_hunted_is_an_urgent_park_at_start_and_a_clean_end_leaves_none(monkeypatch, desk,
+                                                                                                    states):
+    """The crash marker (lab/session.json, in place of a dev command's lab/hunt.json: test_guard's
+    test_a_hunt_killed_or_crashed_is_a_note_at_once_and_its_clean_end_isnt): an agent that died hunting, parking or
+    retreating (its process gone, its end not clean) left her where it had her, so the next agent's start wants her
+    parked at once, urgently (for a crash), and its guard parks her at its first pass, its page critical and saying
+    why, then "She's parked". An agent that died idle, one whose end was clean, or no marker: no park wanted, nothing
+    sent nor pushed. The loop's own marker as it ends says idle: none left behind for the start after it."""
+    monkeypatch.setattr(client, "_alive", lambda pid: False)  # (the agent before's process gone)
+    for record, parks in (({"state": "hunting", "activity": "tour"}, True),
+                          ({"state": "parking", "activity": "nav-park"}, True),
+                          ({"state": "idle"}, False), ({"state": "hunting", "activity": "tour", "clean": True}, False),
+                          (None, False)):
+        states.clear()
+        paths.SESSION.unlink(missing_ok=True)
+        if record is not None:
+            marker.update(pid=4242, created=7, started=EPOCH, map=MAP, t=EPOCH + 5.0, **record)
+        world = desk.world = World()
+        went = _trips(monkeypatch, world)
+        sup = _agent(world, Feed(world))
+        _run(sup, world, 1030.0)
+        if parks:
+            why = f"the agent ended while she was {record['state']} ({record['activity']})"
+            assert [(w[2], w[3]) for w in went] == [("park", "there")] and went[0][0] <= 1001.0, record
+            assert _guard_pages(world) == [("Parking her", True, "guard"), ("She's parked", False, "park")], record
+            assert world.pages[0][2].startswith(why) and world.pages[0][2].endswith(
+                "no hunt running; she's going to a safe place"), world.pages[0][2]
+            assert sup.wanted_park is None and sup.last_outcome.by == "the guard" and sup.last_outcome.there
+            assert _seq(states) == ["waiting", "idle", "parking", "idle"], record
+        else:
+            assert went == [] and world.sent == [] and world.pages == [] and sup.wanted_park is None, record
+            assert _seq(states) == ["waiting", "idle"], record
+        mine = marker.read()
+        assert mine["state"] == "idle" and marker.left_behind(mine) is None, record  # (the loop's own, at its end)
+
+
+def test_a_crash_marker_with_the_game_behind_is_told_at_once_with_no_state_to_go_by(monkeypatch, desk, states):
+    """An agent that died hunting (its crash marker), the game behind another window at the next agent's start and no
+    state of hers to go by (test_guard's
+    test_a_hunt_killed_with_the_game_behind_is_told_at_once_with_no_state_to_go_by): the park it wants is told at the
+    guard's first pass, critical, "She can't park yet" (the game isn't in front), and once; nothing sent and the game
+    never brought forward. No touch, HP or look is needed to tell it."""
+    monkeypatch.setattr(g.window, "bring_to_front", lambda *a, **k: pytest.fail("she never steals the focus"))
+    monkeypatch.setattr(client, "_alive", lambda pid: False)
+    marker.update(pid=4242, created=7, started=EPOCH, state="hunting", activity="tour", map=MAP, t=EPOCH + 5.0)
+    world = desk.world = World()
+    went = _trips(monkeypatch, world)
+    world.front, desk.front = False, "Claude"
+    feed = Feed(world)
+    feed.latest = lambda want, timeout=0.0, ask=True: None  # (no state of hers from the perception service)
+    sup = _agent(world, feed)
+    _run(sup, world, 1060.0)
+    assert _guard_pages(world) == [("She can't park yet", True, "guard")] and world.pages[0][0] == 1000.0
+    assert world.pages[0][2] == ("the agent ended while she was hunting (tour), no hunt running; the game isn't in "
+                                 "front: she parks once it's put right")
+    assert went == [] and world.sent == [] and (sup.wanted_park.urgent, sup.wanted_park.by) == (True, "crash")
+    assert _seq(states) == ["waiting", "idle"]
 
 
 # `ctl park` and the guard's park in place of `nav --park` (deleted in C30), what test_guard's `nav --park` tests

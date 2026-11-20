@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "f19d7383c592912acec98619dc4b3b46b309f991"
+  "commit": "bfa81cc4bf631e1d11b217d269489cc8b76c24e3"
  },
  "config_toml": {
   "capture.fence": true,
@@ -252,7 +252,7 @@
    "means": "the handle of an event the agent hands the perceive it starts, which stops on it as on Ctrl+C (localization.service.stop_on_event)",
    "name": "GAMELAB_STOP_EVENT",
    "read_at": [
-    "gamelab/__main__.py:2514"
+    "gamelab/__main__.py:2502"
    ]
   },
   {
@@ -1266,7 +1266,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/retreat.py:141",
+   "at": "gamelab/behavior/retreat.py:139",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1280,7 +1280,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/retreat.py:150",
+   "at": "gamelab/behavior/retreat.py:148",
    "category": "tests",
    "default": true,
    "freeze": "yes",
@@ -1296,7 +1296,7 @@
    }
   },
   {
-   "at": "gamelab/behavior/retreat.py:111",
+   "at": "gamelab/behavior/retreat.py:109",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1310,7 +1310,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/retreat.py:159",
+   "at": "gamelab/behavior/retreat.py:157",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -2906,8 +2906,8 @@
   }
  ],
  "lab": {
-  "guard_mode.txt": "alert",
   "settings.toml": {
+   "guard.mode": "on",
    "hunt.character": ""
   }
  },

@@ -18,7 +18,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from gamelab import paths
 from gamelab.agent import session as sessions
 from gamelab.agent.session import (GAME_GONE_S, Failed, GameGone, GameWatch, HuntPolicy, HuntSession, HuntStopped,
                                    LieDetected, Over, Segment, Stop, Stopped, TimeUp)
@@ -325,10 +324,9 @@ def test_each_escaped_exception_is_its_typed_end():
 
 def test_stop_is_in_memory_and_the_hunter_reads_it(monkeypatch, went):
     """A session's stop (Stop: in place of lab/stop_hunt.json): asked from anywhere, by whom and when, and cleared; its
-    hunter reads it (Hunter.stop_asked, set at the session's start): StopAsked at its next look, and the file alone
-    stops it no more; a hunter with none reads a stop's request file (lab/stop_hunt.json, which `gamelab stop` wrote
-    before it was `ctl stop`'s alias: nothing writes it now), as before. A stop asked while the session waits
-    on the Lie Detector ends it there, with no resume."""
+    hunter reads it (Hunter.stop_asked, set at the session's start): StopAsked at its next look; a hunter with none
+    has no stop asked (a dev command's hunt ends by Ctrl+C in its console: no lab file asks it since S1). A stop asked
+    while the session waits on the Lie Detector ends it there, with no resume."""
     from gamelab.behavior.hunter import Hunter
     clock = Clock()
     stop = Stop(clock)
@@ -340,19 +338,15 @@ def test_stop_is_in_memory_and_the_hunter_reads_it(monkeypatch, went):
 
     h = Hunter.__new__(Hunter)
     h.stoppable, h.retreating, h.asked, h._stop_wait, h.senses = True, False, False, 0.0, _senses()
-    paths.STOP_HUNT.write_text("{}")
-    with pytest.raises(StopAsked):
-        h._stop_now(None)  # (no session: a stop's request file, as before)
+    h._stop_now(None)  # (no session: none asked)
     session = HuntSession(HuntPolicy(10002073, 10.0), lambda p: (h, SimpleNamespace(), SimpleNamespace(h=h)),
                           clock=clock, freeze=False)
     session.start()
     assert h.stop_asked == session.stop.asked
-    h._stop_now(None)  # (the session's hunter: the file isn't its stop)
-    paths.STOP_HUNT.unlink()
+    h._stop_now(None)  # (the session's hunter: its Stop not asked yet)
     session.stop.ask("ctl stop")
     with pytest.raises(StopAsked):
         h._stop_now(None)
-    assert not paths.STOP_HUNT.exists()
 
     # Asked while it waits on the Lie Detector (`ctl stop` from the control pipe's thread): over, no resume.
     clock = Clock()

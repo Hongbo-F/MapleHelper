@@ -17,7 +17,7 @@ game closed; a base for an hour wants --since), from the earliest of them to the
 
 Its activities, as the hours not hunting drown the hunts' numbers otherwise (the 10 s windows of 2026-11-01 to 11-07:
 0.75 cores while hunting, 0.0 in the median window: 90% of them weren't hunting, 83% closed and 6% idle):
-- hunting: within a hunt's file (`tour`, `hunt`, `nav`: behavior.guard.HUNTS), from its first record to its last;
+- hunting: within a hunt's file (`tour`, `hunt`, `nav`: gamelab.settings.HUNTS), from its first record to its last;
 - idle: outside them, the perception service seeing the game (a `perf` window with frames and a pass);
 - closed: a `perf` window with no frame or no pass (the game closed or minimized), hunting or not, and a time outside
   the hunts with no perception service at all.
@@ -80,7 +80,7 @@ from .. import telemetry
 BASE = Path(__file__).with_name("budget_base.json")  # the committed base (the plan's D1 writes it; none before)
 FORMAT = 1  # the base's
 ACTIVITIES = ("hunting", "idle", "closed")  # in the sheet's order
-HUNTS = ("tour", "hunt", "nav")  # the commands that hunt (behavior.guard.HUNTS, which analysis may not import)
+HUNTS = ("tour", "hunt", "nav")  # the commands that hunt (as gamelab.settings.HUNTS has them)
 NOT_LIVE = ("sim", "soak")  # the simulator's runs and the soak's: no live process's (the simulator's on its own clock)
 ALWAYS = ("perceive", "player")  # the processes every activity has rows of, missing or not
 ORDER = ("perceive", "tour", "hunt", "nav", "player", "pet")  # the processes' rows in this order, the others after

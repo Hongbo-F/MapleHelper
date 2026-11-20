@@ -1,9 +1,10 @@
 """Her potions running out and her death, on the phone (control.notify.phone), in a hunt (Hunter._vitals) and between
 hunts (behavior.guard): the user, 2026-11-05, after she stood among monsters for 12 minutes and lay dead for 5 h 40 min
 with nothing said. Each once: a push when her pet's HP or MP potions stop working (a regular push, as her backpack
-full) or she's dead (a critical one), and none again until they've worked, or she's alive, again; the state in a lab file
-(paths.VITALS) across a dev command's hunts (as across the pet feeder's, which the babysitter stopped and started
-around every hunt), the agent's one Vitals keeping it in memory (`keep` False).
+full) or she's dead (a critical one), and none again until they've worked, or she's alive, again; what's been told in
+memory (`state`): the agent's one Vitals keeps it across its idle stretches and its hunts
+(gamelab.agent.care.VitalsTap), a dev command's hunter has its own; a new process tells each at most once more (no lab
+file since S1).
 
 Told by her bars, not the game's words. The game does say it, "You are lacking the MP Potion that your pet is supposed
 to use." on the message bar (perception.messages; frame D:/MapleHelper-scratch/nohit/raw/20261105-081701-no-hit/00104.jpg;
@@ -20,12 +21,9 @@ AGAIN_S keeps a run-out that comes and goes (a potion picked up and drunk at onc
 the 1.22 million live states of 10-28 to 11-05 (D:/MapleHelper-scratch/parkguard, vitals_replay.py): 13 pushes, MP 5, HP 7,
 dead 1 (README, A stop that parks)."""
 
-import json
 import time
 from collections import deque
 from collections.abc import Callable
-
-from .. import paths
 
 HP_LOW = 0.6       # of her bar: where her pet drinks (live on 2026-11-05: 949, 902, 855, 739 of 1244, then 899 0.13 s on)
 HP_DROPS = 2       # touches' drops under it (each of DROP or more, TOUCH_APART_S apart) with no jump between
@@ -40,26 +38,16 @@ DEAD_S = 3.0
 AGAIN_S = 30 * 60.0  # s before the same potion is told of again, whatever came between
 
 
-def load() -> dict:
-    """What's been told (paths.VITALS: 'hp', 'mp' the time told, None once they've worked again; 'told_hp', 'told_mp' the
-    last time told; 'dead'); {} if none's kept."""
-    try:
-        state = json.loads(paths.VITALS.read_text(encoding="utf-8"))
-        return state if isinstance(state, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
 class Vitals:
     """A state's bars at a time (`see`), the pushes as they fall due. `push(title, text, critical)`; None: nothing goes.
-    `clock`: the wall clock, what's kept across processes goes by it; a replay gives its own `t`. `state`: what's been
-    told to start from (None: paths.VITALS's with `keep`, else nothing); `keep` False: nothing read from paths.VITALS nor
-    written to it, the state in memory alone (the agent's one Vitals, gamelab.agent.care.VitalsTap's)."""
+    `clock`: the wall clock, which the times told go by; a replay gives its own `t`. `state`: what's been told to start
+    from (None: nothing): 'hp', 'mp' the time told, None once they've worked again; 'told_hp', 'told_mp' the last time
+    told; 'dead'. It's kept in memory alone (the agent's one Vitals: gamelab.agent.care.VitalsTap's)."""
 
     def __init__(self, push: Callable[[str, str, bool], None] | None = None, log: Callable[[str], None] | None = None,
-                 clock=None, state: dict | None = None, keep: bool = True):
-        self.push, self.log, self.clock, self.keep = push, log, clock or time.time, keep
-        self.state = dict(state) if state is not None else load() if keep else {}
+                 clock=None, state: dict | None = None):
+        self.push, self.log, self.clock = push, log, clock or time.time
+        self.state = dict(state) if state is not None else {}
         self.last: dict[str, deque] = {"hp": deque(), "mp": deque()}  # the last WINDOW_S of each bar: (t, share)
         self.drops, self.drop_at = 0, 0.0
         self.mp_since: float | None = None
@@ -67,25 +55,15 @@ class Vitals:
 
     def _tell(self, key: str, title: str, text: str, critical: bool, t: float) -> None:
         self.state[key] = t
-        self._keep()
         if self.log is not None:
             self.log(f"{title}: {text}")
         if self.push is not None:
             self.push(title, text, critical)
 
-    def _keep(self) -> None:
-        if not self.keep:
-            return
-        try:
-            paths.VITALS.write_text(json.dumps(self.state), encoding="utf-8")
-        except OSError:
-            pass
-
     def _worked(self, key: str) -> None:
         """Her `key` potions worked: the next run-out is told (AGAIN_S after the last)."""
         if self.state.get(key) is not None:
             self.state[f"told_{key}"], self.state[key] = self.state[key], None
-            self._keep()
 
     def _moved(self, key: str, t: float, share: float) -> tuple[bool, float]:
         """Whether bar `key` jumped over WINDOW_S (a potion: its window starts afresh), and how far it fell in it."""
@@ -124,7 +102,6 @@ class Vitals:
         self.zero_since = None
         if self.state.get("dead") is not None:
             self.state["dead"] = None
-            self._keep()
         jumped, fell = self._moved("hp", t, share)
         if share >= HP_LOW:
             self.drops = 0

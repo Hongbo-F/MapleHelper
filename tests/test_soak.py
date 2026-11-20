@@ -57,8 +57,9 @@ def test_a_process_s_cpu_time_counts_its_threads_work():
 
 def test_its_cpu_time_leaves_the_process_s_kernel32_as_it_was():
     """cpu_seconds sets GetProcessTimes' argtypes on a kernel32 of its own. On ctypes.windll's they refused
-    client.started's buffers for the rest of the process: behavior.guard.claim raised in whatever ran after it
-    (tests/test_guard.py's claims, when a pytest worker ran this file first)."""
+    client.started's buffers for the rest of the process: a hunt's claim of lab/hunt.json (the guard's, gone in S1)
+    raised in whatever ran after it (tests/test_guard.py's claims, when a pytest worker ran this file first); the
+    agent's crash marker reads it now (agent.marker.alive)."""
     import os
     import sys
 

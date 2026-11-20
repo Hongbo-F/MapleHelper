@@ -14,7 +14,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from gamelab import paths
 from gamelab.agent.supervisor import FnActivity, Supervisor
 from gamelab.attack import danger
 from gamelab.behavior import bootstrap, retreat, safety
@@ -362,8 +361,8 @@ def _raise(stop):
 def test_at_the_stop_its_said_in_capitals_she_is_paged_first_then_retreats_from_it_and_it_goes_on(monkeypatch):
     """A hunting command's end (gamelab.agent's Supervisor, its ports all well): the stop said in capitals, whoever is
     at the PC paged first (decision 4: the alert, then her safety), then her retreat by the safety stop's terms, and
-    the stop raised again; a retreat that fails is said, the page sent all the same. No lab file written
-    (lab/parked.json is what gamelab.__main__'s dev commands tell, through the Supervisor's on_outcome)."""
+    the stop raised again; a retreat that fails is said, the page sent all the same. No lab file written (none names
+    lab/parked.json since S1: how it came out is the Supervisor's last_outcome)."""
     from test_supervisor import Ports
     said, went, order = [], [], []
     h = SimpleNamespace(log=said.append)
@@ -391,7 +390,6 @@ def test_at_the_stop_its_said_in_capitals_she_is_paged_first_then_retreats_from_
     with pytest.raises(SafetyStop):
         sup.run_once(FnActivity("tour", h, lambda: _raise(stop)))
     assert said[-1] == "retreat: failed (RuntimeError: no dot)" and len(ports.pages) == 2
-    assert not paths.PARKED.exists() and not paths.PARK_NOTE.exists()
     # The Lie Detector's retreat is as it was: its own words, from its sighting.
     assert (retreat.LIE_DETECTOR.label, retreat.LIE_DETECTOR.after) == ("LIE DETECTOR", "after it was seen")
 

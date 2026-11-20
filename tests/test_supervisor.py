@@ -102,15 +102,13 @@ def test_run_once_reraises_and_logs_only_what_on_alarm_logged(monkeypatch):
     the pages flushed, and the same stop raised again; a retreat that fails is said and hides nothing; a stop for later
     sends no retreat and pages nobody. Anything else goes on untouched. What came of it is `done`, set before it's
     raised again; how her retreat came out `last_outcome` (its wall time, and for whom), and a park wanted when she
-    isn't there. No file is written or taken away: no lab/parked.json, no note for the guard, a stop's request file
-    (lab/stop_hunt.json, `gamelab stop`'s before it was `ctl stop`'s alias) left. An `on_outcome` is told it;
-    gamelab.__main__'s dev commands tell lab/parked.json through it, as before. The Supervisor's own lines go where
-    the hunter's do (`said`): it says nothing of its own."""
+    isn't there. No file is written (lab/parked.json and the guard's note, which gamelab.__main__'s dev commands told
+    through `on_outcome`, went in S1). An `on_outcome` is told it. The Supervisor's own lines go where the hunter's do
+    (`said`): it says nothing of its own."""
     order, said, emitted = [], [], []
     monkeypatch.setattr(retreat, "away", _away(order))
     monkeypatch.setattr(alarm, "keep_recent", lambda s, name: order.append(("kept", s, name)) or "kept: lab/recent/x")
     monkeypatch.setattr(telemetry, "emit", lambda record, **kw: emitted.append((record, kw)))
-    paths.STOP_HUNT.write_text("{}")
     ports = Ports(order)
     sup = Supervisor(ports, log=said.append)
     h, rng = SimpleNamespace(log=said.append), random.Random(3)
@@ -183,9 +181,6 @@ def test_run_once_reraises_and_logs_only_what_on_alarm_logged(monkeypatch):
         assert e.value is error and sup.done is None
     assert said == [] and emitted == [] and order == [] and sup.last_outcome is last
 
-    # No file written or taken away by any of it.
-    assert not paths.PARKED.exists() and not paths.PARK_NOTE.exists() and paths.STOP_HUNT.exists()
-
     # An on_outcome is told how it came out, and for whom: what's kept as last_outcome.
     monkeypatch.setattr(retreat, "away", _away(order))
     outcomes = []
@@ -198,19 +193,7 @@ def test_run_once_reraises_and_logs_only_what_on_alarm_logged(monkeypatch):
     assert [(o.retreat, o.there, o.by, by) for o, by in outcomes] == [(WENT, True, str(stop), str(stop)),
                                                                       (WENT, True, "the Lie Detector",
                                                                        "the Lie Detector")]
-    assert outcomes[-1][0] is sup.last_outcome and not paths.PARKED.exists()
-
-    # gamelab.__main__'s dev commands tell it as before (behavior.retreat.told): lab/parked.json (no command reads it
-    # since `gamelab stop` is `ctl stop`'s alias), the note gone when she's there (none reads it since the pet host's
-    # guard went), the request over.
-    from gamelab import __main__ as cli
-    paths.PARK_NOTE.write_text("{}")
-    sup = Supervisor(ports, on_outcome=cli._told)
-    with pytest.raises(SafetyStop):
-        sup.run_once(FnActivity("tour", h, _raises(stop), rng=rng))
-    parked = json.loads(paths.PARKED.read_text())
-    assert (parked["by"], parked["there"], parked["said"]) == (str(stop), True, WENT.said())
-    assert not paths.PARK_NOTE.exists() and not paths.STOP_HUNT.exists()
+    assert outcomes[-1][0] is sup.last_outcome
 
 
 def test_a_safety_stop_pages_first_parks_with_safety_terms_and_never_resumes(monkeypatch):
@@ -1674,14 +1657,11 @@ def test_a_hunts_reply_carries_its_sessions_number_and_one_not_taken_in_time_is_
         assert any("a hunt not started in 0.01 s withdrawn" in line for line in sup.said), case
 
 
-@pytest.mark.parametrize("left", [None, "its process gone", "its pid another's since"])
-def test_a_dead_commands_hunt_file_takes_none_of_the_agents_parks_over(monkeypatch, left):
-    """The review of C28: a dev command killed, or ended by an error or Ctrl+C (gamelab.__main__.main removes a clean
-    end's entry alone), leaves its lab/hunt.json, and nothing removes it since the pet host's guard went
-    (guard.left_behind): retreat._taken_over took it for a hunt and ended every park of the agent's at its first go
-    ("a hunt took over", nothing sent: the guard's parks, `ctl park`, a session's at its time up). Its process gone, or
-    its pid another process's since (not the start time it said), it takes nothing over: `ctl park` drives her
-    (behavior.retreat's own `_away`, only its navigator and the place chosen faked), the entry left as it is."""
+def test_ctl_park_drives_her_by_the_parks_own_goes_to_a_safe_place(monkeypatch):
+    """`ctl park` drives her (behavior.retreat's own `_away`, only its navigator and the place chosen faked): a go to
+    the place chosen, then she's there, nothing but its Cancel ending it. (The review of C28: a dead command's
+    lab/hunt.json, left by one killed or ended by an error or Ctrl+C, had the park's check for a hunt taking over end
+    every park of the agent's at its first go, "a hunt took over", nothing sent; both went in S1.)"""
     world = World()
     look = SimpleNamespace(where=SimpleNamespace(platform=SimpleNamespace(id=5), x=0.0, y=0.0), confidence=0.99,
                            t=0.0, monsters=[], mode="ground")
@@ -1698,10 +1678,6 @@ def test_a_dead_commands_hunt_file_takes_none_of_the_agents_parks_over(monkeypat
     monkeypatch.setattr(retreat, "sure_look", lambda nav: look)
     monkeypatch.setattr(retreat, "park_place", lambda h, nav, s, hang=True: places.pop(0))
     monkeypatch.setattr(retreat.telemetry, "emit", lambda *a, **k: None)
-    if left is not None:
-        paths.HUNT.write_text(json.dumps({"pid": 4242, "started": 111, "command": "tour"}), encoding="utf-8")
-        monkeypatch.setattr(client, "_alive", lambda pid: left == "its pid another's since" and pid == 4242)
-        monkeypatch.setattr(client, "started", lambda pid: 222 if pid == 4242 else None)
     said = []
 
     def idle(map_id):
@@ -1713,7 +1689,6 @@ def test_a_dead_commands_hunt_file_takes_none_of_the_agents_parks_over(monkeypat
     [ticket] = _run(sup, world, 1030.0, [(1001.0, Park())])
     assert sup.last_outcome.outcome == "arrived" and sup.last_outcome.there and ticket.reply.ok
     assert "park: a go" in [what for _, what in world.sent] and sup.wanted_park is None
-    assert paths.HUNT.exists() == (left is not None)  # (nothing of the agent's removes it: the dev commands' claim)
 
 
 def test_one_hunt_at_a_time_none_starts_after_the_first_is_over(monkeypatch, states):
@@ -2835,11 +2810,34 @@ def test_the_crash_marker_of_a_dead_agent_is_an_urgent_wanted_park(monkeypatch):
     assert not paths.SESSION.exists()
 
 
+def test_a_crash_marker_with_its_pid_given_again_is_still_a_dead_agent(monkeypatch):
+    """The crash marker (lab/session.json, in place of a dev command's lab/hunt.json: test_guard's
+    test_a_pid_given_again_isnt_the_hunt) names the agent's process by its pid and by when Windows says it started
+    (`created`), so a pid Windows has given to a later process since isn't that agent: it died, and with its marker
+    saying she was hunting, the next loop's start wants her parked at once (urgent, for a crash), said, and its features
+    told of it (on_start). The same pid and the same start: that agent still runs, nothing left behind."""
+    marker.update(pid=4242, created=111, started=EPOCH, state="hunting", activity="tour", command="ctl hunt", map=MAP,
+                  t=EPOCH + 5.0)
+    record = marker.read()
+    monkeypatch.setattr(client, "_alive", lambda pid: pid == 4242)
+    monkeypatch.setattr(client, "started", lambda pid: 111 if pid == 4242 else None)
+    assert marker.alive(record) and not marker.died(record) and marker.left_behind(record) is None
+    monkeypatch.setattr(client, "started", lambda pid: 222 if pid == 4242 else None)  # (its pid given again since)
+    assert not marker.alive(record) and marker.died(record)
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    feature = Feature(world)
+    sup = _with(feature, _agent(world, features=[feature]))
+    _run(sup, world, 1005.0)
+    assert sup.wanted_park == WantedPark("the agent ended while she was hunting (tour)", True, EPOCH + 1000.0, "crash")
+    assert feature.hooks[0] == ("on_start", 1000.0, record)
+    assert "agent: the agent ended while she was hunting (tour): an urgent park wanted, the guard's" in sup.said
+
+
 def test_each_activity_of_the_agent_records_its_own_telemetry(monkeypatch):
     """Each idle stretch (`pet`) and park of the agent's own (`nav-park`) starts its own telemetry file, a session's
     segments theirs (`tour`, the session's), each on the agent's map; telemetry_activity starts a file as
-    gamelab.__main__._record did for a command (its session record: the map, the command, live, her physics), with no
-    hunt claimed (no lab/hunt.json)."""
+    gamelab.__main__._record did for a command (its session record: the map, the command, live, her physics)."""
     recorded = []
     _grinds(monkeypatch, world := World())
     _moves(monkeypatch, world)
@@ -2865,7 +2863,6 @@ def test_each_activity_of_the_agent_records_its_own_telemetry(monkeypatch):
     assert path.parent == telemetry.FOLDER and path.name.endswith("-nav-park.jsonl")
     assert (first["topic"], first["command"], first["map"], first["mode"]) == ("session", "nav-park", MAP, "live")
     assert "physics" in first and said == [f"telemetry: {path} (watch it with `python -m gamelab minimap`)"]
-    assert not paths.HUNT.exists()
 
 
 def test_a_session_keeps_the_pc_awake_and_a_locked_desktop_is_waited_out_and_paged_once(monkeypatch, states):
