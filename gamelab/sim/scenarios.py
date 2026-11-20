@@ -39,6 +39,7 @@ from ..attack import danger
 from ..behavior.hunter import Hunter
 from ..behavior.safety import HuntStop, SafetyStop
 from ..localization.mapdata import MapModel
+from ..localization.senses import MAX_AGE_S
 from ..control.navigator import Navigator
 from ..control.timeline import SIM_KEYS, SIM_KEYS_MAGE, SIM_KEYS_PET
 from ..behavior.tour import Tour
@@ -352,10 +353,11 @@ class Sim:
         self.guard()
         return Tour(hunter, nav, log=self.log, rng=random.Random(self.scenario.seed if seed is None else seed))
 
-    def tour_stack(self, **kw) -> Tour:
+    def tour_stack(self, run=None, **kw) -> Tour:
         """`python -m gamelab tour`: a hunter with the tour's potion HP (her potion key's; the safety stop's threshold
-        the default, behavior.safety), a fighting navigator, the tour."""
-        h = self.hunter(potion_hp=0.45)
+        the default, behavior.safety), a fighting navigator, the tour. `run`: her stats' run it goes on (the session's
+        hunter before's: Hunter's `run`)."""
+        h = self.hunter(potion_hp=0.45, run=run)
         return self.tour(h, self.navigator(h, fight=True), **kw)
 
     def session(self, policy, **kw):
@@ -364,14 +366,20 @@ class Sim:
         attack; the policy's own choices of those left to the scenario), its budget and waits on the fake clock, its
         lines the run's log, her retreats' and park's trips by the scenario's seed, no telemetry file of its own and no
         gc freeze (the simulator's process isn't the session's alone, and its trace would carry a count of what ran
-        before it). Run it by gamelab.agent's Supervisor.run_session on SimPorts; `kw`: HuntSession's."""
+        before it); built afresh at a resume as live (agent.build.hunter_again: on the hunter before's feed and eyes,
+        the run's one, her stats' run its). Run it by gamelab.agent's Supervisor.run_session on SimPorts; `kw`:
+        HuntSession's."""
         from ..agent.session import HuntSession
 
         def build(policy):
             tour = self.tour_stack()
             return tour.h, tour.nav, tour
+
+        def again(policy, before):
+            tour = self.tour_stack(run=before.stats)
+            return tour.h, tour.nav, tour
         return HuntSession(policy, build, clock=self.clock, log=self.log, rng=random.Random(self.scenario.seed),
-                           freeze=False, **kw)
+                           freeze=False, again=again, **kw)
 
 
 # --- running -----------------------------------------------------------------------------------------
@@ -1331,8 +1339,9 @@ def loop_tree_lie_detector_grind(sim):
 # --- a hunt session (gamelab.agent: HuntSession by the Supervisor's run_session, as `ctl hunt` runs it) -------------
 # Decision 2, 2026-11-16: a hunt resumes after the user answered a Lie Detector. The player's watchdog clears an
 # answered cycle's alarm itself, END_S after its test went (control.player.AUTO_RESUME: FakePlayer.lie_detector's
-# `answered_s`), and the session resumes RESUME_SETTLE_S after that with the same hunter, navigator, tour and patrol,
-# for its time left (wall clock: the wait counted).
+# `answered_s`), and the session resumes RESUME_SETTLE_S after that for its time left (wall clock: the wait counted),
+# its hunter, navigator and tour built afresh on the same feed and eyes and no patrol carried (the owner's answer 5,
+# 2026-11-19: nothing she perceived before the Lie Detector is kept).
 
 def _then(sim, w, seen: float) -> dict:
     """Where the world has her at World.call_at's tick (`w`), s after `seen`: her place, how she stands, and whether
@@ -1342,14 +1351,22 @@ def _then(sim, w, seen: float) -> dict:
 
 
 def _on_built(session, fn) -> None:
-    """`fn(hunter, nav, tour)` once `session`'s stack is built (at its start), before its first segment."""
-    build = session.build
+    """`fn(hunter, nav, tour)` once each stack of `session`'s is built (at its start, and afresh at each resume:
+    HuntSession's `again`), before its next segment."""
+    build, again = session.build, session.again
 
     def built(policy):
         stack = build(policy)
         fn(*stack)
         return stack
+
+    def built_again(policy, before):
+        stack = again(policy, before)
+        fn(*stack)
+        return stack
     session.build = built
+    if again is not None:
+        session.again = built_again
 
 
 def _run_session(sim, session):
@@ -1388,21 +1405,28 @@ def lie_detector_resume(after: float, minutes: float, answered_s: float, form: s
     (`cycle`: s into the run it was seen, its test showed, went, and its alarm cleared); every key and mouse event
     played from the sighting to the clear (`during`: [s after the sighting, the plan's kind, the event]) and the pet
     food plans sent then (`fed`: s into the run); the first look and the first plan after the clear (`after_clear`, s
-    into the run); whether her hunter's ledger and memory, the patrol and its belief are the objects they were at the
-    sighting (`same`); her kills before the sighting and after the clear (`kills`); the session's deadline (s into the
-    run), her retreats' and parks' records in turn (`retreats`, each with whom it was for) and their terms
-    (`terms`)."""
+    into the run); when the stack was built afresh (`rebuilt`: s into the run of its second build, None with none);
+    whether her hunter, its ledger, memory and drops, the navigator, the tour, the patrol and its belief at the end are
+    other objects than at the sighting, and her hunter's feed and eyes the same (`afresh`); her kills before the
+    sighting (in the ledger of then) and after the clear (`kills`); the session's deadline (s into the run), her
+    retreats' and parks' records in turn (`retreats`, each with whom it was for) and their terms (`terms`)."""
     def run(sim):
         from ..agent.session import HuntPolicy
         session = sim.session(HuntPolicy(sim.model.id, minutes))
         seen = sim.clock.now + after
         cycle = sim.player.lie_detector(seen, form, answered_s=answered_s)
         window, clear = cycle.window_s, cycle.clear_at
-        then, kept, looks = {}, {}, []
+        then, kept, looks, builds = {}, {}, [], []
         sim.world.call_at(seen + window, lambda w: then.update(_then(sim, w, seen)))
-        sim.world.call_at(seen, lambda w: kept.update(ledger=session.hunter.ledger, memory=session.hunter.memory,
-                                                      patrol=session.patrol, belief=session.patrol.belief))
-        _on_built(session, lambda h, nav, tour: h.senses.listeners.append(lambda s: looks.append(sim.clock.now)))
+        sim.world.call_at(seen, lambda w: kept.update(
+            hunter=session.hunter, ledger=session.hunter.ledger, memory=session.hunter.memory,
+            drops=session.hunter.drops, nav=session.nav, tour=session.tour, patrol=session.patrol,
+            belief=session.patrol.belief))
+
+        def built(h, nav, tour):
+            builds.append(sim.clock.now)
+            h.senses.listeners.append(lambda s: looks.append(sim.clock.now))
+        _on_built(session, built)
         _, over, terms = _run_session(sim, session)
         sim.world.advance(sim.clock.now)
         h, at = session.hunter, sim.trace.at
@@ -1410,7 +1434,7 @@ def lie_detector_resume(after: float, minutes: float, answered_s: float, form: s
                         for t, *event in events if seen + PLAYED_ROUND_S / 2 <= t < clear)
         look = next((t for t in looks if t >= clear), None)
         first = session.segments[0].end
-        kills = [k.t for k in h.ledger.kills]
+        before = kept.get("hunter")
         return {"over": over.value, "segments": _segments(sim, session), "resumes": session.resumes,
                 "stopped": None if first is None or first.raised is None else str(first.raised),
                 "then": then, "window": window,
@@ -1419,10 +1443,16 @@ def lie_detector_resume(after: float, minutes: float, answered_s: float, form: s
                                           if p[1] == "pet_food" and at(seen) <= p[0] < at(clear)],
                 "after_clear": {"look": None if look is None else at(look),
                                 "plan": next((p[0] for p in sim.trace.plans if p[0] >= at(clear)), None)},
-                "same": {"ledger": h.ledger is kept.get("ledger"), "memory": h.memory is kept.get("memory"),
-                         "patrol": session.patrol is kept.get("patrol"),
-                         "belief": session.patrol.belief is kept.get("belief")},
-                "kills": {"before": sum(t < seen for t in kills), "after": sum(t >= clear for t in kills)},
+                "rebuilt": at(builds[1]) if len(builds) > 1 else None,
+                "afresh": {"hunter": h is not before, "ledger": h.ledger is not kept.get("ledger"),
+                           "memory": h.memory is not kept.get("memory"), "drops": h.drops is not kept.get("drops"),
+                           "nav": session.nav is not kept.get("nav"), "tour": session.tour is not kept.get("tour"),
+                           "patrol": session.patrol is not kept.get("patrol"),
+                           "belief": session.patrol is None or session.patrol.belief is not kept.get("belief"),
+                           "same feed and eyes": before is not None and h.senses.feed is before.senses.feed
+                           and h.senses.eyes is before.senses.eyes},
+                "kills": {"before": sum(k.t < seen for k in kept["ledger"].kills) if "ledger" in kept else None,
+                          "after": sum(k.t >= clear for k in h.ledger.kills)},
                 "deadline": at(session.deadline), "retreats": session.retreats, "terms": terms}
     return run
 
@@ -1452,8 +1482,13 @@ LIE_DETECTOR_RESUME_EXPECTS = (
     check("the first plan after the clear comes after a look taken after it",
           lambda tr: tr["result"]["after_clear"]["look"] is not None
           and tr["result"]["after_clear"]["plan"] >= tr["result"]["after_clear"]["look"]),
-    check("the same hunter after the resume: one ledger, and her memory and the patrol's belief the same objects",
-          lambda tr: all(tr["result"]["same"].values())),
+    check("her hunter, navigator and tour built afresh on the same feed and eyes: none of her hunter, ledger, memory, "
+          "drops, the navigator, the tour, the patrol and its belief the one at the sighting",
+          lambda tr: all(tr["result"]["afresh"].values())),
+    check("built afresh after the clear, before her first look past it",
+          lambda tr: tr["result"]["rebuilt"] is not None and tr["result"]["after_clear"]["look"] is not None
+          and tr["result"]["cycle"]["clear"] <= tr["result"]["rebuilt"] <= tr["result"]["after_clear"]["look"]),
+    logs("built afresh on its perception client and eyes"),
     check("kills before the Lie Detector and after the resume",
           lambda tr: tr["result"]["kills"]["before"] > 0 and tr["result"]["kills"]["after"] > 0),
     check("the session ends by its minutes, the wait counted, and she parks", _resumed_by_its_minutes))
@@ -1466,9 +1501,10 @@ def loop_tree_lie_detector_resume(sim):
     the Lie Detector seen 60 s in (the mini-game's notice) and answered 20 s after its board showed (decision 2,
     2026-11-16: a hunt resumes after the user answered it). The hunt stops at once and she retreats within her 9 s;
     nothing is played from then until the player clears the alarm, END_S after the board went (100 s in); the session
-    resumes RESUME_SETTLE_S later with the same hunter (her ledger, memory, the patrol and its belief), its first plan
-    after a fresh look, for the time left to its deadline (the wait counted: the 4 minutes are the wall clock's), then
-    stands by and parks."""
+    resumes RESUME_SETTLE_S later with its hunter, navigator and tour built afresh on the same feed and eyes (the
+    owner's answer 5 of 2026-11-19: her ledger, memory, drops and the patrol's belief new), its first plan after a fresh
+    look, for the time left to its deadline (the wait counted: the 4 minutes are the wall clock's), then stands by and
+    parks."""
     return lie_detector_resume(60.0, minutes=4.0, answered_s=20.0)(sim)
 
 
@@ -1480,49 +1516,48 @@ def lie_detector_age_out(after: float, answered_s: float, minutes: float | None 
     """A hunt session as lie_detector_resume runs it, the Lie Detector seen `after` s in and its test answered
     `answered_s` s after it shows, so its alarm clears answered_s + 20 s after the sighting (the board 10 s on, END_S
     after it went), with AGE_OUT_AFTER_S of hunting after the resume (`minutes`: by default the session's minutes for
-    that, the wait counted). What she knew before the wait, after it (`remembered`): the ids of the monsters her memory
-    had live at the sighting; those it carried across the wait (live as the alarm cleared: no look runs meanwhile),
-    each with its age then; of those, the ones it counts as there (Memory.alive at SURE: what her decisions go by) at
-    her first look past the resume (`sure_at_first_look`); and the ones still live after her first look past the
-    resume that searched for monsters (the first to run Memory.update, which ages: the first look is the mover's
-    settle, which doesn't), each with its age then (`live_after_search`: what it shows, not what it's checked by; 0
-    for one that look saw again: Memory.update matches a sighting to one remembered of its kind on its platform before
-    it ages them, and it ends every other one older than MEMORY_S, so none older can be left). Her first
-    look past the resume (`first_look`: s into the run, whether it searched, how many of the feed's events it drained
-    and the oldest one's age) and her first that searched (`first_search`); every pile she tried after the resume
-    (behavior.ledger.DropStore.tried: s into the run, when the pile was born, hers or not, whether that try counted it
-    gone, `counted_gone`, and whether the world still had a drop within LOOT_REACH of it on its platform,
-    `world_has`); the ledger's gone_tried at the sighting and at the end; her kills after the resume (s into the run of
-    the look that saw each, and of its gain's frame). And why the session is over, its segments, resumes, the cycle's
-    times and the session's retreats' records."""
+    that, the wait counted). What she knew before the wait, and what of it is left after (`remembered`): the ids of the
+    monsters her memory had live at the sighting; those it had live as the alarm cleared, each with its age then
+    (`carried`: what carrying her memory across the wait would have kept; no look runs meanwhile); and the ids of those
+    her memory has live at her first look past the resume that searched for monsters, first seen before its rebuild
+    less MAX_AGE_S, the oldest frame a look past it takes (`older_than_rebuild`). When her stack was built afresh
+    (`rebuilt`: s into the run of its second build, None with none) and whether her hunter, its memory, drops and
+    ledger, the patrol and its belief at the end are other objects than at the sighting (`afresh`). Her first look past
+    the resume (`first_look`: s into the run, whether it searched, how many of the feed's events it drained and the
+    frame of the oldest, s into the run) and her first that searched (`first_search`); every pile she tried after the
+    resume (behavior.ledger.DropStore.tried: s into the run, when the pile was born, hers or not, whether that try
+    counted it gone, `counted_gone`, and whether the world still had a drop within LOOT_REACH of it on its platform,
+    `world_has`); the drop store's gone_tried at the sighting and at the end (the stack built afresh's); her kills
+    after the resume (s into the run of the look that saw each, and of its gain's frame). And why the session is over,
+    its segments, resumes, the cycle's times and the session's retreats' records."""
     def run(sim):
         from ..agent.session import HuntPolicy
         from ..agent.supervisor import RESUME_SETTLE_S
         from ..behavior.looting import LOOT_REACH
-        from ..localization.memory import SURE
         clear_s = after + answered_s + 20.0
         session = sim.session(HuntPolicy(sim.model.id, minutes if minutes is not None else
                                          math.ceil((clear_s + RESUME_SETTLE_S + AGE_OUT_AFTER_S) / 6.0) / 10.0))
         seen = sim.clock.now + after
         cycle = sim.player.lie_detector(seen, form, answered_s=answered_s)
         clear, at = cycle.clear_at, sim.trace.at
-        sighting, carried, first_look, first_search, tried = {}, {}, {}, {}, []
+        sighting, carried, first_look, first_search, tried, builds = {}, {}, {}, {}, [], []
 
         def has(p) -> bool:  # (the world still has a drop within LOOT_REACH of pile `p`, on its platform)
             return any(d.platform == p.platform and abs(d.x - p.x) <= LOOT_REACH for d in sim.world.live_drops())
 
         def built(h, nav, tour):
+            builds.append(sim.clock.now)
+
             def look(s):  # (her first look past the resume, and her first that searched for monsters)
                 if not session.resumes or sim.clock.now < clear:
                     return
                 if not first_look:
                     events = getattr(s, "events", None) or []
                     first_look.update(t=at(sim.clock.now), searched=bool(s.searched), events=len(events),
-                                      oldest_s=None if not events else round(s.t - min(e.t for e in events), 3),
-                                      sure=sorted(e.id for e in h.memory.alive(s.t, SURE) if e.id in carried))
+                                      oldest=None if not events else at(min(e.t for e in events)))
                 if not first_search and s.searched and s.where is not None:
-                    first_search.update(t=at(sim.clock.now), live=sorted(
-                        [e.id, round(s.t - e.seen, 3)] for e in h.memory.alive(s.t) if e.id in carried))
+                    first_search.update(t=at(sim.clock.now), older=sorted(
+                        e.id for e in h.memory.alive(s.t) if e.first < builds[-1] - MAX_AGE_S))
             h.senses.listeners.append(look)
             tries = h.drops.tried
 
@@ -1537,46 +1572,64 @@ def lie_detector_age_out(after: float, answered_s: float, minutes: float | None 
         def now(w) -> float:
             return w.origin + w.ms / 1000
         sim.world.call_at(seen, lambda w: sighting.update(
-            live=sorted(e.id for e in session.hunter.memory.alive(now(w))),
-            gone_tried=session.hunter.drops.gone_tried, kills=len(session.hunter.ledger.kills)))
+            live=sorted(e.id for e in session.hunter.memory.alive(now(w))), gone_tried=session.hunter.drops.gone_tried,
+            hunter=session.hunter, memory=session.hunter.memory, drops=session.hunter.drops,
+            ledger=session.hunter.ledger, patrol=session.patrol, belief=session.patrol.belief))
         sim.world.call_at(clear, lambda w: carried.update(
             {e.id: round(now(w) - e.seen, 1) for e in session.hunter.memory.alive(now(w))}))
         _, over, _ = _run_session(sim, session)
         h = session.hunter
         return {"over": over.value, "segments": _segments(sim, session), "resumes": session.resumes,
                 "cycle": {"seen": at(seen), "test": at(cycle.test_at), "gone": at(cycle.gone_at), "clear": at(clear)},
+                "rebuilt": at(builds[1]) if len(builds) > 1 else None,
+                "afresh": {"hunter": h is not sighting.get("hunter"), "memory": h.memory is not sighting.get("memory"),
+                           "drops": h.drops is not sighting.get("drops"),
+                           "ledger": h.ledger is not sighting.get("ledger"),
+                           "patrol": session.patrol is not sighting.get("patrol"),
+                           "belief": session.patrol is None or session.patrol.belief is not sighting.get("belief")},
                 "remembered": {"at_sighting": sighting.get("live", []),
                                "carried": sorted([i, age] for i, age in carried.items()),
-                               "sure_at_first_look": first_look.get("sure"),
-                               "live_after_search": first_search.get("live")},
-                "first_look": {k: first_look.get(k) for k in ("t", "searched", "events", "oldest_s")},
+                               "older_than_rebuild": first_search.get("older")},
+                "first_look": {k: first_look.get(k) for k in ("t", "searched", "events", "oldest")},
                 "first_search": first_search.get("t"),
                 "tried": tried, "gone_tried": {"at_sighting": sighting.get("gone_tried"), "end": h.drops.gone_tried},
-                "kills_after": [[at(k.t), None if k.gained is None else at(k.gained)]
-                                for k in h.ledger.kills[sighting.get("kills", 0):] if k.t >= clear],
+                "kills_after": [[at(k.t), None if k.gained is None else at(k.gained)] for k in h.ledger.kills
+                                if k.t >= clear],
                 "retreats": session.retreats}
     return run
 
 
+def _floor(tr: dict) -> float:
+    """The oldest frame a look past the resume's rebuild may take (s into the run): its rebuild less MAX_AGE_S (a look's
+    frame is shown MAX_AGE_S before it at the most: localization.senses); inf with no rebuild."""
+    rebuilt = tr["result"]["rebuilt"]
+    return math.inf if rebuilt is None else rebuilt - MAX_AGE_S
+
+
 def _stale(tr: dict) -> list[dict]:
-    """The piles tried after the resume that were born before the sighting."""
-    return [p for p in tr["result"]["tried"] if p["born"] < tr["result"]["cycle"]["seen"]]
+    """The piles tried after the resume that were born before its rebuild (`_floor`): known from before it."""
+    return [p for p in tr["result"]["tried"] if p["born"] < _floor(tr)]
 
 
 AGE_OUT_EXPECTS = (
     check("one resume", lambda tr: tr["result"]["resumes"] == 1),
     check("a look past the resume, and one that searched for monsters",
           lambda tr: tr["result"]["first_look"]["t"] is not None and tr["result"]["first_search"] is not None),
-    check("monsters remembered across the wait", lambda tr: bool(tr["result"]["remembered"]["carried"])),
-    check("none of them counted as there at her first look past the resume (Memory.alive at SURE, by its age)",
-          lambda tr: tr["result"]["remembered"]["sure_at_first_look"] == []),
-    check("no pile from before the sighting tried after the resume unless the world still has it",
-          lambda tr: all(p["world_has"] for p in _stale(tr))),
-    check("no try after the resume counted a pile from before the sighting gone (gone_tried)",
-          lambda tr: not any(p["counted_gone"] for p in _stale(tr))),
-    check("no kill after the resume credited from a gain older than the clear",
-          lambda tr: all((g if g is not None else t) >= tr["result"]["cycle"]["clear"]
-                         for t, g in tr["result"]["kills_after"])))
+    check("monsters remembered as the alarm cleared (what carrying her memory over would have kept)",
+          lambda tr: bool(tr["result"]["remembered"]["carried"])),
+    check("her stack built afresh after the clear, before her first look past it: none of her hunter, memory, drops, "
+          "ledger, the patrol and its belief the one at the sighting",
+          lambda tr: tr["result"]["rebuilt"] is not None
+          and tr["result"]["cycle"]["clear"] <= tr["result"]["rebuilt"] <= tr["result"]["first_look"]["t"]
+          and all(tr["result"]["afresh"].values())),
+    check("nothing her memory has at her first search past the resume first seen before its rebuild",
+          lambda tr: tr["result"]["remembered"]["older_than_rebuild"] == []),
+    check("her first look past the resume drained no feed event from before its rebuild",
+          lambda tr: tr["result"]["first_look"]["oldest"] is None
+          or tr["result"]["first_look"]["oldest"] >= tr["result"]["rebuilt"]),
+    check("no pile tried after the resume known from before its rebuild", lambda tr: not _stale(tr)),
+    check("no kill after the resume credited from a gain before its rebuild",
+          lambda tr: all((g if g is not None else t) >= _floor(tr) for t, g in tr["result"]["kills_after"])))
 
 
 @tree((23, 73.0), monsters="all", seed=3, limit=1000, may_die=True,
@@ -1586,15 +1639,14 @@ def loop_tree_lie_detector_age_out(sim):
     """The plan's risk check for a long-lived hunt: loop_tree_grind_drops's world (her drops as the perception service
     saw them, others taking them, the crowding study's other players) as a hunt session, the Lie Detector seen 120 s
     in and answered 570 s after its board showed: its alarm clears 590 s after the sighting, the session waiting
-    (within its 600 s, HuntPolicy.alarm_wait_s), then resumes for 120 s more. What she knew before the wait has aged
-    out by then: no monster remembered across it counts as there at her first look past the resume (its p by its age:
-    Memory.alive at SURE, what her decisions go by); no pile of then is tried that the world no longer has
-    (behavior.ledger: hers gone by EXPIRE_S + EXPIRE_PASS_S, others' by EXPIRE_S) nor counted gone by a try, and no
-    kill is credited from a gain before the clear. The trace also shows which of them are live after her first look
-    that searched for monsters (the first look past the resume is the mover's settle, which runs no Memory.update):
-    those that look's sightings were matched to, ids and all (6 of the 9), not none as the sim-settings spec 2.6 had
-    it: Memory.update matches before it ages (localization.memory.MEMORY_S, 60 s), the owner's to weigh. Slow: about
-    25 s of the wait alone (sim-settings spec 2.5: a feed frame costs about 2.5 ms)."""
+    (within its 600 s, HuntPolicy.alarm_wait_s), then resumes for 120 s more with its stack built afresh on the same
+    feed and eyes (the owner's answer 5 of 2026-11-19: "after lie detector, the perception should re-run from
+    scratch"). Nothing she perceived before the resume is kept: of the monsters her memory had as the alarm cleared,
+    none is in the memory of her first search past it (none at all first seen before the rebuild); her first look
+    drains no feed event from before it (the client's undrained events dropped); no pile she tries after it was known
+    before it (the new drop store takes no strip searched before it: DropStore.strips_since); and no kill is credited
+    from a gain before it. Slow: about 25 s of the wait alone (sim-settings spec 2.5: a feed frame costs about
+    2.5 ms)."""
     return lie_detector_age_out(AGE_OUT_AFTER_S, answered_s=570.0)(sim)
 
 

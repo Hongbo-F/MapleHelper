@@ -60,11 +60,12 @@ def _fakes(monkeypatch, made):
 
     def hunter(eyes, keys, model, log, feed, **kw):
         h = SimpleNamespace(eyes=eyes, keys=keys, model=model, log=log, feed=feed, kw=kw, asked=[], max_hp=840,
-                            senses=SimpleNamespace(window_fix=None))
+                            senses=SimpleNamespace(window_fix=None), looter=SimpleNamespace(push=None))
         h.wait_max_hp = lambda: h.asked.append("max HP") or True
         h.collapse_chat = lambda at_start, loop=None: h.asked.append(("chat", at_start, loop))
         h.read_stats = lambda at_start, loop=None: h.asked.append(("stats", at_start, loop))
         h.too_strong = lambda: h.asked.append("strong")
+        h.regular_off = lambda why: h.asked.append(("regular off", why))
         h.navigator = lambda fighting, rng: SimpleNamespace(fighting=fighting, rng=rng, model=model)
         made.append(h)
         return h
@@ -258,3 +259,39 @@ def test_a_sessions_ways_and_ground_tie_never_carry_into_the_next(monkeypatch):
     assert (route.ROUTES, hunt.GROUND_TIE) == (1, 0.0)
     build.hunt_stack(HuntPolicy(10002073, 20.0, ground_tie=0.1), Parts())
     assert (route.ROUTES, hunt.GROUND_TIE) == (1, 0.1)
+
+
+def test_a_resumes_stack_is_built_on_the_hunter_befores_client_and_eyes_sending_nothing(monkeypatch):
+    """At a resume after a Lie Detector (HuntSession's `again`: hunt_stack's `on`), her hunter is built afresh
+    (hunter_again) on the hunter before's perception client and eyes, with its keys, config.toml's [keys], backpack's
+    push, window fix and stats' run: no part asked (no client made, no fit, no eyes, a minimized game never brought
+    back), no OCR load, nothing asked of the hunter at all (no chat box's collapse, no stat window's read, no HP wait,
+    no too-strong check: the new hunter's own), her keys not published; its navigator and tour as at the start, the
+    policy's ways and tie set."""
+    from gamelab.behavior import hunt, tour
+    from gamelab.control import keymap
+    from gamelab.motion import route
+    from gamelab.perception import messages
+    made = []
+    _fakes(monkeypatch, made)
+    monkeypatch.setattr(tour, "Tour", lambda hunter, nav, log, rng: SimpleNamespace(h=hunter, nav=nav, log=log, rng=rng,
+                                                                                    worth=None))
+    monkeypatch.setattr(keymap, "publish", lambda *a, **k: made.append("published") or True)
+    monkeypatch.setattr(messages, "warm", lambda: made.append("warmed"))
+    monkeypatch.setattr(route, "ROUTES", route.ROUTES)
+    monkeypatch.setattr(hunt, "GROUND_TIE", hunt.GROUND_TIE)
+    parts = Parts()
+    before = SimpleNamespace(senses=SimpleNamespace(feed="the client", eyes="the eyes", window_fix="the fix"),
+                             actions=SimpleNamespace(keys="her keys now"), model=SimpleNamespace(id=10002073),
+                             config_keys="config keys", looter=SimpleNamespace(push="the push"), stats="her stats",
+                             keys_read_at=123.0, attacks=SimpleNamespace(watch=SimpleNamespace(off="on no key")))
+    policy = HuntPolicy(10002073, 10.0, seed=7, ways=2, ground_tie=0.3, kinds=frozenset({"slime"}))
+    h, nav, tour = build.hunt_stack(policy, parts, on=before)
+    assert parts.calls == [] and "published" not in made and "warmed" not in made
+    assert h is made[-1] and (h.eyes, h.feed, h.keys, h.model) == ("the eyes", "the client", "her keys now",
+                                                                   before.model)
+    assert h.kw == {"low_hp": None, "potion_hp": 0.45, "attack": "choice", "run": "her stats"}
+    assert (h.config_keys, h.looter.push, h.senses.window_fix) == ("config keys", "the push", "the fix")
+    assert h.keys_read_at == 123.0 and h.asked == [("regular off", "on no key")] and not hasattr(h, "ocr_warm")
+    assert nav.fighting and nav.rng.random() == random.Random(7).random() and tour.worth == {"slime"}
+    assert (route.ROUTES, hunt.GROUND_TIE) == (2, 0.3)

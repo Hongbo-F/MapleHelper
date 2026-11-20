@@ -517,3 +517,27 @@ def test_no_constant_stands_for_her_touch():
             h.stats.see_window(d)
         h._reserve_check()
         assert h.hp_watch.threshold() == 3 * touch_taken(110, d, level, TOP_U)
+
+
+def test_her_stats_go_on_with_the_run_they_are_given(tmp_path):
+    """Her stats built afresh at a hunt session's resume (HerStats's `run`: the hunter before's) go on with its run: her
+    max HP and level as it last read them, and its start, the perception service's session and her first level in it;
+    so her stat window read in that run stands as it did (4 hours on, a level up since), where stats of a run of their
+    own take it for a read from before them."""
+    import time as _time
+    path = tmp_path / "her_stats.json"
+    now = _time.time()
+    path.write_text(json.dumps({"window": {"low": 64.0, "at": now - 4 * 3600, "level": 25, "session": "2222",
+                                           "read": {}}}), encoding="utf-8")
+    run = HerStats(path, [], session="2222")
+    run.run_start, run.first_level = now - 4 * 3600 - 60, 25  # (the session's: read 60 s into it, at level 25)
+    run.see_max_hp(840)
+    run.see_level(25, HerStats.LV_FROM)
+    later = HerStats(path, [], session="3333", run=run)
+    assert (later.run_start, later.session, later.first_level) == (run.run_start, "2222", 25)
+    assert (later.max_hp, later.level, later.level_from) == (840, 25, HerStats.LV_FROM)
+    assert later.defence.source == "stat window" and later.defence.low == 64.0
+    later.see_level(26, HerStats.LV_FROM)
+    assert later.defence.source == "stat window"
+    alone = HerStats(path, [], session="2222")
+    assert alone.defence.source != "stat window" and "read 4.0 h ago (over 3 h)" in alone.defence.why

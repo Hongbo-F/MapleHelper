@@ -209,7 +209,7 @@ class HerStats:
     EXP_FROM = "her EXP number"
     WINDOW_FROM = "her stat window"
 
-    def __init__(self, path: Path | None = None, rows=(), session: str | None = None):
+    def __init__(self, path: Path | None = None, rows=(), session: str | None = None, run: "HerStats | None" = None):
         self.path = path
         self.max_hp: int | None = None
         self.level: int | None = None
@@ -221,6 +221,12 @@ class HerStats:
         self.first_level: int | None = None
         self._rows = rows
         self._read: dict[str, float] = {}  # when this run read her max HP and her level (time.time), by key
+        if run is not None:  # (the run it goes on: a hunt session's hunter before, at its resume after a Lie Detector,
+            # gamelab.agent.build.hunter_again: her max HP and level as it last read them, and its start, session and
+            # first level, so her stat window read in that run is this run's as it was)
+            self.max_hp, self.level, self.level_from = run.max_hp, run.level, run.level_from
+            self.run_start, self.session, self.first_level = run.run_start, run.session, run.first_level
+            self._read = dict(run._read)
         self._kept = self._kept_file()     # her stats file as this run found it
         self._disagree: tuple | None = None  # (the EXP number's level, the digits') last said to disagree
         self._lv_unread: float | None = None  # her LV. digits not read since (see_level's t), once they had read

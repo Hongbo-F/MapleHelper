@@ -1,22 +1,26 @@
 """A hunt as the agent runs it (the plan's S1: HuntSession), by the user's decisions of 2026-11-16 (2: a hunt resumes
-after the user answered a Lie Detector; 4: a safety stop has no resume). Its hunter, navigator and tour are built once
-(`start`: the build it's given, gamelab.agent.build.hunt_stack live, the simulator's stack in a scenario), then it's
-hunted in segments, each a Grind for the time left (a Hunt with `grind` off: --camp), each ended by what escaped it,
-typed (Segment.end_of: SegmentEnd, so no log is ever grepped for how it ended, as the grind loops did), and resumed
-after an answered Lie Detector with the same stack, until its minutes are over (wall clock: the time halted counts)
-or something ends it for good (Over). The Supervisor drives it (agent.supervisor.Supervisor.run_session): each
-segment's end through its one end handler (a failure aside, raised again, and a hard stop, which has none), the wait
-while the Lie Detector's alarm is up, the resume.
+after the user answered a Lie Detector; 4: a safety stop has no resume). Its hunter, navigator and tour are built at
+its start (`start`: the build it's given, gamelab.agent.build.hunt_stack live, the simulator's stack in a scenario),
+then it's hunted in segments, each a Grind for the time left (a Hunt with `grind` off: --camp), each ended by what
+escaped it, typed (Segment.end_of: SegmentEnd, so no log is ever grepped for how it ended, as the grind loops did),
+and resumed after an answered Lie Detector with its stack built afresh (`rebuild`), until its minutes are over (wall
+clock: the time halted counts) or something ends it for good (Over). The Supervisor drives it
+(agent.supervisor.Supervisor.run_session): each segment's end through its one end handler (a failure aside, raised
+again, and a hard stop, which has none), the wait while the Lie Detector's alarm is up, the resume.
 
-Carried across a resume: the hunter (its memory of the monsters, her drops and kills: memory, drops, ledger, the
-meter, the spawn clock), the navigator, the tour (and its rng, which a Hunt falls back on) and the patrol belief (each
-segment's Grind is given the one before's: `patrol`). Each segment has a Grind of its own, whose making re-points the
-hooks it sets on the shared hunter and navigator, and whose run puts back what it set for its run (Hunt.run's
-`finally`). Time does the rest across a wait of 60 to 600 s: a monster remembered from before it no longer counts as
-there (its p by its age, under SURE in about half a minute), and the memory's first update after it forgets it
-(MEMORY_S after it was seen, whatever its p says) unless that look's sighting of its kind on its platform is matched
-to it first (localization.memory: Memory.update matches before it ages); her piles' chances fall to 0 by EXPIRE_S +
-EXPIRE_PASS_S (behavior.ledger). The simulator's loop_tree_lie_detector_age_out shows it rather than assumes it.
+Built afresh at a resume (the owner's answer 5 of 2026-11-19: "after lie detector, the perception should re-run from
+scratch"): the segment after an answered Lie Detector hunts with a hunter, navigator and tour of its own, built on the
+perception client and eyes of the stack before (`rebuild`: `again`, gamelab.agent.build.hunt_stack's `on` live, the
+simulator's on its one feed and eyes; with none, `build` again), and no patrol (its Grind makes its own). Nothing she
+perceived before reaches it: her memory of the monsters, her drops and kills (memory, drops, ledger), the meter, the
+spawn clock, her senses, the navigator's chains and the patrol's belief are new; what the client holds that nothing
+drained is dropped first (Feed.drain_events: the wait's events); and the new drop store takes no strip of drops
+perception searched before it (DropStore.strips_since). What goes on is what isn't perception: the session's own (its
+policy, budget, stop, cancel, GameWatch, rng, segments and records), her keys, her window fix and her stats' run as the
+hunter before had them (agent.build.hunter_again), and what her files hold (her touches, stats, damage book, grounds,
+pet). Each segment has a Grind of its own, whose making re-points the hooks it sets on its hunter and navigator, and
+whose run puts back what it set for its run (Hunt.run's `finally`). The simulator's loop_tree_lie_detector_age_out
+shows it rather than assumes it.
 
 Its stop is in memory (Stop: in place of lab/stop_hunt.json and the grind loops' STOP file): the hunter reads it as its
 `stop_asked`, StopAsked at its next look; asked `now` (a hard stop), it ends the session with no park and no resume, and
@@ -195,6 +199,19 @@ class Failed(SegmentEnd):
         return self.exc
 
 
+def _frameless(exc: BaseException | None) -> None:
+    """`exc` and every exception it was raised from or in (`__cause__`, `__context__`) let go of their tracebacks:
+    a segment's end kept in its record holds no frame of the stack it ended (HuntSession.rebuild)."""
+    todo, seen = [exc], set()
+    while todo:
+        e = todo.pop()
+        if e is None or id(e) in seen:
+            continue
+        seen.add(id(e))
+        e.__traceback__ = None
+        todo += [e.__cause__, e.__context__]
+
+
 def where_raised(exc: BaseException) -> str:
     """Where an exception that isn't the game gone or the player's was raised, by the innermost of gamelab's frames it
     went through: "perception" (gamelab.localization, gamelab.perception), "navigator" (gamelab.control.navigator,
@@ -295,19 +312,23 @@ class SessionReport:
 
 class HuntSession:
     """One hunt by policy `policy` (see the top). `build(policy) -> (hunter, nav, tour)` builds its stack at its start;
-    `clock` (monotonic, time, sleep: the ports') its budget goes by; `log` says its lines; `rng` (None: the navigator's
-    own) is what her retreats' and park's trips go by; `telemetry(name, map_id)` starts each segment's own telemetry
-    (`tour`, as `tour --loop` recorded; None: none, the simulator's); `freeze`: its start is followed by a gc freeze
-    (gcstats.freeze, by the Supervisor's run_session: the agent's process), not in the simulator, whose process isn't
-    the session's alone and whose trace would carry a count that depends on what ran before it."""
+    `again(policy, hunter) -> (hunter, nav, tour)` builds it afresh at a resume on that hunter's perception client and
+    eyes (`rebuild`; None: `build` again: the tests' fakes; the agent and the simulator give one); `clock` (monotonic,
+    time, sleep: the ports') its budget goes by; `log` says its lines; `rng` (None: the navigator's own) is what her
+    retreats' and park's trips go by; `telemetry(name, map_id)` starts each segment's own telemetry (`tour`, as `tour
+    --loop` recorded; None: none, the simulator's); `freeze`: its start and each resume's build are followed by a gc
+    freeze (gcstats.freeze, by the Supervisor's run_session: the agent's process), not in the simulator, whose process
+    isn't the session's alone and whose trace would carry a count that depends on what ran before it."""
 
     def __init__(self, policy: HuntPolicy, build: Callable, *, clock=time, log: Callable[[str], None] = print,
                  rng: random.Random | None = None, telemetry: Callable[[str, int], None] | None = None,
-                 freeze: bool = True):
+                 freeze: bool = True, again: Callable | None = None):
         self.policy, self.build, self.clock, self.log = policy, build, clock, log
-        self.rng, self.telemetry, self.freeze = rng, telemetry, freeze
+        self.rng, self.telemetry, self.freeze, self.again = rng, telemetry, freeze, again
         self.hunter = self.nav = self.tour = None
-        self.patrol = None  # the grind's loop and belief (behavior.patrol.Patrol), carried from segment to segment
+        # the grind's loop and belief (behavior.patrol.Patrol), from segment to segment on the same stack (none after a
+        # resume's rebuild: its Grind makes its own)
+        self.patrol = None
         # Set from any thread (a hard stop: Stop.ask(now=True); a held stop: Stop.ask(park=False)), her retreat or park
         # its driver runs (Supervisor: the Lie Detector's, a stop's, the time-up park) ends at her next look, or never
         # starts (behavior.retreat.retreat_to_safety)
@@ -323,17 +344,51 @@ class HuntSession:
         self.deadline: float | None = None  # ... and when its minutes are over (None: until stopped)
 
     def start(self) -> None:
-        """Its stack built, once (`build`), its budget counted from now, its hunter's stop this session's (the hunter
-        reads `stop.asked` at its looks, and `stop.stopping` in a retreat it makes for itself: Hunter.stopping), and its
-        hunter's looks watched for the game gone (`game`: GameWatch)."""
+        """Its stack built (`build`), once a session, its budget counted from now, its hunter's stop this session's
+        (the hunter reads `stop.asked` at its looks, and `stop.stopping` in a retreat it makes for itself:
+        Hunter.stopping), and its hunter's looks watched for the game gone (`game`: GameWatch): `_take`."""
         if self.started is not None:
             raise RuntimeError("a hunt session starts once")
         self.started = self.clock.monotonic()
         minutes = self.policy.minutes
         self.deadline = None if minutes is None else self.started + minutes * 60.0
-        self.hunter, self.nav, self.tour = self.build(self.policy)
+        self._take(self.build(self.policy))
+
+    def _take(self, stack) -> None:
+        """`stack` (hunter, nav, tour) its own: its hunter's stop this session's (`stop_asked`, and `stopping` for a
+        retreat the hunt makes for itself), its looks watched for the game gone (GameWatch)."""
+        self.hunter, self.nav, self.tour = stack
         self.hunter.stop_asked, self.hunter.stopping = self.stop.asked, self.stop.stopping
         self.game.watch(self.hunter.senses)
+
+    def rebuild(self) -> tuple:
+        """Its stack built afresh for a resume after an answered Lie Detector (see the top): its hunter's damage book
+        closed first (behavior.damage.Book.close: its last reads saved before the new one reads the file, and nothing
+        of it saved over that at the process's end), its segments' ends let go of their frames (`_frameless`: they
+        hold the stack before, which would live as long as the session), the events its perception client holds that
+        nothing drained dropped (Feed.drain_events: the wait's); then `again(policy, hunter)` (None: `build(policy)`),
+        taken as at its start (`_take`), its drop store taking no strip searched before now (DropStore.strips_since,
+        the session's clock), and no patrol (the next Grind makes its own). The stack it replaced, (hunter, nav,
+        tour); nothing of it is closed here. A build that raises leaves the one before the session's. Not before its
+        start (RuntimeError)."""
+        if self.started is None:
+            raise RuntimeError("a hunt session's stack is built afresh only once it has started")
+        before = self.hunter, self.nav, self.tour
+        book = getattr(getattr(self.hunter, "attacks", None), "book", None)
+        if book is not None:
+            book.close()
+        for record in self.segments:
+            _frameless(None if record.end is None else record.end.raised)
+        feed = getattr(getattr(self.hunter, "senses", None), "feed", None)
+        if (drain := getattr(feed, "drain_events", None)) is not None:
+            drain()  # (the wait's events, of frames before the rebuild: none reaches the new stack)
+        since = self.clock.monotonic()
+        self._take(self.again(self.policy, self.hunter) if self.again is not None else self.build(self.policy))
+        drops = getattr(self.hunter, "drops", None)
+        if hasattr(drops, "strips_since"):
+            drops.strips_since = since
+        self.patrol = None
+        return before
 
     def left_s(self, now: float) -> float:
         """The s of its budget left at `now` (the clock's monotonic): math.inf with no minutes."""
@@ -361,10 +416,11 @@ class HuntSession:
 
 class Segment:
     """A session's next stretch of hunting, as an Activity of the Supervisor's (agent.supervisor): its run is a Grind
-    for the session's time left, given the patrol the one before had (a Hunt with grind off), its own telemetry first
-    (the session's `telemetry`), recorded in the session's `segments`, the game gone watched for while it runs (the
-    session's GameWatch); it returns a TimeUp with its report and catches nothing. `parks_at_end`: the Supervisor's end
-    handler parks her at its time up (Supervisor._after)."""
+    for the session's time left, given the patrol the one before had on the same stack (none after a resume's rebuild:
+    HuntSession.rebuild), or a Hunt with grind off, its own telemetry first (the session's `telemetry`), recorded in
+    the session's `segments`, the game gone watched for while it runs (the session's GameWatch); it returns a TimeUp
+    with its report and catches nothing. `parks_at_end`: the Supervisor's end handler parks her at its time up
+    (Supervisor._after)."""
     name = SEGMENT
     parks_at_end = True
 
@@ -387,7 +443,7 @@ class Segment:
         s.segments.append(self.record)
         if s.policy.grind:
             self.runner = Grind(s.tour, log=s.log, patrol=s.patrol)
-            s.patrol = self.runner.patrol  # (made now: carried even if this segment ends by an exception)
+            s.patrol = self.runner.patrol  # (made now: the session's even if this segment ends by an exception)
         else:
             self.runner = Hunt(s.tour, log=s.log)
         s.game.arm(True)

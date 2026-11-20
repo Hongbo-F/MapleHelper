@@ -218,7 +218,7 @@ class Hunter:
 
     def __init__(self, eyes: Eyes, keys: GameKeys, model: MapModel, *, log: Callable[[str], None] = print,
                  low_hp: float | None = None, potion_hp: float = 0.5, skill: bool = False, feed=None,
-                 her: danger.Her | None = None, attack: str | None = None):
+                 her: danger.Her | None = None, attack: str | None = None, run: HerStats | None = None):
         """`low_hp`: the safety stop's threshold (behavior.safety: her HP under it ends the hunt; 1 or under a share of
         her max HP, over 1 HP; None: her reserve, her profile's hits of the map's largest touch, under `potion_hp`'s with
         a potion key of her own); `potion_hp`: her potion key's (drink_if_low; none bound, her pet drinks them). `feed`:
@@ -229,7 +229,8 @@ class Hunter:
         has her HUD's numbers, then every look). `attack`: which attack each throw is (behavior.attacks.MODES:
         'choice', Lucky Seven but to finish a monster and while her MP is under a cast; 'skill', Lucky Seven while she
         has the MP; 'regular'; None: 'skill' with `skill`, else 'regular'), with her MP and Lucky Seven's level from
-        config.toml [character]."""
+        config.toml [character]. `run`: the stats of the hunter it takes over from in the same hunt (a session's resume
+        after a Lie Detector: gamelab.agent.build.hunter_again): her stats' run goes on (bootstrap.HerStats's `run`)."""
         self.model, self.log = model, log
         c = physics.CHARACTER
         self.potion_hp = potion_hp
@@ -247,7 +248,7 @@ class Hunter:
         self.touches = Touches(paths.of().touches)  # (hers)
         # her max HP, level and DEF, and where from (a W.DEF kept from before this run judged against the perception
         # service's session it looks through: bootstrap.HerStats.window_doubt)
-        self.stats = HerStats(paths.of().stats, self.touches.rows, session=session_of_feed(feed))
+        self.stats = HerStats(paths.of().stats, self.touches.rows, session=session_of_feed(feed), run=run)
         # Her walk and climb: the client's formula at her stat window's SPEED (motion.physics.set_speed; the user,
         # 2026-11-02: "Just use panel, no need to measure."), as her stats file kept it from her last read, else her
         # profile's, at once (no chain of hers runs yet: _speed_start); a read of her stat window later sets it again

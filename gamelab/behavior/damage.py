@@ -257,6 +257,13 @@ class Book:
         return (f"{key}: {fitted[0]}-{fitted[1]} a hit as learned ({f.get('exact', '?')} bars, "
                 f"{f.get('at_least', '?')} kills)")
 
+    def close(self) -> None:
+        """Its reads saved now (`save`), and none at the process's end (its atexit save let go, and the hunter its
+        `level` reads with it): a book given up for another on the same file (a hunt session's resume after a Lie
+        Detector, gamelab.agent.session.HuntSession.rebuild), which would otherwise overwrite that one's file then."""
+        self.save()
+        atexit.unregister(self._at_exit)
+
     def _at_exit(self) -> None:
         """The last reads saved as the process ends (quietly: its log may be gone by then)."""
         self.log = lambda line: None

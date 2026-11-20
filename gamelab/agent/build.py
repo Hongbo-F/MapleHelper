@@ -1,7 +1,8 @@
 """Building her hunter and a hunt's stack, for the agent and for gamelab.__main__'s dev commands alike: `hunter_for`
 (what `_hunter` built: her keys, the perception service's client, the client set to a size the eyes know, her eyes, the
 hunter, what a command that hunts waits for and reads at its start) and `hunt_stack` (a session's: the hunter, a
-fighting navigator and the tour, as `tour --loop` made them).
+fighting navigator and the tour, as `tour --loop` made them; at a resume after a Lie Detector built afresh on the
+perception client and eyes of the hunter before, nothing sent: `hunter_again`).
 
 The live parts it builds with are gamelab.__main__'s helpers (her_setup, _log, _perception, _size_fix, _fit_start,
 _eyes), which stay there; this layer may not import gamelab.__main__, so they come in as a Parts object: __main__'s
@@ -251,8 +252,36 @@ def stoppable_start(hunter, eyes, stopped: Callable[[], str | None] | None):
             eyes.full_frames = frames
 
 
+def hunter_again(before, policy: BuildArgs, parts: Parts, **kw):
+    """Her hunter built afresh on hunter `before`'s perception client and eyes, for a hunt session's resume after an
+    answered Lie Detector (agent.session.HuntSession.rebuild; the owner's answer 5 of 2026-11-19): a new Hunter, its
+    memory, ledger, drops, meter, senses and the rest empty, on `before`'s client (what that holds undrained is the
+    session's to drop) and eyes, with `before`'s keys (as the session last had them: a key check's follow too) and what
+    this session's key checks concluded (her regular attack off for the run: Hunter.regular_off; when a read had her
+    keys: keys_read_at), its config.toml's [keys], its backpack's push (the tabs told of full), its window fix
+    (Alt+Enter twice on her looks later, as hunter_for gave it, its `stopped` the session's still) and her stats' run
+    (behavior.bootstrap.HerStats's `run`: her max HP and level as last read, so her safety stop counts in HP from the
+    first, and her stat window read this session stands as it did). Nothing else of a hunt's start: no part asked but
+    `log` (no client made, no fit, no eyes made, a minimized game not brought back, no OCR load: done already),
+    nothing sent (no chat box's collapse, no stat window's read), nothing waited for (her max HP is the run's), her
+    keys not published again; the map's too-strong check is the new hunter's own, at its first look
+    (Hunter._reserve_check, _stop_now). So it needs no `stopped`: there's no step of its own to refuse. `policy`: what
+    it's built for (BuildArgs.hunt's), as hunter_for's. `kw`: the Hunter's (low_hp, potion_hp, attack)."""
+    from ..behavior.hunter import Hunter
+    senses = before.senses
+    hunter = Hunter(senses.eyes, before.actions.keys, before.model, log=parts.log, feed=senses.feed, run=before.stats,
+                    **kw)
+    hunter.config_keys = before.config_keys
+    hunter.keys_read_at = before.keys_read_at
+    if (off := before.attacks.watch.off) is not None:  # (a check found her regular attack on no key: off for the run)
+        hunter.regular_off(off)
+    hunter.looter.push = before.looter.push
+    hunter.senses.window_fix = senses.window_fix
+    return hunter
+
+
 def hunt_stack(policy, parts: Parts, log=None, *, perception_kw: dict | None = None,
-               stopped: Callable[[], str | None] | None = None) -> tuple:
+               stopped: Callable[[], str | None] | None = None, on=None) -> tuple:
     """A hunt session's stack (agent.session.HuntSession's build), as `tour --loop` made it: her hunter for the
     policy's map as a command that hunts (hunter_for: its low HP, potion HP and attack the policy's), a fighting
     navigator and the tour, both with the policy's seed (the route choices too, as the simulator does), the tour's
@@ -260,13 +289,16 @@ def hunt_stack(policy, parts: Parts, log=None, *, perception_kw: dict | None = N
     or the process's own when it gives none (OWN_WAYS, OWN_GROUND_TIE: `tour --ways`, `--ground-tie`, route.ROUTES and
     behavior.hunt.GROUND_TIE, are set for the process as those flags set them, so each session sets both, and one's
     never carries into the next). `log`: the tour's (None: `parts.log`). `stopped`: the session's Stop's `stopping`
-    (hunter_for's: its start sends nothing once its stop has nothing more sent; agent.host gives it). (hunter, nav,
-    tour)."""
+    (hunter_for's: its start sends nothing once its stop has nothing more sent; agent.host gives it). `on`: the
+    session's hunter before, at a resume after an answered Lie Detector (agent.session.HuntSession's `again`): the
+    stack built afresh on its perception client and eyes, nothing sent and no window touched (hunter_again, which
+    takes no `stopped`); None: at its start (hunter_for). (hunter, nav, tour)."""
     from ..behavior.tour import Tour
     _route.ROUTES = OWN_WAYS if policy.ways is None else policy.ways
     _hunt.GROUND_TIE = OWN_GROUND_TIE if policy.ground_tie is None else policy.ground_tie
-    hunter = hunter_for(BuildArgs.hunt(policy), parts, low_hp=policy.low_hp, potion_hp=policy.potion_hp,
-                        attack=policy.attack, perception_kw=perception_kw, stopped=stopped)
+    kw = dict(low_hp=policy.low_hp, potion_hp=policy.potion_hp, attack=policy.attack)
+    hunter = (hunter_for(BuildArgs.hunt(policy), parts, perception_kw=perception_kw, stopped=stopped, **kw)
+              if on is None else hunter_again(on, BuildArgs.hunt(policy), parts, **kw))
     nav = hunter.navigator(fighting=True, rng=random.Random(policy.seed))
     tour = Tour(hunter, nav, log=log or parts.log, rng=random.Random(policy.seed))
     if policy.kinds is not None:

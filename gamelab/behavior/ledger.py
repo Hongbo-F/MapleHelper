@@ -573,6 +573,9 @@ class DropStore:
     revived: int = 0     # piles of hers seen gone that a sighting showed were only missed (`_sighting`), ever
     revive_s: float = REVIVE_S  # how long after it's seen gone a sighting does that (the target-first planner: its whole life)
     _strips: dict = field(default_factory=dict, repr=False)  # each strip of drops' last search taken: (platform, x0) -> t
+    # No strip searched before this is taken (`on_look`): a hunter built afresh at a hunt session's resume after a Lie
+    # Detector knows of no drop perception saw before it (gamelab.agent.session.HuntSession.rebuild); -inf: every one
+    strips_since: float = -math.inf
 
     @property
     def known(self) -> list[Pile]:
@@ -598,14 +601,16 @@ class DropStore:
     def on_look(self, s: Scene) -> None:
         """A look: the strips of drops perception searched since the look before (Scene.strips: the state's rotation,
         each at its own time, and the look's own asked for), then the look's own if it searched for loot (`looked`,
-        `loot`): each a sighting (`_sighting`). A strip sees a pile empty only where it's sure (worldstate.DropStrip.sure:
-        whole, and its frame's map placed firmly in height: 15 of 49 of her piles were seen gone with their coins there
-        on the harness's seed 3 where the rotation searched strips on any frame, the review of 2026-10-30); with the
-        state's strips the look's own strips are among them, so the look's sighting confirms what it saw and no more."""
+        `loot`): each a sighting (`_sighting`), but for a strip searched before `strips_since` (a store built afresh at
+        a hunt session's resume: none from before it). A strip sees a pile empty only where it's sure
+        (worldstate.DropStrip.sure: whole, and its frame's map placed firmly in height: 15 of 49 of her piles were seen
+        gone with their coins there on the harness's seed 3 where the rotation searched strips on any frame, the review
+        of 2026-10-30); with the state's strips the look's own strips are among them, so the look's sighting confirms
+        what it saw and no more."""
         self.piles = [p for p in self.piles if p.gone_at is None or s.t - p.gone_at <= GONE_KEEP_S]
         ground = not looting.STANDING_ONLY or standing(s)
         strips = getattr(s, "strips", None) or ()
-        new = [st for st in strips if st.at is not None
+        new = [st for st in strips if st.at is not None and st.at >= self.strips_since
                and st.at > self._strips.get((st.platform, round(st.x0)), -1e18)]
         for st in sorted(new, key=lambda st: st.at):
             self._strips[(st.platform, round(st.x0))] = st.at

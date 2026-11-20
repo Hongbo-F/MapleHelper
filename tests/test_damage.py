@@ -222,3 +222,21 @@ def test_she_waits_for_her_wound_under_her_hits_effect_rather_than_turn_away():
         act = stance.stance(500, 500, p, mine, True, LEFT, around=mine, pace=walking, hurt=lambda m: None,
                             hidden_hurt=[ghost])
         assert act == ("throw", RIGHT)  # (130 off walking at her: about to be too close, not waited past)
+
+
+def test_a_book_closed_saves_its_reads_and_keeps_nothing_for_the_process_end(tmp_path, monkeypatch):
+    """A book given up for another on the same file (a hunt session's resume: HuntSession.rebuild) is closed: its reads
+    saved now and its save at the process's end let go (it would write over the new book's file then, and keep the
+    hunter its `level` reads alive till then)."""
+    import atexit
+    import json
+    registered = []
+    monkeypatch.setattr(atexit, "register", registered.append)
+    monkeypatch.setattr(atexit, "unregister", registered.remove)
+    path = tmp_path / "damage.json"
+    book = Book(path, log=lambda line: None)
+    book.threaded = False
+    assert registered == [book._at_exit]
+    book.add("magic_claw", 2, _reads([280])[0])
+    book.close()
+    assert registered == [] and "magic_claw" in json.loads(path.read_text(encoding="utf-8"))

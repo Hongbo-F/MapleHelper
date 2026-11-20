@@ -201,7 +201,10 @@ def build_controller(port: AgentPort, settings: Callable, args, parts, *, previo
     def session_for(policy) -> HuntSession:
         def stack(p):  # (its start sends nothing once its stop has nothing more sent: a held or a hard stop)
             return hunt_stack(p, parts, log, perception_kw=perception_kw, stopped=session.stop.stopping)
-        session = HuntSession(policy, stack, log=log, telemetry=record)
+        # (at a resume after an answered Lie Detector: built afresh on the hunter before's client and eyes, nothing
+        # sent: agent.build.hunter_again)
+        session = HuntSession(policy, stack, log=log, telemetry=record,
+                              again=lambda p, before: hunt_stack(p, parts, log, on=before))
         return session
 
     supervisor = Supervisor(ports, settings, agent=True, log=log, build=idle, session_for=session_for,

@@ -26,19 +26,21 @@ handlers and exit codes as before. What came of it (Done: her retreat, the recor
 `supervisor.done`, set before it's raised again. Anything else an activity raises goes on untouched, nothing done.
 
 A hunt session (agent.session.HuntSession: `ctl hunt`'s, the simulator's) it drives from its start to its end
-(`run_session`), synchronously, on the thread that calls it: its stack built once, then segment after segment, each
-segment's end typed (agent.session.SegmentEnd) and through the same end handler, `_after`, her retreats and park there
-ended at her next look by the session's cancel once it's set (from any thread), and a park or a stop's retreat there
-once the Lie Detector's alarm is up too, her retreat from it following at once with what's left of her window (the
-player takes their plans all through it: they'd go on for their own place): its time up parks her (PARK, a
-segment's parks_at_end) and ends it; a stop ends it (a safety stop with no resume: decision 4); the Lie Detector halts
-it, the alarm looked at every TICK_S on the ports' clock until it clears, the Truth Booth is seen in its cycle, it's
-left unanswered for the policy's alarm_wait_s or a stop is asked; cleared with the session resumable, it resumes
-RESUME_SETTLE_S later with the same stack (decision 2), else it ends with no park of its own, the park wanted left to
-the guard (`wanted_park`; none after the Truth Booth, the alarm unanswered or the game gone: she may not be where she
-was). The alarm wins over a time up and a failure too, not over the game gone. Two ends skip the end handler: a
-failure (Over.ERROR; the game gone, Over.GAME_GONE: no park), raised again as it came, and a hard stop (the session's
-Stop asked `now`: Over.STOPPED, nothing more sent, whatever else ended the segment).
+(`run_session`), synchronously, on the thread that calls it: its stack built at its start and afresh at each resume,
+segment after segment, each segment's end typed (agent.session.SegmentEnd) and through the same end handler,
+`_after`, her retreats and park there ended at her next look by the session's cancel once it's set (from any thread),
+and a park or a stop's retreat there once the Lie Detector's alarm is up too, her retreat from it following at once
+with what's left of her window (the player takes their plans all through it: they'd go on for their own place): its
+time up parks her (PARK, a segment's parks_at_end) and ends it; a stop ends it (a safety stop with no resume:
+decision 4); the Lie Detector halts it, the alarm looked at every TICK_S on the ports' clock until it clears, the
+Truth Booth is seen in its cycle, it's left unanswered for the policy's alarm_wait_s or a stop is asked; cleared with
+the session resumable, it resumes RESUME_SETTLE_S later (decision 2), its stack built afresh on its perception client
+and eyes first, nothing sent (the owner's answer 5 of 2026-11-19: nothing she perceived before the Lie Detector is
+kept), else it ends with no park of its own, the park wanted left to the guard (`wanted_park`; none after the Truth
+Booth, the alarm unanswered or the game gone: she may not be where she was). The alarm wins over a time up and a
+failure too, not over the game gone. Two ends skip the end handler: a failure (Over.ERROR; the game gone,
+Over.GAME_GONE: no park), raised again as it came, and a hard stop (the session's Stop asked `now`: Over.STOPPED,
+nothing more sent, whatever else ended the segment).
 
 The agent (`loop`, on its controller thread, ticking every TICK_S until `shutdown`): its states (agent.states) are
 WAITING (the game window gone or minimized, the desktop locked, her idle hunter not built yet), IDLE, HUNTING (a
@@ -60,7 +62,7 @@ status saying so and the guard blind), the agent's process's objects frozen for 
 session's hunter takes its place after it (its memory warm; its window fix and its hunt's stop dropped, a hunt's
 alone); each hunter dropped or replaced has its perception client closed (`_let_go`). Every hunter the loop builds or
 takes has no Vitals of its own and is handed to the features (`adopt`: the one Vitals fed at its looks, the one
-PetCare its pet's), a session's as its stack is built; how each retreat and park came out is told them too
+PetCare its pet's), a session's as each of its stacks is built; how each retreat and park came out is told them too
 (`parked`). A session is made by `session_for(policy)`, one at a time (a `ctl hunt` asked for while another hasn't
 started yet is refused, and one queued behind it dropped as it starts: none starts after it's over, whatever ended
 it; one asked while a session parks her at its end, its time up's park or a stop's retreat, is refused, that park
@@ -470,6 +472,7 @@ class Supervisor:
         self.last_outcome: Outcome | None = None  # how her last retreat came out, with its wall time and for whom
         self.wanted_park: WantedPark | None = None  # the park wanted since, if her last retreat didn't get her there
         self._part = ""  # (run_session) what part of a session runs now, for what fails in it: its log line
+        self._on_build: Callable | None = None  # (run_session) told each stack a session builds: its hunter
         # --- the agent's loop's ---
         self.build, self.session_for, self.by_hand = build, session_for, by_hand
         self.features, self.map_id, self.telemetry = tuple(features), map_id, telemetry
@@ -679,10 +682,11 @@ class Supervisor:
     # --- a hunt session -----------------------------------------------------------------------------------------
 
     def run_session(self, session: HuntSession, between: Callable[[], None] | None = None,
-                    started: Callable[[], None] | None = None) -> Over:
+                    started: Callable[[], None] | None = None, on_build: Callable | None = None) -> Over:
         """Drive `session` from its start to its end (see the top), on this thread: its stack built (`start`), a gc
-        freeze then (its own, gcstats.freeze, once: unless `session.freeze` is off, the simulator's), its hunter
-        stoppable (by the session's Stop), then its segments. Each segment's end goes through the one end handler,
+        freeze then (its own, gcstats.freeze: unless `session.freeze` is off, the simulator's), its hunter stoppable
+        (by the session's Stop), then its segments; after an answered Lie Detector its stack built afresh first, on its
+        perception client and eyes, nothing sent (`_resume`). Each segment's end goes through the one end handler,
         `_after`, its retreat or park ended at her next look by the session's `cancel` once it's set:
         - its time up (with the Lie Detector's alarm down: up, it's the Lie Detector's end) ends it (Over.TIME_UP) and
           she parks (PARK, the segment's parks_at_end: as `tour --loop` parked at its time up);
@@ -696,20 +700,24 @@ class Supervisor:
         a resume would act on a game relaunched meanwhile); and a hard stop (the session's Stop asked `now`) ends it
         (Over.STOPPED) whatever ended its segment, the alarm too, with no retreat, no park and no wait, and no park
         wanted after it, whatever her retreat or park in it left (none for the guard to make); asked before a segment
-        starts (while its stack is built, say), none starts, nor is it told started, and asked before its stack is built
-        (or with the session over already), none is (its start sends keys live: agent.build.hunter_for's); asked while
-        it's built, its start is cut short at its next plan (refused: the hard stop's gate, control.client.stop_all),
-        Over.STOPPED as well, said, not raised. A held stop (its Stop asked with no park: `tour --loop`'s end) is the
-        same at its start (agent.session.Stop.stopping: the review of S1T-agent found her stack built all the same, its
-        size fix, a minimized game brought back, her chat box's and stat window's keys and clicks sent after it, and
-        the hunt told it hunts): asked before its build, none; asked as it's built, its start cut short at its next
-        step, plan or look (the build's `stopped`, agent.build.hunter_for), said, not raised; nor told it hunts; and
-        none of its segments starts after it (`_held_before`: Over.STOPPED, nothing of the agent's own sent, a park
-        wanted, the guard's, as its end in a segment has it). What else fails its start is raised (Over.BUILD_FAILED),
-        and so is anything that escapes it later, the session over then if it isn't yet (Over.ERROR: one reason, once),
-        said with the part it failed in. Its pages are flushed (FLUSH_S at most) before it returns why it's over.
-        `started()`: told once its stack is built, before its first segment (the agent's reply to `ctl hunt`)."""
+        starts (while its stack is built, say, or built afresh at a resume), none starts, nor is it told started, and
+        asked before its stack is built (or with the session over already), none is (its start sends keys live:
+        agent.build.hunter_for's), nor built afresh before a resume (none is then: `_resume`); asked while it's built,
+        its start is cut short at its next plan (refused: the hard stop's gate, control.client.stop_all), Over.STOPPED
+        as well, said, not raised. A held stop (its Stop asked with no park: `tour --loop`'s end) is the same at its
+        start (agent.session.Stop.stopping: the review of S1T-agent found her stack built all the same, its size fix, a
+        minimized game brought back, her chat box's and stat window's keys and clicks sent after it, and the hunt told
+        it hunts): asked before its build, none; asked as it's built, its start cut short at its next step, plan or
+        look (the build's `stopped`, agent.build.hunter_for), said, not raised; nor told it hunts; none built afresh at
+        a resume once it's asked; and none of its segments starts after it (`_held_before`: Over.STOPPED, nothing of
+        the agent's own sent, a park wanted, the guard's, as its end in a segment has it). What else fails its start is
+        raised (Over.BUILD_FAILED), as is what fails a resume's build (Over.BUILD_FAILED too), and so is anything that
+        escapes it later, the session over then if it isn't yet (Over.ERROR: one reason, once), said with the part it
+        failed in. Its pages are flushed (FLUSH_S at most) before it returns why it's over. `started()`: told once its
+        stack is built, before its first segment (the agent's reply to `ctl hunt`); `on_build(hunter)`: told of each
+        stack built, the start's (before `started`) and each resume's, before its next segment."""
         say = session.log
+        self._on_build = on_build
         self._handed = None
         built = False
         if session.over is None and session.stop.stopping() is None:  # (a hard or a held stop asked before its build:
@@ -733,7 +741,9 @@ class Supervisor:
         self._part = "its start's word"
         try:
             if built and session.stop.stopping() is None:  # (a hard or a held stop asked as its stack was built: not
-                if started is not None:                    # told it hunts)
+                if on_build is not None:                   # told it hunts)
+                    on_build(session.hunter)
+                if started is not None:
                     started()
                 self._part = "its gc freeze"
                 self._freeze(session)
@@ -743,8 +753,8 @@ class Supervisor:
                     self._stopped_before(session)
                 elif session.stop.stopping() is not None:  # (nor once a held stop is)
                     self._held_before(session)
-                else:
-                    self._segment(session, between)
+                elif self._segment(session, between):  # (to resume: its stack built afresh first, the segment let go)
+                    self._resume(session)
         except BaseException as e:  # (a segment's failure is over and said already: its own reason kept)
             over = session.end(Over.ERROR)
             if self._part:
@@ -758,8 +768,9 @@ class Supervisor:
         return session.over
 
     def _freeze(self, session: HuntSession) -> None:
-        """Everything the session built left alone by the garbage collector from here on (gcstats.freeze), its OCR's
-        models' load waited for first (OCR_WAIT_S at most), said; not with `session.freeze` off."""
+        """Everything the session built left alone by the garbage collector from here on (gcstats.freeze: after its
+        start, and after each resume's build, which collects the stack before), its OCR's models' load waited for first
+        (OCR_WAIT_S at most), said; not with `session.freeze` off."""
         if not session.freeze:
             return
         warm = getattr(session.hunter, "ocr_warm", None)
@@ -768,8 +779,10 @@ class Supervisor:
         frozen, took = gcstats.freeze()
         session.log(f"session: {frozen:,} objects frozen for the garbage collector in {1000 * took:.0f} ms")
 
-    def _segment(self, session: HuntSession, between: Callable[[], None] | None) -> None:
-        """The session's next segment, and its end (see run_session)."""
+    def _segment(self, session: HuntSession, between: Callable[[], None] | None) -> bool:
+        """The session's next segment, and its end (see run_session): whether the session is to resume (`_halted`,
+        after the Lie Detector), its stack to be built afresh once this has returned (`_resume`: nothing of this
+        segment holds the stack before then)."""
         clock = self.ports.clock
         segment = session.segment()
         self.done = None
@@ -825,7 +838,8 @@ class Supervisor:
         if isinstance(end, LieDetected):
             session.lie_detectors += 1
             self._part = "the wait on the Lie Detector"
-            self._halted(session, between)
+            return self._halted(session, between)
+        return False
 
     def _stopped_now(self, session: HuntSession, segment, end: SegmentEnd) -> None:
         """A hard stop asked (the session's Stop asked `now`: every input stopped): the session over (Over.STOPPED)
@@ -862,18 +876,18 @@ class Supervisor:
         telemetry.emit("event", kind=stop.event, text=str(stop))
         self._came_out(outcome_of(None), str(stop))
 
-    def _halted(self, session: HuntSession, between: Callable[[], None] | None) -> None:
+    def _halted(self, session: HuntSession, between: Callable[[], None] | None) -> bool:
         """The wait after a segment ended on the Lie Detector (the agent's HALTED: nothing here sends input), the alarm
         looked at every TICK_S on the ports' clock, `between()` after each look, the cycle's record kept from the last
         look that had it up. It ends the session: the Truth Booth in the cycle (`forms`; paged: the map to confirm,
         Over.TRUTH_BOOTH), the alarm still up `alarm_wait_s` into the wait (paged, Over.UNANSWERED), neither with a park
         wanted after it (`_no_park`: she may not be where she was), a stop asked for (Over.STOPPED), or the alarm
-        cleared with the session not resumable (`_no_resume`). Or it returns with the session to resume,
-        RESUME_SETTLE_S after the clear and, unless a test was seen in the cycle, not before its warning's lead and
-        UNSEEN_TEST_S more from its sighting (`_unseen_until`); a sighting meanwhile is waited out as one. A session it
-        ends once the alarm has cleared leaves the cycle (`_handed`: its record, when the wait began, when it cleared)
-        for the agent's loop, whose HALTED on it waits out what a resume would have before it goes on
-        (`_take_cycle`)."""
+        cleared with the session not resumable (`_no_resume`): each returns False. Or it returns True, HUNTING, with
+        the session to resume (its stack built afresh next, once `_segment` has returned: `_resume`), RESUME_SETTLE_S
+        after the clear and, unless a test was seen in the cycle, not before its warning's lead and UNSEEN_TEST_S more
+        from its sighting (`_unseen_until`); a sighting meanwhile is waited out as one. A session it ends once the alarm
+        has cleared leaves the cycle (`_handed`: its record, when the wait began, when it cleared) for the agent's loop,
+        whose HALTED on it waits out what a resume would have before it goes on (`_take_cycle`)."""
         clock, policy, say = self.ports.clock, session.policy, session.log
         began, began_wall = clock.monotonic(), clock.time()
         info, cleared = self.ports.alarm.info(), None
@@ -888,13 +902,13 @@ class Supervisor:
                 self._page_over("MapleStory: Truth Booth", "Truth Booth: the hunt is over; clear the alarm and "
                                 "confirm the map", "truth_booth", say)
                 self._no_park(say, "she may be on another map")
-                return
+                return False
             if session.stop.asked():
                 session.end(Over.STOPPED)
                 say(f"session: stopped while halted ({session.stop.by}): no resume")
                 if cleared is not None:
                     self._handed = (info, began_wall, cleared)
-                return
+                return False
             if now_info is not None:
                 if now - began >= policy.alarm_wait_s:
                     session.end(Over.UNANSWERED)
@@ -902,19 +916,21 @@ class Supervisor:
                                     f"The Lie Detector wasn't answered in {policy.alarm_wait_s / 60:g} minutes: the "
                                     "hunt is over", "lie_detector", say)
                     self._no_park(say, "she may not be where she was")
-                    return
+                    return False
             else:
                 if cleared is None:
                     cleared = now
                     say(f"session: the Lie Detector's alarm cleared {now - began:.1f} s into the wait")
                     if not session.can_resume(now):
                         self._handed = (info, began_wall, cleared)
-                        return self._no_resume(session, now)
+                        self._no_resume(session, now)
+                        return False
                 unseen = _unseen_until(info, began_wall)
                 if now - cleared >= RESUME_SETTLE_S and (unseen is None or clock.time() >= unseen):
                     if not session.can_resume(now):
                         self._handed = (info, began_wall, cleared)
-                        return self._no_resume(session, now)
+                        self._no_resume(session, now)
+                        return False
                     with self._lock:  # (HUNTING with no stop asked, at once: a stop from then on is the hunt's)
                         resumed = not session.stop.asked()
                         if resumed:
@@ -922,12 +938,39 @@ class Supervisor:
                     if not resumed:  # (a stop asked as it was to resume: it ends it here, as above)
                         continue
                     session.resumes += 1
-                    say(f"session: resumed ({session.resumes}) {now - began:.1f} s after the halt, the same hunter: "
+                    say(f"session: resumed ({session.resumes}) {now - began:.1f} s after the halt: "
                         f"{session.left_s(now) / 60:.1f} minutes left")
-                    return
+                    return True
             if between is not None:
                 between()
             clock.sleep(TICK_S)
+
+    def _resume(self, session: HuntSession) -> None:
+        """(run_session, once `_halted` has gone to HUNTING to resume and `_segment` has returned) The session's stack
+        built afresh on its perception client and eyes (HuntSession.rebuild: nothing sent, no window touched), said;
+        its hunter told (`on_build`: the features' and the agent's hooks), the one before let go of (`_let_go`: its
+        client is the new one's, so none is closed), a gc freeze that collects it (`_freeze`: nothing holds it now), the
+        new hunter stoppable. A hard or a held stop asked since (agent.session.Stop.stopping): nothing built (the
+        loop's `_stopped_before` or `_held_before` next); one asked while it builds lets it end, nothing sent, and no
+        segment runs after it. What fails in the build ends the session (Over.BUILD_FAILED) and goes on raised, the
+        stack before the session's still."""
+        if session.stop.stopping() is not None:
+            return
+        self._part = "the resume's build"
+        session.log("session: her hunter, navigator and tour built afresh on its perception client and eyes: nothing "
+                    "she perceived before the Lie Detector is kept")
+        try:
+            before = session.rebuild()[0]
+        except BaseException:
+            session.end(Over.BUILD_FAILED)
+            raise
+        if self._on_build is not None:
+            self._on_build(session.hunter)
+        self._let_go(before, session.hunter)
+        del before
+        self._part = "its gc freeze"
+        self._freeze(session)
+        session.hunter.stoppable = True
 
     def _no_resume(self, session: HuntSession, now: float) -> None:
         """The Lie Detector's alarm cleared, the session not resumable: over (Over.LIE_DETECTOR with resume off, else
@@ -1742,10 +1785,11 @@ class Supervisor:
             self._let_go(replaced, hunter)
 
     def _let_go(self, hunter, kept=None) -> None:
-        """A hunter the loop keeps no more (her idle one dropped, or replaced by a session's): its perception service
-        client closed (each hunter the agent builds has one of its own, which nothing else closes before the process
-        ends: one left open takes every state the service sends for the agent's whole life), unless `kept` (the hunter
-        in its place) reads the same one; one that won't close is said once and stops nothing."""
+        """A hunter the loop keeps no more (her idle one dropped, or replaced by a session's; a session's replaced at a
+        resume, `_resume`): its perception service client closed (each hunter the agent builds has one of its own,
+        which nothing else closes before the process ends: one left open takes every state the service sends for the
+        agent's whole life), unless `kept` (the hunter in its place) reads the same one (a resume's: built afresh on
+        it); one that won't close is said once and stops nothing."""
         feed = getattr(getattr(hunter, "senses", None), "feed", None)
         close = getattr(feed, "close", None)
         if close is None or feed is getattr(getattr(kept, "senses", None), "feed", None):
@@ -1757,7 +1801,7 @@ class Supervisor:
                                                 f"({type(e).__name__}: {e})")
 
     def _care(self, hunter) -> None:
-        """A hunter the loop builds or takes (her idle one; a session's once its stack is built, before its first
+        """A hunter the loop builds or takes (her idle one; a session's as each of its stacks is built, before its next
         segment): no Vitals of its own (Hunter.vitals: the features' one is fed every state, agent.care.VitalsTap), and
         each feature's `adopt(hunter)` (the one Vitals drained at its looks, the one PetCare its pet's:
         agent.care.share_pet)."""
@@ -2098,7 +2142,8 @@ class Supervisor:
         self._awake(True)
         error = None
         try:
-            self.run_session(session, between=self._drain, started=lambda: self._hunt_started(ticket, session))
+            self.run_session(session, between=self._drain, started=lambda: self._hunt_started(ticket, session),
+                             on_build=self._hunt_built)
         except Exception as e:
             error = e
         finally:
@@ -2122,29 +2167,35 @@ class Supervisor:
                 self._ended_held = None
 
     def _hunt_started(self, ticket: Ticket, session: HuntSession) -> None:
-        """A session's stack built: its hunter the features' (`_care`: no Vitals of its own, the one PetCare its pet's,
-        the one Vitals drained at its looks), its reply, and her looks watched for her hunt standing still
-        (`_hunt_waits`: the desktop locked, the game away; `_hunt_saw`: no more)."""
-        self._care(session.hunter)
+        """A session's stack built at its start (its hunter the features' already: `_hunt_built`): its reply."""
         policy = session.policy
         ticket.answer(Reply(True, f"hunting on map {policy.map_id} "
                                   + ("until stopped" if policy.minutes is None else f"for {policy.minutes:g} min"),
                             hunt=ticket.hunt))
-        senses = getattr(session.hunter, "senses", None)
+
+    def _hunt_built(self, hunter) -> None:
+        """(run_session's `on_build`) A session's stack built, at its start or afresh at a resume: its hunter the
+        features' (`_care`: no Vitals of its own, the one PetCare its pet's, the one Vitals drained at its looks), and
+        her looks watched for her hunt standing still (`_hunt_waits`: the desktop locked, the game away; `_hunt_saw`: no
+        more), each hook once."""
+        self._care(hunter)
+        senses = getattr(hunter, "senses", None)
         for hooks, hook in ((getattr(senses, "waits", None), self._hunt_waits),
                             (getattr(senses, "listeners", None), self._hunt_saw)):
-            if hooks is not None:
+            if hooks is not None and hook not in hooks:
                 hooks.append(hook)
 
     def _session_over(self, ticket: Ticket, session: HuntSession, error: Exception | None) -> None:
         """A session over (or raised): its hunter her idle hunter now, on its map; what waited on its end answered; then
         by how it ended: the agent's end, nothing; a hard stop, HALTED(STOPPED); the game gone, WAITING (no park); its
-        start failed, said (no page), IDLE; any other failure, `_failed`; the Truth Booth, HALTED(TRUTH_BOOTH); over in
-        its wait on the Lie Detector once its alarm had cleared, HALTED on it till what a resume would have waited is
-        over (`_take_cycle`); the Lie Detector unanswered, HALTED on it with no park wanted at its clear; else the alarm
-        first (up at the end of her last park, her retreat from it), then IDLE or WAITING. All of it is still its hunt's
-        for a held stop (`_ended_held`: none of the agent's own begins once it has come, one running stopped where she
-        is)."""
+        start failed, said (no page), IDLE; a resume's build failed (the owner's answer 5 of 2026-11-19: its stack
+        built afresh after a Lie Detector), said and paged critical unless a stop was asked ("the hunt didn't
+        resume"), then as after a failed start (no park of the agent's own: one her retreat left wanted is the
+        guard's); any other failure, `_failed`; the Truth Booth, HALTED(TRUTH_BOOTH); over in its wait on the Lie
+        Detector once its alarm had cleared, HALTED on it till what a resume would have waited is over (`_take_cycle`);
+        the Lie Detector unanswered, HALTED on it with no park wanted at its clear; else the alarm first (up at the end
+        of her last park, her retreat from it), then IDLE or WAITING. All of it is still its hunt's for a held stop
+        (`_ended_held`: none of the agent's own begins once it has come, one running stopped where she is)."""
         over = session.over
         handed, self._handed = self._handed, None
         if not ticket.answered:
@@ -2162,6 +2213,12 @@ class Supervisor:
         if error is not None:
             if over is Over.GAME_GONE:
                 self.log("agent: the game window gone for a minute: the hunt is over, no park")
+                return self._settle()
+            if over is Over.BUILD_FAILED and session.segments:  # (a resume's build: paged, she isn't moved by it)
+                self.log(f"agent: the hunt didn't resume after the Lie Detector ({type(error).__name__}: {error})")
+                if not session.stop.asked():
+                    self._page("MapleStory: the hunt didn't resume", "the hunt didn't resume after the Lie Detector: "
+                               f"{type(error).__name__}: {error}", True, "hunt_stop")
                 return self._settle()
             if over is Over.BUILD_FAILED:
                 self.log(f"agent: the hunt didn't start ({type(error).__name__}: {error})")

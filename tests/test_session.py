@@ -1,15 +1,17 @@
 """A hunt session (gamelab.agent.session.HuntSession) and the Supervisor's driver of it (Supervisor.run_session): its
-stack built once and carried across a resume after an answered Lie Detector (decision 2), each segment's Grind
-re-pointing what it sets on the shared hunter and navigator, each segment's end typed from what escaped it (no log
-grepped) and through the one end handler (its time up's park too), its stop in memory (and a hard stop: no park, her
-retreat or park cancelled), each segment's own telemetry, one gc freeze after its start; the wait on the Lie Detector's
+stack built at its start and afresh at a resume after an answered Lie Detector (decision 2; the owner's answer 5 of
+2026-11-19), on the client and eyes before, nothing of the stack before carried into the resumed segment, its client's
+backlog dropped, its damage book closed and the stack before collected; each segment's Grind re-pointing what it sets
+on its hunter and navigator, each segment's end typed from what escaped it (no log grepped) and through the one end
+handler (its time up's park too), its stop in memory (and a hard stop: no park, her retreat or park cancelled), each
+segment's own telemetry, a gc freeze after its start and after each resume's build; the wait on the Lie Detector's
 alarm (its clear, its settle, a test never seen, the Truth Booth, ten minutes unanswered, a stop), the alarm over a
 failure, no resume after a safety stop (decision 4) nor without the time for a segment, no park wanted after the Truth
 Booth, the alarm unanswered or the game gone, the game window gone for a minute ending it (on the real Senses), one
-reason for its end whatever escapes it, and what she knew aging out across the wait (slow, on the simulator). Fakes for
-the ports, the clock and the segments' Grind; the simulator where it's the real stack that's carried
-(sim.scenarios.Sim.session; the golden traces loop_tree_lie_detector_resume, loop_tree_safety_stop_session and
-loop_tree_lie_detector_age_out)."""
+reason for its end whatever escapes it, and nothing she perceived before the wait kept after it (slow, on the
+simulator). Fakes for the ports, the clock and the segments' Grind; the simulator where it's the real stack that's
+built afresh (sim.scenarios.Sim.session; the golden traces loop_tree_lie_detector_resume, loop_tree_safety_stop_session
+and loop_tree_lie_detector_age_out)."""
 
 import dataclasses
 import functools
@@ -24,7 +26,7 @@ from gamelab.agent.session import (GAME_GONE_S, Failed, GameGone, GameWatch, Hun
 from gamelab.agent.supervisor import RESUME_SETTLE_S, TICK_S, UNSEEN_TEST_S, Supervisor, WantedPark
 from gamelab.behavior import retreat
 from gamelab.behavior.darts import OutOfDarts, OutOfMp
-from gamelab.behavior.grind import Grind as REAL_GRIND  # (the real one, before any test fakes it: _carried's)
+from gamelab.behavior.grind import Grind as REAL_GRIND  # (the real one, before any test fakes it: _resumed's)
 from gamelab.behavior.retreat import Place, Retreat
 from gamelab.behavior.safety import SafetyStop, StopAsked
 from gamelab.control import alarm, client
@@ -32,7 +34,7 @@ from gamelab.control import alarm, client
 EPOCH = 1_700_000_000.0  # the fake clock's wall time at its monotonic 0
 NOTICE = {"age": 0.2, "retreat_s": 9.0, "seen_first": "mini-game notice", "closed": False}  # a refusal's payload
 WENT = Retreat(0.0, Place(27, None, "a safe platform", 3.0), "arrived", 4.0, (27, 80.0))
-REAL_AWAY = retreat.away  # (her real retreat, before any test fakes it: _carried's)
+REAL_AWAY = retreat.away  # (her real retreat, before any test fakes it: _resumed's)
 
 
 class Clock:
@@ -170,74 +172,89 @@ def test_a_policys_attack_is_choice_unless_it_names_one_as_her_hunts_today():
     assert HuntPolicy(10002073, attack="regular").attack == "regular"
 
 
-def test_the_hunter_nav_and_tour_are_built_once(monkeypatch, went):
-    """A session's stack is built at its start, once: the segment after an answered Lie Detector has the same hunter,
-    navigator and tour; a second start is refused; the hunter's stop is the session's."""
+def test_the_stack_is_built_at_its_start_and_afresh_at_each_resume(monkeypatch, went):
+    """A session's stack is built at its start and afresh at a resume after an answered Lie Detector (the owner's
+    answer 5 of 2026-11-19): by `again(policy, the hunter before)` where it's given (the agent's, the simulator's), else
+    by `build` again; the resumed segment hunts with the new hunter, navigator and tour, its hunter's stop the
+    session's and stoppable; a second start is refused."""
     clock, built = Clock(), []
     _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"])
     session = _session(clock, built=built)
-    ports = Ports(clock, _cycle(1030.0, 1060.0))
-    assert Supervisor(ports).run_session(session) is Over.TIME_UP
-    assert len(built) == 1 and (session.hunter, session.nav, session.tour) == built[0]
-    assert len(session.segments) == 2 and session.resumes == 1
+    assert Supervisor(Ports(clock, _cycle(1030.0, 1060.0))).run_session(session) is Over.TIME_UP
+    assert len(built) == 2 and (session.hunter, session.nav, session.tour) == built[1]
+    assert session.hunter is not built[0][0] and len(session.segments) == 2 and session.resumes == 1
     assert session.hunter.stop_asked == session.stop.asked and session.hunter.stoppable
     with pytest.raises(RuntimeError):
         session.start()
 
+    clock, built, asked = Clock(), [], []
+    made = _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"])
 
-def test_the_patrol_belief_memory_drops_and_ledger_carry_into_the_next_segment(monkeypatch, went):
-    """Across a resume the next segment's Grind is given the patrol (its loop and belief) the one before made, on the
-    same tour, whose hunter holds the same memory, drops and ledger as it ran (the fakes'; the simulator's real ones:
-    the test after this one)."""
+    def again(policy, before):
+        asked.append((policy, before))
+        h = SimpleNamespace(log=lambda line: None, clock=clock, memory=object(), drops=object(), ledger=object(),
+                            ocr_warm=None, senses=_senses())
+        return h, SimpleNamespace(), SimpleNamespace(h=h)
+    session = _session(clock, built=built, again=again)
+    assert Supervisor(Ports(clock, _cycle(1030.0, 1060.0))).run_session(session) is Over.TIME_UP
+    assert len(built) == 1 and asked == [(session.policy, built[0][0])]
+    assert made[1].tour is session.tour and session.hunter is not built[0][0] and session.hunter.stoppable
+
+
+def test_nothing_of_the_stack_before_carries_into_the_resumed_segment(monkeypatch, went):
+    """Across a resume the next segment's Grind is given no patrol (it makes its own) and the tour built afresh, whose
+    hunter holds a memory, drops and ledger of its own as it runs, none of the first segment's (the fakes'; the
+    simulator's real ones: the test after this one)."""
     clock = Clock()
     made = _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"])
     session = _session(clock)
     Supervisor(Ports(clock, _cycle(1030.0, 1060.0))).run_session(session)
     first, second = made
-    assert second.patrol is first.patrol and session.patrol is first.patrol and second.tour is first.tour
-    assert second.tour.h is first.tour.h is session.hunter
-    assert all(first.held[name] is not None and second.held[name] is first.held[name]
-               for name in ("memory", "drops", "ledger")), (first.held, second.held)
+    assert second.patrol is not first.patrol and session.patrol is second.patrol and second.tour is not first.tour
+    assert second.tour.h is session.hunter and session.hunter is not first.tour.h
+    assert all(second.held[name] is not first.held[name] for name in ("memory", "drops", "ledger"))
 
 
-def test_on_the_simulator_the_patrol_belief_memory_drops_and_ledger_carry_into_the_next_segment():
-    """On the simulator's stack (_carried: the real Grind, retreat and park), the resumed segment's Grind has the
-    patrol and its belief, the hunter, navigator and tour the first's had, and at its first pass her hunter holds the
-    memory, drops and ledger it held at the first's first pass, the same objects."""
-    out = _carried()
+def test_on_the_simulator_the_resumed_segment_has_a_stack_of_its_own_on_the_same_feed_and_eyes():
+    """On the simulator's stack (_resumed: the real Grind, retreat and park), the resumed segment's Grind has a patrol
+    and belief, a hunter, navigator and tour of its own, and at its first pass her hunter holds a memory, drops and
+    ledger of its own, none the first's; it looks through the same feed and eyes, and her stats' run is the first's
+    (HerStats's `run`)."""
+    out = _resumed()
     assert out["resumes"] == 1
-    assert out["patrol"] and out["belief"] and out["hunter"] and out["nav"] and out["tour"]
-    assert out["memory"] and out["drops"] and out["ledger"]
+    assert all(out["afresh"].values()), out["afresh"]
+    assert out["same feed"] and out["same eyes"] and out["same run"], out
 
 
 def test_a_resumed_segment_rebinds_every_hook_grind_set():
-    """On the simulator's stack: each segment's Grind points what it sets on the shared hunter and navigator at itself
-    (or at its target-first planner) as its hunt runs: grind.Grind's making, the attack lock's watch and the escort's
+    """On the simulator's stack: each segment's Grind points what it sets on its hunter and navigator at itself (or at
+    its target-first planner) as its hunt runs: grind.Grind's making, the attack lock's watch and the escort's
     set-aside; Hunt.run, the looter's yield and the monsters a look missed, her attacks' unseen. The resumed segment's
-    are the resumed Grind's, never the segment's before; and once the session is over, what Hunt.run and Grind.run put
-    back is as it was before it."""
-    out = _carried()
+    are the resumed Grind's, on its own hunter; and once the session is over, what Hunt.run and Grind.run put back on
+    each hunter is as it was before that hunter's first Grind."""
+    out = _resumed()
     assert len(out["bound"]) == 2
     for i, owners in enumerate(out["bound"]):
         assert owners and all(owner == i for owner in owners.values()), (i, owners)
-    assert out["restored"]
+    assert out["restored"] == [True, True]
 
 
 @functools.lru_cache(maxsize=1)
-def _carried() -> dict:
+def _resumed() -> dict:
     """A session on the simulator (Tree Dungeon, loop_tree_lie_detector_resume's world), the Lie Detector seen 15 s
     in and answered at once: at each segment's Grind's first pass, which segment's Grind (0, 1), itself or its
-    target-first planner, each hook of the shared hunter and navigator that's a callable is bound to (the landing asks
-    are a flag), and the memory, drops and ledger her hunter holds then; whether the second segment's Grind has the
-    same patrol, belief, hunter, navigator and tour as the first's, and its first pass the same memory, drops and
-    ledger as the first's first pass; whether, after the session, the hooks Hunt.run and Grind.run put back are as
-    before it. Its tests take no fixture that fakes what it runs (her retreat: `went`; the Grind: `_runners`), so
-    whichever runs it first, it runs the same (a worker that runs both runs it once)."""
+    target-first planner, each hook of its hunter and navigator that's a callable is bound to (the landing asks are a
+    flag), and the memory, drops and ledger her hunter holds then; whether the second segment's Grind has another
+    patrol, belief, hunter, navigator and tour than the first's, its first pass another memory, drops and ledger, the
+    same feed and eyes and her stats' run the first's; whether, after the session, the hooks Hunt.run and Grind.run
+    put back on each hunter are as they were before its first Grind. Its tests take no fixture that fakes what it runs
+    (her retreat: `went`; the Grind: `_runners`), so whichever runs it first, it runs the same (a worker that runs both
+    runs it once)."""
     from gamelab.behavior import grind
     from gamelab.sim import scenarios
     if not scenarios.available(scenarios.TREE):
         pytest.skip("needs Tree Dungeon's game data (gamedata/data)")
-    assert retreat.away is REAL_AWAY and grind.Grind is REAL_GRIND, "_carried runs on the real retreat and Grind"
+    assert retreat.away is REAL_AWAY and grind.Grind is REAL_GRIND, "_resumed runs on the real retreat and Grind"
     base = scenarios.SCENARIOS["loop_tree_lie_detector_resume"]
 
     def owner(fn, made):
@@ -249,13 +266,13 @@ def _carried() -> dict:
         return None
 
     def fn(sim):
-        made, bound, held, before = [], [], [], {}
+        made, bound, held, befores = [], [], [], []
 
         class Seen(REAL_GRIND):
             def __init__(self, *a, **k):
-                if not made:
-                    h = a[0].h
-                    before.update(unseen=h.looter.unseen, yields=h.looter.yield_to, lock=h.actions.lock_watch)
+                h = a[0].h
+                befores.append({"h": h, "unseen": h.looter.unseen, "yields": h.looter.yield_to,
+                                "lock": h.actions.lock_watch})
                 super().__init__(*a, **k)
                 made.append(self)
 
@@ -277,13 +294,15 @@ def _carried() -> dict:
             _, over, _ = scenarios._run_session(sim, session)
         finally:
             grind.Grind = grind_was
-        h, (a, b) = session.hunter, made
-        same = {name: len(held) == 2 and held[1][name] is held[0][name] for name in ("memory", "drops", "ledger")}
-        return {"bound": bound, "resumes": session.resumes, "over": over.value,
-                "patrol": b.patrol is a.patrol, "belief": b.patrol.belief is a.patrol.belief, "hunter": b.h is a.h,
-                "nav": b.nav is a.nav, "tour": b.tour is a.tour, **same,
-                "restored": (h.looter.unseen, h.looter.yield_to) == (before["unseen"], before["yields"])
-                and h.actions.lock_watch is before["lock"]}
+        a, b = made
+        afresh = {name: len(held) == 2 and held[1][name] is not held[0][name] for name in ("memory", "drops", "ledger")}
+        afresh.update(patrol=b.patrol is not a.patrol, belief=b.patrol.belief is not a.patrol.belief,
+                      hunter=b.h is not a.h, nav=b.nav is not a.nav, tour=b.tour is not a.tour)
+        return {"bound": bound, "resumes": session.resumes, "over": over.value, "afresh": afresh,
+                "same feed": b.h.senses.feed is a.h.senses.feed, "same eyes": b.h.senses.eyes is a.h.senses.eyes,
+                "same run": b.h.stats.run_start == a.h.stats.run_start,
+                "restored": [(x["h"].looter.unseen, x["h"].looter.yield_to) == (x["unseen"], x["yields"])
+                             and x["h"].actions.lock_watch is x["lock"] for x in befores]}
     return scenarios.run_scenario(dataclasses.replace(base, fn=fn, limit=300.0, expects=()))["result"]
 
 
@@ -383,9 +402,10 @@ def test_each_segment_records_its_own_tour_telemetry(monkeypatch, went):
     assert "hunt done: report" in str(session.report())
 
 
-def test_a_session_freezes_once_after_its_start(monkeypatch, went):
-    """The session's own gc freeze (gcstats.freeze), once, after its stack is built (its OCR's load waited for first,
-    3 s at most) and before its first segment, never at a resume; none with `freeze` off (the simulator's)."""
+def test_a_session_freezes_after_its_start_and_after_each_resumes_build(monkeypatch, went):
+    """The session's own gc freeze (gcstats.freeze) after its stack is built (its OCR's load waited for first, 3 s at
+    most) and before its first segment, and again after a resume's build and before its segment; none with `freeze`
+    off (the simulator's)."""
     clock, seen = Clock(), []
     monkeypatch.setattr("gamelab.gcstats.freeze", lambda: seen.append("freeze") or (123456, 0.05))
     _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"], seen)
@@ -397,14 +417,169 @@ def test_a_session_freezes_once_after_its_start(monkeypatch, went):
         return h, SimpleNamespace(), SimpleNamespace(h=h)
     session = HuntSession(HuntPolicy(10002073, 10.0), build, clock=clock, log=seen.append)
     Supervisor(Ports(clock, _cycle(1030.0, 1060.0))).run_session(session)
-    assert seen.count("freeze") == 1
-    assert seen.index("build") < seen.index(("ocr joined", 3.0)) < seen.index("freeze") < seen.index("grind")
-    assert "session: 123,456 objects frozen for the garbage collector in 50 ms" in seen
+    assert seen.count("freeze") == 2 and seen.count("build") == 2
+    second = len(seen) - 1 - seen[::-1].index("build")
+    first, rest = seen[:second], seen[second:]
+    for part in (first, rest):
+        assert part.index("build") < part.index(("ocr joined", 3.0)) < part.index("freeze") < part.index("grind")
+    assert seen.count("session: 123,456 objects frozen for the garbage collector in 50 ms") == 2
     seen.clear()
     _runners(monkeypatch, ["report"], seen)
     Supervisor(Ports(clock)).run_session(HuntSession(HuntPolicy(10002073, 10.0), build, clock=clock,
                                                      log=seen.append, freeze=False))
     assert "freeze" not in seen and ("ocr joined", 3.0) not in seen
+
+
+def test_a_resume_drops_the_clients_backlog_closes_her_book_and_lets_the_stack_before_be_collected(monkeypatch,
+                                                                                                    went):
+    """At a resume (HuntSession.rebuild, run once the segment that ended on the Lie Detector has returned): the hunter
+    before's damage book closed and the events its perception client holds that nothing drained dropped, both before
+    the new stack is built (by `again`, given the hunter before); the new drop store takes no strip searched before
+    then (DropStore.strips_since: the clock at the resume); the segment's end kept without its frames; the GameWatch on
+    the new hunter's looks; its build said after the resume's line; the client, the new hunter's too, not closed; and
+    the gc freeze after it finds the stack before collected (the hunter in a reference cycle, as every real one is:
+    nothing holds it by then)."""
+    import gc
+    import weakref
+    from gamelab.behavior import grind
+    from gamelab.behavior.ledger import DropStore
+    clock, order, said = Clock(), [], []
+    ends = [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"]
+
+    class Runner:  # (the segments' Grind, keeping nothing of the stack it ran on)
+        def __init__(self, tour, log=print, rng=None, patrol=None):
+            self.tour, self.patrol = tour, SimpleNamespace(belief=object())
+
+        def run(self, minutes):
+            end = ends.pop(0)
+            clock.sleep(getattr(end, "run_s", 30.0))
+            if isinstance(end, BaseException):
+                raise end
+            return end
+    monkeypatch.setattr(grind, "Grind", Runner)
+
+    class Feed:
+        events = ["an event of the wait"]
+
+        def drain_events(self, upto=None):
+            order.append(("drained", len(self.events), upto))
+            self.events = []
+            return []
+
+        def close(self):
+            order.append("closed")
+    feed = Feed()
+
+    class Hunter(SimpleNamespace):  # (one a weakref takes)
+        pass
+
+    def hunter():
+        h = Hunter(log=said.append, clock=clock, memory=object(), ledger=object(), ocr_warm=None, drops=DropStore(),
+                   senses=SimpleNamespace(waits=[], listeners=[], checks=[], glance_checks=[], feed=feed),
+                   attacks=SimpleNamespace(book=SimpleNamespace(close=lambda: order.append("book closed"))))
+        h.me = h  # (a reference cycle, as a real Hunter's hooks make)
+        return h
+    stacks = [hunter()]
+    alive = weakref.ref(stacks[0])
+
+    def build(policy):
+        h = stacks.pop()
+        return h, SimpleNamespace(), SimpleNamespace(h=h)
+
+    def again(policy, before):
+        order.append(("again", before is alive()))
+        h = hunter()
+        return h, SimpleNamespace(), SimpleNamespace(h=h)
+
+    def freeze():
+        gc.collect()
+        order.append(("freeze", alive() is None))
+        return 1, 0.0
+    monkeypatch.setattr("gamelab.gcstats.freeze", freeze)
+    session = HuntSession(HuntPolicy(10002073, 10.0), build, clock=clock, log=said.append, again=again)
+    assert Supervisor(Ports(clock, _cycle(1030.0, 1060.0))).run_session(session) is Over.TIME_UP
+    assert order == [("freeze", False), "book closed", ("drained", 1, None), ("again", True), ("freeze", True)]
+    assert session.hunter.drops.strips_since == session.segments[1].started
+    assert session.segments[0].end.raised.__traceback__ is None
+    assert session.game.passed in session.hunter.senses.listeners
+    resumed = next(i for i, line in enumerate(said) if line.startswith("session: resumed (1)"))
+    assert said[resumed + 1].startswith("session: her hunter, navigator and tour built afresh on its perception client")
+
+
+def test_a_resume_whose_build_fails_and_the_stops_asked_while_it_builds(monkeypatch, went):
+    """A resume's build that raises ends the session (Over.BUILD_FAILED) and goes on raised, said with its part, the
+    stack before still the session's and nothing of it let go. A hard stop asked while it builds (the build sends
+    nothing) runs no segment after it (Over.STOPPED, said, no park wanted); asked as the resume begins, nothing is
+    built. A held stop (`tour --loop`'s end: agent.session.Stop.stopping) is the same, a park wanted after it, the
+    guard's (`_held_before`). A `ctl stop` asked while it builds is the resumed segment's to end at its first look (its
+    hunter stoppable, the session's stop its own) and she parks."""
+    from gamelab.agent.states import State
+    clock = Clock()
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "never"])
+
+    def broken(policy, before):
+        raise RuntimeError("her hunter not built")
+    session = _session(clock, again=broken)
+    with pytest.raises(RuntimeError, match="her hunter not built"):
+        Supervisor(Ports(clock, _cycle(1030.0, 1060.0))).run_session(session)
+    assert session.over is Over.BUILD_FAILED and len(session.segments) == 1 and session.hunter.stoppable
+    assert "session: an error in the resume's build (RuntimeError: her hunter not built)" in session.said
+
+    def fake(policy, before):
+        h = SimpleNamespace(log=lambda line: None, clock=clock, memory=object(), drops=object(), ledger=object(),
+                            ocr_warm=None, senses=_senses())
+        return h, SimpleNamespace(), SimpleNamespace(h=h)
+
+    clock, went[:] = Clock(), []
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "never"])
+    session = _session(clock, again=lambda policy, before: session.stop.ask("ctl stop --now", now=True)
+                       or fake(policy, before))
+    sup = Supervisor(Ports(clock, _cycle(1030.0, 1060.0)))
+    assert sup.run_session(session) is Over.STOPPED and len(session.segments) == 1 and sup.wanted_park is None
+    assert "session: stopped now (ctl stop --now) before its next segment: no park, no resume" in session.said
+    assert went == [("LIE DETECTOR", "lie_detector", 9.0)]
+
+    # ... and asked as the resume begins (HUNTING again, from the control pipe's thread): nothing built.
+    real = Supervisor._to
+    for now in (True, False):  # (the hard stop; the held stop, `tour --loop`'s end: no park of the agent's own)
+        clock, went[:], built = Clock(), [], []
+        _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "never"])
+        session = _session(clock, built=built)
+
+        def to(self, state, *a, now=now, **k):
+            real(self, state, *a, **k)
+            if state is State.HUNTING and session.lie_detectors and not session.stop.asked():
+                session.stop.ask("ctl stop --now" if now else "`tour --loop`'s end", now=now, park=now)
+        monkeypatch.setattr(Supervisor, "_to", to)
+        sup = Supervisor(Ports(clock, _cycle(1030.0, 1060.0)))
+        assert sup.run_session(session) is Over.STOPPED
+        assert len(built) == 1 and len(session.segments) == 1 and went == [("LIE DETECTOR", "lie_detector", 9.0)]
+        if now:
+            assert sup.wanted_park is None
+        else:  # (`_held_before`: a park wanted, the guard's)
+            assert sup.wanted_park is not None and sup.wanted_park.by == str(StopAsked(held=True))
+            assert any(line.endswith("(before its next segment)") for line in session.said), session.said
+        monkeypatch.setattr(Supervisor, "_to", real)
+
+    # ... a held stop asked while it builds: built, but no segment runs after it, a park wanted (the guard's).
+    clock, went[:], built = Clock(), [], []
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "never"])
+    session = _session(clock, built=built, again=lambda policy, before: session.stop.ask("`tour --loop`'s end",
+                                                                                        park=False)
+                       or fake(policy, before))
+    sup = Supervisor(Ports(clock, _cycle(1030.0, 1060.0)))
+    assert sup.run_session(session) is Over.STOPPED and len(session.segments) == 1
+    assert session.hunter is not built[0][0] and sup.wanted_park.by == str(StopAsked(held=True))
+    assert went == [("LIE DETECTOR", "lie_detector", 9.0)]
+
+    clock, went[:] = Clock(), []
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0),
+                           lambda: _ran(StopAsked(), 1.0) if session.hunter.stoppable and session.hunter.stop_asked()
+                           else "report"])
+    session = _session(clock, again=lambda policy, before: session.stop.ask("ctl stop") or fake(policy, before))
+    assert Supervisor(Ports(clock, _cycle(1030.0, 1060.0))).run_session(session) is Over.STOPPED
+    assert len(session.segments) == 2 and isinstance(session.segments[1].end, Stopped)
+    assert went == [("LIE DETECTOR", "lie_detector", 9.0), ("STOP ASKED", "park", retreat.PARK_S)]
 
 
 def test_an_answered_lie_detector_resumes_the_same_session_after_its_settle(monkeypatch, went):
@@ -1038,16 +1213,14 @@ def test_on_the_simulator_a_held_stop_in_a_key_checks_retreat_sends_nothing_afte
 
 @pytest.mark.slow
 @pytest.mark.parametrize("halt", [60.0, 300.0, 590.0])
-def test_memory_and_piles_age_out_across_a_lie_detector_wait(halt):
+def test_nothing_she_perceived_before_a_lie_detector_wait_is_kept_after_its_resume(halt):
     """loop_tree_lie_detector_age_out's world and checks (sim.scenarios.lie_detector_age_out) with the Lie Detector's
     alarm up 60, 300 and 590 s (the sighting to its clear: its board answered halt - 20 s after it showed; the 600 s
-    wait's end, HuntPolicy.alarm_wait_s, just past the last), 120 s of the hunt after the resume. Her memory: nothing
-    remembered across the wait counts as there at her first look past it (Memory.alive at SURE, by its age; what her
-    first search's sightings are matched to is in the trace, not checked: Memory.update matches before it ages). Her
-    piles of before the sighting: past their life (EXPIRE_S + EXPIRE_PASS_S, 240 s), none tried that the world no
-    longer has, nor counted gone by a try; with a 60 s wait hers are still mostly there (survival about 0.96) and may
-    rightly be tried. No kill credited from a gain before the clear."""
-    from gamelab.behavior.ledger import EXPIRE_PASS_S, EXPIRE_S
+    wait's end, HuntPolicy.alarm_wait_s, just past the last), 120 s of the hunt after the resume, its stack built
+    afresh (the owner's answer 5 of 2026-11-19), however short the wait: nothing her memory has at her first search
+    first seen before the rebuild, no feed event from before it drained at her first look, no pile tried that was
+    known before it (DropStore.strips_since: none from a strip searched before it), no kill credited from a gain
+    before it."""
     from gamelab.sim import scenarios
     if not scenarios.available(scenarios.TREE):
         pytest.skip("needs Tree Dungeon's game data (gamedata/data)")
@@ -1057,6 +1230,4 @@ def test_memory_and_piles_age_out_across_a_lie_detector_wait(halt):
     r = trace["result"]
     assert r["resumes"] == 1 and r["cycle"]["clear"] - r["cycle"]["seen"] == halt, r["segments"]
     unmet = scenarios.unmet(trace, sc)
-    if halt < EXPIRE_S + EXPIRE_PASS_S:  # (her piles of before it may rightly be tried, the world's or not)
-        unmet = [u for u in unmet if "pile" not in u]
     assert not unmet, (unmet, r)

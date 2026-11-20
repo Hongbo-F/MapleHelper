@@ -1267,10 +1267,12 @@ def test_the_game_minimized_while_hunting_keeps_the_segment_and_gone_for_a_minut
     assert not [s for s in world.sent if s[0] >= 1030.0]
 
 
-def test_an_answered_lie_detector_resumes_the_same_session_after_two_seconds(monkeypatch, states):
+def test_an_answered_lie_detector_resumes_the_session_with_its_stack_built_afresh_after_two_seconds(monkeypatch,
+                                                                                                    states):
     """Decision 2 in the agent: a hunt halted on the Lie Detector (her retreat, then HALTED on it inside the session)
-    resumes RESUME_SETTLE_S after the alarm clears, its test seen in the cycle, with the same stack (built once), until
-    its time up; nothing ticks between hunts meanwhile."""
+    resumes RESUME_SETTLE_S after the alarm clears, its test seen in the cycle, with its stack built afresh (the owner's
+    answer 5: a second build), until its time up; nothing ticks between hunts meanwhile; the hunter built afresh is her
+    idle hunter after it."""
     _grinds(monkeypatch, world := World())
     went = _moves(monkeypatch, world)
     feature = Feature(world)
@@ -1283,7 +1285,7 @@ def test_an_answered_lie_detector_resumes_the_same_session_after_two_seconds(mon
                             "parking", "idle"]
     resumed = [at for at, s in states if s == "hunting"][1]
     assert 1060.0 + RESUME_SETTLE_S <= resumed <= 1060.0 + RESUME_SETTLE_S + TICK_S
-    assert sup.built == [("idle", MAP), ("session", MAP)]
+    assert sup.built == [("idle", MAP), ("session", MAP), ("session", MAP)] and sup.hunter is session.hunter
     assert [w[1:3] for w in went] == [("LIE DETECTOR", "lie_detector"), ("PARK", "park")]
     hunted = (states[2][0], states[-1][0])
     assert not [tick for tick in feature.ticks if hunted[0] <= tick[0] < hunted[1]]
@@ -3361,3 +3363,33 @@ def test_guard_and_status_answer_at_once_and_post_waits_for_a_reply(monkeypatch)
     assert reply.status["state"] == "waiting" and reply.status["guard_mode"] == "off" and reply.status["map"] == MAP
     reply = sup.post(Park(), timeout=0.01)
     assert reply == Reply(False, "no answer in 0.01 s (waiting): it stands")
+
+
+def test_a_resume_that_cannot_build_its_stack_ends_the_hunt_paged_and_moves_her_nowhere(monkeypatch, states):
+    """A resume whose stack can't be built (HuntSession.rebuild raising: her touches' file not read, say) ends the hunt,
+    Over.BUILD_FAILED (`ctl hunt --wait`'s exit 1), paged once, critical ("the hunt didn't resume", alert hunt_stop),
+    with nothing sent after the clear and no park of the agent's own: she stays where her retreat left her (the park
+    it left wanted is the guard's, by its rules), the agent IDLE, the hunter before her idle hunter."""
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    made = sup.session_for
+
+    def session_for(policy):
+        session = made(policy)
+
+        def broken(policy, before):
+            raise OSError("her touches' file not read")
+        session.again = broken
+        return session
+    sup.session_for = session_for
+    world.lie_detector(1031.0, 1060.0)
+    _run(sup, world, 1120.0, [(1001.0, Hunt(HuntPolicy(0, 3.0)))])
+    session = sup.sessions[0]
+    assert session.over is Over.BUILD_FAILED and sup.last_hunt["exit"] == 1 and len(session.segments) == 1
+    assert [p[1:] for p in world.pages] == [("MapleStory: the hunt didn't resume", "the hunt didn't resume after the "
+                                             "Lie Detector: OSError: her touches' file not read", True, "hunt_stop")]
+    assert "agent: the hunt didn't resume after the Lie Detector (OSError: her touches' file not read)" in sup.said
+    assert [w[1:3] for w in went] == [("LIE DETECTOR", "lie_detector")]
+    assert not [s for s in world.sent if s[0] >= 1060.0]
+    assert _seq(states)[-1] == "idle" and sup.hunter is session.hunter

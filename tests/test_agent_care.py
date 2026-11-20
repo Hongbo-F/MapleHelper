@@ -1969,3 +1969,36 @@ def test_the_pets_wait_given_the_fixer_keeps_its_last_try_and_the_hours_there(wa
     assert w.wait()
     w.now[0] += window_size.STEADY_S
     assert w.wait() and len(w.tries) == 1 and w.said[-1] == "pet: no Alt+Enter: Alt+Enter was tried 4 times in the last hour"
+
+
+def test_at_a_resume_the_features_take_the_hunter_built_afresh_and_its_client_stays_open(monkeypatch, desk, states):
+    """A session's stack built afresh at a resume after a Lie Detector (on the same perception client as live:
+    agent.build.hunter_again) is the features' as its start's was (Supervisor._hunt_built): the one PetCare its pet's,
+    its keys and eyes the new hunter's, no Vitals of its own, the VitalsTap draining at its looks on the client it had
+    (not attached again); the client isn't closed (the hunter built afresh reads it), and the hunter built afresh is
+    her idle hunter after the session."""
+    world = desk.world = World()
+    _grinds(monkeypatch, world)
+    _trips(monkeypatch, world)
+
+    class Client(Feed):
+        closed = 0
+
+        def close(self):
+            self.closed += 1
+    feed = Client(world)
+    sup = _agent(world, feed)
+    world.lie_detector(1031.0, 1060.0)
+    seen = {}
+
+    def hunting():  # (in the resumed segment, 38 s past its build)
+        h = sup.sessions[0].hunter
+        seen.update(hunter=h, pet=sup.pet.hunter is h and h.pet is sup.pet.care and sup.pet.care.actions is h.actions,
+                    vitals=h.vitals, looks=[sup.tap._look in h.senses.listeners, sup._hunt_saw in h.senses.listeners,
+                                            sup._hunt_waits in h.senses.waits])
+    world.at(1100.0, hunting)
+    _run(sup, world, 1250.0, [(1001.0, Hunt(HuntPolicy(0, 3.0)))])
+    idle, first, second = sup.hunters
+    assert sup.sessions[0].resumes == 1 and seen["hunter"] is second and seen["pet"] and seen["vitals"] is None
+    assert seen["looks"] == [True, True, True] and first.vitals is None
+    assert sup.tap.client is feed and feed.on_state is not None and feed.closed == 0 and sup.hunter is second

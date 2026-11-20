@@ -581,3 +581,20 @@ def test_an_expected_pile_is_worth_its_kinds_drops():
     assert horny.value == pytest.approx(23.5, abs=0.1) and green.value == pytest.approx(14.1, abs=0.1)
     assert pig.value == 33.4 and horny.kind == "horny-mushroom"
     assert expected_worth("horny-mushroom", tree_worth) == horny.value
+
+
+def test_a_drop_store_takes_no_strip_searched_before_its_floor():
+    """A drop store built afresh at a hunt session's resume (DropStore.strips_since, set by HuntSession.rebuild) takes
+    no strip of drops perception searched before it, whatever it held (a pile from it would be from before the Lie
+    Detector); a strip searched then or after is taken as ever."""
+    from gamelab.localization.worldstate import DropStrip
+    mesos = (Loot(Item("mesos", 0, 0, 13, 13, 0.9), 505.0, 300.0, 3),)
+    store = DropStore(strips_since=100.0)
+    s = _look(101.0)
+    s.strips = [DropStrip(3, 400.0, 600.0, 99.9, False, mesos)]
+    store.on_look(s)
+    assert store.piles == []
+    s = _look(102.0)
+    s.strips = [DropStrip(3, 400.0, 600.0, 100.0, False, mesos)]
+    store.on_look(s)
+    assert [(p.since, p.hers) for p in store.piles] == [(100.0, False)]
