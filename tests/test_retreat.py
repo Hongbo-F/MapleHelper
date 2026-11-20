@@ -1127,6 +1127,56 @@ def test_alarm_ends_a_park_or_a_stops_retreat_at_her_next_look_glance_or_plan_on
             assert out.outcome == "arrived", (terms.label, out)
 
 
+@pytest.mark.parametrize("ends", ["the alarm", "her hunt's stop"])
+@pytest.mark.parametrize("first", ["plan", "a chain or watched move"])
+def test_a_retreat_the_hunt_makes_for_itself_ends_before_her_next_plan_with_no_look_or_glance_between(monkeypatch,
+                                                                                                      first, ends):
+    """away_till_alarm (a key check's retreat: behavior.keycheck._retreat) is asked before each plan her retreat's
+    actions hand the player, once her attack lock is waited out (before_play: Actions.play's, and Actions.hold_back's,
+    after which a navigator's chain, Navigator.follow, and a watched move, Mover._watched, hand theirs over), not only
+    at her looks and glances: the Lie Detector's alarm come up with no look or glance before her next plan (her lock's
+    wait after a throw is up to 0.9 s) ends it there, the plan not handed over, "stopped: the Lie Detector alarm is up"
+    (the review of S1S-ld: no test failed without it); so does her hunt's stop that has nothing more of the agent's own
+    sent (Hunter.stopping: a held or a hard stop), "cancelled" (the review of S1T-agent). Her last look goes through
+    and says where she is. Her looks, her navigator and its go faked as the cancel's test has them."""
+    sent, said, up = [], [], {}
+    monkeypatch.setattr(client, "send", lambda events, **kw: sent.append(kw.get("name")))
+    monkeypatch.setattr(client, "submit", lambda events, **kw: sent.append(kw.get("name")))
+    monkeypatch.setattr(client, "alarm_up", lambda: "alarm" in up)
+    senses, made = SimpleNamespace(checks=[], glance_checks=[], waits=[]), {}
+
+    def look(**kw):  # her look (on 26 at x 120), its checks after it
+        s = SimpleNamespace(where=SimpleNamespace(platform=SimpleNamespace(id=26), x=120.0), monsters=[],
+                            t=time.monotonic(), mode="ground", confidence=0.99)
+        for check in senses.checks:
+            check(s)
+        return s
+
+    def go(*a, **kw):  # her go: the alarm up (or her hunt's stop asked) in her lock's wait, then her next plan alone
+        up["alarm" if ends == "the alarm" else "stop"] = True
+        if first == "plan":
+            made["actions"].play([[0, "left", "down"], [40, "left", "up"]], "walk")
+        else:  # (as Navigator.follow and Mover._watched hand theirs over)
+            made["actions"].hold_back([[0, "left", "down"], [40, "left", "up"]])
+            client.send([[0, "left", "down"], [40, "left", "up"]], name="flow")
+        return SimpleNamespace(result="arrived", short="")
+    nav = SimpleNamespace(mover=SimpleNamespace(locate=look), model=SimpleNamespace(ropes=[]), go=go,
+                          _onto_platform=lambda s: s)
+
+    def navigator(senses_, actions, model, **kw):
+        made["actions"] = actions  # (her retreat's: Actions.moves_only)
+        return nav
+    monkeypatch.setattr(retreat, "Navigator", navigator)
+    monkeypatch.setattr(retreat, "choose", lambda h, nav, s, left, hang=True: Place(26, None, "a safe platform", 2.0))
+    h = SimpleNamespace(actions=Actions(SIM_KEYS_PET), senses=senses, model=None, log=said.append, danger=None,
+                        memory=None, stopping=lambda: "stopped (`tour --loop`'s end)" if "stop" in up else None)
+    out = retreat.away_till_alarm(h, dataclasses.replace(retreat.KEY_CHECK, tries=1), said.append)
+    result = "stopped: the Lie Detector alarm is up" if ends == "the alarm" else "cancelled"
+    assert out.result == result and out.where == (26, 120.0) and sent == [], (out, sent, said)
+    assert said[-1].startswith(f"KEY CHECK: retreat over ({result}): on platform 26 at x 120"), said
+    assert senses.checks == [] and senses.glance_checks == [] and senses.waits == [] and h.actions.before_play is None
+
+
 def test_a_cancel_set_while_her_looks_fail_ends_it_there_and_no_window_fix_goes(monkeypatch):
     """The review of C16: the cancel was asked at a look that passed (Senses.checks), a glance and a plan, not while her
     looks fail their checks (Senses.look takes them again for LOST_S, 3 s, longer while the window fix's first try is
@@ -1338,8 +1388,9 @@ class _WalkWorld:
     whether the Lie Detector's alarm was up). A trip to a place in `reach` gets her there; the walk's end park's place
     isn't in it to begin with (knocked back on the way, 30 s of it: she's where she was). The player takes
     `window_goes` trips with the alarm up (her window), then refuses the next (client.LieDetectorAlarm), as at her
-    window's end; `refusal`, when set, is its answer to the next trip instead. The walk itself is faked (`after_walk`
-    runs at its end)."""
+    window's end; `refusal`, when set, is its answer to the next trip instead (`on_refusal` run as it's raised: the
+    player's alarm file, written a few ms after its refusal). The walk itself is faked (`after_walk` runs at its
+    end)."""
 
     def __init__(self, monkeypatch, said: list, window_goes: int = 3):
         from gamelab import __main__ as cli
@@ -1347,7 +1398,7 @@ class _WalkWorld:
         from gamelab.behavior import walk
         from gamelab.control import rolling
         self.at, self.sent, self.reach, self.window_goes = 5, [], {SAFE_AT}, window_goes
-        self.refusal = self.on_go = self.after_walk = None
+        self.refusal = self.on_refusal = self.on_go = self.after_walk = None
         self.front = "MapleStory"
         self.senses = SimpleNamespace(checks=[], glance_checks=[], waits=[])
         self.hunter = SimpleNamespace(senses=self.senses, actions=SimpleNamespace(moves_only=self._moves_only),
@@ -1404,6 +1455,8 @@ class _WalkWorld:
             up = client.alarm_up()
             if self.refusal is not None:
                 refusal, self.refusal = self.refusal, None
+                if self.on_refusal is not None:
+                    self.on_refusal()
                 raise refusal
             if up and sum(1 for _, was in self.sent if was) >= self.window_goes:
                 raise client.LieDetectorAlarm(f"{alarm.LIE_DETECTOR_ERROR}: her retreat's window is over")
@@ -1460,26 +1513,63 @@ def test_the_lie_detector_come_while_the_walks_end_park_goes_ends_it_at_her_next
            f"to platform {PARK_AT})" in out and "walk done" not in out
 
 
+@pytest.mark.parametrize("seen", ["a test seen first", "the notice seen"])
 def test_the_players_refusal_of_the_walks_end_park_before_its_alarm_file_is_written_stops_the_walk_on_it(
-        monkeypatch, capsys):
-    """The player sets its alarm and refuses (or cuts) the plan it's handed a few ms before it writes the alarm file
-    (a test seen first: no window): the park's refusal (client.LieDetectorAlarm) was swallowed in retreat._away, and
-    with no alarm file to look at after it the walk went on to "walk done", exit 0 (the review of C30: `_away` swallows
-    it). Now the park keeps it (Retreat.alarmed) and raises the alarm all the same: the walk's end handler takes it
-    (her window not known with no file: she stays, nothing sent), and the command stops on it, exit 3."""
+        monkeypatch, capsys, seen):
+    """The player sets its alarm and refuses (or cuts) the plan it's handed a few ms before it writes the alarm file:
+    the park's refusal (client.LieDetectorAlarm) was swallowed in retreat._away, and with no alarm file to look at
+    after it the walk went on to "walk done", exit 0 (the review of C30: `_away` swallows it). Now the park keeps it
+    (Retreat.alarmed) and raises the alarm all the same, with her window as the refusal carried it (Retreat.alarm: the
+    player's clock): the walk's end handler takes it, and the command stops on it, exit 3. A test seen first: no
+    window, its test on screen (retreat.CLOSED), nothing sent; the notice seen: her retreat within its 9 s, the file
+    not written yet. (Raised with no window, the handler polled the file for half a second and found none: "the Lie
+    Detector's window isn't known", nothing sent in either.)"""
     said = []
     world = _WalkWorld(monkeypatch, said)
+    form, window_s = ("mini-game", 0.0) if seen == "a test seen first" else ("mini-game notice", 9.0)
 
-    def refused() -> None:  # (the test seen first, as the park sets off: no window at all)
+    def refused() -> None:  # (as the park sets off)
         world.refusal = client.LieDetectorAlarm(alarm.LIE_DETECTOR_ERROR, alarm={
-            "age": 0.05, "retreat_s": 0.0, "seen_first": "mini-game", "closed": True})
+            "age": 0.05, "retreat_s": window_s, "seen_first": form, "closed": window_s == 0.0})
     world.after_walk = refused
     assert world.nav_walk() == 3
     out = capsys.readouterr().out
-    assert world.sent == [] and not client.ALARM.exists(), said
+    unknown = "LIE DETECTOR: the Lie Detector's window isn't known: she stays where she is"
+    assert not client.ALARM.exists() and unknown not in said, said
     assert any(line.startswith(f"PARK: retreat over (stopped: {alarm.LIE_DETECTOR_ERROR}): on platform 5")
                for line in said), said
-    assert "LIE DETECTOR: the Lie Detector's window isn't known: she stays where she is" in said
+    if window_s:
+        assert world.sent == [(SAFE_AT, False)], said  # (her retreat from it alone: none of the park's)
+        assert "LIE DETECTOR: her window is 9 s from the sighting, the mini-game notice seen first" in said
+        assert any(line.startswith(f"LIE DETECTOR: retreat over (arrived): on platform {SAFE_AT}") for line in said)
+    else:
+        assert world.sent == [], said
+        assert any(line.startswith("LIE DETECTOR: seen ") and line.endswith(f"{retreat.CLOSED}: she stays where she is")
+                   for line in said), said
+    assert f"LIE DETECTOR: the Lie Detector at her park (not parked: stopped: {alarm.LIE_DETECTOR_ERROR}, on the way " \
+           f"to platform {PARK_AT})" in out and "walk done" not in out
+
+
+def test_the_players_closed_window_at_the_walks_end_park_wins_over_its_files_warning_alone(monkeypatch, capsys):
+    """The review of C30: the park raised the Lie Detector's alarm afresh with no window (`park`), so the walk's end
+    handler read hers from the alarm file alone. The player closes her window as a test shows within a glance of the
+    warning's sighting, a few ms before it writes the test's form into the file (control.player's watchdog: its window
+    closed first, then the file), so in that gap the file's warning (the notice, 9 s) won over the refusal's closed
+    window: her retreat from it was handed to the player with the test on screen (its gate refusing it). Now the park
+    raises it with the refusal's window (Retreat.alarm): closed, nothing sent; the command stops on it, exit 3."""
+    said = []
+    world = _WalkWorld(monkeypatch, said)
+
+    def refused() -> None:  # (the notice seen 0.5 s before, the test on screen now: its window closed)
+        world.refusal = client.LieDetectorAlarm(alarm.LIE_DETECTOR_ERROR, alarm={
+            "age": 0.5, "retreat_s": 9.0, "seen_first": "mini-game notice", "closed": True})
+        world.on_refusal = lambda: world.alarm(0.5)  # (its file as the player has it then: the notice alone)
+    world.after_walk = refused
+    assert world.nav_walk() == 3
+    out = capsys.readouterr().out
+    assert world.sent == [] and client.ALARM.exists(), said  # (nothing: neither the park's nor a retreat from it)
+    assert any(line.startswith("LIE DETECTOR: seen ") and line.endswith(f"{retreat.CLOSED}: she stays where she is")
+               for line in said), said
     assert f"LIE DETECTOR: the Lie Detector at her park (not parked: stopped: {alarm.LIE_DETECTOR_ERROR}, on the way " \
            f"to platform {PARK_AT})" in out and "walk done" not in out
 

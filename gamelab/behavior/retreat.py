@@ -7,13 +7,18 @@ Violetta countdown's box, 27 from the image quiz's warning, none from a test see
 hunt for whoever is at the PC to put right (behavior.safety.HuntStop: the safety stop, her HP staying low, her pet's
 potions not keeping her up; out of darts, behavior.darts), the same way, from the stop, whoever is at the PC paged
 first (decision 4: "send alert and find safety, then stop"), and out of darts the rolling recording's last minutes
-saved after it (the end handler of gamelab.agent's Supervisor: `run_once`, through `retreat_to_safety`).
+saved after it (the end handler of gamelab.agent's Supervisor, `_after`: run_session's and run_once's, through
+`retreat_to_safety`).
 
-Who does it: a running hunt (`hunt kill`, `hunt clear`, `nav`, `tour`: agent.supervisor's run_once around it), which has
-the map, the danger model and the navigator. From the sighting the player refuses its plans, so its next key plan, or
-its next look (Hunter.look, a navigator's pass: client.check_alarm), raises client.LieDetectorAlarm; the retreat runs
-there, and the alarm goes on: the command stops (exit code 3) as before. With no hunt running nothing moves her: the
-player only raises the alarm and records, as before (it knows neither the map nor where she is).
+Who does it: a running hunt, which has the map, the danger model and the navigator: the agent's hunt sessions (`ctl
+hunt`, and `tour --loop` through it: agent.supervisor's run_session, each segment's end through its end handler,
+`_after`) and the dev commands' (`hunt kill`, `hunt clear`, `nav`, `tour`: its run_once around them). From the sighting
+the player refuses its plans, so its next key plan, or its next look (Hunter.look, a navigator's pass:
+client.check_alarm), raises client.LieDetectorAlarm; the retreat runs there, and the alarm goes on: a session waits on
+it (resumed once it's answered: decision 2), a dev command stops (exit code 3) as before. With no hunt running, the
+agent's own retreat moves her when nobody plays her (agent.supervisor's `_alarm_came`: her idle hunter, the game in
+front); with no agent, nothing does: the player only raises the alarm and records, as before (it knows neither the map
+nor where she is).
 
 Where to (`choose`; the user, 2026-11-05: "you should have gone to safe platform or rope upon stop, on lie detector, on
 hp safety trigger"): of the places she gets to in the time she has (Why.seconds: her window from the sighting on the
@@ -202,7 +207,9 @@ class Retreat:
     None: on a rope or in the air). `alarmed`: the Lie Detector stopped it (`_away`): a plan of hers the player refused
     or cut on it (client.LieDetectorAlarm: past her window, a test on screen, a chain sent before the sighting; the
     alarm file maybe not written yet), or its alarm found up at a look, glance or plan (retreat_to_safety's
-    `alarm_ends`: AlarmUp), for whoever runs it to go on from (`park`: the alarm raised again)."""
+    `alarm_ends`: AlarmUp), for whoever runs it to go on from (`park`: the alarm raised again); `alarm`: her window as
+    the player's refusal carried it then (client.LieDetectorAlarm.alarm: the player's own clock, ahead of the alarm
+    file; None: none carried, or the alarm found up), raised again with it (`park`)."""
     began: float
     place: Place | None = None
     result: str = ""
@@ -210,6 +217,7 @@ class Retreat:
     where: tuple[int | None, float] | None = None
     air: bool = False  # ... in the air, that look
     alarmed: bool = False
+    alarm: dict | None = None
 
     def there(self) -> bool:
         """Whether her last look has her where it went: on its platform, or hanging (on no platform, not in the air) for
@@ -459,20 +467,23 @@ def _past(t) -> bool:
     return isinstance(t, (int, float)) and not isinstance(t, bool) and math.isfinite(t) and t <= time.monotonic()
 
 
-def _cancel_check(cancel: Cancel | None, alarm_up: Callable[[], object] | None = None) -> Callable[..., None]:
+def _cancel_check(cancel: Cancel | None, alarm_up: Callable[[], object] | None = None,
+                  stopping: Callable[[], str | None] | None = None) -> Callable[..., None]:
     """`cancel` as one check, at a look (a Senses.checks entry), at a glance (a Senses.glance_checks entry) and before a
     plan (`_asked_before_plans`): Cancelled at the first of them that finds it set, once (`_away` ends the retreat
     there, and her last look, `_end`'s, which says where she is, goes through; if that look is the first, `_end` says
-    "cancelled" and takes it again). With `alarm_up` (retreat_to_safety's `alarm_ends`: the Lie Detector alarm's
-    record, None while it isn't up), AlarmUp at the first of them that finds it up, the cancel not set: once,
-    whichever (at `_end`'s look the first, how her retreat went stands, and the look is taken again)."""
+    "cancelled" and takes it again). `stopping` (away_till_alarm's: the hunt's stop that has nothing more of the
+    agent's own sent, Hunter.stopping) as the cancel, once it says why. With `alarm_up` (retreat_to_safety's
+    `alarm_ends`: the Lie Detector alarm's record, None while it isn't up), AlarmUp at the first of them that finds it
+    up, the cancel not set: once, whichever (at `_end`'s look the first, how her retreat went stands, and the look is
+    taken again)."""
     raised = False
 
     def check(*_) -> None:
         nonlocal raised
         if raised:
             return
-        if cancel is not None and cancel.is_set():
+        if (cancel is not None and cancel.is_set()) or (stopping is not None and stopping() is not None):
             raised = True
             raise Cancelled("the retreat was cancelled")
         if alarm_up is not None and alarm_up() is not None:
@@ -525,8 +536,13 @@ def away_till_alarm(h, why: Why, log: Callable[[str], None] | None = None) -> Re
     Detector's alarm is up (client.alarm_up: AlarmUp, "stopped: the Lie Detector alarm is up"), as retreat_to_safety's
     `alarm_ends` ends a park: the navigator doesn't look at the alarm for such plans, nor do her retreat's looks, so it
     went on for its own place under the alarm, and her retreat from the Lie Detector (the hunt's next, at its next look:
-    Hunter.look) had only what was left of her window after it (decision 1: she retreats while the countdown runs)."""
-    check = _cancel_check(None, lambda: True if client.alarm_up() else None)
+    Hunter.look) had only what was left of her window after it (decision 1: she retreats while the countdown runs).
+    And at the first of them once the hunt's stop has nothing more of the agent's own sent for it (`h.stopping`, a
+    hunt session's Stop.stopping: a held stop, `tour --loop`'s end, or a hard stop; Cancelled, "cancelled"), the
+    hunt's next look ending it (StopAsked): Hunter._stop_asked doesn't raise while she retreats and a held stop shuts
+    no gate, so her retreat's chains and walks went on after the held stop's cut, for up to KEY_CHECK_WINDOW_S (the
+    review of S1T-agent)."""
+    check = _cancel_check(None, lambda: True if client.alarm_up() else None, getattr(h, "stopping", None))
     senses = getattr(h, "senses", None)
     hooks = tuple(hook for hook in (getattr(senses, "checks", None), getattr(senses, "glance_checks", None),
                                     getattr(senses, "waits", None)) if hook is not None)
@@ -625,6 +641,7 @@ def _away(h, seen: float, why: Why, log: Callable[[str], None] | None = None,
                 break
     except client.LieDetectorAlarm as e:  # a plan past the player's window, or one it refused
         out.result, out.alarmed = f"stopped: {e}", True
+        out.alarm = getattr(e, "alarm", None)  # (her window by the player's clock: `park` raises it again with it)
     except Cancelled as e:  # (retreat_to_safety's cancel, at the look, glance or plan after it was set, or the alarm
         out.result = f"stopped: {e}" if isinstance(e, AlarmUp) else "cancelled"  # found up then, AlarmUp: she stays)
         out.alarmed = isinstance(e, AlarmUp)
@@ -643,15 +660,20 @@ def park(h, ports, log: Callable[[str], None] | None = None, rng: random.Random 
     a go leaves her, ended at her next look, glance or plan once the alarm is up (`alarm_ends`); how it came out (its
     Outcome) returned, no file written. The Lie Detector at it (its alarm up as the park ends: it blocked the park,
     ended it, or came up as it went; or the player's refusal of a plan of hers on it, Retreat.alarmed, its alarm file
-    maybe not written yet) raises client.LieDetectorAlarm, as a hunt's next plan or look does: her retreat from it is
-    the activity's end's (gamelab.agent's Supervisor.run_once: within what's left of her window), and the command
-    stops on it (exit code 3). The review of C30: it had asked nothing, so with the alarm up its moves (kind
-    alarm.RETREAT, which the player takes all through her window) went on for its own place, the player's refusal at
-    her window's end was swallowed (`_away`), and her retreat from the Lie Detector was never made: `nav --walk` said
-    "walk done" and exited 0."""
+    maybe not written yet) raises client.LieDetectorAlarm, as a hunt's next plan or look does, with her window as that
+    refusal carried it (Retreat.alarm: the player's clock, its `closed` once a test shows; none from an alarm found up,
+    whose file has it): her retreat from it is the activity's end's (gamelab.agent's Supervisor.run_once: within what's
+    left of her window), and the command stops on it (exit code 3). The review of C30: it had asked nothing, so with
+    the alarm up its moves (kind alarm.RETREAT, which the player takes all through her window) went on for its own
+    place, the player's refusal at her window's end was swallowed (`_away`), and her retreat from the Lie Detector was
+    never made: `nav --walk` said "walk done" and exited 0; and raised with no window, the end handler read the alarm
+    file alone, whose warning's window won over the refusal's closed one (a test shown within a glance of the warning,
+    its form not in the file yet), and her retreat was handed to the player with the test on screen (its gate refusing
+    it)."""
     out = retreat_to_safety(SimpleNamespace(hunter=h, log=log, rng=rng, ports=ports), PARK, alarm_ends=True)
     if (out.retreat is not None and out.retreat.alarmed) or ports.alarm.info() is not None:
-        raise client.LieDetectorAlarm(f"the Lie Detector at her park ({out.said()})")
+        raise client.LieDetectorAlarm(f"the Lie Detector at her park ({out.said()})",
+                                      alarm=None if out.retreat is None else out.retreat.alarm)
     return out
 
 

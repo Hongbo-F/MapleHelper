@@ -1073,12 +1073,12 @@ def _perception(model, title: str, name: str, acts: bool, throws: bool = False, 
     _PERCEPTION as it's made, so a command that lives long (`run`) doesn't keep each client it ever made. `ensure` and
     `server_pid` as the client has them (service.ServiceClient): by default service.ensure starts one if none runs, and
     any server is taken; the agent's hunters start none (None) and take only its own perceive's pipe (its pid). It
-    never brings the game forward while the agent's hard stop holds every input (`stopped`: control.client.stopped,
-    the process's gate: a dev command's never shuts)."""
+    never brings the game forward while the agent's hard stop holds every input (`while_open`: control.client.
+    while_open, the process's gate, asked in one step with the bring-forward: a dev command's never shuts)."""
     from .localization import service
     perception = service.ServiceClient(name, acts=acts, throws=throws, map_id=model.id, title=title, log=_log,
                                        ensure=service.ensure if ensure is _ENSURE else ensure, server_pid=server_pid,
-                                       stopped=client.stopped)
+                                       while_open=client.while_open)
     _PERCEPTION[:] = [kept for kept in _PERCEPTION if not getattr(kept, "closed", False)]
     _PERCEPTION.append(perception)
     started = time.monotonic()

@@ -523,7 +523,7 @@ class PetWait:
         fixer = self.fixer
         if now - fixer.pet_try_at < TRY_EVERY_S or now - self._again < window_size.AGAIN_S:
             return
-        if len(fixer.recent(time.time())) >= window_size.HOURLY:
+        if len(fixer.recent(time.monotonic())) >= window_size.HOURLY:  # (the hour's on the clock no change steps)
             return self._not_now(f"Alt+Enter was tried {window_size.HOURLY} times in the last hour")
         try:
             seen, _ = framecheck.hud_seen(self.picture())
@@ -542,7 +542,7 @@ class PetWait:
 
         def counted() -> None:  # (refit's on_try, as its first Alt+Enter goes: a try cut short is one too)
             fixer.pet_try_at = now
-            fixer.book(time.time())
+            fixer.book(time.monotonic())
             self.tried += 1
         stops = {} if self.stopped is None else {"stopped": self.stopped}  # (none: refit asked as before)
         try:

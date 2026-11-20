@@ -1126,7 +1126,9 @@ class Player:
         cycle's sighting (LIE_DETECTOR_ERROR, as any plan then). Every plan has a releaser of its own (`release`): every
         key it holds is let go as it stops, whatever its key thread is doing then (a splice's read, a file written, a
         log line): at the alarm's sighting (one sent with the alarm down), her window's end or closing (one let
-        through), lab/STOP, a cancel, or the game out of the foreground. A plan of a kind that
+        through), lab/STOP, a cancel, or the game out of the foreground. One to be resized for or brought to the front
+        that's cut before it began (its cancel file, lab/STOP) is answered so at once, nothing done to the game, said
+        (`_cut_already`). A plan of a kind that
         goes with the alarm up (alarm.PLAN_KINDS) is held to the same with the alarm file up though this player hasn't
         seen the Lie Detector (`watch --lie-detector` raised it), its window the file's (its `at` and `retreat_s`): such
         a plan gets past the client's check of the file (client.send), and had played as any, the game brought to the
@@ -1161,6 +1163,11 @@ class Player:
             # read again: that moved her window's end later by their time. Past it already, nothing goes: `wait`)
             cutoff = measured + left
             during = True  # (filed: as if it came in with this player's alarm)
+        if (cut_already := _cut_already(plan)) is not None:  # (nothing done to the game: neither resized nor fronted)
+            self.log(f"{plan.get('id') or '?'}: cut before it began ({cut_already}): nothing done, the game not "
+                     "brought forward")
+            return {"sent": [], "problems": [cut_already],
+                    "clock": {"asked": plan.get("asked"), "taken": taken, "t0": None, "first_key": None}}
         hwnd = window.find_game(self.title)
         if plan.get("window_client"):  # before anything else: the capture's area is the new client area
             window.resize_client(hwnd, *plan["window_client"])
@@ -1883,6 +1890,31 @@ def _read_plan(path) -> dict:
             if time.monotonic() >= deadline:
                 raise
             time.sleep(0.005)
+
+
+def _cut_already(plan: dict) -> str | None:
+    """Why a plan that would act on the game's window before its first wait (`focus`: the game brought to the front;
+    `window_client`: resized) is cut before it began, so Player.run answers it with nothing done (None: it goes on), as
+    its first wait would find it (`cut`): its cancel file ("cancelled": client.cancel, client.cut_running, the agent's
+    hard stop's cut and `stop-player`'s, the leash's), or lab/STOP (STOPPED: `stop-player`, the agent's hold of the
+    player). Its cancel file, and a splice come for it (never taken), are deleted as at a plan's end. That wait came
+    after the resize and the focus: one claimed as the hard stop cut it pulled the game in front of the console `ctl
+    stop --now` was typed in, then stopped with no key sent (the reviews of S1S-ld). Any other plan is cut at its first
+    wait as before, nothing done to the game before it: the Lie Detector's kinds and her retreat's moves, sent with
+    no focus, never come here."""
+    if not (plan.get("focus") or plan.get("window_client")):
+        return None
+    plan_id = plan.get("id")
+    if plan_id is not None and (INBOX / f"{plan_id}.cancel").exists():
+        why = "cancelled"
+    elif STOP.exists():
+        why = STOPPED
+    else:
+        return None
+    if plan_id is not None:
+        _remove(INBOX / f"{plan_id}.cancel")
+        _remove(INBOX / f"{plan_id}.splice")
+    return why
 
 
 def _remove(path) -> None:

@@ -1007,6 +1007,33 @@ def test_on_the_simulator_a_hard_stop_in_a_key_checks_retreat_sends_nothing_afte
     assert out["after"] == [] and out["gate"] == "a hard stop (ctl stop --now)", out
 
 
+def test_on_the_simulator_a_held_stop_in_a_key_checks_retreat_sends_nothing_after_its_cut():
+    """The review of S1T-agent: `tour --loop`'s held stop (its hunt ends where she is, nothing of the agent's own sent
+    for it) while a segment's key check retreats her (behavior.keycheck._retreat: retreat.away_till_alarm, its plans
+    asked of the Lie Detector's alarm alone; Hunter._stop_asked off while she retreats) let her retreat's chain and
+    walk go on after its cut (0.15 and 3.0 s after it): a held stop shuts no gate. Now her retreat ends at her next
+    look, glance or plan once her hunt's stop has nothing more of the agent's own sent (Hunter.stopping, the session's
+    Stop.stopping): "cancelled", her next look ends the segment (StopAsked), the session over (Over.STOPPED) with no park
+    of the agent's own, a park wanted (the guard's), no gate shut, nothing sent after the cut. The real retreat and
+    Hunter, the real run_session and submit; the held stop 1 s into the retreat."""
+    from gamelab.behavior.safety import StopAsked
+
+    def segment(self, sim, ask, holder):  # (a segment come to a key check with a monster near her: keycheck._place)
+        s = self.session
+        now = s.clock.monotonic()
+        self.record = sessions.SegmentRecord(now, s.left_s(now) / 60.0)
+        s.segments.append(self.record)
+        sim.world.call_at(sim.clock.now + 1.0, lambda w: ask())
+        holder["retreat"] = retreat.away_till_alarm(s.hunter, retreat.KEY_CHECK, s.log).result  # (keycheck._retreat's)
+        s.hunter.look()  # (keycheck._place's look after it: its stop at the soonest)
+        return TimeUp(None)
+    out = _hard_stop_on_the_simulator("held_stop_in_key_check_retreat", (33, 0.0), segment=segment, held="0123abcd")
+    assert out["over"] == "stopped" and out["segments"] == 1 and not out["parks"], out
+    assert out["retreat"] == "cancelled" and out["before"], out
+    assert out["after"] == [] and out["gate"] is None, out
+    assert out["wanted"] == str(StopAsked(held=True)), out
+
+
 # --- what she knew, across the wait: on the simulator (slow) ---------------------------------------------------------
 
 @pytest.mark.slow

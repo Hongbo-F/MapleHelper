@@ -138,6 +138,43 @@ def test_a_plan_cancelled_before_its_first_key_presses_nothing_and_is_answered(m
     assert sent == [] and result["problems"] == ["cancelled"] and not (inbox / f"{plan_id}.cancel").exists()
 
 
+@pytest.mark.parametrize("cut", ["its cancel file", "lab/STOP", "none"])
+def test_a_plan_cut_before_it_starts_is_answered_with_nothing_done_to_the_game(monkeypatch, tmp_path, cut):
+    """The reviews of S1S-ld: Player.run resized the game's window and brought the game to the front for a plan before
+    anything looked at its cancel file or lab/STOP (its key thread's first wait: `cut`), so a plan claimed as the hard
+    stop cut it (client.cut_running's cancel files, then the Keeper's lab/STOP) pulled the game in front of the console
+    `ctl stop --now` was typed in, and stopped there with no key sent. Cut already (its cancel file) or the player
+    stopping (lab/STOP), a plan to be resized for and brought forward is answered so at once ("cancelled", STOPPED),
+    nothing done to the game: neither resized nor brought forward, no key; said in the player's log; its cancel file
+    and a splice come for it gone, as at a plan's end. One not cut is resized for and brought forward as before (and
+    refused, the game still behind)."""
+    p, sent, inbox, outbox = _player(monkeypatch, tmp_path)
+    done, logged = [], []
+    p.log = logged.append
+    monkeypatch.setattr(player_mod.win32, "foreground_title", lambda: "Windows PowerShell")  # (the console in front)
+    monkeypatch.setattr(player_mod.window, "bring_to_front", lambda title, wait=0.0: done.append(("fronted", title)))
+    monkeypatch.setattr(player_mod.window, "resize_client", lambda hwnd, w, h: done.append(("resized", w, h)))
+    plan_id = client.send([[0, "right", "down"], [500, "right", "up"]], lead_ms=0, name="walk",
+                          window_client=(1366, 768))  # (focus: a plan's by default)
+    plan = _claim(inbox, plan_id)  # (taken: control.player's serve)
+    client.splice(plan_id, [[0, "left", "down"], [40, "left", "up"]], 100, [], name="flow")
+    if cut == "lab/STOP":
+        player_mod.STOP.touch()  # (`stop-player`, the Keeper's hold of the player)
+    elif cut == "its cancel file":
+        client.cut_running()  # (the hard stop's cut)
+    result = p.run(plan)
+    if cut == "none":
+        assert done == [("resized", 1366, 768), ("fronted", "Game")] and sent == [], (done, sent)
+        assert result == {"error": "game not in front (foreground: 'Windows PowerShell')"}
+        return
+    early = "cancelled" if cut == "its cancel file" else player_mod.STOPPED
+    assert done == [] and sent == [], (done, sent)
+    assert result["sent"] == [] and result["problems"] == [early]
+    assert result["clock"]["taken"] == plan["taken"] and result["clock"]["first_key"] is None
+    assert logged == [f"{plan_id}: cut before it began ({early}): nothing done, the game not brought forward"]
+    assert not (inbox / f"{plan_id}.cancel").exists() and not (inbox / f"{plan_id}.splice").exists()
+
+
 def test_a_splice_takes_over_at_its_time_with_the_arrow_held_kept_down(monkeypatch, tmp_path):
     """Mid-plan, a splice into it takes over at its at_ms of the running plan's clock: the running plan's keys after it
     don't go, the arrow both hold isn't let go (no 'up' for it, no second 'down'), a key the running plan holds that the

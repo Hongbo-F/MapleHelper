@@ -456,7 +456,7 @@ def test_no_try_for_a_fault_alt_enter_doesnt_mend_or_with_the_hours_tries_spent(
     w.win.full()
     w.wait.unfit = lambda: Problem("size", "the game is full screen (3840x2160)")
     for t in reversed(range(window_size.HOURLY)):  # the hunts' tries this hour (the same count, window_size.FIXER)
-        window_size.FIXER.book(time.time() - 60 * t)
+        window_size.FIXER.book(time.monotonic() - 60 * t)
     assert w.wait()
     w.now[0] += 60.0
     assert w.wait() and w.tries == [] and "tried 4 times in the last hour" in w.said[-1]
@@ -486,7 +486,7 @@ def test_the_pets_try_is_counted_as_its_first_alt_enter_goes_and_one_that_sent_n
     with pytest.raises(Killed):
         w.wait()
     assert w.wait.fixer is window_size.FIXER and window_size.FIXER.pet_try_at == w.now[0]
-    assert len(window_size.FIXER.recent(time.time())) == 1
+    assert len(window_size.FIXER.recent(time.monotonic())) == 1
     w.wait.fixer = fixer = window_size.WindowFixer()  # (an agent started again: no try kept)
     asked = []
 
@@ -496,7 +496,7 @@ def test_the_pets_try_is_counted_as_its_first_alt_enter_goes_and_one_that_sent_n
                                  why="the screen couldn't be looked at for the Lie Detector (no frame)")
     monkeypatch.setattr(window_size, "refit", blind)
     w.wait()
-    assert asked == [w.now[0]] and fixer.pet_try_at == -1e18 and fixer.recent(time.time()) == []
+    assert asked == [w.now[0]] and fixer.pet_try_at == -1e18 and fixer.recent(time.monotonic()) == []
     assert w.said[-1] == "pet: no Alt+Enter: the screen couldn't be looked at for the Lie Detector (no frame)"
     w.now[0] += window_size.AGAIN_S - 1
     w.wait()

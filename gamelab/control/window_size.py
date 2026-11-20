@@ -194,8 +194,9 @@ class Refit:
     pressed: int = 0                        # Alt+Enters the player played
     took: list[float] = field(default_factory=list)  # s from each to the window's last change before it settled
     why: str = ""                           # why it stopped short
-    held: bool = False                      # not tried, nothing done to the game: minimized, the alarm up, or a
-                                            # plan going on
+    held: bool = False                      # not tried, nothing done to the game: minimized, the alarm up, a plan
+                                            # going on, or a stop before anything was sent (`stopped`: the agent's
+                                            # hard stop or its end, a hunt's held stop)
     counted: bool = False                   # an Alt+Enter went to the player: one of the tries (`on_try` as it went)
     pressed_at: float | None = None         # when the player answered the last Alt+Enter it played (time.monotonic)
     settled: float | None = None            # when the window last settled (time.monotonic): no frame before it counts
@@ -419,9 +420,12 @@ def _settle(title: str, before: dict | None) -> tuple[dict | None, float | None,
 class WindowFixer:
     """The Alt+Enter-twice tries of one process, counted in memory (FIXER: in the agent a hunt's SizeFix and her pet's
     PetWait both book into it, one after another on its controller thread; lab/window_tries.json and pet.json's
-    `window_try` kept them before S1): `tries` (each try's time.time), `recent(now)` those within the hour before `now`
-    (HOURLY at most), `book(now)` one more, and `pet_try_at` when her pet's wait last tried (its TRY_EVERY_S; never:
-    -1e18). An agent started again starts its hour afresh."""
+    `window_try` kept them before S1): `tries` (each try's time.monotonic, which no clock change steps: on the wall
+    clock, a time sync stepping it back forgot the hour's tries, `recent` leaving out those "after" now, and one forward
+    aged them out at once, HOURLY more going out in the same real hour: the review of C32), `recent(now)` those within
+    the hour before `now` (HOURLY at most), `book(now)` one more, and `pet_try_at` when her pet's wait last tried (its
+    TRY_EVERY_S, by the PetWait's clock, paths.PET's wall time; never: -1e18). An agent started again starts its hour
+    afresh."""
 
     def __init__(self) -> None:
         self.tries: deque[float] = deque()
@@ -429,7 +433,7 @@ class WindowFixer:
         self._lock = threading.Lock()  # (`recent` asked for a status from another thread)
 
     def recent(self, now: float) -> list[float]:
-        """The times (time.time) Alt+Enter was tried within the hour before `now`."""
+        """The times (time.monotonic) Alt+Enter was tried within the hour before `now`."""
         with self._lock:
             return [t for t in self.tries if now - HOUR_S < t <= now]
 
@@ -519,7 +523,7 @@ class SizeFix:
             return self._not_now("the Lie Detector alarm is up")
         if self.stopped is not None and (why := self.stopped()) is not None:  # (before the look, which may bring the
             return self._not_now(why)                                         # game forward for its picture)
-        recent = self.fixer.recent(time.time())
+        recent = self.fixer.recent(time.monotonic())
         if len(recent) >= HOURLY:
             return self._give_up(f"Alt+Enter was tried {len(recent)} times in the last hour ({HOURLY} at most)")
         if self.in_play is not None and (why := self._not_in_play()) is not None:
@@ -545,9 +549,9 @@ class SizeFix:
 
     def _tried(self) -> None:
         """refit's `on_try`, as a try's first Alt+Enter goes to the player: counted, here and in the hour's (its
-        `fixer`'s)."""
+        `fixer`'s, on time.monotonic)."""
         self.tries += 1
-        self.fixer.book(time.time())
+        self.fixer.book(time.monotonic())
 
     def _not_in_play(self) -> str | None:
         """Why the game isn't seen in play on the client's picture (`in_play`), or None if it is."""

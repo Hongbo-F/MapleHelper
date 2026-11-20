@@ -34,7 +34,8 @@ def NO_LD() -> bool:  # noqa: N802 (the Lie Detector looked for, never there)
 
 
 class Clock:
-    """time.monotonic and time.sleep, a fake's; time.time moves with it (the hour's tries)."""
+    """time.monotonic and time.sleep, a fake's (the hour's tries are counted on it: window_size.WindowFixer); time.time
+    moves with it (`wall`: a change of the PC's clock steps it alone)."""
 
     def __init__(self):
         self.now, self.wall = 1000.0, time.time()
@@ -442,7 +443,7 @@ def test_a_try_is_counted_as_its_first_alt_enter_goes_to_the_player(monkeypatch,
     with pytest.raises(Killed):
         fix(WRONG, wait=False)
     assert len(game.plans) == 1 and fix.tries == 1
-    assert window_size.FIXER.recent(clock.time()) == [clock.time()]
+    assert window_size.FIXER.recent(clock.monotonic()) == [clock.monotonic()]
 
 
 # --- the Lie Detector looked for at another size ---------------------------------------------------------------------
@@ -575,12 +576,12 @@ def test_tries_an_hour_are_bounded_across_the_agents_hunt_and_pet_tries_and_a_tr
     assert fix.fixer is window_size.FIXER
     fix(WRONG, wait=False)
     fix(WRONG, wait=False)
-    assert len(tries.at) == 2 and fix.tries == 0 and window_size.FIXER.recent(clock.time()) == []
+    assert len(tries.at) == 2 and fix.tries == 0 and window_size.FIXER.recent(clock.monotonic()) == []
     for t in (1000.0, 1100.0, 1200.0):  # three of the agent's other tries in the hour (an earlier hunt's, her pet's)
-        window_size.FIXER.book(clock.wall + t - 1000.0)
+        window_size.FIXER.book(t)
     clock.now = 1200.0
     fix(WRONG, wait=False)  # the fourth
-    assert len(tries.at) == 3 and len(window_size.FIXER.recent(clock.time())) == 4
+    assert len(tries.at) == 3 and len(window_size.FIXER.recent(clock.monotonic())) == 4
     fix.passed()
     clock.now = 1300.0
     assert not fix(WRONG, wait=False) and len(tries.at) == 3
@@ -590,6 +591,38 @@ def test_tries_an_hour_are_bounded_across_the_agents_hunt_and_pet_tries_and_a_tr
     clock.now = 1000.0 + window_size.HOUR_S + 1  # the first of them an hour old
     tries.results = [True]
     assert fix(WRONG, wait=False) and len(tries.at) == 4
+
+
+@pytest.mark.parametrize("step", [-600.0, window_size.HOUR_S])
+def test_a_change_of_the_pcs_clock_forgets_none_of_the_hours_tries(monkeypatch, lab, step):
+    """The review of C32: the hour's tries (window_size.FIXER, HOURLY at most: a hunt's SizeFix's and her pet's
+    PetWait's) were counted on time.time, so the wall clock stepped back (a time sync: this PC is a VM) left out the
+    tries "after" now and dropped them at the next booking, and stepped forward aged them out at once: HOURLY more
+    went out in the same real hour. Counted on time.monotonic, which no change of the clock steps, the hour holds
+    either way: HOURLY tries made (each booked as it goes), no more after the step (said), the hour's four still kept;
+    an hour on by that clock, the next goes."""
+    clock = Clock()
+    game = Game(clock).install(monkeypatch)
+    tries = Tries(game)  # (none sets it right)
+    monkeypatch.setattr(window_size, "refit", tries)
+    said = []
+    fix = SizeFix("MapleStory", log=said.append, spot=NO_LD)
+    for _ in range(window_size.HOURLY):  # (each a try of the hour's, AGAIN_S apart)
+        fix.passed()
+        fix(WRONG, wait=False)
+        clock.now += window_size.AGAIN_S
+    fix.passed()
+    assert not fix(WRONG, wait=False) and len(tries.at) == window_size.HOURLY
+    assert said[-1].startswith("  Alt+Enter was tried 4 times in the last hour (4 at most)")
+    clock.wall += step  # (the wall clock stepped: back 10 minutes, or on an hour)
+    fix.passed()
+    clock.now += window_size.AGAIN_S
+    assert not fix(WRONG, wait=False) and len(tries.at) == window_size.HOURLY, said
+    assert len(window_size.FIXER.recent(clock.monotonic())) == window_size.HOURLY
+    fix.passed()
+    clock.now += window_size.HOUR_S  # (the hour over by the clock no change steps)
+    fix(WRONG, wait=False)
+    assert len(tries.at) == window_size.HOURLY + 1
 
 
 def test_why_a_try_isnt_made_is_said_once_each_time_it_goes_wrong(monkeypatch, lab):
@@ -674,7 +707,7 @@ def test_a_try_that_sent_no_alt_enter_isnt_one_of_the_tries_nor_of_the_hours(mon
     clock.sleep(2)
     fix(full, wait=False)
     assert game.plans == [] and fix.tries == 0 and fix.unpressed == 2 and fix.gave_up is None
-    assert window_size.FIXER.recent(clock.time()) == []
+    assert window_size.FIXER.recent(clock.monotonic()) == []
     assert sum("no Alt+Enter: the screen couldn't be looked at for the Lie Detector" in t for t in said) == 1
     for _ in range(window_size.UNPRESSED):
         clock.sleep(window_size.AGAIN_S)

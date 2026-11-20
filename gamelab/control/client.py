@@ -17,7 +17,8 @@ The agent's hard stop (`ctl stop --now`, `stop-player`, a lab/STOP it didn't wri
 this process's gate before its cut (`stop_all`): from then until `ctl resume` (`resume_all`) every send, submit and
 splice is refused here (HardStopped), whatever asks (a hunt's start reads, a retreat, a park, her pet's food, the Lie
 Detector's kinds too: owner question 73). A plan's check and its file's write are one under the gate's lock, as its
-shutting is, so the cut that follows it finds every plan handed over before it.
+shutting is, so the cut that follows it finds every plan handed over before it; so are the check and the act of what
+brings the game forward without a plan (`while_open`: the perception client's), so none comes after it.
 """
 
 import json
@@ -99,6 +100,21 @@ def refuse_stopped() -> None:
     start's wait) asks it before it acts."""
     if (why := stopped()) is not None:
         raise HardStopped(f"{why}: nothing is sent until `ctl resume`")
+
+
+def while_open(act) -> bool:
+    """`act()` done only while the gate is open, its check and `act` one step under the gate's lock, as a plan's check
+    and its write are (`send`): the hard stop's `stop_all` waits for one under way, so none comes after it has shut
+    the gate. True once done; False, not done, while the gate is shut. For what acts on the game and isn't a plan, and
+    is quick (no wait in it: the lock is held all through): the perception client's bring-forward
+    (localization.service.ServiceClient's `while_open`, which gamelab.__main__._perception hands it). A check before it
+    and the act after (`stopped`, then the act) let a hard stop come between them, the game brought in front of the
+    console `ctl stop --now` was typed in after it had returned (the review of S1S-ld)."""
+    with _GATE.lock:
+        if _GATE.by is not None:
+            return False
+        act()
+        return True
 
 
 def check_alarm() -> None:

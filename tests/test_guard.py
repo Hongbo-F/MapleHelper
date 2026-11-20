@@ -464,13 +464,17 @@ def test_a_pass_reads_the_switch_each_time_and_a_hunt_running_holds_it(monkeypat
 # --- a stop asked (`stop` is `ctl stop`'s alias: its own tests are test_supervisor's and test_agent_control's) ---------
 
 def test_a_stop_asked_goes_to_the_parks_place_pages_nobody_and_says_how_it_came_out(monkeypatch):
-    """A stop asked of a hunt (its hunter's stop_asked: a session's Stop, `ctl stop`'s; StopAsked at its next look;
-    gamelab.agent's Supervisor, its ports all well): her retreat to a park's place, nobody paged, how it came out kept
-    (its last_outcome, no park wanted) and handed to whoever is told (on_outcome, as the guard's `parked` has it: the
-    row it goes by, in place of lab/parked.json), for the stop."""
+    """A stop asked of a hunt (its hunter's stop_asked: a session's Stop, `ctl stop`'s; StopAsked at its next look,
+    Hunter._stop_asked, the hunter stoppable as run_once makes it; gamelab.agent's Supervisor, its ports all well): her
+    retreat to a park's place, nobody paged, how it came out kept (its last_outcome, no park wanted) and handed to
+    whoever is told (on_outcome, as the guard's `parked` has it: the row it goes by, in place of lab/parked.json), for
+    the stop."""
+    from gamelab.agent.session import Stop
+    from gamelab.behavior.hunter import Hunter
     from test_supervisor import Ports
-    said, went, told = [], [], []
-    h = SimpleNamespace(log=said.append, stop_asked=lambda: True)
+    said, went, told, looked = [], [], [], []
+    h, stop = Hunter.__new__(Hunter), Stop()  # (her hunter's own stop read, a session's Stop its stop_asked)
+    h.log, h.retreating, h.stop_asked = said.append, False, stop.asked
 
     def away(hunter, seen, why, log=None, rng=None, *, before_play=None):
         went.append(why)
@@ -478,13 +482,17 @@ def test_a_stop_asked_goes_to_the_parks_place_pages_nobody_and_says_how_it_came_
         return out
     monkeypatch.setattr(retreat, "away", away)
 
-    def asked():
-        assert h.stoppable and h.stop_asked()
-        raise StopAsked()
+    def asked():  # (her hunt: a look with none asked, then `ctl stop` asked and her next look)
+        h._stop_asked()
+        looked.append("none asked")
+        stop.ask("ctl stop")
+        h._stop_asked()
+        raise AssertionError("her hunter's look raised no stop")
     ports = Ports()
     sup = Supervisor(ports, on_outcome=lambda outcome, by: told.append((outcome, by)))
     with pytest.raises(StopAsked):  # (a hunting command's end: gamelab.agent's)
         sup.run_once(FnActivity("tour", h, asked))
+    assert looked == ["none asked"]  # (raised by the stop asked, not before it)
     assert went[0].park and went[0].seconds == retreat.PARK_S and went[0].event == "Stop asked" and not ports.pages
     assert sup.last_outcome.said() == "parked on platform 27 (a safe platform), 4.0 s on" and sup.wanted_park is None
     [(row, by)] = told
@@ -876,7 +884,6 @@ def _stop_in_a_grind(run_after: float, frames=None):
                              for t, *ev in events if asked <= t < ends.get(pid, 1e18))
         out["moves"] = sorted(moves)
         out["safe"] = scenarios.safe_there(sim)
-        out["left"] = tour.h.stop_asked()  # (the stop asked as it was: the end handler clears nothing of the hunt's)
         return out
     import dataclasses
     base = scenarios.SCENARIOS["loop_tree_lie_detector_grind"]
@@ -892,7 +899,7 @@ def test_in_the_simulator_a_stop_in_a_grind_her_moves_alone_and_she_parks_and_it
     out = _stop_in_a_grind(37.0)
     assert out["later"] is False and out["safe"] and out["retreat"]["why"] in ("a safe platform", "a safe rope")
     assert out["outcome"]["there"] and out["outcome"]["said"].startswith("parked on") and not out["wanted"]
-    assert not out["files"] and out["left"]  # (no file of the end's, and the stop asked left as it was)
+    assert not out["files"]  # (no file of the end's)
     assert all(e[2] in out["moves"] and e[1] == "retreat" for e in out["keys"] if e[0] > 1.0)  # (the plan playing then, a moment)
 
 

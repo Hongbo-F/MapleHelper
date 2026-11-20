@@ -765,6 +765,88 @@ def test_her_input_unseen_through_an_activity_is_not_known_for_hand_s_after_it(m
     assert went[1][0] - went[0][0] >= 30.0 + care.HIDDEN_S
 
 
+def _a_hunt_then_the_lie_detector(monkeypatch, desk, after: float, hands: bool, pushed: bool) -> tuple:
+    """A hunt of the agent's (`ctl hunt`, half a minute: its segment's run faked as a plan of the player's every half
+    second, each its 'ran' line and its key Windows' last input) and its time-up park (2 s of the same), with `hands`
+    the person at the keyboard all through the hunt, a key every second 0.1 s past (hidden: no tick looks at her
+    input during the hunt, the guard afresh from its start, and the player's keys come after theirs), none after it.
+    The Lie Detector up `after` s after the park ended, with `pushed` the player's lines at its sighting more than the
+    tail of its log the guard reads (guard.LOG_TAIL: the hunt's and the park's 'ran' lines out of it). (her retreats
+    and parks: (when, kind); the agent)."""
+    from gamelab.behavior import grind
+    monkeypatch.setattr(client, "alarm_retreat", lambda: (desk.world.t - desk.world.alarm_at, 9.0, "mini-game notice"))
+    desk.input_at = None
+    paths.PLAYER_LOG.unlink(missing_ok=True)
+    world = desk.world = World()
+    went = []
+
+    def player_key():  # (a plan of the player's: its log line, its key Windows' last input)
+        stamp = time.strftime("%H:%M:%S", time.localtime(world.time()))
+        paths.PLAYER_LOG.write_text(f"{stamp} ran flow\n", encoding="utf-8")
+        desk.input_at = world.time()
+
+    def sighted():  # (the watchdog's lines as it sees the Lie Detector, after the last 'ran' line)
+        with paths.PLAYER_LOG.open("a", encoding="utf-8") as f:
+            f.write("LIE DETECTOR seen (mini-game notice): input stopped\n" * (g.LOG_TAIL // 40))
+
+    class Hunting:  # (a segment's Grind: a plan every half second of the world's clock for its minutes)
+        def __init__(self, tour, log=print, rng=None, patrol=None):
+            self.patrol = patrol if patrol is not None else SimpleNamespace(belief=object())
+
+        def run(self, minutes):
+            end = world.t + 60.0 * minutes
+            while world.t < end - 1e-9:
+                world.send("hunt")
+                player_key()
+                world.sleep(0.5)
+            return "report"
+    monkeypatch.setattr(grind, "Grind", Hunting)
+
+    def away(h, seen, why, log=None, rng=None, *, before_play=None):
+        began, end = round(world.t, 2), world.t + 2.0
+        while world.t < end - 1e-9:
+            if before_play is not None:
+                before_play()
+            world.send(why.kind)
+            player_key()
+            world.sleep(0.25)
+        went.append((began, why.kind))
+        if why.kind == "park":  # (the hunt's time-up park)
+            world.lie_detector(world.t + after, world.t + after + 20.0)
+            if pushed:
+                world.at(world.t + after, sighted)
+        return WENT
+    monkeypatch.setattr(retreat, "away", away)
+    sup = _agent(world, Feed(world))
+    if hands:
+        for t in range(1002, 1031):
+            world.at(t + 0.1, lambda: setattr(desk, "input_at", world.time()))
+    # (its alarm still up at the end: the guard's park wanted after it isn't this test's)
+    _run(sup, world, 1034.0 + after + 10.0, [(1001.0, Hunt(HuntPolicy(0, 0.5)))])
+    return went, sup
+
+
+def test_her_input_unseen_through_a_hunt_is_not_known_for_hand_s_after_it(monkeypatch, desk, states):
+    """The review of S1S-ld: a hunt's start begins the guard afresh with its check that someone plays her not known
+    for HIDDEN_S of looks after the hunt (GuardFeature.hunt_began: `_fresh` as an activity starts), not HANDS_KNOWN_S
+    as at the agent's start: no tick looks at her input through the hunt (with no Lie Detector wait in it, nothing
+    drains it), and its first look after it has no gap before it to tell it by (the guard afresh), so the person's
+    keys hidden among the hunt's plans, within HAND_S of its end, would have been taken for nobody's once the player's
+    log no longer told its plans (its tail pushed out by the sighting's lines): her retreat of the agent's own from a
+    Lie Detector HANDS_KNOWN_S + 1 s after the hunt's park, over the person's hands. Not known, nothing sent; nobody at
+    the keyboard and the alarm more than HIDDEN_S after it, it's known: her retreat goes."""
+    for pushed in (False, True):
+        went, sup = _a_hunt_then_the_lie_detector(monkeypatch, desk, care.HANDS_KNOWN_S + 1.0, hands=True,
+                                                  pushed=pushed)
+        assert [kind for _, kind in went] == ["park"], pushed  # (the hunt's time-up park alone)
+        assert (f"agent: the Lie Detector, no hunt running: she stays where she is, nothing sent ({NOT_KNOWN})"
+                in sup.said), pushed
+        assert sup.sessions[0].over is Over.TIME_UP
+    went, sup = _a_hunt_then_the_lie_detector(monkeypatch, desk, care.HIDDEN_S + 1.0, hands=False, pushed=True)
+    assert [kind for _, kind in went] == ["park", "lie_detector"]
+    assert went[1][0] - went[0][0] >= 2.0 + care.HIDDEN_S
+
+
 def test_a_key_hidden_by_a_food_played_between_two_looks_is_not_known_for_hand_s(monkeypatch, desk, states):
     """Her input looked at all along (no gap: nothing the loop runs takes a tick), a key of the person's, then a plan
     of the player's (her pet's food: its 'ran' line, its key Windows' last input) before the next look at it: their key
@@ -980,7 +1062,8 @@ def test_ctl_stop_landed_before_the_guards_park_sent_anything_stands_it_down_for
 def test_the_guard_reads_the_settings_mode_its_check_by_hand_and_a_dead_agents_marker(monkeypatch, desk, states):
     """The guard's mode is lab/settings.toml's [guard] mode as it is at each pass (off: nothing; alert: the page and no
     moves); its check that someone plays her is the Supervisor's `by_hand`; an agent that died hunting (its crash
-    marker) wants her parked at once, urgently (critical); `ctl status` says the guard's, her pet's and her vitals'."""
+    marker) wants her parked at once, urgently (critical); `ctl status` says the guard's, her pet's (the hour's Alt+Enter
+    tries among them, counted on time.monotonic as they're booked: the review of C32) and her vitals'."""
     world = desk.world = World()
     feed = Feed(world)
     went = _trips(monkeypatch, world)
@@ -1014,9 +1097,12 @@ def test_the_guard_reads_the_settings_mode_its_check_by_hand_and_a_dead_agents_m
     assert (sup.wanted_park.urgent, sup.wanted_park.by) == (True, "crash")
     _run(sup, world, 1010.0)
     assert [w[2] for w in went] == ["park"] and _guard_pages(world)[0] == ("Parking her", True, "guard")
+    for _ in range(2):  # (two Alt+Enter tries this hour, the hunts' or her pet's: on the clock no change steps)
+        window_size.FIXER.book(time.monotonic())
     status = sup.submit(Status()).reply.status["care"]
     assert status["guard"]["mode"] == "on" and status["guard"]["parks"] == 1 and status["guard"]["note"] is None
     assert status["pet"]["fullness"] == pytest.approx(90.0, abs=1.0) and not status["pet"]["due"]
+    assert status["pet"]["window_tries"] == 2
     assert status["vitals"] == {"told": {}, "queued": 0, "zero": False}
 
 
@@ -1843,11 +1929,11 @@ def test_one_window_fixer_counts_the_agents_tries_in_memory(monkeypatch):
     said, fixer = [], window_size.WindowFixer()
     fix = window_size.SizeFix(TITLE, log=said.append, spot=NO_LD, fixer=fixer)
     fix(WRONG, wait=False)
-    assert len(tries.at) == 1 and fix.tries == 1 and fixer.recent(clock.time()) == [clock.time()]
+    assert len(tries.at) == 1 and fix.tries == 1 and fixer.recent(clock.monotonic()) == [clock.monotonic()]
     assert not window_size.FIXER.tries  # (the one given, not the process's)
     for _ in range(3):  # (three more of the agent's in the hour: a hunt's, the pet's)
         clock.now += 10.0
-        fixer.book(clock.time())
+        fixer.book(clock.monotonic())
     fix.passed()
     clock.now += window_size.AGAIN_S
     assert not fix(WRONG, wait=False) and len(tries.at) == 1
@@ -1856,8 +1942,8 @@ def test_one_window_fixer_counts_the_agents_tries_in_memory(monkeypatch):
     fix = window_size.SizeFix(TITLE, log=said.append, spot=NO_LD)  # (none given: the process's FIXER)
     clock.now += window_size.AGAIN_S
     fix(WRONG, wait=False)
-    assert fix.fixer is window_size.FIXER and window_size.FIXER.recent(clock.time()) == [clock.time()]
-    assert len(fixer.recent(clock.time())) == 4  # (the one given keeps its own four)
+    assert fix.fixer is window_size.FIXER and window_size.FIXER.recent(clock.monotonic()) == [clock.monotonic()]
+    assert len(fixer.recent(clock.monotonic())) == 4  # (the one given keeps its own four)
 
 
 def test_the_pets_wait_given_the_fixer_keeps_its_last_try_and_the_hours_there(waiting, monkeypatch):
@@ -1872,12 +1958,12 @@ def test_the_pets_wait_given_the_fixer_keeps_its_last_try_and_the_hours_there(wa
     assert w.wait() and w.tries == []  # (the fault only now)
     w.now[0] += window_size.STEADY_S
     assert w.wait() and w.tries == [w.now[0]]
-    assert fixer.pet_try_at == w.now[0] and len(fixer.recent(time.time())) == 1
+    assert fixer.pet_try_at == w.now[0] and len(fixer.recent(time.monotonic())) == 1
     assert "window_try" not in json.loads(w.state.read_text())
     assert window_size.FIXER.pet_try_at == -1e18 and not window_size.FIXER.tries  # (the one given, not the process's)
     assert not w.wait()  # (set right)
     for _ in range(window_size.HOURLY - 1):  # (the hunts' tries this hour)
-        fixer.book(time.time())
+        fixer.book(time.monotonic())
     w.win.full()
     w.now[0] += pet.TRY_EVERY_S
     assert w.wait()

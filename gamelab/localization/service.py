@@ -1243,21 +1243,22 @@ class ServiceClient(Feed):
     welcomed to (a state of the run before can come after the new run's welcome, which goes first). `server_pid()`: the
     pid the pipe's server must be (the agent's: its perceive child's; None, no perceive of its now), asked of Windows as
     it connects, before a thing it sends is unpickled (another process that took the pipe's name and wrote
-    lab/perceive.json first would feed the elevated agent its pickles); None: any. `stopped()`: why the game isn't to be
-    brought forward now (the agent's hard stop: control.client.stopped, which gamelab.__main__._perception hands every
-    command's client; this layer imports no control), None while it may be; with none given, it may be at any time.
-    `heard`: when it last heard from the service (time.monotonic; None: never), each message."""
+    lab/perceive.json first would feed the elevated agent its pickles); None: any. `while_open(act)`: `act` (the game
+    brought forward) done only while the agent's hard stop doesn't hold every input, its check and `act` one step (True:
+    done; False, not done: the hard stop holds), control.client.while_open, which gamelab.__main__._perception hands
+    every command's client (this layer imports no control); with none given, done at any time. `heard`: when it last
+    heard from the service (time.monotonic; None: never), each message."""
 
     def __init__(self, name: str, *, acts: bool = False, throws: bool = False, fast: bool | None = None,
                  map_id: int | None = None, title: str = "", address: str | None = None, info: Path | None = None,
                  ensure: Callable[..., bool] | None = ensure, log: Callable[[str], None] = print,
                  start: bool = True, server_pid: Callable[[], int | None] | None = None,
-                 stopped: Callable[[], str | None] | None = None):
+                 while_open: Callable[[Callable[[], object]], bool] | None = None):
         self.hello = Hello(name, os.getpid(), acts, throws, acts and throws if fast is None else fast, map_id)
         self.title, self.address, self.info = title, address or pipe_address(), info or info_path()
         self._ensure, self.log = ensure, log
         self._server_pid = server_pid
-        self._stopped = stopped
+        self._while_open = while_open
         self.heard: float | None = None
         self.states: deque[WorldState] = deque(maxlen=KEEP)
         self.events: deque[Event] = deque(maxlen=EVENTS_KEPT)
@@ -1505,22 +1506,29 @@ class ServiceClient(Feed):
     def bring_forward(self, problem: Problem | None) -> None:
         """A command that sends keys brings the game to the front when it isn't (the service never does), once a second
         at most, and never while the window is unfit in a way only the user sets right (framecheck.WAIT_KINDS), nor
-        while the agent's hard stop holds every input (`stopped`): a whole frame's read under way at its cut
+        while the agent's hard stop holds every input (`while_open`: the hard stop's check and the bring-forward one
+        step, so none comes after the hard stop has shut its gate): a whole frame's read under way at its cut
         (`full_frame`: the pet's panel, a hunt's start reads, a key check's) had pulled the game in front of the console
-        it was typed in, where Senses.look's no longer did, its hands off (the review of S1S-stop)."""
+        it was typed in, where Senses.look's no longer did, its hands off (the review of S1S-stop); and asked first, then
+        done, a hard stop shut between the two had it pulled forward after `ctl stop --now` had returned (the review of
+        S1S-ld). None held by the hard stop starts its once-a-second wait."""
         from ..perception.framecheck import WAIT_KINDS
         if not self.hello.acts or problem is None or problem.kind != "window" or not self.title:
-            return
-        if self._stopped is not None and self._stopped() is not None:
             return
         now = time.monotonic()
         if now - self._fronted < 1.0 or problem.kind in WAIT_KINDS:
             return
+
+        def front() -> None:  # (no wait in it: window.bring_to_front's `wait` 0, the gate's lock held only so long)
+            try:
+                window.bring_to_front(self.title)
+            except RuntimeError:
+                pass
+        if self._while_open is None:
+            front()
+        elif not self._while_open(front):
+            return
         self._fronted = now
-        try:
-            window.bring_to_front(self.title)
-        except RuntimeError:
-            pass
 
     def frame_of(self, st: WorldState) -> np.ndarray:
         """The state's look frame, copied out of the ring; black if it's no longer there (counted: `lost`; her

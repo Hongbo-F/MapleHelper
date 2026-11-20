@@ -1260,7 +1260,7 @@ def test_a_hunter_built_with_the_agents_perception_options_starts_none_and_takes
         cli._PERCEPTION.clear()
     assert [(kw["ensure"], kw["server_pid"]) for kw in made] == [(None, os.getpid), (service.ensure, None)]
     from gamelab.control import client
-    assert all(kw["stopped"] is client.stopped for kw in made)  # (the hard stop's gate: no game brought forward)
+    assert all(kw["while_open"] is client.while_open for kw in made)  # (the hard stop's gate: no game brought forward)
 
 
 def test_a_whole_frame_read_brings_nothing_forward_while_the_hard_stop_holds(monkeypatch, tmp_path):
@@ -1268,8 +1268,8 @@ def test_a_whole_frame_read_brings_nothing_forward_while_the_hard_stop_holds(mon
     with hands off, the window fix, __main__._game_geometry), but a read of a whole frame (ServiceClient.full_frame:
     her pet's panel, a hunt's start reads, a key check's, through the eyes' full_frames) brought it forward itself
     when the game wasn't in front, after the cut too, pulling it in front of the console `ctl stop --now` was typed in.
-    With the gate shut (`stopped`: control.client.stopped, which __main__._perception hands every command's client) it
-    doesn't, and the read is asked again as ever; with it open, the game is brought forward as before."""
+    With the gate shut (`while_open`: control.client.while_open, which __main__._perception hands every command's
+    client) it doesn't, and the read is asked again as ever; with it open, the game is brought forward as before."""
     from gamelab import window
     from gamelab.control import client
     from gamelab.perception.framecheck import BadLook, Problem
@@ -1277,7 +1277,7 @@ def test_a_whole_frame_read_brings_nothing_forward_while_the_hard_stop_holds(mon
     monkeypatch.setattr(window, "bring_to_front", lambda title, wait=0.0: fronted.append((title, client.stopped())))
     c = ServiceClient("tour", acts=True, throws=True, map_id=1, title="MapleStory", ensure=None, start=False,
                       address=r"\\.\pipe\gamelab-test-no-service", info=tmp_path / "perceive.json",
-                      stopped=client.stopped)
+                      while_open=client.while_open)
 
     def full(after, timeout, any_size=False):  # (the game behind the console at each read's first ask)
         asked.append(after)
@@ -1292,6 +1292,43 @@ def test_a_whole_frame_read_brings_nothing_forward_while_the_hard_stop_holds(mon
     client.resume_all()
     c.full_frame(time.monotonic())
     assert fronted == [("MapleStory", None)] and len(asked) == 4
+
+
+def test_no_bring_forward_comes_after_the_hard_stop_has_shut_its_gate(monkeypatch, tmp_path):
+    """The review of S1S-ld: the client asked the hard stop's gate, then brought the game forward (window.bring_to_front:
+    FindWindowW, AttachThreadInput, BringWindowToTop, SetForegroundWindow, each letting other threads run), so `ctl
+    stop --now` shutting the gate on the control pipe's thread between the two still had the game pulled in front of
+    its console after `stop_all` had returned. The check and the bring-forward are one step under the gate's lock
+    (`while_open`: control.client.while_open): a hard stop come while the game is brought forward waits for it, so its
+    focus change comes before `stop_all` returns, never after; and none goes once it has. Real threads: a read's
+    bring-forward under way (its focus change 50 ms on) as the gate is shut from another."""
+    from gamelab import window
+    from gamelab.control import client
+    from gamelab.perception.framecheck import Problem
+    began, returned, changes = threading.Event(), threading.Event(), []
+
+    def bring_to_front(title, wait=0.0):  # (its ctypes calls, the GIL let go, then its focus change)
+        began.set()
+        time.sleep(0.05)
+        changes.append(returned.is_set())  # (whether `stop_all` had returned by then)
+        return True
+    monkeypatch.setattr(window, "bring_to_front", bring_to_front)
+    c = ServiceClient("tour", acts=True, throws=True, map_id=1, title="MapleStory", ensure=None, start=False,
+                      address=r"\\.\pipe\gamelab-test-no-service", info=tmp_path / "perceive.json",
+                      while_open=client.while_open)
+    reader = threading.Thread(target=c.bring_forward, args=(Problem("window", "the game isn't in front"),),
+                              daemon=True)
+    try:
+        reader.start()
+        assert began.wait(5)
+        client.stop_all("ctl stop --now")  # (the control pipe's thread, the read's bring-forward under way)
+        returned.set()
+    finally:
+        reader.join(5)
+    assert changes == [False], changes  # (its focus change before `stop_all` returned)
+    c._fronted = -1e18
+    c.bring_forward(Problem("window", "the game isn't in front"))
+    assert changes == [False] and not reader.is_alive()  # (none once the gate is shut)
 
 
 def test_a_command_lets_go_of_the_perception_clients_closed_before_each_new_one(monkeypatch):

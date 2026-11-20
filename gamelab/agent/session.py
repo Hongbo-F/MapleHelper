@@ -21,9 +21,9 @@ EXPIRE_PASS_S (behavior.ledger). The simulator's loop_tree_lie_detector_age_out 
 Its stop is in memory (Stop: in place of lab/stop_hunt.json and the grind loops' STOP file): the hunter reads it as its
 `stop_asked`, StopAsked at its next look; asked `now` (a hard stop), it ends the session with no park and no resume, and
 the session's `cancel` ends a retreat or park of its driver's at her next look (so does a held stop's, which asks no
-park). With the game minimized or behind she stands still as before (Senses.regain); with no game window at all for
-GAME_GONE_S the session is over (GameWatch, GameGone: no park, after a relaunch she's at login or in town, and a hunt
-standing still would go on there).
+park), its `stopping` one the hunt makes for itself (a key check's: Hunter.stopping). With the game minimized or behind
+she stands still as before (Senses.regain); with no game window at all for GAME_GONE_S the session is over (GameWatch,
+GameGone: no park, after a relaunch she's at login or in town, and a hunt standing still would go on there).
 """
 
 import enum
@@ -250,8 +250,9 @@ class Stop:
         """Why nothing more of the agent's own is sent for the hunt now, in words (None: it may go on): a hard stop
         asked (`now`), or a stop that asks no park (`parks` False: the held stop, `tour --loop`'s end); never a plain
         `ctl stop`, whose park at the hunt's end is the agent's own, asked. Its stack's build asks it as it goes
-        (agent.build.hunter_for's `stopped`: its start's next step, plan or look isn't taken once it says why), and the
-        Supervisor builds none and starts no segment once it does (Supervisor.run_session)."""
+        (agent.build.hunter_for's `stopped`: its start's next step, plan or look isn't taken once it says why), the
+        Supervisor builds none and starts no segment once it does (Supervisor.run_session), and a retreat the hunt
+        makes for itself ends at her next look, glance or plan (its hunter's `stopping`: retreat.away_till_alarm)."""
         if self.now:
             return f"stopped now ({self.by})"
         if self.asked() and not self.parks:
@@ -323,14 +324,15 @@ class HuntSession:
 
     def start(self) -> None:
         """Its stack built, once (`build`), its budget counted from now, its hunter's stop this session's (the hunter
-        reads `stop.asked` at its looks), and its hunter's looks watched for the game gone (`game`: GameWatch)."""
+        reads `stop.asked` at its looks, and `stop.stopping` in a retreat it makes for itself: Hunter.stopping), and its
+        hunter's looks watched for the game gone (`game`: GameWatch)."""
         if self.started is not None:
             raise RuntimeError("a hunt session starts once")
         self.started = self.clock.monotonic()
         minutes = self.policy.minutes
         self.deadline = None if minutes is None else self.started + minutes * 60.0
         self.hunter, self.nav, self.tour = self.build(self.policy)
-        self.hunter.stop_asked = self.stop.asked
+        self.hunter.stop_asked, self.hunter.stopping = self.stop.asked, self.stop.stopping
         self.game.watch(self.hunter.senses)
 
     def left_s(self, now: float) -> float:

@@ -210,6 +210,11 @@ class Hunter:
     # forward meanwhile: Senses.hands_off): never by default (a dev command's hunt ends by Ctrl+C in its console: no lab
     # file asks it since S1); a hunt session's Stop's `asked` (`ctl stop`), its own (gamelab.agent.session.Stop).
     stop_asked: Callable[[], bool] = staticmethod(lambda: False)
+    # Why nothing more of the agent's own is sent for her hunt now (None: it may go on): never by default; a hunt
+    # session's Stop's `stopping` (a held stop, `tour --loop`'s end, or a hard stop), which ends a retreat the hunt makes
+    # for itself at her next look, glance or plan (behavior.retreat.away_till_alarm: a key check's), where
+    # `_stop_asked`, not asked while she retreats, would wait for the hunt's next look after it.
+    stopping: Callable[[], str | None] = staticmethod(lambda: None)
 
     def __init__(self, eyes: Eyes, keys: GameKeys, model: MapModel, *, log: Callable[[str], None] = print,
                  low_hp: float | None = None, potion_hp: float = 0.5, skill: bool = False, feed=None,

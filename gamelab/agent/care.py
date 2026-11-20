@@ -573,7 +573,7 @@ class PetFeature:
         due, level = due_to_feed(now)
         why = None if self.wait is None or not self.waiting or self.wait.waiting is None else self.wait.waiting[1]
         return {"fullness": None if level is None else round(level, 1), "due": due, "waiting": why,
-                "window_tries": len(window_size.FIXER.recent(time.time()))}
+                "window_tries": len(window_size.FIXER.recent(time.monotonic()))}
 
     def _resized(self) -> bool:
         """Her idle hunter's eyes for another size than the client's now, one the eyes are calibrated for: built again
