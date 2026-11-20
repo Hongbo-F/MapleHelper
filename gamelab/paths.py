@@ -48,7 +48,7 @@ STAT_WINDOW = LAB / "stat_window.json"  # what a live capture of her stat window
                                          # with this (behavior.statcheck); the client's, not a character's
 STAT_TEMPLATES = LAB / "stat_window"    # ... and the panels cut from the live frame where the game data's didn't match
 PET = LAB / "pet.json"           # her pet's fullness followed and when she last fed it (behavior.pet: PetCare, its only
-                                 # writer in the agent)
+                                 # writer)
 SETTINGS = LAB / "settings.toml"  # gamelab's switches (gamelab.settings): the hunt policy, her pet's care, the guard's
                                   # mode, the alerts' channels, the recording and the hunt's checks; who plays among them
 SESSION = LAB / "session.json"   # the agent's crash marker: what it's doing, written at each of its loop's transitions
@@ -63,7 +63,6 @@ DAMAGE = LAB / "damage.json"     # her attacks' damage as the monsters' bars sho
 TELEMETRY = LAB / "telemetry"    # what each run saw and planned, for the mini-map (one file per run)
 KEYBINDINGS = "keybindings-{}.json"  # (under LAB) a character's key bindings as the game's window last showed them
                                     # (control.keymap: read by behavior.keycheck, `gamelab keys --read`)
-WINDOW_TRIES = LAB / "window_tries.json"  # when Alt+Enter was tried on the client (control.window_size), by any process
 
 
 # Her own files (`of`): each character's name tag, pictures, pet, grounds and logs. The thief's are the names above,

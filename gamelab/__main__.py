@@ -1115,8 +1115,8 @@ class _MainParts:
     this module (cli._eyes, cli._fit_start, cli._calibrated through _fit_start) reaches the hunter built, and
     _PERCEPTION is still the list _perception keeps this command's clients in. The agent gets them from the top
     (`python -m gamelab run`): gamelab.agent never imports this module. `fixer`: where its hunters' SizeFix counts
-    the hour's tries (control.window_size.WindowFixer: the agent sets its FIXER); None, the dev commands':
-    lab/window_tries.json."""
+    the hour's tries (a control.window_size.WindowFixer: the agent sets its FIXER); None, the dev commands': SizeFix's
+    own, the process's FIXER, in memory as the agent's."""
     fixer = None
 
     def setup(self) -> tuple:
@@ -1183,8 +1183,8 @@ def _in_play_look(perception):
 def _size_fix(title: str, perception, fixer=None):
     """What sets a client of the wrong size (or the game drawing off it) right with Alt+Enter twice, for a command that
     hunts (control.window_size.SizeFix), its looks for the Lie Detector and for the game in play (not at its login
-    screen) on the perception service's picture, its hour's tries counted in `fixer` (the agent's FIXER; None:
-    lab/window_tries.json)."""
+    screen) on the perception service's picture, its hour's tries counted in `fixer` (the agent's FIXER; None: SizeFix's
+    own, the process's FIXER)."""
     from .control.window_size import SizeFix
     return SizeFix(title, log=_log, spot=_lie_detector_look(perception), in_play=_in_play_look(perception),
                    fixer=fixer)

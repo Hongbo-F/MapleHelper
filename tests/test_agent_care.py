@@ -1788,8 +1788,8 @@ def test_the_agents_idle_body_is_frozen_for_the_garbage_collector_once_after_its
 
 def test_one_window_fixer_counts_the_agents_tries_in_memory(monkeypatch):
     """control.window_size.WindowFixer, the agent's FIXER, in place of lab/window_tries.json and pet.json's window_try:
-    the tries within the hour before a time, each booked with the hour's before it; a SizeFix given it counts its
-    tries there and is bounded by it (HOURLY an hour), writing no file; without one, as before (the file)."""
+    the tries within the hour before a time, each booked with the hour's before it; a SizeFix given one counts its
+    tries there and is bounded by it (HOURLY an hour); without one, in the process's FIXER (a dev command's too)."""
     from test_window_size import NO_LD, WRONG, Clock, Game, Tries
     fixer = window_size.WindowFixer()
     assert fixer.recent(1e9) == [] and fixer.pet_try_at == -1e18
@@ -1808,7 +1808,7 @@ def test_one_window_fixer_counts_the_agents_tries_in_memory(monkeypatch):
     fix = window_size.SizeFix(TITLE, log=said.append, spot=NO_LD, fixer=fixer)
     fix(WRONG, wait=False)
     assert len(tries.at) == 1 and fix.tries == 1 and fixer.recent(clock.time()) == [clock.time()]
-    assert not window_size.WINDOW_TRIES.exists()
+    assert not window_size.FIXER.tries  # (the one given, not the process's)
     for _ in range(3):  # (three more of the agent's in the hour: a hunt's, the pet's)
         clock.now += 10.0
         fixer.book(clock.time())
@@ -1817,16 +1817,17 @@ def test_one_window_fixer_counts_the_agents_tries_in_memory(monkeypatch):
     assert not fix(WRONG, wait=False) and len(tries.at) == 1
     assert said[-1] == ("  Alt+Enter was tried 4 times in the last hour (4 at most): waiting for the user to set the "
                         "client back to 1366x768")
-    fix = window_size.SizeFix(TITLE, log=said.append, spot=NO_LD)  # (a dev command's: the file)
+    fix = window_size.SizeFix(TITLE, log=said.append, spot=NO_LD)  # (none given: the process's FIXER)
     clock.now += window_size.AGAIN_S
     fix(WRONG, wait=False)
-    assert len(window_size.tries_within(window_size.WINDOW_TRIES, clock.time())) == 1
+    assert fix.fixer is window_size.FIXER and window_size.FIXER.recent(clock.time()) == [clock.time()]
+    assert len(fixer.recent(clock.time())) == 4  # (the one given keeps its own four)
 
 
 def test_the_pets_wait_given_the_fixer_keeps_its_last_try_and_the_hours_there(waiting, monkeypatch):
-    """PetWait given a WindowFixer (the agent's): its one bounded try kept as the fixer's `pet_try_at` and booked in
-    its hour, not in pet.json's window_try nor lab/window_tries.json; the fixer's hour bounds it (HOURLY), the hunts'
-    tries among them."""
+    """PetWait given a WindowFixer: its one bounded try kept as the fixer's `pet_try_at` and booked in its hour, not in
+    pet.json (PetCare its one writer) nor the process's FIXER; the fixer's hour bounds it (HOURLY), the hunts' tries
+    among them."""
     from gamelab.behavior import pet
     w = waiting
     w.wait.fixer = fixer = window_size.WindowFixer()
@@ -1836,7 +1837,8 @@ def test_the_pets_wait_given_the_fixer_keeps_its_last_try_and_the_hours_there(wa
     w.now[0] += window_size.STEADY_S
     assert w.wait() and w.tries == [w.now[0]]
     assert fixer.pet_try_at == w.now[0] and len(fixer.recent(time.time())) == 1
-    assert "window_try" not in json.loads(w.state.read_text()) and not window_size.WINDOW_TRIES.exists()
+    assert "window_try" not in json.loads(w.state.read_text())
+    assert window_size.FIXER.pet_try_at == -1e18 and not window_size.FIXER.tries  # (the one given, not the process's)
     assert not w.wait()  # (set right)
     for _ in range(window_size.HOURLY - 1):  # (the hunts' tries this hour)
         fixer.book(time.time())

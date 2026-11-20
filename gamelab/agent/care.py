@@ -134,10 +134,11 @@ def client_fit(title: str, perception, want: tuple[int, int] | None = None, *,
                calibrated: Callable[[tuple[int, int]], bool]):
     """What keeps her pet's care from following on now (behavior.pet.PetWait), or None: the client full screen,
     another size than `want` (her eyes'; before they're made, any the eyes have a calibration for: `calibrated`,
-    gamelab.__main__._calibrated), the game drawing off it (`perception`'s newest state: the perception service's; None:
-    not asked), or another process's size fix trying (window_size.trying: `window --recover` beside it, and a food in
-    its full-screen hold had it give up). Read off the window alone, no capture; no game window or a minimized one is
-    `tend`'s (its time not counted), not this. (The pet host's, `pet --every`'s.)"""
+    gamelab.__main__._calibrated), or the game drawing off it (`perception`'s newest state: the perception service's;
+    None: not asked). No try of another's is waited for: the agent's own come one after another on its controller
+    thread, and `window --recover` is refused while it runs (the pet host waited while a named mutex said another
+    process was trying). Read off the window alone, no capture; no game window or a minimized one is `tend`'s (its time
+    not counted), not this. (The pet host's, `pet --every`'s.)"""
     from ..perception.framecheck import Problem, size_problem
     from ..screen import NATIVE, geometry
     try:
@@ -147,8 +148,6 @@ def client_fit(title: str, perception, want: tuple[int, int] | None = None, *,
         area = window.client_rect(hwnd)
     except RuntimeError:
         return None
-    if window_size.trying():
-        return Problem("window", "another command is setting the game's client right with Alt+Enter")
     size = (area["width"], area["height"])
     if window.full_screen(hwnd, area):
         return Problem("size", f"the game is full screen ({size[0]}x{size[1]})")

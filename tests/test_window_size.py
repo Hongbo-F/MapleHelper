@@ -102,7 +102,7 @@ class Game:
 
 @pytest.fixture
 def lab(tmp_path):
-    """The alarm file, the hour's tries and the lock are the test's own (tests/conftest.py)."""
+    """The alarm file and the hour's tries (window_size.FIXER) are the test's own (tests/conftest.py)."""
     return tmp_path
 
 
@@ -313,8 +313,10 @@ def test_after_a_first_alt_enter_the_look_is_asked_again_and_none_means_no_more(
                              "service within 1.0 s) in 8 s: no Alt+Enter without that look")
 
 
-def test_no_alt_enter_while_a_plan_is_queued_or_played_or_another_process_is_trying(monkeypatch, lab):
-    from gamelab.localization.service import only_one
+def test_no_alt_enter_while_a_plan_is_queued_or_played(monkeypatch, lab):
+    """A plan waiting for the player or being played holds a try off, nothing sent; gone, the try goes. (No other
+    process's try is looked for: the agent's come one after another on its controller thread, and `window --recover`
+    is refused while it runs: test_window_recover_says_the_size_before_and_after.)"""
     game = Game(Clock()).install(monkeypatch)
     client.INBOX.mkdir(parents=True)
     plan = client.INBOX / "195500_chain_ab12.running"
@@ -322,14 +324,7 @@ def test_no_alt_enter_while_a_plan_is_queued_or_played_or_another_process_is_try
     out = refit("MapleStory", log=lambda text: None, spot=NO_LD)
     assert out.held and out.pressed == 0 and game.plans == [] and "a plan is waiting" in out.why
     plan.unlink()
-    held = only_one(window_size.LOCK)  # another process's try (a named mutex: let go of when it ends, even killed)
-    try:
-        out = refit("MapleStory", log=lambda text: None, spot=NO_LD)
-        assert out.held and game.plans == [] and out.why == "another process is setting it right"
-    finally:
-        window_size._unlock(held)
     assert refit("MapleStory", log=lambda text: None, spot=NO_LD).ok and len(game.plans) == 2
-    assert only_one(window_size.LOCK) is not None  # (let go of after the try)
 
 
 def test_no_alt_enter_unless_the_game_is_in_front_or_if_the_player_didnt_press_it(monkeypatch, lab):
@@ -431,8 +426,9 @@ def test_a_game_minimized_in_the_middle_of_a_try_isnt_brought_back(monkeypatch, 
 
 
 def test_a_try_is_counted_as_its_first_alt_enter_goes_to_the_player(monkeypatch, lab):
-    """Counted when it ended, a try cut short (the process killed in its hold: the babysitter stops the pet as a hunt
-    starts) was counted nowhere, and the next process could try again at once."""
+    """Counted when it ended, a try cut short (the process killed in its hold: the babysitter stopped the pet as a hunt
+    started) was counted nowhere, and the next could come at once. Counted as its first Alt+Enter goes, a try that
+    something ends in its hold (an error raised through it) is one, of the hour's too (window_size.FIXER)."""
     clock = Clock()
     game = Game(clock).install(monkeypatch)
 
@@ -446,7 +442,7 @@ def test_a_try_is_counted_as_its_first_alt_enter_goes_to_the_player(monkeypatch,
     with pytest.raises(Killed):
         fix(WRONG, wait=False)
     assert len(game.plans) == 1 and fix.tries == 1
-    assert len(window_size.tries_within(window_size.WINDOW_TRIES, clock.time())) == 1
+    assert window_size.FIXER.recent(clock.time()) == [clock.time()]
 
 
 # --- the Lie Detector looked for at another size ---------------------------------------------------------------------
@@ -567,21 +563,24 @@ def test_the_game_drawing_off_its_client_is_tried_though_the_size_is_right_and_n
     assert fix(DRAWN) is False and len(tries.at) == 3  # (afresh; this one didn't, `results` spent)
 
 
-def test_tries_an_hour_are_bounded_across_processes_and_a_try_held_off_isnt_one(monkeypatch, lab):
+def test_tries_an_hour_are_bounded_across_the_agents_hunt_and_pet_tries_and_a_try_held_off_isnt_one(monkeypatch, lab):
+    """HOURLY an hour in the process's count (window_size.FIXER), which every SizeFix and her pet's PetWait book into:
+    the agent's hunts' tries and her pet's together."""
     clock = Clock()
     game = Game(clock).install(monkeypatch)
     tries = Tries(game, results=["held", "held"])
     monkeypatch.setattr(window_size, "refit", tries)
     said = []
     fix = SizeFix("MapleStory", log=said.append, spot=NO_LD)
+    assert fix.fixer is window_size.FIXER
     fix(WRONG, wait=False)
     fix(WRONG, wait=False)
-    assert len(tries.at) == 2 and fix.tries == 0 and not window_size.WINDOW_TRIES.exists()
-    for t in (1000.0, 1100.0, 1200.0):  # three tries of other processes in the hour
-        window_size.book(window_size.WINDOW_TRIES, clock.wall + t - 1000.0)
+    assert len(tries.at) == 2 and fix.tries == 0 and window_size.FIXER.recent(clock.time()) == []
+    for t in (1000.0, 1100.0, 1200.0):  # three of the agent's other tries in the hour (an earlier hunt's, her pet's)
+        window_size.FIXER.book(clock.wall + t - 1000.0)
     clock.now = 1200.0
     fix(WRONG, wait=False)  # the fourth
-    assert len(tries.at) == 3 and len(window_size.tries_within(window_size.WINDOW_TRIES, clock.time())) == 4
+    assert len(tries.at) == 3 and len(window_size.FIXER.recent(clock.time())) == 4
     fix.passed()
     clock.now = 1300.0
     assert not fix(WRONG, wait=False) and len(tries.at) == 3
@@ -675,7 +674,7 @@ def test_a_try_that_sent_no_alt_enter_isnt_one_of_the_tries_nor_of_the_hours(mon
     clock.sleep(2)
     fix(full, wait=False)
     assert game.plans == [] and fix.tries == 0 and fix.unpressed == 2 and fix.gave_up is None
-    assert window_size.tries_within(window_size.WINDOW_TRIES, clock.time()) == []
+    assert window_size.FIXER.recent(clock.time()) == []
     assert sum("no Alt+Enter: the screen couldn't be looked at for the Lie Detector" in t for t in said) == 1
     for _ in range(window_size.UNPRESSED):
         clock.sleep(window_size.AGAIN_S)
@@ -939,7 +938,7 @@ def test_window_recover_says_the_size_before_and_after(monkeypatch, lab, capsys)
     assert "the game's client: 1350x700 at (100, 50) (desktop px); DPI awareness 2" in out
     assert "the client is 1350x700, not 1366x768: Alt+Enter twice" in out
     assert "the game's client now: 1366x768 at (2454, 107)" in out
-    assert not window_size.WINDOW_TRIES.exists()  # (by hand: not one of the hunts' tries an hour)
+    assert not window_size.FIXER.tries  # (by hand: not one of the hunts' tries an hour)
     assert cli.main(["window", "--recover"]) == 0 and len(game.plans) == 2  # 1366x768 already
     assert "it's 1366x768 already, drawn where it is: nothing to do" in capsys.readouterr().out
     assert cli.main(["window", "--recover", "--force"]) == 0 and len(game.plans) == 4

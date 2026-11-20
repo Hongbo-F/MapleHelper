@@ -22,8 +22,8 @@ monitor's real px: gamelab's commands are DPI-aware). A game full screen already
 second goes out only once the first has put the game full screen (one that left it windowed, or changed nothing, would
 be put full screen by a second and left so). `SizeFix` is what a command's Senses hands every look with nothing to act
 on for a fault Alt+Enter mends (framecheck.FIX_KINDS): it tries once the same fault has stood STEADY_S, once more
-AGAIN_S later, and then waits for the user, as before; HOURLY tries an hour at most, by any process. A hunt standing
-still (Senses.regain) makes its tries there; any other command's looks wait for its first try (`pending`).
+AGAIN_S later, and then waits for the user, as before; HOURLY tries an hour at most, the process's (FIXER). A hunt
+standing still (Senses.regain) makes its tries there; any other command's looks wait for its first try (`pending`).
 
 No Alt+Enter goes out while the Lie Detector alarm is up (said, and the command goes on as the alarm has it: a hunt's
 next plan or look raises it and she retreats, and nothing feeds her pet: decision 1, PetCare.tend sends nothing until
@@ -38,21 +38,23 @@ is (perception.lie_detector.to_template). No picture to look at, no Alt+Enter: n
 game full screen the look is asked again for LOOK_FOR_S, then the try stops with the game left full screen (a game left
 so is set right by the next try or the user; an Enter typed into the Lie Detector isn't undone). Nor while a plan is
 waiting for the player or being played (client.busy; before a press back from full screen it's waited for, BUSY_WAIT_S
-at most); while another process is trying (the named mutex LOCK: let go of when a process ends, even killed); with the
-game minimized, at the try's start or in it (the user switched away from the game full screen: it isn't brought back
-over what they're doing); nor unless the game is in front once brought forward (Alt+Enter in another window does
-something else there). Alt is her jump key too (config.toml): she jumps where she stands at each one.
+at most); with the game minimized, at the try's start or in it (the user switched away from the game full screen: it
+isn't brought back over what they're doing); nor unless the game is in front once brought forward (Alt+Enter in another
+window does something else there). Alt is her jump key too (config.toml): she jumps where she stands at each one.
 
-A try is counted (`on_try`: SizeFix's TRIES, WINDOW_TRIES, the pet's TRY_EVERY_S) as its first Alt+Enter goes to the
-player, so a try cut short (the process killed in the hold, as the babysitter stopped the pet feeder when a hunt
-started) is one too; one that sent none isn't (`Refit.counted`). In the agent the hour's tries and the pet's last are
-counted in memory instead (WindowFixer: FIXER), every Alt+Enter of its own coming from its controller thread.
+One try at a time, with no lock: in the agent every Alt+Enter comes from its controller thread (a hunt's SizeFix, her
+pet's PetWait), one after another, and `window --recover` is refused while it runs; with no agent running, a dev
+command's tries are counted in its own process, and two such commands at once aren't kept apart. (Before S1 a named
+mutex held for each try kept those of several processes apart: the pet feeder's beside a hunt's or beside
+`window --recover`'s.) A try is counted (`on_try`: SizeFix's TRIES; the hour's, HOURLY, and the pet's last,
+TRY_EVERY_S, in the process's memory: WindowFixer, FIXER) as its first Alt+Enter goes to the player, so a try cut short
+(an error raised through its hold) is one too; one that sent none isn't (`Refit.counted`). An agent started again
+starts its hour afresh (lab/window_tries.json counted every process's tries before S1).
 
 The waits are guesses but for FULL_HOLD_S until the live check (README: Capture checks) measures them: `window
 --recover` says how long the window took to settle after each Alt+Enter.
 """
 
-import json
 import threading
 import time
 from collections import deque
@@ -63,7 +65,6 @@ from functools import lru_cache
 import numpy as np
 
 from .. import telemetry, window
-from ..paths import WINDOW_TRIES
 from ..perception.framecheck import FIX_KINDS, HUD_SEEN, Problem
 from ..screen import GAME_VIEW
 from . import client
@@ -102,18 +103,17 @@ BACK_PRESSES = 3
 LOOK_EVERY_S = 0.5
 LOOK_FOR_S = CHANGE_S
 BUSY_WAIT_S = PLAN_TIMEOUT_S  # guess: a plan waiting or played (another process's) waited for before a press back
-LOCK = "Local\\gamelab-window-fix"  # the named mutex a try holds (one process's try at a time)
 UNCHANGED = "the window didn't change"  # (why an Alt+Enter wasn't taken, as `_settle` says it)
 
 # SizeFix: when a look has nothing to act on for a fault Alt+Enter mends.
 STEADY_S = 5.0     # guess: the same fault, the window where it was, stood this long before a try (not in the middle of
                    # the user's own drag)
 # Guess: a command that stops on looks failing waits for the first try this much longer than STEADY_S at most
-# (`pending`): a plan, or another process's try, holding it off (a chain's plan lasts a few seconds).
+# (`pending`): a plan holding it off (a chain's plan lasts a few seconds).
 HOLD_S = 10.0
 TRIES = 2          # tries each time it goes wrong, AGAIN_S apart; then the user is waited for, as before
 AGAIN_S = 30.0     # guess
-HOURLY = 4         # tries in any hour at most, by any process (WINDOW_TRIES): never a loop of full-screen switches
+HOURLY = 4         # tries in any hour at most, the process's (FIXER): never a loop of full-screen switches
 HOUR_S = 3600.0
 UNPRESSED = 4      # guess: tries that brought the game forward but sent no Alt+Enter (no picture), each time at most
 
@@ -194,8 +194,8 @@ class Refit:
     pressed: int = 0                        # Alt+Enters the player played
     took: list[float] = field(default_factory=list)  # s from each to the window's last change before it settled
     why: str = ""                           # why it stopped short
-    held: bool = False                      # not tried, nothing done to the game: minimized, the alarm up, a plan or
-                                            # another process's try going on
+    held: bool = False                      # not tried, nothing done to the game: minimized, the alarm up, or a
+                                            # plan going on
     counted: bool = False                   # an Alt+Enter went to the player: one of the tries (`on_try` as it went)
     pressed_at: float | None = None         # when the player answered the last Alt+Enter it played (time.monotonic)
     settled: float | None = None            # when the window last settled (time.monotonic): no frame before it counts
@@ -216,13 +216,13 @@ def refit(title: str, want: tuple[int, int] = GAME_VIEW, log: Callable[[str], No
           stopped: Callable[[], str | None] | None = None) -> Refit:
     """One try at setting the game's client to `want` with Alt+Enter twice (from full screen, only the way back), as
     the module's docstring says; what came of it is said and returned. Not tried with the game minimized, the Lie
-    Detector alarm up or something going on (`held`: a plan, another process's try), which the caller says (SizeFix,
-    `window --recover`). `spot`: the Lie Detector on screen (a Sighting, or anything true; falsy: not seen; it raises
-    if the screen can't be looked at: then no Alt+Enter; None, never looked at: none either). `on_try`: called as the
-    first Alt+Enter goes to the player (`counted`). `stopped()`: why nothing more may be sent now (the agent's hard
-    stop or its end; None: go on), asked before each Alt+Enter (before the game is brought forward for it, and again
-    before its keys) and through the hold between the two: the try ends there, nothing more sent, the game maybe left
-    full screen (None: never asked). Raises RuntimeError with no game window."""
+    Detector alarm up or a plan going on (`held`: waiting for the player or being played), which the caller says
+    (SizeFix, `window --recover`). `spot`: the Lie Detector on screen (a Sighting, or anything true; falsy: not seen;
+    it raises if the screen can't be looked at: then no Alt+Enter; None, never looked at: none either). `on_try`: called
+    as the first Alt+Enter goes to the player (`counted`). `stopped()`: why nothing more may be sent now (the agent's
+    hard stop or its end; None: go on), asked before each Alt+Enter (before the game is brought forward for it, and
+    again before its keys) and through the hold between the two: the try ends there, nothing more sent, the game maybe
+    left full screen (None: never asked). Raises RuntimeError with no game window."""
     hwnd = window.find_game(title)
     area = window.client_rect(hwnd)
     out = Refit(before=size_of(area))
@@ -235,21 +235,14 @@ def refit(title: str, want: tuple[int, int] = GAME_VIEW, log: Callable[[str], No
     if client.busy():
         out.why, out.held = "a plan is waiting for the player or being played", True
         return out
-    lock = _lock()
-    if lock is None:
-        out.why, out.held = "another process is setting it right", True
-        return out
+    full = window.full_screen(hwnd, area)
+    _say(log, f"the client is {_text(out.before)}, full screen: Alt+Enter to set it back" if full else
+         f"the client is {_text(out.before)}" + (f", not {_text(want)}" if out.before != want else "")
+         + ": Alt+Enter twice")
     try:
-        full = window.full_screen(hwnd, area)
-        _say(log, f"the client is {_text(out.before)}, full screen: Alt+Enter to set it back" if full else
-             f"the client is {_text(out.before)}" + (f", not {_text(want)}" if out.before != want else "")
-             + ": Alt+Enter twice")
-        try:
-            _presses(title, area, full, want, out, spot, on_try, log, stopped)
-        except RuntimeError as e:  # the game window gone meanwhile
-            out.why = str(e)
-    finally:
-        _unlock(lock)
+        _presses(title, area, full, want, out, spot, on_try, log, stopped)
+    except RuntimeError as e:  # the game window gone meanwhile
+        out.why = str(e)
     try:
         hwnd = window.find_game(title)
         area = window.client_rect(hwnd)
@@ -423,36 +416,12 @@ def _settle(title: str, before: dict | None) -> tuple[dict | None, float | None,
             return area, None, f"the window didn't settle within {SETTLE_BY_S:g} s of Alt+Enter"
 
 
-def _lock():
-    """The named mutex LOCK, held for a try (a handle), or None while another process's try holds it. Windows lets go
-    of it when a process ends, however it ends (as the babysitter stopped the pet feeder's process when a hunt
-    started)."""
-    from ..localization.service import only_one
-    try:
-        return only_one(LOCK)
-    except OSError:
-        return None
-
-
-def trying() -> bool:
-    """Whether a process holds LOCK now: a try going on (the pet waits meanwhile: agent.care.client_fit)."""
-    from ..localization.service import running
-    return running(LOCK)
-
-
-def _unlock(handle) -> None:
-    import ctypes
-    import sys
-    if sys.platform == "win32" and handle not in (None, True):
-        ctypes.WinDLL("kernel32").CloseHandle(handle)
-
-
 class WindowFixer:
-    """The Alt+Enter-twice tries of one process, counted in memory (the agent's FIXER: a hunt's SizeFix and her pet's
-    PetWait both book into it, one after another on its controller thread), in place of WINDOW_TRIES and pet.json's
-    `window_try`: `tries` (each try's time.time), `recent(now)` those within the hour before `now` (HOURLY at most),
-    `book(now)` one more, and `pet_try_at` when her pet's wait last tried (its TRY_EVERY_S; never: -1e18). An agent
-    started again starts its hour afresh."""
+    """The Alt+Enter-twice tries of one process, counted in memory (FIXER: in the agent a hunt's SizeFix and her pet's
+    PetWait both book into it, one after another on its controller thread; lab/window_tries.json and pet.json's
+    `window_try` kept them before S1): `tries` (each try's time.time), `recent(now)` those within the hour before `now`
+    (HOURLY at most), `book(now)` one more, and `pet_try_at` when her pet's wait last tried (its TRY_EVERY_S; never:
+    -1e18). An agent started again starts its hour afresh."""
 
     def __init__(self) -> None:
         self.tries: deque[float] = deque()
@@ -465,32 +434,13 @@ class WindowFixer:
             return [t for t in self.tries if now - HOUR_S < t <= now]
 
     def book(self, now: float) -> None:
-        """A try at `now`, kept with those of the hour before it (as `book` keeps them in a file)."""
+        """A try at `now`, kept with those of the hour before it."""
         with self._lock:
             self.tries = deque([t for t in self.tries if now - HOUR_S < t <= now] + [now])
 
 
-FIXER = WindowFixer()  # the agent's (gamelab.agent: _MainParts.fixer for its hunts' SizeFix, its pet's PetWait)
-
-
-def tries_within(path, now: float) -> list[float]:
-    """The times (time.time) Alt+Enter was tried within the hour before `now`, by any process."""
-    try:
-        tries = json.loads(path.read_text(encoding="utf-8")).get("tries", [])
-    except (OSError, ValueError, AttributeError):
-        return []
-    return [t for t in tries if isinstance(t, (int, float)) and now - HOUR_S < t <= now]
-
-
-def book(path, now: float) -> None:
-    """A try at `now`, kept with those of the hour before it."""
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"tries": tries_within(path, now) + [now]}), encoding="utf-8")
-        tmp.replace(path)
-    except OSError:
-        pass  # (the hour's count then misses it: TRIES still bounds this process's)
+FIXER = WindowFixer()  # the process's count, every SizeFix's and PetWait's not given another (the agent's: its hunts'
+                       # and her pet's tries together; a dev command's: its own)
 
 
 class SizeFix:
@@ -498,7 +448,7 @@ class SizeFix:
     (framecheck.FIX_KINDS: the client another size, or the game drawing off it), `refit` once the same fault, the
     window where it was, has stood STEADY_S, once more AGAIN_S later if the looks after didn't pass, and then nothing
     until a look has passed (`passed`: set right, by it or the user) and it goes wrong again; AGAIN_S between any two
-    tries, and HOURLY tries an hour at most (by any process: WINDOW_TRIES). A try is counted as its first Alt+Enter
+    tries, and HOURLY tries an hour at most (its `fixer`'s count, in memory). A try is counted as its first Alt+Enter
     goes out (refit's `on_try`). One that something held off before it did anything isn't, nor is a game minimized or
     gone tried; one that brought the game forward but sent no Alt+Enter (no picture to look for the Lie Detector on,
     the game not in front) isn't either, AGAIN_S to the next, UNPRESSED of them at most. Why a try wasn't made is said
@@ -506,14 +456,14 @@ class SizeFix:
     perception service's picture). `in_play`: how well the HUD's buttons match on the client's picture
     (framecheck.hud_seen's score; it raises with no picture), looked at before each try: below HUD_SEEN the game isn't
     in play (its login or character screen, where Enter types into a field or picks), and no try is made, AGAIN_S to
-    the next look; None: not looked at. `fixer`: where the hour's tries are counted (a WindowFixer: the agent's FIXER,
-    in memory); None: WINDOW_TRIES, by any process (the dev commands')."""
+    the next look; None: not looked at. `fixer`: where the hour's tries are counted (a WindowFixer, in memory); None:
+    the process's, FIXER (the agent's: its hunts' and her pet's tries together)."""
 
     def __init__(self, title: str, want: tuple[int, int] = GAME_VIEW, log: Callable[[str], None] = print,
                  spot: Callable[[], object] | None = None, in_play: Callable[[], float] | None = None,
                  fixer: WindowFixer | None = None):
         self.title, self.want, self.log, self.spot, self.in_play = title, want, log, spot, in_play
-        self.fixer = fixer
+        self.fixer = fixer if fixer is not None else FIXER
         self.tries = 0                   # tries since it went wrong (an Alt+Enter sent)
         self.unpressed = 0               # ... and those that sent none, the game brought forward
         self.gave_up: str | None = None  # why it waits for the user (said once)
@@ -531,8 +481,8 @@ class SizeFix:
 
     def pending(self) -> bool:
         """Whether its first try at the fault is still to come: none made since it went wrong, not given up, and wrong
-        less than STEADY_S + HOLD_S (a plan, or another process's try, holding it off is waited for that long at most).
-        A command that stops on looks failing waits for it (Senses._failed)."""
+        less than STEADY_S + HOLD_S (a plan holding it off is waited for that long at most). A command that stops on
+        looks failing waits for it (Senses._failed)."""
         return (self.gave_up is None and self.tries == 0 and self._wrong is not None
                 and time.monotonic() - self._wrong < STEADY_S + HOLD_S)
 
@@ -563,8 +513,7 @@ class SizeFix:
             return self._give_up(f"no Alt+Enter could be sent in {UNPRESSED} tries")
         if client.alarm_up():
             return self._not_now("the Lie Detector alarm is up")
-        recent = (self.fixer.recent(time.time()) if self.fixer is not None
-                  else tries_within(WINDOW_TRIES, time.time()))
+        recent = self.fixer.recent(time.time())
         if len(recent) >= HOURLY:
             return self._give_up(f"Alt+Enter was tried {len(recent)} times in the last hour ({HOURLY} at most)")
         if self.in_play is not None and (why := self._not_in_play()) is not None:
@@ -589,12 +538,9 @@ class SizeFix:
 
     def _tried(self) -> None:
         """refit's `on_try`, as a try's first Alt+Enter goes to the player: counted, here and in the hour's (its
-        `fixer`'s, else WINDOW_TRIES)."""
+        `fixer`'s)."""
         self.tries += 1
-        if self.fixer is not None:
-            self.fixer.book(time.time())
-        else:
-            book(WINDOW_TRIES, time.time())
+        self.fixer.book(time.time())
 
     def _not_in_play(self) -> str | None:
         """Why the game isn't seen in play on the client's picture (`in_play`), or None if it is."""

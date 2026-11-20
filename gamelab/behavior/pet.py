@@ -67,11 +67,11 @@ carries on once the client is right again. It doesn't send Alt+Enter in general 
 own play), with one bounded exception so the pet can't starve: once the fullness followed says it's due a food
 (`due_to_feed`), the client's picture shows the game in play (its HUD's buttons: framecheck.hud_seen, on the perception
 service's picture at whatever size, perception.frames.glimpse), the fault has stood window_size.STEADY_S and no Lie
-Detector alarm is up, the one try the hunts make (control.window_size.refit), at most every TRY_EVERY_S (the agent's in
-memory, window_size.FIXER; `pet --every` kept it in paths.PET, across the babysitter's restarts; counted as its first
-Alt+Enter goes, so a try cut short is one too) and within the hunts' HOURLY, said in the log; a look before it that came
-to nothing (the game not in play, no picture, no Alt+Enter sent) is made again window_size.AGAIN_S on, not at every
-poll.
+Detector alarm is up, the one try the hunts make (control.window_size.refit), at most every TRY_EVERY_S (kept in
+memory, window_size.FIXER, as the hunts' tries are; `pet --every` kept it in paths.PET, across the babysitter's
+restarts, before S1; counted as its first Alt+Enter goes, so a try cut short is one too) and within the hunts' HOURLY,
+said in the log; a look before it that came to nothing (the game not in play, no picture, no Alt+Enter sent) is made
+again window_size.AGAIN_S on, not at every poll.
 """
 
 import json
@@ -471,9 +471,8 @@ class PetWait:
     there's none), `spot()` the Lie Detector on it (window_size.refit's look before each Alt+Enter). Called
     (`__call__`) before each follow: whether to wait now, said once and when the why changes; and the one bounded
     Alt+Enter-twice try when the pet is due a food (`_try`). `clock`: time.time's stand-in (paths.PET's times).
-    `fixer`: where its last try and the hour's tries are kept (a window_size.WindowFixer: the agent's FIXER, in
-    memory); None: paths.PET's `window_try` and window_size.WINDOW_TRIES (as `pet --every` had them, across its
-    restarts).
+    `fixer`: where its last try and the hour's tries are kept (a window_size.WindowFixer, in memory); None: the
+    process's, window_size.FIXER (the agent's: its hunts' tries there too).
     `stopped()`: why nothing more may be sent now (the agent's: its hard stop, its end; None: go on), asked before a
     try and through it (window_size.refit's `stopped`: before each Alt+Enter); None: never asked (as `pet --every`
     had it)."""
@@ -482,7 +481,8 @@ class PetWait:
                  spot: Callable[[], object] | None = None, log: Callable[[str], None] = print, clock=time.time,
                  want: tuple[int, int] = GAME_VIEW, fixer=None, stopped: Callable[[], str | None] | None = None):
         self.title, self.unfit, self.picture, self.spot, self.log, self.clock = title, unfit, picture, spot, log, clock
-        self.want, self.fixer, self.stopped = want, fixer, stopped
+        self.want, self.stopped = want, stopped
+        self.fixer = fixer if fixer is not None else window_size.FIXER
         self._again = -1e18  # when a look before a try last came to nothing (the game not in play, no picture, no
                              # Alt+Enter sent): looked at again window_size.AGAIN_S on, not at every poll
         self.waiting: tuple[float, str] | None = None  # since when it has waited, and why (said)
@@ -521,12 +521,9 @@ class PetWait:
         if client.alarm_up():
             return self._not_now("the Lie Detector alarm is up")
         fixer = self.fixer
-        tried_at = fixer.pet_try_at if fixer is not None else _state().get("window_try", -1e18)
-        if now - tried_at < TRY_EVERY_S or now - self._again < window_size.AGAIN_S:
+        if now - fixer.pet_try_at < TRY_EVERY_S or now - self._again < window_size.AGAIN_S:
             return
-        recent = (fixer.recent(time.time()) if fixer is not None
-                  else window_size.tries_within(window_size.WINDOW_TRIES, time.time()))
-        if len(recent) >= window_size.HOURLY:
+        if len(fixer.recent(time.time())) >= window_size.HOURLY:
             return self._not_now(f"Alt+Enter was tried {window_size.HOURLY} times in the last hour")
         try:
             seen, _ = framecheck.hud_seen(self.picture())
@@ -544,14 +541,8 @@ class PetWait:
                  f"Alt+Enter twice, full screen and back")
 
         def counted() -> None:  # (refit's on_try, as its first Alt+Enter goes: a try cut short is one too)
-            if fixer is not None:
-                fixer.pet_try_at = now
-                fixer.book(time.time())
-            else:
-                state = _state()
-                state["window_try"] = now
-                _save(state)
-                window_size.book(window_size.WINDOW_TRIES, time.time())
+            fixer.pet_try_at = now
+            fixer.book(time.time())
             self.tried += 1
         stops = {} if self.stopped is None else {"stopped": self.stopped}  # (none: refit asked as before)
         try:

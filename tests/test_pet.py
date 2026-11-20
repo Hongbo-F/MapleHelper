@@ -400,6 +400,7 @@ def test_the_pet_waits_while_the_client_is_full_screen_says_so_once_and_keeps_it
 
 
 def test_a_pet_due_a_food_while_it_waits_gets_one_alt_enter_twice_try_at_most_every_30_minutes(waiting):
+    from gamelab.control import window_size
     w = waiting
     w.state.write_text(json.dumps({"level": 61.0, "at": w.now[0]}))
     w.win.full()
@@ -407,7 +408,8 @@ def test_a_pet_due_a_food_while_it_waits_gets_one_alt_enter_twice_try_at_most_ev
     w.now[0] += 2 * pet.TICK_S  # 59: due; the fault stood window_size.STEADY_S
     assert w.wait() and w.tries == [w.now[0]]
     assert "one try at Alt+Enter twice" in w.said[-1] and "its fullness about 59" in w.said[-1]
-    assert json.loads(w.state.read_text())["window_try"] == w.now[0]  # (kept: across the babysitter's restarts)
+    assert window_size.FIXER.pet_try_at == w.now[0]  # (kept in memory: the agent's, across its hunts)
+    assert "window_try" not in json.loads(w.state.read_text())  # (pet.json's one writer, PetCare)
     assert not w.wait()  # set right: following on
     w.win.full()
     for _ in range(20):  # wrong again, the pet still due: no other try for TRY_EVERY_S
@@ -453,17 +455,20 @@ def test_no_try_for_a_fault_alt_enter_doesnt_mend_or_with_the_hours_tries_spent(
     assert w.wait() and w.tries == []
     w.win.full()
     w.wait.unfit = lambda: Problem("size", "the game is full screen (3840x2160)")
-    for t in reversed(range(window_size.HOURLY)):  # the hunts' tries this hour
-        window_size.book(window_size.WINDOW_TRIES, time.time() - 60 * t)
+    for t in reversed(range(window_size.HOURLY)):  # the hunts' tries this hour (the same count, window_size.FIXER)
+        window_size.FIXER.book(time.time() - 60 * t)
     assert w.wait()
     w.now[0] += 60.0
     assert w.wait() and w.tries == [] and "tried 4 times in the last hour" in w.said[-1]
 
 
 def test_the_pets_try_is_counted_as_its_first_alt_enter_goes_and_one_that_sent_none_isnt(waiting, monkeypatch):
-    """Saved when the try ended, a try cut short (the babysitter stops the pet as a hunt starts, the hold alone 8 s)
-    was counted nowhere, and the pet started again 5 s later could try at once. One that sent no Alt+Enter (no picture
-    for the Lie Detector look) isn't one: the next look AGAIN_S on."""
+    """Saved when the try ended, a try cut short (the babysitter stopped the pet as a hunt started, the hold alone 8 s)
+    was counted nowhere, and the pet started again 5 s later could try at once. Counted as its first Alt+Enter goes
+    (window_size.FIXER: its last try, and the hour's), a try something ends in its hold is one. One that sent no
+    Alt+Enter (no picture for the Lie Detector look) isn't one: the next look AGAIN_S on."""
+    import time
+
     from gamelab.control import window_size
     w = waiting
     w.state.write_text(json.dumps({"level": 50.0, "at": w.now[0]}))
@@ -480,9 +485,9 @@ def test_the_pets_try_is_counted_as_its_first_alt_enter_goes_and_one_that_sent_n
     w.now[0] += window_size.STEADY_S
     with pytest.raises(Killed):
         w.wait()
-    assert json.loads(w.state.read_text())["window_try"] == w.now[0]
-    assert len(window_size.tries_within(window_size.WINDOW_TRIES, __import__("time").time())) == 1
-    w.state.write_text(json.dumps({"level": 50.0, "at": w.now[0]}))  # (a pet started again: no try kept)
+    assert w.wait.fixer is window_size.FIXER and window_size.FIXER.pet_try_at == w.now[0]
+    assert len(window_size.FIXER.recent(time.time())) == 1
+    w.wait.fixer = fixer = window_size.WindowFixer()  # (an agent started again: no try kept)
     asked = []
 
     def blind(title, want, log, spot, on_try=None):
@@ -491,7 +496,7 @@ def test_the_pets_try_is_counted_as_its_first_alt_enter_goes_and_one_that_sent_n
                                  why="the screen couldn't be looked at for the Lie Detector (no frame)")
     monkeypatch.setattr(window_size, "refit", blind)
     w.wait()
-    assert asked == [w.now[0]] and "window_try" not in json.loads(w.state.read_text())
+    assert asked == [w.now[0]] and fixer.pet_try_at == -1e18 and fixer.recent(time.time()) == []
     assert w.said[-1] == "pet: no Alt+Enter: the screen couldn't be looked at for the Lie Detector (no frame)"
     w.now[0] += window_size.AGAIN_S - 1
     w.wait()
@@ -499,25 +504,6 @@ def test_the_pets_try_is_counted_as_its_first_alt_enter_goes_and_one_that_sent_n
     w.now[0] += 1
     w.wait()
     assert len(asked) == 2
-
-
-def test_the_pet_waits_while_another_command_is_setting_the_client_right(monkeypatch):
-    """`window --recover` runs beside the pet (the babysitter stopped the pet only for hunts): while its try holds the
-    lock, the pet sends nothing (a food in its full-screen hold had the try give up with the game left full screen):
-    agent.care.client_fit, her pet's wait's look at the client."""
-    from gamelab.agent import care
-    from gamelab.control import window_size
-    from gamelab.localization.service import only_one
-    _Window().install(monkeypatch)
-    calibrated = lambda size: size in ((1366, 768), (1920, 1080))  # noqa: E731
-    assert care.client_fit("MapleStory", None, (1366, 768), calibrated=calibrated) is None
-    held = only_one(window_size.LOCK)
-    try:
-        problem = care.client_fit("MapleStory", None, (1366, 768), calibrated=calibrated)
-        assert problem.kind == "window" and "setting the game's client right" in problem.why
-    finally:
-        window_size._unlock(held)
-    assert care.client_fit("MapleStory", None, (1366, 768), calibrated=calibrated) is None
 
 
 # --- her pet food doubted (the review of 2026-10-28: a remembered pet food key the game no longer had) ---------------
