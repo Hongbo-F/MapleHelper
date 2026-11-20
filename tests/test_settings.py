@@ -54,7 +54,9 @@ def test_the_template_holds_every_setting_once_with_todays_defaults(tmp_path):
     assert all(len(line) <= 120 for line in text.splitlines())
     # Today's behaviour but where a decision changes it: resume after a Lie Detector (2), the guard on (5), the safety
     # stop paged to the phone too (owner question 61); no map but the last hunt's (8); the alerts as routed today
-    assert DEFAULT.hunt == settings.HuntPolicy("", 0, 0, True, 600, 60, "choice", 0)
+    assert DEFAULT.hunt == settings.HuntPolicy("", 0, 0, True, 600, 60, "choice", 0, 3, 60)
+    from gamelab.agent.session import HuntPolicy as SessionPolicy  # (a session's own defaults the same)
+    assert (SessionPolicy(1).focus_losses, SessionPolicy(1).focus_loss_window_s) == (3, 60)
     assert DEFAULT.guard.mode == "on" and DEFAULT.pet == settings.Pet(True, True, False) and DEFAULT.recording.rolling
     assert all(getattr(DEFAULT.checks, f.name) is True for f in fields(settings.Checks))
     assert DEFAULT.alerts.to("lie_detector") == ("pc", "phone", "text") and DEFAULT.alerts.truth_booth == ("phone", "text")
@@ -99,6 +101,12 @@ def test_a_file_names_only_what_it_changes(tmp_path):
     ({"agent": {"viewer_port": 0}}, "[agent] viewer_port must be a port, 1 to 65535, got 0"),
     ({"agent": {"viewer_port": 8765.0}}, "[agent] viewer_port must be a port"),
     ({"agent": {"viewer_host": 127}}, "[agent] viewer_host must be text in quotes, got 127"),
+    ({"hunt": {"focus_losses": 2.5}}, "[hunt] focus_losses must be a whole number, 0 or more, got 2.5"),
+    ({"hunt": {"focus_losses": -1}}, "[hunt] focus_losses must be a whole number, 0 or more, got -1"),
+    ({"hunt": {"focus_losses": True}}, "[hunt] focus_losses must be a whole number, 0 or more, got true"),
+    ({"hunt": {"focus_loss_window_s": -1}}, "[hunt] focus_loss_window_s must be a number over 0, got -1"),
+    ({"hunt": {"focus_loss_window_s": 0}}, "[hunt] focus_loss_window_s must be a number over 0, got 0"),
+    ({"hunt": {"focus_loss_window_s": "60"}}, '[hunt] focus_loss_window_s must be a number over 0, got "60"'),
     ({"version": 2}, "version must be 1, got 2"),
     ({"imported": {"written": 1}}, "[imported] written must be text"),
 ])

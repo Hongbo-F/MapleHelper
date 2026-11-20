@@ -35,7 +35,7 @@ from gamelab import paths, settings, telemetry, window
 from gamelab.agent import marker
 from gamelab.agent.ports import LivePorts, Notifier, routed
 from gamelab.agent.session import GAME_GONE_S, HuntPolicy, HuntSession, Over
-from gamelab.agent.states import State
+from gamelab.agent.states import Halt, State
 from gamelab.agent.supervisor import (ALARM_CLEARED, ALARM_UP, BY_HAND, FLUSH_S, NOT_KNOWN, ONE_HUNT, RESUME_SETTLE_S,
                                       SESSION_ENDING, TICK_S, UNSEEN_TEST_S, Done, FnActivity, Guard, HardStop, Hunt,
                                       Park, Reply, Resume, Status, Stop, Supervisor, WantedPark, telemetry_activity)
@@ -591,7 +591,8 @@ def test_window_helpers_keep_awake_and_desktop_locked(monkeypatch):
 class World:
     """The world the agent's loop sees, faked: a clock whose time moves by sleep alone, running what's due as it goes
     (`at`); the game's window (`present`, `minimized`, `front`), the Lie Detector's alarm (`alarm`: its record; None,
-    not up), the player (`up`), the desktop (`locked`) and what the next step of a hunt raises (`failure`). Kept: every
+    not up), the player (`up`), the desktop (`locked`; the last keyboard or mouse input, anyone's, `input_at`, its
+    clock's) and what the next step of a hunt raises (`failure`). Kept: every
     plan sent (`sent`: by the fake hunt and her fake retreats and parks), every cut, page and keep-awake, the ports
     asked in turn (`asked`), and how old the alarm was as each of her fake retreats and parks began (`began`)."""
 
@@ -599,6 +600,7 @@ class World:
         self.t, self._due, self._n = t, [], 0
         self.alarm, self.alarm_at = None, None
         self.present, self.minimized, self.front, self.up, self.locked = True, False, True, True, False
+        self.input_at = t
         self.failure = None
         self.sent, self.cuts, self.pages, self.awake, self.asked, self.began = [], [], [], [], [], []
 
@@ -664,7 +666,8 @@ class World:
             alarm=SimpleNamespace(info=lambda: w.ask("alarm", w.alarm)),
             input=SimpleNamespace(up=lambda: w.ask("input", w.up), cut_running=lambda: w.cuts.append(round(w.t, 2))),
             clock=w, notifier=SimpleNamespace(page=w.page, flush=lambda timeout=None: True),
-            desktop=SimpleNamespace(locked=lambda: w.ask("desktop", w.locked), keep_awake=w.keep_awake))
+            desktop=SimpleNamespace(locked=lambda: w.ask("desktop", w.locked), keep_awake=w.keep_awake,
+                                    input_age=lambda: w.t - w.input_at))
 
 
 def _hunter(world: World, said: list) -> SimpleNamespace:
@@ -678,8 +681,10 @@ def _grinds(monkeypatch, world: World) -> None:
     """The segments' Grind faked (as agent.session.Segment makes it): its run a step every 0.5 s of the world's clock
     for its minutes, each step her stop read first (StopAsked: for later with no game window), then the alarm
     (LieDetectorAlarm with the player's payload), then the world's failure, then her look: with the desktop locked, no
-    game window or the game minimized it has nothing to act on (Senses.waits told, by the fault's kind: the session's
-    GameWatch among them), else it passes (Senses.listeners told) and a plan is sent; "report" at its time up."""
+    game window, the game minimized or behind it has nothing to act on (Senses.waits told, by the fault's kind: the
+    session's GameWatch and the agent's FrontWatch among them; then, as Senses.look has it, her feed's bring_forward
+    where her hunter has a feed that has one, her stop not asked: her hands not off), else it passes (Senses.listeners,
+    then Senses.checks told: the agent's FrontWatch among them) and a plan is sent; "report" at its time up."""
     from gamelab.behavior import grind
 
     class Runner:
@@ -701,14 +706,20 @@ def _grinds(monkeypatch, world: World) -> None:
                 if world.locked:
                     for wait in list(h.senses.waits):
                         wait(SimpleNamespace(kind="perception", why="no frame since the desktop locked"))
-                elif not world.present or world.minimized:
+                elif not world.present or world.minimized or not world.front:
                     problem = (SimpleNamespace(kind="gone", why="no game window") if not world.present else
-                               SimpleNamespace(kind="minimized", why="the game is minimized"))
+                               SimpleNamespace(kind="minimized", why="the game is minimized") if world.minimized else
+                               SimpleNamespace(kind="window", why="the game isn't in front"))
                     for wait in list(h.senses.waits):
                         wait(problem)
+                    bring = getattr(getattr(h.senses, "feed", None), "bring_forward", None)
+                    if bring is not None and not h.stop_asked():
+                        bring(problem)
                 else:
                     for passed in list(h.senses.listeners):
                         passed(SimpleNamespace(t=world.t))
+                    for check in list(h.senses.checks):
+                        check(SimpleNamespace(t=world.t))
                     world.send("hunt")
                 world.sleep(0.5)
             return "report"
@@ -3393,3 +3404,262 @@ def test_a_resume_that_cannot_build_its_stack_ends_the_hunt_paged_and_moves_her_
     assert [w[1:3] for w in went] == [("LIE DETECTOR", "lie_detector")]
     assert not [s for s in world.sent if s[0] >= 1060.0]
     assert _seq(states)[-1] == "idle" and sup.hunter is session.hunter
+
+
+# --- the game sent behind while she hunts (the owner's answer 2 of 2026-11-19) ----------------------------------------
+
+def _held_player(monkeypatch) -> None:
+    """The key player up as the agent's gate asks it past the ports' input (Supervisor._player_held: its mutex held,
+    control.player.running; conftest's mutex is the test's own name, which nobody holds)."""
+    from gamelab.control import player
+    monkeypatch.setattr(player, "running", lambda name=None: True)
+
+
+def _looks(world: World, sup: Supervisor, built=None) -> list:
+    """Her looks' feed on each hunter a session of `sup`'s builds (at its start and afresh at a resume): the perception
+    client's bring_forward as the agent's hunt has it (localization.service.ServiceClient: a game behind, or minimized
+    with `restores`, which `_segment` sets while a segment runs), through the gate window.bring_to_front asks first
+    (window.front_refused: the loop's own, Supervisor.front_refused); the game it brought forward in front again and
+    Windows' word of it told (Supervisor.foreground). Each bring-forward kept: (when, its fault's kind). `built(n)`,
+    called as the n-th stack is built (1: the start's)."""
+    fronted, n = [], [0]
+
+    class Looks:
+        restores = False
+
+        def bring_forward(self, problem):
+            kinds = ("window", "minimized") if self.restores else ("window",)
+            if problem.kind not in kinds or window.front_refused() is not None:
+                return
+            fronted.append((round(world.t, 2), problem.kind))
+            world.front, world.minimized = True, False
+            sup.foreground(True)
+    made = sup.session_for
+
+    def session_for(policy):
+        session = made(policy)
+        build = session.build
+
+        def stack(policy):
+            out = build(policy)
+            out[0].senses.feed = Looks()
+            n[0] += 1
+            if built is not None:
+                built(n[0])
+            return out
+        session.build = stack
+        return session
+    sup.session_for = session_for
+    return fronted
+
+
+def _sent_behind(world: World, sup: Supervisor, at: float, back: float | None, *, minimized: bool = False,
+                 told: bool = True) -> None:
+    """The game sent behind at `at` by the person's click (their input then; `minimized`: minimized) and, with `back`,
+    clicked to the front again then (their input too); Windows' word of each told (`told`; else not: no hook)."""
+    def away():
+        world.front, world.input_at = False, at
+        world.minimized = minimized
+        if told:
+            sup.foreground(False)
+
+    def again():
+        world.front, world.minimized, world.input_at = True, False, back
+        if told:
+            sup.foreground(True)
+    world.at(at, away)
+    if back is not None:
+        world.at(back, again)
+
+
+def _keys(world: World, start: float, end: float, every: float = 0.5) -> None:
+    """The person's keys every `every` s from `start` to `end` (Windows' last input: the World's `input_at`)."""
+    t = start
+    while t <= end + 1e-9:
+        world.at(t, lambda t=t: setattr(world, "input_at", t))
+        t += every
+
+
+def test_the_game_sent_behind_three_times_in_a_minute_ends_the_hunt_and_nothing_brings_it_forward_till_ctl_hunt(
+        monkeypatch, states):
+    """The owner's answer 2 of 2026-11-19: while she hunts the game is brought back to the front by her looks once
+    nobody has used the keyboard or mouse for FRONT_QUIET_S (the agent's gate, window.front_refused, while its loop
+    runs), and sent behind the third time within a minute the hunt is over, taken over (Over.TAKEN_OVER): its stop
+    asked and its plans cut at that loss, no plan after it, no retreat and no park, a page, the agent IDLE saying the
+    game is the person's (`ctl hunt --wait`'s exit 9, a stop by hand), the front held until the next `ctl hunt`,
+    which hunts again; the gate dropped as the loop ends."""
+    from gamelab.agent.session import TAKEN_BY
+    from gamelab.agent.supervisor import TAKEN_TITLE
+    _held_player(monkeypatch)
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    world.at(1000.2, lambda: sup.foreground(True))  # (Windows' word as the agent's desktop hook is set)
+    _sent_behind(world, sup, 1010.0, 1010.4)
+    _sent_behind(world, sup, 1020.0, 1020.4)
+    _sent_behind(world, sup, 1030.0, None)  # (the third: the person keeps it)
+    world.at(1100.4, lambda: (setattr(world, "front", True), sup.foreground(True)))  # (the next hunt's first look)
+    gate, snaps = {}, []
+
+    def ask(at):
+        world.at(at, lambda: gate.update({at: (window.front_refused(), window.front_refused(plan=True))}))
+    for at in (1000.5, 1010.2, 1021.0, 1035.0, 1050.0):
+        ask(at)
+    world.at(1020.45, lambda: setattr(world, "input_at", 1009.5))  # (nobody since 1009.5: its clicks not counted)
+    world.at(1050.0, lambda: snaps.append(sup.snapshot()))
+    t = _run(sup, world, 1200.0, [(1001.0, Hunt(HuntPolicy(0, 10.0))), (1100.0, Hunt(HuntPolicy(0, 1.0)))])
+    first, second = sup.sessions
+    held = "the hunt taken over (the game sent behind 3 times in 20 s while she hunted)"
+    quiet = "the keyboard or mouse was used within 10 s: nothing is brought forward till 10 s after its last use"
+    plans = "a hunt's segment runs: its looks bring the game back, not its plans"
+    assert t[0].reply.ok and first.over is Over.TAKEN_OVER and len(first.segments) == 1
+    assert first.stop.by == TAKEN_BY and world.cuts == [1030.0] and [w for w in went if w[0] < 1100.0] == []
+    assert not [s for s in world.sent if 1030.0 <= s[0] < 1100.4]
+    assert not [s for s in world.sent if 1010.0 <= s[0] < 1010.4 or 1020.0 <= s[0] < 1020.4]  # (behind: none)
+    assert [(p[1], p[3], p[4]) for p in world.pages] == [(TAKEN_TITLE, False, "hunt_stop")]
+    assert gate == {
+        1000.5: (None, None),  # (between hunts)
+        1010.2: (quiet, plans),
+        1021.0: (None, plans),  # (in front, nobody since 1009.5)
+        1035.0: (f"{held}: nothing brings the game forward until `ctl hunt`",) * 2,
+        1050.0: (f"{held}: nothing brings the game forward until `ctl hunt`",) * 2}
+    assert (snaps[0].state, snaps[0].why) == (State.IDLE, f"{held}: nothing brings the game forward until `ctl hunt`")
+    assert snaps[0].last_hunt == {"n": 1, "over": "taken over", "exit": 9}
+    assert t[1].reply.ok and second.over is Over.TIME_UP and sup.front_held() is None
+    assert [s for s in world.sent if s[0] >= 1100.4 and s[1] == "hunt"]
+    assert _seq(states) == ["waiting", "idle", "hunting", "idle", "hunting", "parking", "idle"]
+    assert ("agent: the game sent behind while she hunts (2 within 60 s; 3 end the hunt): brought back once nobody "
+            "has used the keyboard or mouse for 10 s") in sup.said
+    assert f"agent: a hunt asked for: the game may be brought to the front again (it wasn't since {held})" in sup.said
+    sup.front.hold("after its loop")
+    assert sup.front_refused() is not None and window.front_refused() is None  # (the loop over: its gate dropped)
+
+
+def test_a_takeover_with_the_alarm_up_leaves_no_park_wanted_at_its_clear(monkeypatch, states):
+    """Taken over with the Lie Detector's alarm up as the session ends: no retreat of the agent's own from it (the
+    person is at the PC), nothing cut (the alarm up), HALTED on it, and no park wanted once it clears (owner question
+    74's park after the Lie Detector isn't the guard's to make after a takeover: she's the person's); then IDLE,
+    held."""
+    _held_player(monkeypatch)
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    world.at(1000.2, lambda: sup.foreground(True))
+    _sent_behind(world, sup, 1010.0, 1010.4)
+    _sent_behind(world, sup, 1020.0, 1020.4)
+    _sent_behind(world, sup, 1030.0, None)
+    world.lie_detector(1029.9, 1045.0)  # (up just before the third loss, after the hunt's last look)
+    seen = {}
+    world.at(1044.0, lambda: seen.update(at_1044=(sup.state, sup.halt, sup.wanted_park)))
+    _run(sup, world, 1060.0, [(1001.0, Hunt(HuntPolicy(0, 10.0)))])
+    assert sup.sessions[0].over is Over.TAKEN_OVER and went == [] and world.cuts == []  # (no cut with the alarm up)
+    assert seen["at_1044"] == (State.HALTED, Halt.LIE_DETECTOR, None)
+    assert sup.wanted_park is None and "agent: no park wanted after it (she may not be where she was)" in sup.said
+    assert _seq(states)[-2:] == ["halted (lie detector)", "idle"] and sup.front_held() is not None
+
+
+RESUMES = ["in front", "behind", "minimized", "not heard", "mutex free", "stopped", "behind once resumed",
+           "seen again"]
+
+
+@pytest.mark.parametrize("case", RESUMES)
+def test_a_resume_waits_for_the_game_in_front_or_ten_quiet_seconds_and_sends_nothing_meanwhile(monkeypatch, states,
+                                                                                               case):
+    """(the owner's answers 2 and 5 of 2026-11-19) After an answered Lie Detector the hunt resumes RESUME_SETTLE_S after
+    the clear with the game in front, as before; with the game sent behind (or minimized) by the person's click as
+    they answered it, and their keys going on: HALTED, its why the resume's wait (the same words at every tick: said
+    once), nothing sent and nothing brought forward till FRONT_QUIET_S after their last key, then HUNTING, its first
+    look bringing the game back (restored too); with Windows telling nothing of the foreground's changes, only once
+    the game is clicked to the front, and so with no key player up (PLAYER_INFO's pid alive, but no player holding its
+    mutex); a `ctl stop` meanwhile ends it (Over.STOPPED: no resume, no park). Resumed with
+    the game in front, then sent behind at once with keys for 8 s: not brought back till 10 s after the last one, one
+    loss, the hunt going on. The Lie Detector seen again in a wait gone on past alarm_wait_s since the halt: halted on
+    it, Over.UNANSWERED only alarm_wait_s after that sighting."""
+    from gamelab.agent.supervisor import RESUME_WAITS
+    if case != "mutex free":
+        _held_player(monkeypatch)
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    fronted = _looks(world, sup)
+    if case != "not heard":
+        world.at(1000.2, lambda: sup.foreground(True))
+    world.lie_detector(1031.0, 1060.0)
+    waits, posts = None, [(1001.0, Hunt(HuntPolicy(0, 3.0, alarm_wait_s=60.0)))]
+    if case in ("behind", "minimized", "not heard", "mutex free", "stopped"):
+        _sent_behind(world, sup, 1058.0, None, minimized=case == "minimized", told=case != "not heard")
+        _keys(world, 1058.5, 1066.0)  # (keys till 6 s after the clear)
+        noun = "the game isn't in front"
+        waits = {"not heard": f"{noun} and Windows tells nothing of the foreground's changes: the hunt resumes once "
+                              "the game is in front",
+                 "mutex free": f"{noun} and no key player is up: the hunt resumes once the game is in front"}.get(
+            case, f"{noun} and the keyboard or mouse is in use: the hunt resumes once it's in front, or 10 s after the "
+                  "last input, her looks bringing it back then")
+    if case in ("not heard", "mutex free"):
+        world.at(1090.0, lambda: (setattr(world, "front", True), setattr(world, "input_at", 1090.0)))  # (a click)
+    if case == "stopped":
+        posts.append((1070.0, Stop()))
+    if case == "behind once resumed":
+        _sent_behind(world, sup, 1062.3, None)  # (as its first look is taken)
+        _keys(world, 1062.5, 1070.0)  # (her last key at 1070.0: 10 s quiet at 1080.0)
+    if case == "seen again":  # (the person keeps typing past alarm_wait_s since the halt, then the test comes again)
+        _sent_behind(world, sup, 1058.0, None)
+        _keys(world, 1058.5, 1110.0)
+        world.lie_detector(1100.0, None)
+    whys = []
+    world.at(1070.0, lambda: whys.append(sup.snapshot().why))
+    _run(sup, world, 1250.0, posts)
+    session = sup.sessions[0]
+    hunting = [at for at, s in states if s == "hunting"]
+    resumed = hunting[1] if len(hunting) > 1 else None
+    plans = [s[0] for s in world.sent if s[1] == "hunt" and s[0] >= 1060.0]
+    if case == "in front":
+        assert 1062.0 <= resumed <= 1062.0 + TICK_S and fronted == [] and session.resumes == 1
+        assert session.over is Over.TIME_UP and plans[0] < 1063.0
+        return
+    if case == "stopped":
+        assert session.over is Over.STOPPED and session.resumes == 0 and resumed is None and fronted == []
+        assert [w[2] for w in went] == ["lie_detector"] and plans == []
+        assert sup.said.count(f"session: its resume waits: {waits}") == 1 and whys == [f"{RESUME_WAITS}: {waits}"]
+        return
+    if case == "seen again":
+        assert session.over is Over.UNANSWERED and session.resumes == 0 and plans == [] and fronted == []
+        unanswered = [p for p in world.pages if p[1] == "MapleStory: the Lie Detector unanswered"]
+        assert len(unanswered) == 1 and 1160.0 <= unanswered[0][0] <= 1160.0 + TICK_S, world.pages
+        return
+    if case == "behind once resumed":
+        assert 1062.0 <= resumed <= 1062.0 + TICK_S and session.over is Over.TIME_UP
+        assert fronted and 1080.0 <= fronted[0][0] <= 1080.5 and len(sup.front.lost) == 1, fronted
+        assert not [t for t in plans if 1062.3 <= t < fronted[0][0]] and [t for t in plans if t > fronted[0][0]]
+        return
+    quiet_at = 1090.0 if case in ("not heard", "mutex free") else 1076.0
+    assert quiet_at <= resumed <= quiet_at + TICK_S and session.resumes == 1 and session.over is Over.TIME_UP
+    assert not [t for t in plans if t < resumed] and whys == [f"{RESUME_WAITS}: {waits}"]
+    assert sup.said.count(f"session: its resume waits: {waits}") == 1
+    if case in ("not heard", "mutex free"):
+        assert fronted == []  # (clicked to the front: nothing brought forward)
+        return
+    assert fronted[0][0] <= resumed + 0.5 and fronted[0][1] == ("minimized" if case == "minimized" else "window")
+    assert len(sup.front.lost) == 0  # (sent behind while halted: no loss; brought back: none either)
+
+
+def test_a_loss_in_a_segments_first_settle_stands_her_still_till_ten_quiet_seconds_and_the_hunt_goes_on(monkeypatch,
+                                                                                                       states):
+    """The game sent behind by the person's click right as the segment starts, their keys going on till a second after:
+    her looks don't bring it back till 10 s after their last key (no "at once" in a segment's first settle: the person
+    took the front back during her start), then do, one loss counted, the hunt going on to its time (Over.TIME_UP).
+    (Hunt.run's own first settle standing still is test_window_size's: this fake Grind has no first settle.)"""
+    _held_player(monkeypatch)
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _agent(world)
+    fronted = _looks(world, sup)
+    world.at(1000.2, lambda: sup.foreground(True))
+    _sent_behind(world, sup, 1001.6, None)
+    _keys(world, 1002.1, 1002.6)
+    _run(sup, world, 1100.0, [(1001.0, Hunt(HuntPolicy(0, 1.0)))])
+    session = sup.sessions[0]
+    assert session.over is Over.TIME_UP and len(sup.front.lost) == 1
+    assert fronted and 1012.6 <= fronted[0][0] <= 1013.2, fronted
+    assert not [s for s in world.sent if s[1] == "hunt" and 1001.6 <= s[0] < fronted[0][0]]
+    assert [s for s in world.sent if s[1] == "hunt" and s[0] > fronted[0][0]]

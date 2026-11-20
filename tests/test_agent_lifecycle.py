@@ -20,6 +20,7 @@ from maplehelper.keys import Key
 from gamelab import __main__ as cli
 from gamelab import character, paths, settings, winsec
 from gamelab.agent import children, desktop, elevate, host, jobs, keys, main, marker, oldstack, task
+from gamelab.agent.desktop import _user32 as REAL_USER32  # (before conftest's refusal takes its place)
 from gamelab.agent.elevate import relaunch_elevated as REAL_RELAUNCH  # (before conftest's refusal takes its place)
 from gamelab.agent.supervisor import Hunt, HardStop, Status
 from gamelab.control import client, window_size
@@ -399,7 +400,7 @@ def _startable(monkeypatch, events: list) -> dict:
     made = {}
     monkeypatch.setattr(main, "normal_priority", lambda log: events.append("priority"))
     monkeypatch.setattr(oldstack, "foreign_stack", lambda previous, log=print: [])
-    monkeypatch.setattr(desktop, "SessionWatch", lambda notice, end, log: made.setdefault("desktop", Desktop(
+    monkeypatch.setattr(desktop, "SessionWatch", lambda notice, end, log, **kw: made.setdefault("desktop", Desktop(
         notice, end, log)))
 
     def controller(self, previous):
@@ -1346,7 +1347,8 @@ def test_the_desktop_tells_of_a_lock_the_display_and_the_sessions_end():
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="a Windows window")
-def test_the_desktops_hidden_window_runs_until_it_is_closed():
+def test_the_desktops_hidden_window_runs_until_it_is_closed(monkeypatch):
+    monkeypatch.setattr(desktop, "_user32", REAL_USER32)  # (its own hidden window, no `foreground`: no hook set)
     watch = desktop.SessionWatch(lambda event: None, lambda: None, log=lambda line: None)
     thread = threading.Thread(target=watch.run, name="agent-desktop", daemon=True)
     thread.start()
@@ -1354,3 +1356,119 @@ def test_the_desktops_hidden_window_runs_until_it_is_closed():
     watch.close()
     thread.join(5.0)
     assert not thread.is_alive() and watch.hwnd is None
+
+
+def test_the_desktop_tells_each_foreground_change_by_its_windows_title():
+    """SessionWatch._event (Windows' EVENT_SYSTEM_FOREGROUND, on the desktop thread): each change told by its window's
+    title, no other event; a title that can't be read told as not known (None), said once; a teller that raises said
+    once; nothing raised into Windows."""
+    told, said = [], []
+    watch = desktop.SessionWatch(lambda event: None, lambda: None, log=said.append, foreground=told.append)
+    watch.title_of = {5: "MapleStory", 6: "Notepad"}.get
+    for hwnd in (5, 6, 6, 5):
+        watch._event(None, desktop.EVENT_SYSTEM_FOREGROUND, hwnd, 0, 0, 0, 0)
+    watch._event(None, 0x8005, 6, 0, 0, 0, 0)  # (another event: nothing told)
+    assert told == ["MapleStory", "Notepad", "Notepad", "MapleStory"]
+    watch.title_of = lambda hwnd: 1 / 0
+    watch._event(None, desktop.EVENT_SYSTEM_FOREGROUND, 5, 0, 0, 0, 0)
+    watch._event(None, desktop.EVENT_SYSTEM_FOREGROUND, 5, 0, 0, 0, 0)
+    assert told[4:] == [None, None]
+    assert said == ["agent: a foreground's change not read (ZeroDivisionError: division by zero): told as not known"]
+    watch.title_of = {5: "MapleStory"}.get
+    watch.foreground = lambda title: 1 / 0
+    watch._event(None, desktop.EVENT_SYSTEM_FOREGROUND, 5, 0, 0, 0, 0)
+    watch._event(None, desktop.EVENT_SYSTEM_FOREGROUND, 5, 0, 0, 0, 0)
+    assert said[1:] == ["agent: a foreground's change not told (ZeroDivisionError: division by zero)"]
+
+
+def test_the_agent_tells_its_controller_whether_the_game_took_the_foreground():
+    """Agent._foreground (the desktop's teller): the window now in front by its title told to the controller as the
+    game's (True), another's (False) or not known (None); a NullController, or none, raises nothing."""
+    agent = main.Agent(_args("run", "--foreground"), Parts())
+    told = []
+    agent.controller = SimpleNamespace(foreground=told.append)
+    agent._foreground("MapleStory")
+    agent._foreground("Notepad")
+    agent._foreground(None)
+    assert told == [True, False, None]
+    agent.controller = host.NullController(log=lambda line: None)
+    agent._foreground("Notepad")
+    agent.controller = None
+    agent._foreground("Notepad")
+
+
+class _HookUser32:
+    """user32 as SessionWatch.run asks it, faked (no real window, message or hook: tests set none): its window made, its
+    message loop over at once, the foreground's window `fg` titled `title`; SetWinEventHook giving `hook` (0: refused);
+    each call kept by name with its arguments."""
+
+    def __init__(self, hook: int = 0x77, title: str = "MapleStory"):
+        self.hook, self.title, self.calls = hook, title, []
+
+    def __getattr__(self, name):
+        def call(*args):
+            self.calls.append((name, args))
+            return {"RegisterClassW": 1, "CreateWindowExW": 0x1234, "GetMessageW": 0, "SetWinEventHook": self.hook,
+                    "GetForegroundWindow": 0x99, "GetWindowTextLengthW": len(self.title),
+                    "RegisterPowerSettingNotification": 0x55}.get(name, 1)
+        if name == "GetWindowTextW":
+            def text(hwnd, buf, n):
+                self.calls.append((name, (hwnd, n)))
+                buf.value = self.title[:n - 1]
+                return len(buf.value)
+            return text
+        return call
+
+    def named(self, name: str) -> list:
+        return [args for called, args in self.calls if called == name]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="kernel32's module handle (the window's class)")
+def test_the_desktops_foreground_hook_is_set_and_let_go_with_its_window(monkeypatch):
+    """SessionWatch.run with a `foreground` to tell, on a fake user32 (no real hook is set in a test): Windows'
+    EVENT_SYSTEM_FOREGROUND hook asked for out of context (told on its own thread, nothing injected), the foreground
+    told once as it's set (Windows tells changes alone), and the hook let go as its window closes; a hook Windows
+    refuses said once, nothing told and nothing let go; with no `foreground`, none asked for. _user32's prototypes for
+    them (read-only: loading user32's functions sets nothing)."""
+    from ctypes import wintypes
+    real = REAL_USER32  # (its prototypes looked at last: loading user32's functions sets nothing)
+    monkeypatch.setattr(desktop, "_wtsapi32", lambda: SimpleNamespace(WTSRegisterSessionNotification=lambda h, f: 1,
+                                                                      WTSUnRegisterSessionNotification=lambda h: 1))
+    told, said = [], []
+    fake = _HookUser32()
+    monkeypatch.setattr(desktop, "_user32", lambda: fake)
+    watch = desktop.SessionWatch(lambda event: None, lambda: None, log=said.append, foreground=told.append)
+    watch.run()
+    [hooked] = fake.named("SetWinEventHook")
+    assert hooked == (desktop.EVENT_SYSTEM_FOREGROUND, desktop.EVENT_SYSTEM_FOREGROUND, None, watch._on_event, 0, 0,
+                      desktop.WINEVENT_OUTOFCONTEXT)
+    assert told == ["MapleStory"] and fake.named("UnhookWinEvent") == [(0x77,)] and said == []
+    assert watch.ready.is_set() and watch.hwnd is None
+    fake = _HookUser32(hook=0)
+    told.clear()
+    watch = desktop.SessionWatch(lambda event: None, lambda: None, log=said.append, foreground=told.append)
+    watch.run()
+    assert told == [] and fake.named("UnhookWinEvent") == []
+    assert said == ["agent: the foreground's changes won't be told (SetWinEventHook failed): a hunt never brings the "
+                    "game back to the front (she stands still till it's back), and isn't ended for the game sent "
+                    "behind"]
+    fake = _HookUser32()
+    desktop.SessionWatch(lambda event: None, lambda: None, log=said.append).run()
+    assert fake.named("SetWinEventHook") == [] and fake.named("GetForegroundWindow") == []
+    user32 = real()  # (the real prototypes, as `run` loads them)
+    assert user32.SetWinEventHook.argtypes[3] is desktop.WINEVENTPROC
+    assert user32.SetWinEventHook.restype is wintypes.HANDLE and user32.UnhookWinEvent.argtypes == (wintypes.HANDLE,)
+    assert user32.GetWindowTextW.argtypes == (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+
+
+def test_no_test_makes_the_desktops_window_or_hook_on_the_real_user32_unless_it_gives_its_own():
+    """tests/conftest.py's `offline` refuses agent.desktop._user32 (the review of U4): a test that ran Agent.startup
+    (whose SessionWatch always has a `foreground` to tell) or SessionWatch.run with one, without a user32 of its own,
+    would set a real WinEvent hook and make a real window; refused before anything is made."""
+    with pytest.raises(AssertionError, match="a real window or WinEvent hook"):
+        desktop._user32()
+    told = []  # (asked only once the refusal is seen above: without it, this would make a real window and hook)
+    watch = desktop.SessionWatch(lambda event: None, lambda: None, log=lambda line: None, foreground=told.append)
+    with pytest.raises(AssertionError, match="a real window or WinEvent hook"):
+        watch.run()
+    assert told == [] and watch.hwnd is None and not watch.ready.is_set()

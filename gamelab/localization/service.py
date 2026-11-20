@@ -137,6 +137,9 @@ RECONNECT_S = 0.5     # s between a client's tries to reach the service
 ENSURE_EVERY_S = 10.0  # s at least between two starts of the service by a client (ensure)
 HELLO_WAIT_S = 3.0    # s a command waits at its start for the service's welcome before it says why there's none
 FULL_WAIT_S = 1.0     # s a `full` ask waits for its frame
+# s bring_forward waits for the game to come to the front: from half way, Windows' Alt+Tab-like switch as well
+# (window.SWITCH_FALLBACK), where Windows' focus change alone has been refused live (window.py's comment)
+BRING_WAIT_S = 0.5
 STATUS_S = 10.0       # s between the service's lines on the console
 # A service whose frame loop hasn't gone round for STUCK_S (BUILD_STUCK_S while it makes a run: the map's templates
 # loaded), a pass hung in it (the whole screen's search too: it's in the pass since 2026-10-30), ends its process
@@ -1247,7 +1250,9 @@ class ServiceClient(Feed):
     brought forward) done only while the agent's hard stop doesn't hold every input, its check and `act` one step (True:
     done; False, not done: the hard stop holds), control.client.while_open, which gamelab.__main__._perception hands
     every command's client (this layer imports no control); with none given, done at any time. `heard`: when it last
-    heard from the service (time.monotonic; None: never), each message."""
+    heard from the service (time.monotonic; None: never), each message. `restores`: a minimized game is brought back
+    too (`bring_forward`): the agent's hunt sets it while a segment runs (agent.supervisor's `_segment`); False, the
+    default: the user restores it, as for any other command."""
 
     def __init__(self, name: str, *, acts: bool = False, throws: bool = False, fast: bool | None = None,
                  map_id: int | None = None, title: str = "", address: str | None = None, info: Path | None = None,
@@ -1284,6 +1289,9 @@ class ServiceClient(Feed):
         self._closing = False
         self._fronted = -1e18
         self._thread = None
+        # A minimized game brought back too (`bring_forward`): the agent's hunt, while a segment runs (its Supervisor
+        # sets it; gamelab.agent.session.FrontWatch); else never, as the user restores it (framecheck.WAIT_KINDS)
+        self.restores = False
         if start:
             self.start()
 
@@ -1505,23 +1513,28 @@ class ServiceClient(Feed):
 
     def bring_forward(self, problem: Problem | None) -> None:
         """A command that sends keys brings the game to the front when it isn't (the service never does), once a second
-        at most, and never while the window is unfit in a way only the user sets right (framecheck.WAIT_KINDS), nor
-        while the agent's hard stop holds every input (`while_open`: the hard stop's check and the bring-forward one
-        step, so none comes after the hard stop has shut its gate): a whole frame's read under way at its cut
-        (`full_frame`: the pet's panel, a hunt's start reads, a key check's) had pulled the game in front of the console
-        it was typed in, where Senses.look's no longer did, its hands off (the review of S1S-stop); and asked first, then
-        done, a hard stop shut between the two had it pulled forward after `ctl stop --now` had returned (the review of
-        S1S-ld). None held by the hard stop starts its once-a-second wait."""
-        from ..perception.framecheck import WAIT_KINDS
-        if not self.hello.acts or problem is None or problem.kind != "window" or not self.title:
+        at most, waiting BRING_WAIT_S for it (Windows' Alt+Tab-like switch from half way: window.SWITCH_FALLBACK); never
+        while the window is unfit in a way only the user sets right (framecheck.WAIT_KINDS), but for a minimized game
+        with `restores` (the agent's hunt, while a segment runs), which is restored; nor while the agent's hard stop
+        holds every input (`while_open`: the hard stop's check and the bring-forward one step, so none comes after the
+        hard stop has shut its gate): a whole frame's read under way at its cut (`full_frame`: the pet's panel, a hunt's
+        start reads, a key check's) had pulled the game in front of the console it was typed in, where Senses.look's no
+        longer did, its hands off (the review of S1S-stop); and asked first, then done, a hard stop shut between the two
+        had it pulled forward after `ctl stop --now` had returned (the review of S1S-ld). None held by the hard stop
+        starts its once-a-second wait. The wait is outside that lock (window.come_to_front: a hard stop never waits on
+        it), its switch through `while_open` again. Whether it may at all is window.bring_to_front's to say
+        (window.front_refused: the Lie Detector alarm's file, the agent's gate, asked at every look of the wait)."""
+        kinds = ("window", "minimized") if self.restores else ("window",)
+        if not self.hello.acts or problem is None or problem.kind not in kinds or not self.title:
             return
         now = time.monotonic()
-        if now - self._fronted < 1.0 or problem.kind in WAIT_KINDS:
+        if now - self._fronted < 1.0:
             return
+        came: list = []
 
         def front() -> None:  # (no wait in it: window.bring_to_front's `wait` 0, the gate's lock held only so long)
             try:
-                window.bring_to_front(self.title)
+                came.append(window.bring_to_front(self.title))
             except RuntimeError:
                 pass
         if self._while_open is None:
@@ -1529,6 +1542,11 @@ class ServiceClient(Feed):
         elif not self._while_open(front):
             return
         self._fronted = now
+        if came == [False]:  # (not in front at once: waited for, outside the hard stop's lock)
+            try:
+                window.come_to_front(self.title, BRING_WAIT_S, through=self._while_open)
+            except RuntimeError:
+                pass
 
     def frame_of(self, st: WorldState) -> np.ndarray:
         """The state's look frame, copied out of the ring; black if it's no longer there (counted: `lost`; her

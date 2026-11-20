@@ -214,6 +214,10 @@ STUCK_S = 120.0        # backstop: s without a kill, a pick-up or a new ground b
 # stands by at once, as before.
 STUCK_CHECKS = True
 STALL_WAIT_S = 30.0    # ... its check put off (no quiet moment), the hunt goes on this long more for one
+# The kinds of fault (perception.framecheck.Problem.kind) her first look stands still for, as her loop does: the game
+# behind or minimized (a plan's refusal for it too: control.client.GameBehind), which the agent's looks bring back only
+# once nobody has used the keyboard or mouse for 10 s (the owner's answer 2 of 2026-11-19: Hunt.run)
+GAME_BEHIND_KINDS = ("window", "minimized")
 PICK_S = 0.6           # s standing on a pile (4 presses): rule 6a's trips (the sweep's stands are each pile's own)
 # Whether her fights, her drops' price and guards and her throws' attack go by the monsters about her that a look didn't
 # find (`_unseen`: localization.unseen); off, by the look's alone (and the fight's own hidden ones), as before. With her
@@ -613,8 +617,24 @@ class Hunt:
             # command's does, and stops the hunt if that didn't set it right; from there on, her looks failing stand
             # her still, and the fix makes its tries there (`regains`: Senses.regain). With `regains` set before it,
             # LookLost (LOST_S, 3 s) came before the fix's STEADY_S (5 s), and `tour --loop` or `--grind` started on a
-            # client drawn off ended untried.
-            first = self.nav.mover.settle()
+            # client drawn off ended untried. The game behind or minimized (GAME_BEHIND_KINDS) stands her still in her
+            # first look too, as in her loop, its pause counted as the loop's, then she settles again; still lost at
+            # her time's end, or lost for anything else, it raises as before (`regains` still off): the agent's looks
+            # bring the game back only once nobody has used the keyboard or mouse for 10 s, and one such loss in her
+            # first look had ended the hunt at LOST_S (the owner's answer 2 of 2026-11-19).
+            while True:
+                try:
+                    first = self.nav.mover.settle()
+                    break
+                except LookLost as lost:
+                    if lost.kind not in GAME_BEHIND_KINDS:
+                        raise
+                    paused = time.monotonic()
+                    back = self.h.senses.regain(lost, end)
+                    self._paused(time.monotonic() - paused)
+                    self._lost_for(time.monotonic() - paused)
+                    if back is None:
+                        raise
             self.h.senses.regains = True
             self._next_ground(first)
             while time.monotonic() < end:

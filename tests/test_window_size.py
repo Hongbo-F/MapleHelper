@@ -361,6 +361,116 @@ def test_no_alt_enter_nor_the_game_brought_forward_while_the_agents_hard_stop_ho
     assert len(game.plans) == len(fronted) == 1 and out.pressed == 1 and out.why == "a hard stop (lab/STOP)"
 
 
+def test_no_alt_enter_nor_the_game_brought_forward_while_the_agents_gate_refuses(monkeypatch, lab):
+    """The agent's gate (window.front_refused: a hunt taken over, its segment with someone at the keyboard or mouse, no
+    key player up; the owner's answer 2 of 2026-11-19), asked before a try, before the game is brought forward for an
+    Alt+Enter and again right before its keys: refusing from the start, nothing done and nothing said of a try (held,
+    its why for the caller to say); come while the game was brought forward (the hold set as the third loss lands
+    mid-wait), no Alt+Enter goes. A SizeFix whose looks keep failing while the gate refuses says its why once, reads no
+    picture for the game in play and says nothing of a try."""
+    clock = Clock()
+    game = Game(clock).install(monkeypatch)
+    fronted, said = [], []
+    monkeypatch.setattr(window, "bring_to_front", lambda title, wait=0.0: fronted.append(title) or True)
+    held = "the hunt taken over: nothing brings the game forward until `ctl hunt`"
+    window.set_front_gate(lambda plan: held)
+    out = refit("MapleStory", log=said.append, spot=NO_LD)
+    assert game.plans == [] and fronted == [] and out.held and out.why == held and said == []
+    reads = []
+    fix = SizeFix("MapleStory", log=said.append, spot=NO_LD, in_play=lambda: reads.append(clock.now) or 1.0)
+    for _ in range(10):  # (a look every second, past STEADY_S)
+        assert fix(WRONG) is False
+        clock.sleep(1.0)
+    assert said == [f"  no Alt+Enter: {held}"] and reads == [] and game.plans == [] and fixed_none(fix)
+    window.set_front_gate(None)
+
+    def comes(title, wait=0.0):  # (brought forward, and the hold set meanwhile)
+        fronted.append(title)
+        window.set_front_gate(lambda plan: "the hunt taken over")
+        return True
+    monkeypatch.setattr(window, "bring_to_front", comes)
+    out = refit("MapleStory", log=lambda text: None, spot=NO_LD)
+    assert game.plans == [] and fronted == ["MapleStory"] and out.pressed == 0 and out.why == "the hunt taken over"
+    window.set_front_gate(None)
+    fronted.clear()
+    monkeypatch.setattr(window, "bring_to_front", lambda title, wait=0.0: fronted.append(title) or True)
+    asked = []  # (the way back asks with its first's age: `own`)
+    game.after_plan = lambda: window.set_front_gate(lambda plan, own=None: asked.append(own) or "the hunt taken over")
+    out = refit("MapleStory", log=lambda text: None, spot=NO_LD)  # (the way back: not even brought forward for it)
+    assert len(game.plans) == len(fronted) == 1 and out.pressed == 1 and out.why == "the hunt taken over"
+    assert asked == [pytest.approx(FULL_HOLD_S, abs=0.11)]
+
+
+def _armed_gate(monkeypatch, clock: Clock, game: Game, inputs: list[float]):
+    """The agent's gate as a hunt's segment has it (Supervisor.front_refused, armed: Windows telling the foreground,
+    the game in front as `game` says, a key player up, its mutex held), Windows' last input the newest of `inputs` (the
+    clock's times) up to now; set as this process's (window.set_front_gate) by the caller."""
+    from gamelab.agent.supervisor import Supervisor
+    monkeypatch.setattr(player, "running", lambda name=None: True)
+    ports = SimpleNamespace(clock=clock, input=SimpleNamespace(up=lambda: True),
+                            desktop=SimpleNamespace(input_age=lambda: clock.now - max(t for t in inputs
+                                                                                     if t <= clock.now)),
+                            window=SimpleNamespace(in_front=lambda: game.front, present=lambda: True,
+                                                   minimized=lambda: False),
+                            alarm=SimpleNamespace(info=lambda: None),
+                            notifier=SimpleNamespace(page=lambda *a, **k: None, flush=lambda timeout=None: True))
+    sup = Supervisor(ports, log=lambda line: None)
+    sup.foreground(True)  # (Windows told: the game in front)
+    sup.front.arm(True)   # (a hunt's segment runs)
+    return sup
+
+
+@pytest.mark.parametrize("then", ["nobody at the pc", "someone types in the hold", "the way back not taken at first"])
+def test_in_a_hunts_segment_a_tries_own_alt_enter_doesnt_hold_its_way_back(monkeypatch, lab, then):
+    """The agent's gate armed as a hunt's segment has it (Supervisor.front_refused), Windows' last input moved by each
+    Alt+Enter the player plays (injected keys move it: behavior.guard) and by someone's keys, nobody at the PC for a
+    minute before the try. Nobody since: both Alt+Enters go, the way back FULL_HOLD_S after the first, the client set
+    right (the first's own keys aren't someone's: `_press` asks the gate with `own`); a way back not taken is pressed
+    again CHANGE_S on, by its own keys alike. Someone's keys 3 s into the hold: the way back held by the quiet rule
+    (the game in front or not, its Alt+Enter would go into what they type), said, the game left full screen (the next
+    try, or the user, sets it right). The review of U4: the way back was held by the first's own keys (8 s against
+    FRONT_QUIET_S) with nobody at the PC, the game left full screen: a hunt's fix spent a try and waited AGAIN_S, and
+    in a segment's first settle its LookLost ended the hunt as a failure."""
+    clock = Clock()
+    game = Game(clock).install(monkeypatch)
+    inputs = [clock.now - 60.0]
+    played = game.submit
+
+    def submit(events=(), **kw):  # (the player plays it: its keys Windows' last input then)
+        answer = played(events, **kw)
+        inputs.append(clock.now)
+        if then == "someone types in the hold" and len(game.plans) == 1:
+            inputs.append(clock.now + 3.0)
+        return answer
+    monkeypatch.setattr(client, "submit", submit)
+    if then == "the way back not taken at first":
+        game.busy_for = 9.0  # (still busy at 8 s: the way back isn't taken, the next CHANGE_S on is)
+    window.set_front_gate(_armed_gate(monkeypatch, clock, game, inputs).front_refused)
+    said = []
+    try:
+        out = refit("MapleStory", log=said.append, spot=NO_LD)
+    finally:
+        window.set_front_gate(None)
+    at = [p["t"] - game.plans[0]["t"] for p in game.plans]
+    if then == "someone types in the hold":
+        quiet = "the keyboard or mouse was used within 10 s: nothing is brought forward till 10 s after its last use"
+        assert at == [0.0] and out.pressed == 1 and out.full and not out.ok and out.why == quiet
+        assert said[-1].startswith("  the client is 3840x2160 (full screen), not 1366x768 (Alt+Enter 1 time")
+        assert said[-1].endswith(f": {quiet}")
+        return
+    assert out.ok and not out.full and out.after == (1366, 768) and out.why == ""
+    if then == "nobody at the pc":
+        assert out.pressed == 2 and at == pytest.approx([0.0, FULL_HOLD_S], abs=0.11)
+    else:
+        assert out.pressed == 3 and game.taken == 2
+        assert at == pytest.approx([0.0, FULL_HOLD_S, FULL_HOLD_S + window_size.CHANGE_S], abs=0.21)
+
+
+def fixed_none(fix: SizeFix) -> bool:
+    """No try of `fix`'s counted, none given up."""
+    return fix.tries == 0 and fix.unpressed == 0 and fix.gave_up is None
+
+
 def test_a_game_gone_in_the_middle_of_a_try_is_said_not_raised(monkeypatch, lab):
     game = Game(Clock()).install(monkeypatch)
 
@@ -904,16 +1014,19 @@ def test_a_command_that_stops_on_looks_failing_waits_a_while_for_a_plan_holding_
 
 
 def _hunt_on(senses):
-    """Hunt.run's own on a stand-in hunt whose first look (mover.settle) is `senses`'s and whose loop stops at once."""
+    """Hunt.run's own on a stand-in hunt whose first look (mover.settle) is `senses`'s and whose loop stops at once;
+    its pauses (`_paused`) and lost looks (`_lost_for`) kept, in s (`paused`, `lost`)."""
     looter = SimpleNamespace(yield_to=None, unseen=None)
     h = SimpleNamespace(report=None, ledger=SimpleNamespace(kills=[]), drops=SimpleNamespace(gone_tried=0),
                         looter=looter, meter=SimpleNamespace(total=0, since=None), senses=senses)
     nav = SimpleNamespace(escort=None, mover=SimpleNamespace(settle=lambda: senses.look(mobs=False)))
     tour = SimpleNamespace(safe=[], hunting_grounds=lambda v: [], stand_by=lambda mode: None)
+    paused, lost = [], []
     return SimpleNamespace(h=h, nav=nav, tour=tour, kinds=None, _visit_s=60, _end=0, _yields=None, _unseen=None,
                            _next_ground=lambda s: None, _pass=lambda: "stop", _leave_ground=lambda: None,
                            report=SimpleNamespace(seconds=0.0, stop=None, exp_read=None), _log_memory=lambda: None,
-                           _book_after=lambda: [], _summary=lambda meter, read: None)
+                           _book_after=lambda: [], _summary=lambda meter, read: None, paused=paused, lost=lost,
+                           _paused=paused.append, _lost_for=lost.append)
 
 
 def test_a_hunt_loop_started_on_a_client_the_fix_mends_waits_for_its_first_try(monkeypatch):
@@ -930,6 +1043,36 @@ def test_a_hunt_loop_started_on_a_client_the_fix_mends_waits_for_its_first_try(m
     with pytest.raises(LookLost):
         hunt_mod.Hunt.run(_hunt_on(game.senses), minutes=10)
     assert len(game.tried) == 1
+
+
+@pytest.mark.parametrize("away", ["window", "minimized"])
+def test_a_hunt_loops_first_look_stands_still_while_the_game_is_behind_and_goes_on_once_it_is_back(monkeypatch, away):
+    """Hunt.run's first look (the mover's settle, before its loop) with the game behind or minimized for 6 s: she stands
+    still (Senses.regain) as her loop does, its pause counted as the loop's, and goes on once a look passes, the hunt
+    not ended (the owner's answer 2 of 2026-11-19: the agent's looks bring the game back only once nobody has used the
+    keyboard or mouse for 10 s, and one such loss there had ended the hunt at LOST_S); `regains` as it was after."""
+    from gamelab.behavior import hunt as hunt_mod
+    game = Resized(monkeypatch)
+    eyes, clock = game.eyes, game.clock
+    eyes.client = (1366, 768)  # (the size right: only the game away)
+    back_at = clock.now + 6.0
+    real = eyes._window_problem
+
+    def problem(area):
+        if clock.now < back_at:
+            return (Problem("window", "the game isn't in front") if away == "window" else
+                    Problem("minimized", "the game is minimized: waiting for it to be restored"))
+        return real(area)
+    eyes._window_problem = problem
+    monkeypatch.setattr(hunt_mod, "time", clock)  # (the hunt's own clock the looks' fake one)
+    stand_in = _hunt_on(game.senses)
+    report = hunt_mod.Hunt.run(stand_in, minutes=10)
+    assert report.stop == "time up" and clock.now >= back_at and game.tried == []
+    words = "the game isn't in front" if away == "window" else "the game is minimized"
+    assert any(line.startswith(f"  standing still: {words}") for line in game.said), game.said
+    # (LookLost at LOST_S, then stood still till the look at 6 s passed: its pause the loop's, as her loop counts it)
+    assert stand_in.paused == stand_in.lost and stand_in.paused[0] == pytest.approx(6.0 - senses_module.LOST_S, abs=0.6)
+    assert game.senses.regains is False  # (as it was before the hunt)
 
 
 def test_no_look_or_glance_after_the_fix_is_of_a_frame_shown_before_the_window_settled(monkeypatch):

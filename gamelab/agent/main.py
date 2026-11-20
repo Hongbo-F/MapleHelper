@@ -17,8 +17,9 @@ answer `ctl status`; either way it says the GAMELAB_* switches set here that the
 Its threads: MainThread (`Agent.run`: its start, then the Keeper's tick every KEEP_S, then its shutdown: the only
 thread that changes the children), agent-controller (`controller.run`), agent-ctl (agent.control.ControlServer: the
 control pipe, each connection on an agent-ctl-<n> thread of its own, its command routed by `Agent._post`),
-agent-desktop (agent.desktop.SessionWatch: the session's end, the screen's lock, the display), and the controller's
-perception clients.
+agent-desktop (agent.desktop.SessionWatch: the session's end, the screen's lock, the display, and the foreground's
+changes, told to the controller as the game's or another window's: `_foreground`), and the controller's perception
+clients.
 
 `Agent._post` (the control pipe's commands, [AGT] 9.1): a status, the agent's own (`status`); while it stops, nothing
 else but the hard stop; the hard stop (`ctl stop --now`, `stop-player`: owner question 73), the controller's first
@@ -424,7 +425,7 @@ class Agent:
         self._mark_children()
         self._thread("agent-controller", self._control)
         self._serve_ctl()
-        self._desktop = desktop.SessionWatch(self._notice, self._end_session, self.log)
+        self._desktop = desktop.SessionWatch(self._notice, self._end_session, self.log, foreground=self._foreground)
         self._thread("agent-desktop", self._desktop.run)
         return None
 
@@ -729,6 +730,14 @@ class Agent:
     def _notice(self, event) -> None:
         if self.controller is not None:
             self.controller.notice(event)
+
+    def _foreground(self, title: str | None) -> None:
+        """(the desktop's thread: Windows' EVENT_SYSTEM_FOREGROUND) The window now in front, by its title (None: not
+        read): the game's, another's, or not known, told to the controller (Supervisor.foreground: the game sent behind
+        while she hunts, the owner's answer 2 of 2026-11-19)."""
+        told = getattr(self.controller, "foreground", None)
+        if told is not None:
+            told(None if title is None else title == self.title)
 
     def _console_handler(self) -> None:
         """With a console (foreground, python.exe): its close, Ctrl+Break, a logoff or shutdown run the fast shutdown,

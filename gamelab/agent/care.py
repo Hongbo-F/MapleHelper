@@ -41,15 +41,18 @@ by the gate it shuts before its cut (control.client.stop_all, HardStopped), or c
   (Supervisor.rebuild). Its PetWait is her idle hunter's (its picture and eyes): with none built (at the agent's start
   with the client at a size no calibration is for, say: its build fails until the client is set right) there's no
   PetWait and no tend, nothing said, and no Alt+Enter tried for her pet: the window fix sets the client right first
-  (WindowFeature).
+  (WindowFeature). After a hunt taken over, while the front is held (Supervisor.front_held, until `ctl hunt`: someone
+  is using the PC, the owner's answer 2 of 2026-11-19), nothing is tended, the game in front or not, and its PetWait
+  isn't tried either (the client not looked at), said once.
 - FixGate: when the agent may send an Alt+Enter-twice try of its own between hunts (the window fix's, her pet's), one
-  gate for both (the owner's answer 4 of 2026-11-19). Before a try (`why_not`): no hard stop, end, `ctl stop` or `ctl
-  park` waiting; [checks] window_size_fix on (a lab/settings.toml that can't be taken counts as off); the game in front
-  already, never brought forward; the player up; nobody playing her by the guard's check (`by_hand` known False) and
-  the game not come to the front within twice guard.BACK_S (`just_back`); anything that holds it off has its caller's
-  STEADY_S counted afresh. Through a try (`stopped`, before each Alt+Enter, right before its keys and through the hold
-  between them): the same stops and commands, the alarm down, the game still in front, and one look at her input
-  (`played_now`), stopping on someone's input seen or Windows not telling it.
+  gate for both (the owner's answer 4 of 2026-11-19). Before a try (`why_not`): the front not held after a hunt taken
+  over (Supervisor.front_held: no Alt+Enter of the agent's own until `ctl hunt`, the owner's answer 2 of 2026-11-19); no
+  hard stop, end, `ctl stop` or `ctl park` waiting; [checks] window_size_fix on (a lab/settings.toml that can't be taken
+  counts as off); the game in front already, never brought forward; the player up; nobody playing her by the guard's
+  check (`by_hand` known False) and the game not come to the front within twice guard.BACK_S (`just_back`); anything
+  that holds it off has its caller's STEADY_S counted afresh. Through a try (`stopped`, before each Alt+Enter, right
+  before its keys and through the hold between them): the same hold, stops and commands, the alarm down, the game still
+  in front, and one look at her input (`played_now`), stopping on someone's input seen or Windows not telling it.
 - WindowFeature: the window fix. While the agent waits on her idle build that failed at a size her eyes aren't
   calibrated for (Supervisor.idle_build_failed), the client set right with Alt+Enter twice (control.window_size.SizeFix,
   counted in its FIXER with the hunts' and her pet's tries, its plans with no focus, by the FixGate), the HUD and the
@@ -530,7 +533,9 @@ class PetFeature:
     care` off, or no gate, none). No PetWait without her idle hunter (see the top: the window fix sets the client right
     first, WindowFeature). A hard stop or the agent's end asked while it sends (Supervisor.stopping): its tend's next
     plan isn't sent (her actions' before_play, while it tends: Stopping), nor its try's next Alt+Enter (the PetWait's
-    `stopped`: the gate's, FixGate.stopped, which asks it first). `log` its lines."""
+    `stopped`: the gate's, FixGate.stopped, which asks it first). After a hunt taken over, until `ctl hunt`
+    (Supervisor.front_held: someone is using the PC, the owner's answer 2 of 2026-11-19), nothing: no tend, the game in
+    front or not, and no look at the client, so no PetWait try either, said once. `log` its lines."""
     name = "pet"
 
     def __init__(self, supervisor, title: str, care: PetCare | None = None, *, log: Callable[[str], None] = print,
@@ -545,6 +550,7 @@ class PetFeature:
         self._next = float("-inf")  # when the next tend is due (the Supervisor's monotonic)
         self._poll = float("-inf")  # ... and the next look at the client
         self._gone = False        # no game window since the last look: `back` once it's there again
+        self._held_said = False   # (a hunt taken over) said that nothing is tended till `ctl hunt`
 
     def adopt(self, hunter) -> None:
         """A hunter the agent builds or takes: the one PetCare its own (share_pet), its wait (with `calibrated`) for its
@@ -570,6 +576,14 @@ class PetFeature:
             self.back()
         if self.hunter is None or self.care.actions is None:
             return
+        # (a hunt taken over, until `ctl hunt`: someone is using the PC, so nothing of her pet's care, its client's try
+        # neither: Supervisor.front_held)
+        if (held := getattr(self.supervisor, "front_held", lambda: None)()) is not None:
+            if not self._held_said:
+                self._held_said = True
+                self.log(f"pet: nothing tended ({held}: someone is using the PC)")
+            return
+        self._held_said = False
         due = now >= self._next
         # (the client looked at every WAIT_POLL_S, and once more right before a tend a look said may go)
         if there and self.calibrated is not None and (now >= self._poll or (due and not self.waiting)):
@@ -682,7 +696,8 @@ class FixGate:
     PetWait's), for `supervisor` and `guard` (the GuardFeature: its check that someone plays her): `why_not()` before a
     try (any why: none then, its caller's STEADY_S counted afresh), `stopped()` through it (window_size.refit's: before
     each Alt+Enter, right before its keys and every POLL_S of the hold between them). Each says why not in words, or
-    None. Neither brings the game forward nor sends anything."""
+    None, the front held after a hunt taken over first (Supervisor.front_held: no Alt+Enter of the agent's own until
+    `ctl hunt`, the owner's answer 2 of 2026-11-19). Neither brings the game forward nor sends anything."""
 
     def __init__(self, supervisor, guard: GuardFeature):
         self.supervisor, self.guard = supervisor, guard
@@ -696,7 +711,7 @@ class FixGate:
         after a gap or the player's last plan; fail closed); the game come to the front under twice BACK_S ago
         (GuardFeature.just_back: the guard's own hold of a park after the game's return)."""
         sup = self.supervisor
-        why = sup.stopping() or sup.command_waiting()
+        why = self._held() or sup.stopping() or sup.command_waiting()
         if why is not None:
             return why
         why = self._switch()
@@ -727,7 +742,7 @@ class FixGate:
         more, someone's input seen or Windows not telling it (GuardFeature.played_now: one look each time, as a try's
         own settle is a gap in the looks); None: go on."""
         sup = self.supervisor
-        why = sup.stopping() or sup.command_waiting()
+        why = self._held() or sup.stopping() or sup.command_waiting()
         if why is not None:
             return why
         try:
@@ -747,6 +762,13 @@ class FixGate:
         if played is None:
             return "whether someone's playing her isn't known (Windows won't tell her input)"
         return None
+
+    def _held(self) -> str | None:
+        """The front held after a hunt taken over (Supervisor.front_held, as PetFeature asks it), in words: no Alt+Enter
+        of the agent's own until `ctl hunt` (a try would be held at window_size._press at every WAIT_POLL_S, its viewer
+        made each time); None: not held."""
+        held = getattr(self.supervisor, "front_held", lambda: None)()
+        return None if held is None else f"{held}: no Alt+Enter of the agent's own until `ctl hunt`"
 
     def _switch(self) -> str | None:
         """[checks] window_size_fix as the Supervisor reads it now, off when lab/settings.toml can't be taken as

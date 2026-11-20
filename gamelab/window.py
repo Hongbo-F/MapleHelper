@@ -1,15 +1,24 @@
 """Finding the game window, its client area, whether it's full screen, and bringing it to the front; moving the mouse
 pointer along a human-like trail; whether the desktop is locked, and the PC kept awake while she hunts (gamelab.agent).
 
-The elevated key player imports this: keep its imports to the standard library and maplehelper's input helpers.
+Nothing here brings the game to the front while `front_refused` says why (the owner's answer 2 of 2026-11-19): the Lie
+Detector alarm's file up, in every process (whoever is at the PC is answering it), and in the agent's process its own
+gate (`set_front_gate`: its loop's, gamelab.agent's Supervisor.front_refused), which control.client.send asks for a
+plan's `focus` too.
+
+The elevated key player imports this: keep its imports to the standard library, maplehelper's input helpers and paths
+(the Lie Detector alarm's file, which bring_to_front looks at: front_refused).
 """
 
 import ctypes
 import time
+from collections.abc import Callable
 from ctypes import wintypes
 
 from maplehelper.mouse_trail import generate_trail
 from maplehelper.win32 import foreground_title, kernel32, send_mouse_move, user32  # noqa: F401  (foreground_title re-exported)
+
+from gamelab import paths  # (absolute: a copy of this file loaded alone, as test_navigation.py loads one, finds it)
 
 SW_RESTORE = 9  # ShowWindow: un-minimize
 FRONT_POLL_S = 0.05  # bring_to_front: how often it looks whether the game came to the front
@@ -24,6 +33,35 @@ FRONT_POLL_S = 0.05  # bring_to_front: how often it looks whether the game came 
 # Worst case it does nothing, as SetForegroundWindow did. False: SetForegroundWindow alone (if in game it's seen
 # to do anything but bring the game forward, such as flash its taskbar button or restore a window it shouldn't).
 SWITCH_FALLBACK = True
+# The agent's own gate (gamelab.agent: Supervisor.front_refused, set by its loop: `set_front_gate`), None in every other
+# process, the key player's included: why that process may not bring the game to the front now, itself
+# (bring_to_front) or by a plan's `focus` (control.client.send asks with `plan`); None, it may. Asked with `own` too
+# (`gate(plan, own=own)`: a size fix's Alt+Enter after one it played, control.window_size._press), the s since the
+# asker's own last keys were played: an input no newer than them is theirs, not someone's at the keyboard or mouse.
+_GATE: Callable[..., str | None] | None = None
+
+
+def set_front_gate(gate: Callable[..., str | None] | None) -> None:
+    """This process's gate (see _GATE): the agent's loop sets it as it starts and drops it (None) as it ends."""
+    global _GATE
+    _GATE = gate
+
+
+def front_refused(plan: bool = False, own: float | None = None) -> str | None:
+    """Why the game may not be brought to the front now (None: it may): the Lie Detector alarm's file up (paths.ALARM,
+    whoever raised it: whoever is at the PC is answering it), then this process's gate (_GATE), for a plan's `focus`
+    with `plan`, and with `own` for a press after one of the asker's own (see _GATE; None, the default: the gate asked
+    as `gate(plan)`). A gate that fails refuses, in its error's words (nothing brought forward)."""
+    if paths.ALARM.exists():
+        return "the Lie Detector's alarm is up"
+    gate = _GATE
+    if gate is None:
+        return None
+    try:
+        return gate(plan) if own is None else gate(plan, own=own)
+    except Exception as e:  # (fail closed: nothing brought forward)
+        return f"the agent's gate failed ({type(e).__name__}: {e})"
+
 
 user32.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
 user32.FindWindowW.restype = wintypes.HWND
@@ -416,8 +454,14 @@ def bring_to_front(title: str, wait: float = 0.0) -> bool:
     `wait` s for it to come (with SWITCH_FALLBACK, switching to it from half way).
 
     Windows only lets the process that owns the foreground window hand focus away, so this
-    briefly attaches to that window's input thread first.
+    briefly attaches to that window's input thread first. Nothing is done to any window while `front_refused` says why
+    not (the Lie Detector alarm's file up; the agent's gate: a hunt taken over, the hard stop, no key player up, a
+    hunt's segment with someone at the keyboard or mouse): it says whether the game is in front already. Asked again at
+    every look in the wait, and so right before the switch: one that comes meanwhile ends the wait there, the switch not
+    made.
     """
+    if front_refused() is not None:
+        return foreground_title() == title
     game = find_game(title)
     if foreground_title() == title:
         return True
@@ -431,13 +475,33 @@ def bring_to_front(title: str, wait: float = 0.0) -> bool:
         user32.SetForegroundWindow(game)
     finally:
         user32.AttachThreadInput(me, other, False)
+    return _came(title, game, wait)
+
+
+def come_to_front(title: str, wait: float, through: Callable[[Callable[[], object]], bool] | None = None) -> bool:
+    """Whether the game came to the front within `wait` s once brought forward with no wait (bring_to_front's, where
+    what holds a lock round its focus change mustn't hold it through the wait: localization.service.ServiceClient's
+    bring_forward), as bring_to_front's own wait has it: `front_refused` asked at every look (one that says why ends
+    it, saying whether the game is in front), and with SWITCH_FALLBACK a switch to it from half way, made through
+    `through(act)` when given (control.client.while_open: the hard stop's check and the switch one step under its
+    gate's lock; False, not made: the wait ends there)."""
+    return _came(title, find_game(title), wait, through)
+
+
+def _came(title: str, game, wait: float, through: Callable[[Callable[[], object]], bool] | None = None) -> bool:
+    """bring_to_front's wait for the game (`game`, its window) to come to the front (see come_to_front)."""
     start, switched = time.monotonic(), False
     while foreground_title() != title:
         waited = time.monotonic() - start
         if waited >= wait:
             return False
+        if front_refused() is not None:  # (come in the wait: no switch; in front all the same if it just came)
+            return foreground_title() == title
         if SWITCH_FALLBACK and not switched and waited >= wait / 2:
-            user32.SwitchToThisWindow(game, True)
             switched = True
+            if through is None:
+                user32.SwitchToThisWindow(game, True)
+            elif not through(lambda: user32.SwitchToThisWindow(game, True)):
+                return foreground_title() == title
         time.sleep(FRONT_POLL_S)
     return True

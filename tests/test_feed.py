@@ -703,3 +703,39 @@ def test_a_look_takes_the_feeds_events_up_to_its_frame_and_the_later_ones_go_wit
     monkeypatch.setattr(f, "look", lambda *a: next(served))
     assert [(e.kind, e.t) for e in senses.look().events] == [("exp_gain", t + 0.4), ("hp_drop", t + 0.5)]
     assert [(e.kind, e.t) for e in senses.look().events] == [("exp_gain", t + 0.6)]
+
+
+def test_the_agents_looks_bring_a_minimized_game_back_and_wait_for_it(monkeypatch):
+    """The perception service's client (ServiceClient.bring_forward, a look with nothing to act on): the game not in
+    front brought forward, once a second at most, and if it isn't in front at once waited for BRING_WAIT_S (Windows'
+    Alt+Tab-like switch from half way: window.SWITCH_FALLBACK, window.come_to_front), outside the hard stop's lock, its
+    switch through it (`while_open`); a minimized game only with `restores` (the agent's hunt, while a segment runs),
+    never for any other command (framecheck.WAIT_KINDS: the user restores it), nor another size."""
+    from gamelab import window
+    from gamelab.control import client as player_client
+    from gamelab.localization import service
+    from gamelab.perception.framecheck import Problem
+    c = service.ServiceClient("tour", acts=True, title="MapleStory", start=False, ensure=None, log=lambda m: None)
+    fronted, waited, came = [], [], {"at once": False}
+    monkeypatch.setattr(window, "bring_to_front", lambda title, wait=0.0: fronted.append((title, wait))
+                        or came["at once"])
+    monkeypatch.setattr(window, "come_to_front", lambda title, wait, through=None: waited.append(
+        (title, wait, through)) or True)
+    behind, minimized = Problem("window", "the game isn't in front"), Problem("minimized", "the game is minimized")
+    c.bring_forward(minimized)
+    c.bring_forward(Problem("size", "the game's client is 1350x700"))
+    assert fronted == [] and waited == []
+    c.bring_forward(behind)
+    c.bring_forward(behind)  # (within the second: not again)
+    assert fronted == [("MapleStory", 0.0)] and waited == [("MapleStory", service.BRING_WAIT_S, None)]
+    assert service.BRING_WAIT_S > 0
+    c.restores = True
+    c._fronted = -1e18  # (a second on)
+    came["at once"] = True  # (in front at once: no wait)
+    c.bring_forward(minimized)
+    assert fronted[1:] == [("MapleStory", 0.0)] and len(waited) == 1
+    c = service.ServiceClient("tour", acts=True, title="MapleStory", start=False, ensure=None, log=lambda m: None,
+                              while_open=player_client.while_open)
+    came["at once"] = False
+    c.bring_forward(behind)  # (the agent's: its wait's switch through the hard stop's gate)
+    assert waited[1:] == [("MapleStory", service.BRING_WAIT_S, player_client.while_open)]

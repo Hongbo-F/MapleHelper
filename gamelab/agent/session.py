@@ -26,8 +26,11 @@ Its stop is in memory (Stop: in place of lab/stop_hunt.json and the grind loops'
 `stop_asked`, StopAsked at its next look; asked `now` (a hard stop), it ends the session with no park and no resume, and
 the session's `cancel` ends a retreat or park of its driver's at her next look (so does a held stop's, which asks no
 park), its `stopping` one the hunt makes for itself (a key check's: Hunter.stopping). With the game minimized or behind
-she stands still as before (Senses.regain); with no game window at all for GAME_GONE_S the session is over (GameWatch,
-GameGone: no park, after a relaunch she's at login or in town, and a hunt standing still would go on there).
+she stands still (Senses.regain; her first look too: behavior.hunt.Hunt.run) until her looks bring it back, once nobody
+has used the keyboard or mouse for FRONT_QUIET_S (the agent's gate: Supervisor.front_refused), and the game sent behind
+its policy's focus_losses times within focus_loss_window_s ends the session (FrontWatch, FrontTaken: taken over, the
+owner's answer 2 of 2026-11-19); with no game window at all for GAME_GONE_S the session is over (GameWatch, GameGone:
+no park, after a relaunch she's at login or in town, and a hunt standing still would go on there).
 """
 
 import enum
@@ -35,6 +38,7 @@ import math
 import random
 import threading
 import time
+from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -46,6 +50,19 @@ GAME_GONE_S = 60.0  # s with no game window while she hunts before the segment e
 SEGMENT = "tour"    # a segment's telemetry command (its own file, as `tour --loop`'s: analysis.walkfit picks it)
 GONE = "gone"       # the kind of fault that's no game window (perception.framecheck.Problem.kind)
 UNSURE = "perception"  # ... and the kind that says nothing of the window (the perception service not reached, no state)
+# (the owner's answer 2 of 2026-11-19) The game sent behind this many times within FOCUS_LOSS_WINDOW_S while she hunts
+# ends the hunt: someone is using the PC (FrontWatch; HuntPolicy's defaults, lab/settings.toml's [hunt] focus_losses,
+# focus_loss_window_s)
+FOCUS_LOSSES = 3
+FOCUS_LOSS_WINDOW_S = 60.0
+# ... and until then her looks bring it back once nobody has used the keyboard or mouse for this long (Windows' last
+# input, anyone's: while she stands still nothing of the agent's is sent but a size fix's Alt+Enters, so it's a
+# person's, or her own last keys, those included, which only hold her looks back till this long after them; a size
+# fix's own don't hold back its next press: Supervisor.front_refused's `own`), never over what someone is typing into
+# (guess: twice guard.BACK_S; a pause in typing rarely lasts it, and a window that took the front by itself costs her
+# this much)
+FRONT_QUIET_S = 10.0
+TAKEN_BY = "the hunt taken over"  # who asked the session's stop at a takeover (Stop.ask's `by`), and the hold's words
 
 
 @dataclass(frozen=True)
@@ -57,7 +74,8 @@ class HuntPolicy:
     (behavior.attacks.MODES; "choice" by default, as `tour --loop`'s --attack and lab/settings.toml's [hunt] attack
     have it: what her hunts use today), the safety stop's `low_hp` (None: her reserve), her potion key's `potion_hp`;
     the seed of its navigator's and tour's choices (None: random), the route ways (`--ways`), the grounds' tie
-    (`--ground-tie`) and the kinds worth hunting (None: the tour's)."""
+    (`--ground-tie`) and the kinds worth hunting (None: the tour's); the game sent behind `focus_losses` times within
+    `focus_loss_window_s` while a segment runs ends it, taken over (FrontWatch; 0: never)."""
     map_id: int
     minutes: float | None = None
     resume: bool = True
@@ -71,6 +89,8 @@ class HuntPolicy:
     ways: int | None = None
     ground_tie: float | None = None
     kinds: frozenset | None = None
+    focus_losses: int = FOCUS_LOSSES
+    focus_loss_window_s: float = FOCUS_LOSS_WINDOW_S
 
 
 class Over(enum.Enum):
@@ -86,6 +106,7 @@ class Over(enum.Enum):
     ERROR = "error"                    # anything else a segment raised
     GAME_GONE = "game gone"            # no game window for GAME_GONE_S (no park: after a relaunch she's elsewhere)
     BUILD_FAILED = "build failed"      # its stack couldn't be built (too strong, her HP number not read, ...)
+    TAKEN_OVER = "taken over"          # the game sent behind focus_losses times within focus_loss_window_s (FrontWatch)
 
 
 class GameGone(Exception):
@@ -136,6 +157,108 @@ class GameWatch:
         self.since = None
 
 
+class FrontTaken(Exception):
+    """The game sent behind its policy's focus_losses times within focus_loss_window_s while she hunted (FrontWatch):
+    someone is using the PC. Raised at the segment's hunter's next look, glance or look with nothing to act on; the
+    segment ends (TakenOver) and the session with it (Over.TAKEN_OVER)."""
+
+
+class FrontWatch:
+    """The game's place in front while she hunts (the owner's answer 2 of 2026-11-19: "if a live run is ongoing, maybe
+    we should switch the game window back to top? Only abort after repeated losing focus in a short window, that
+    indicates a human is trying to send the game to background"). Told of every change of the foreground (`told`:
+    Windows' EVENT_SYSTEM_FOREGROUND, on the agent's desktop thread: one a change, whichever window took it; None, one
+    whose window couldn't be read), it counts one loss each time the game goes from in front to behind while a segment
+    runs (`arm`), a minimize too; the key player's BEHIND, its "game not in front" and the looks that fail for it come
+    of that one change and count nothing more. `losses` of them within `window_s` s (a session's: `start`, its policy's
+    focus_losses and focus_loss_window_s; 0 losses: never): taken over (`taken`, in words), told once (`on_taken(why)`,
+    on the telling thread), and `check` (a Senses checks, glance_checks and waits entry of the segment's hunter) raises
+    FrontTaken from then on. Until then it says where the game is for the agent's gate (Supervisor.front_refused): her
+    looks bring the game back only while Windows tells the changes (`heard`: nothing told yet, no word of them) and
+    where the foreground is is known (`front` not None), and only once nobody has used the keyboard or mouse for
+    FRONT_QUIET_S, from the segment's start (no "at once": her first look stands still for the game behind as her loop
+    does, behavior.hunt.Hunt.run). `held`: the words of the front held after a takeover (`hold`, until `release`: the
+    next `ctl hunt` the agent's loop takes). Disarmed (her retreats and parks, the Lie Detector's wait, a hunt's start,
+    between hunts) it counts nothing, the foreground followed all the same. `now()` (monotonic), `in_front()` (where the
+    foreground is as a segment starts: the ports' window; None: not known), `say(text)` (each loss said)."""
+
+    def __init__(self, now: Callable[[], float], in_front: Callable[[], bool | None] | None = None,
+                 on_taken: Callable[[str], None] | None = None, say: Callable[[str], None] = print):
+        self.now, self.in_front, self.on_taken, self.say = now, in_front, on_taken, say
+        self.losses, self.window_s = FOCUS_LOSSES, FOCUS_LOSS_WINDOW_S
+        self.front: bool | None = None  # the game the foreground at the last word (None: not known)
+        self.heard = False  # Windows has told a change (or the foreground as its hook was set): it tells them
+        self.armed = False
+        self.lost: deque[float] = deque()  # when each loss came, within `window_s` of the newest
+        self.taken: str | None = None
+        self.held: str | None = None
+        self._lock = threading.Lock()
+
+    def start(self, losses: int, window_s: float) -> None:
+        """A session's start: its policy's numbers, no loss counted, not taken."""
+        with self._lock:
+            self.losses, self.window_s = losses, window_s
+            self.lost.clear()
+            self.taken = None
+
+    def arm(self, on: bool) -> None:
+        """A segment's run starts (`on`: where the foreground is now asked, `in_front`) or ends."""
+        front = self._asked() if on else None
+        with self._lock:
+            self.armed = on
+            if on:
+                self.front = front
+
+    def _asked(self) -> bool | None:
+        try:
+            answer = None if self.in_front is None else self.in_front()
+        except Exception:
+            answer = None
+        return answer if isinstance(answer, bool) else None
+
+    def told(self, front: bool | None) -> None:
+        """(any thread: the desktop's) The foreground now the game's (`front`), another window's, or not known
+        (None)."""
+        said = taken = None
+        with self._lock:
+            self.heard = True
+            was, self.front = self.front, front
+            if not (self.armed and was is True and front is False) or self.taken is not None:
+                return
+            now = self.now()
+            self.lost.append(now)
+            while now - self.lost[0] > self.window_s:
+                self.lost.popleft()
+            n = len(self.lost)
+            if self.losses and n >= self.losses:
+                times = "once" if n == 1 else f"{n} times in {now - self.lost[0]:.0f} s"
+                self.taken = taken = f"the game sent behind {times} while she hunted"
+            else:
+                ends = f"{self.losses} end the hunt" if self.losses else "[hunt] focus_losses 0: never ended for it"
+                said = (f"the game sent behind while she hunts ({n} within {self.window_s:g} s; {ends}): brought back "
+                        f"once nobody has used the keyboard or mouse for {FRONT_QUIET_S:g} s")
+        if said is not None:
+            self.say(said)
+        if taken is not None and self.on_taken is not None:
+            self.on_taken(taken)
+
+    def check(self, *_) -> None:
+        """(the segment's hunter's Senses: checks, glance_checks, waits) FrontTaken once taken over."""
+        if self.taken is not None:
+            raise FrontTaken(self.taken)
+
+    def hold(self, why: str) -> None:
+        """Nothing of the agent's process brings the game forward (its gate), for `why`, until `release`."""
+        with self._lock:
+            self.held = why
+
+    def release(self) -> str | None:
+        """The hold lifted: what it was (None: none)."""
+        with self._lock:
+            held, self.held = self.held, None
+        return held
+
+
 class SegmentEnd:
     """How a segment ended, typed (Segment.end_of): its time up, or what escaped its run. `raised`: what it raised
     (None: nothing, its time up)."""
@@ -183,6 +306,18 @@ class HuntStopped(SegmentEnd):
     @property
     def raised(self) -> BaseException:
         return self.stop
+
+
+@dataclass(frozen=True)
+class TakenOver(SegmentEnd):
+    """The game sent behind too often while she hunted (FrontTaken: the Supervisor's FrontWatch): someone is using the
+    PC."""
+    taken: FrontTaken
+    what = "taken over"
+
+    @property
+    def raised(self) -> BaseException:
+        return self.taken
 
 
 @dataclass(frozen=True)
@@ -455,7 +590,8 @@ class Segment:
     @staticmethod
     def end_of(exc: BaseException) -> SegmentEnd:
         """What escaped a segment's run, typed: the Lie Detector alarm (before client.PlayerError, its base), a stop
-        asked for, any other stop, the game gone, the player's error, anything else by where it was raised."""
+        asked for, any other stop, the game gone, the game taken over (FrontTaken), the player's error (a GameBehind
+        among them: one that escaped her standing still, past its time), anything else by where it was raised."""
         if isinstance(exc, client.LieDetectorAlarm):
             return LieDetected(exc)
         if isinstance(exc, StopAsked):
@@ -464,6 +600,8 @@ class Segment:
             return HuntStopped(exc)
         if isinstance(exc, GameGone):
             return Failed(exc, "game")
+        if isinstance(exc, FrontTaken):
+            return TakenOver(exc)
         if isinstance(exc, client.PlayerError):
             return Failed(exc, "player")
         return Failed(exc, where_raised(exc))

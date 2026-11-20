@@ -30,7 +30,7 @@ from gamelab.behavior.guard import BLIND_S
 from gamelab.behavior.retreat import Retreat
 from gamelab.behavior.safety import SafetyStop
 from gamelab.behavior.vitals import DEAD_S, Vitals
-from gamelab.control import client, window_size
+from gamelab.control import client, player, window_size
 from gamelab.localization.worldstate import WorldState
 from gamelab.perception.framecheck import Problem
 
@@ -50,14 +50,16 @@ NO_INPUT_S = 1e6  # s since Windows' last input when nobody's touched the PC for
 def desk(monkeypatch, tmp_path):
     """What the guard reads of Windows and the lab, the test's: the window in front (`front`), the last input
     (`input_at`, the world's wall time; None: none for days, NO_INPUT_S), the player's log (none of its keys), the
-    player up; her pet's file the test's own, its fullness 90 as of now; the agent's window fixer afresh. `world`: the
-    fake world now."""
+    player up (its mutex held too: control.player.running, which the agent's gate asks, Supervisor.front_refused); her
+    pet's file the test's own, its fullness 90 as of now; the agent's window fixer afresh. `world`: the fake world
+    now."""
     d = SimpleNamespace(front=TITLE, input_at=None, world=None)
     monkeypatch.setattr(g.window, "foreground_title", lambda: d.front)
     monkeypatch.setattr(g.window, "last_input_age",
                         lambda: NO_INPUT_S if d.input_at is None else d.world.time() - d.input_at)
     monkeypatch.setattr(paths, "PLAYER_LOG", tmp_path / "player.log")
     monkeypatch.setattr(client, "player_up", lambda: True)
+    monkeypatch.setattr(player, "running", lambda name=None: True)
     monkeypatch.setattr(paths, "PET", tmp_path / "pet.json")
     paths.PET.write_text(json.dumps({"level": 90.0, "at": time.time()}), encoding="utf-8")
     monkeypatch.setattr(window_size, "FIXER", window_size.WindowFixer())
@@ -2428,3 +2430,90 @@ def test_her_pets_try_goes_by_the_window_fixs_gate_never_bringing_the_game_forwa
         assert game.plans == [], (case, [line for line in said if "pet" in line])
         assert said.count(f"pet: no Alt+Enter: {PET_CASES[case]}") == 1, (case, [s for s in said if "pet" in s])
     assert _seq(states) == ["waiting", "idle"] and world.sent == []
+
+
+# --- after a hunt taken over (the owner's answer 2 of 2026-11-19) -----------------------------------------------------
+
+TAKEN = "the hunt taken over (the game sent behind 3 times in 20 s while she hunted)"  # (the hold's words)
+
+
+def test_with_the_front_held_her_pet_is_not_tended_nor_its_client_tried(monkeypatch, desk):
+    """After a hunt taken over (Supervisor.front_held, until `ctl hunt`) someone is using the PC: nothing of her pet's
+    care (no tend, the game in front or not) and no PetWait try (its Alt+Enter twice), said once; released, as before
+    (decision 7: the game behind or not)."""
+    world = desk.world = World()
+    held = {"why": TAKEN}
+    said = []
+    sup = SimpleNamespace(hunter=None, ports=world.ports(), settings=None, rebuild=lambda why: None,
+                          stopping=lambda: None, front_held=lambda: held["why"])
+    pet = care.PetFeature(sup, TITLE, calibrated=lambda size: True, log=said.append)
+    sup.hunter = _hunter(world, [], Feed(world))
+    pet.adopt(sup.hunter)
+    asked, tended = [], []
+    pet.wait = lambda: asked.append(world.t) or False
+    monkeypatch.setattr(care, "resized", lambda title, eyes, calibrated: None)
+    pet.care.tend = lambda **kw: tended.append(world.t)
+    for t, front in ((0.0, True), (5.0, False), (60.0, True), (65.0, True)):
+        world.t, world.front = t, front
+        pet.tick(t)
+    assert asked == [] and tended == []
+    assert said == [f"pet: nothing tended ({TAKEN}: someone is using the PC)"]
+    held["why"] = None
+    world.front = False
+    for t in (70.0, 75.0):
+        world.t = t
+        pet.tick(t)
+    assert asked == [70.0, 75.0] and tended == [70.0]
+
+
+@pytest.mark.parametrize("then", ["queued", "withdrawn", "held", "dropped", "refused"])
+def test_with_the_front_held_the_window_fix_tries_nothing_and_a_hunt_queued_lifts_it(monkeypatch, desk, states, then):
+    """The front held as a takeover holds it (Supervisor.front_held), her idle build failing at full screen, the game in
+    front and nobody at the PC: the window fix tries nothing, its viewer not even made (FixGate's hold, first), said
+    once. A `ctl hunt` posted then (WAITING: queued) lifts the hold, said, so the window fix's try comes STEADY_S after
+    its gate opens, her idle hunter is built and the hunt starts. A `ctl stop` posted after it withdraws that hunt and
+    puts the hold back (said), and so does a halt that drops it (the Lie Detector's alarm come): the window fix tries
+    nothing then; and so does its start refused once her idle hunter is built (its session not made), and a held hunt
+    (`tour --loop`'s) withdrawn by its own stop (its command's end)."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, full=True)
+    _grinds(monkeypatch, world)
+    _trips(monkeypatch, world)
+    sessions = []
+
+    def session_for(policy):
+        if then == "refused":
+            raise RuntimeError("its stack can't be made")
+        def stack(policy):
+            h = _hunter(world, [], Feed(world))
+            return h, SimpleNamespace(), SimpleNamespace(h=h)
+        sessions.append(session := HuntSession(policy, stack, clock=world, log=lambda line: None, freeze=False))
+        return session
+    sup = _fit_agent(monkeypatch, world, game, session_for=session_for)
+    sup.front.hold(TAKEN)
+    posts = [(1030.0, Hunt(HuntPolicy(MAP, 0.1), held="h" if then == "held" else None))]
+    if then == "withdrawn":
+        posts.append((1031.0, Stop()))
+    if then == "held":
+        posts.append((1031.0, Stop(held="h")))
+    if then == "dropped":
+        world.lie_detector(1031.0, 1045.0)
+    [ticket, *_] = _run(sup, world, 1080.0, posts=posts)
+    held = f"window: no Alt+Enter: {TAKEN}: no Alt+Enter of the agent's own until `ctl hunt`"
+    assert sup.said.count(held) == 1, _windows(sup)
+    assert [v for v in sup.views if v[1] < 1030.0] == [] and sup.fronted == []
+    assert ticket.reply.ok and ticket.reply.said.startswith("the hunt starts once the game is back")
+    assert f"agent: a hunt asked for: the game may be brought to the front again (it wasn't since {TAKEN})" in sup.said
+    if then == "queued":
+        [try_at] = [p["t"] for p in game.plans]  # (the gate open as the loop took the hunt: STEADY_S on)
+        assert 1030.0 + window_size.STEADY_S <= try_at <= 1030.0 + window_size.STEADY_S + 0.5
+        assert sessions and _seq(states)[:3] == ["waiting", "idle", "hunting"] and sup.front_held() is None
+        return
+    assert sessions == [] and sup.front_held() == TAKEN
+    put_back = "agent: the hunt asked for didn't start: nothing brings the game forward until `ctl hunt`"
+    assert sup.said.count(put_back) == 1
+    if then == "refused":  # (its try made, the client set right, her idle hunter built; then its start refused)
+        assert len(game.plans) == 1 and _seq(states)[:2] == ["waiting", "idle"] and "hunting" not in _seq(states)
+        return
+    assert game.plans == []
+    assert [v for v in sup.views if v[0] == "made" and v[1] > 1032.0] == []  # (no try after the hold came back)

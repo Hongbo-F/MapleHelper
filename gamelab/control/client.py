@@ -19,6 +19,13 @@ splice is refused here (HardStopped), whatever asks (a hunt's start reads, a ret
 Detector's kinds too: owner question 73). A plan's check and its file's write are one under the gate's lock, as its
 shutting is, so the cut that follows it finds every plan handed over before it; so are the check and the act of what
 brings the game forward without a plan (`while_open`: the perception client's), so none comes after it.
+
+A plan asks the player to bring the game to the front first (`focus`, `send`'s default) only while this process's gate
+lets it (window.front_refused with `plan`: in the agent's process its loop's, gamelab.agent's Supervisor.front_refused:
+never while a hunt's segment runs, whose looks bring the game back once nobody is at the keyboard or mouse, nor after a
+hunt taken over, until `ctl hunt`; the owner's answer 2 of 2026-11-19). A plan held back so that the player refuses for
+another window in front (NOT_IN_FRONT_ERROR: nothing of it sent) is GameBehind, a LookLost too: her hunt stands still
+until her looks bring the game back, where a PlayerError had ended it.
 """
 
 import json
@@ -29,13 +36,18 @@ import uuid
 
 import numpy as np
 
-from .. import telemetry
+from .. import telemetry, window
 from ..paths import ALARM, INBOX, OUTBOX, PLAYER_INFO, PLAYER_LOG
+from ..perception.framecheck import LookLost, Problem
 from .alarm import LIE_CURSOR, LIE_DETECTOR_ERROR, LIE_OK, PLAN_KINDS, RETREAT
 
 POLL_S = 0.01  # how often `wait` looks for the result
 LIE_CLICK_DOWN_AT, LIE_CLICK_HOLD = 1000, 80  # pressed (its pointer's trail done by then) and held, ms
 _KINDS: set[str] = set()  # plans sent with a kind, not answered yet: the alarm doesn't withdraw them (`wait`)
+_HELD_BACK: set[str] = set()  # plans sent without the `focus` asked, the gate holding it back (`send`): not answered
+# How the player's refusal of a plan with another window in front starts (control.player.Player.run); named apart from
+# control.window_size's and agent.care's NOT_IN_FRONT, which are words of their own
+NOT_IN_FRONT_ERROR = "game not in front"
 _SENT: dict[str, dict] = {}  # plans handed over, not answered yet: what their `plan` record says of them (`_stamp`)
 SPLICED = "spliced"  # a plan's result's problem when another took over from it (`splice`)
 _SPLICES: dict[str, str] = {}  # a splice's plan id -> the plan it takes over from, until it's known taken or not (`taken`)
@@ -60,6 +72,18 @@ class LieDetectorAlarm(PlayerError):
 
 class HardStopped(PlayerError):
     """A plan refused as it's handed over: the agent's hard stop holds every input until `ctl resume` (`stop_all`)."""
+
+
+class GameBehind(PlayerError, LookLost):
+    """A plan sent without the `focus` it asked for, this process's gate holding it back (window.front_refused: a hunt's
+    segment running, its looks bring the game back), refused by the player with another window in front
+    (NOT_IN_FRONT_ERROR): nothing of it was sent. A LookLost too (the game isn't as expected, its kind "window"), so her
+    hunt stands still as for a look that failed (Hunt.run, Navigator.go: Senses.regain) where a PlayerError had ended
+    it; a PlayerError to everything that took the refusal as one."""
+
+    def __init__(self, error: str):
+        PlayerError.__init__(self, error)
+        self.problem = Problem("window", error)
 
 
 class _Gate:
@@ -181,7 +205,10 @@ def send(events=(), *, fps=0, duration_ms=0, crop=None, scale=1, focus=True, lea
     Detector alarm up too, for the player to take or refuse by what the kind allows and her window (player.
     alarm_refusal); any other plan is refused here then, and any other kind always (ValueError: `pet_food` among them,
     since 2026-11-16 no kind: her pet's food is a plan as any). Every plan is refused while the hard stop's gate is
-    shut (HardStopped: `stop_all`), checked as it's written, under the gate's lock."""
+    shut (HardStopped: `stop_all`), checked as it's written, under the gate's lock. `focus` (the game brought to the
+    front by the player first) is asked only while this process's gate lets a plan ask it (window.front_refused with
+    `plan`: the agent's, never while a hunt's segment runs; see the top): held back, the plan goes without it, and
+    the player's refusal of it for another window in front is GameBehind (`wait`)."""
     asked = time.perf_counter()  # (its `plan` record's start: `_stamp`)
     if kind is None:
         check_alarm()
@@ -194,8 +221,12 @@ def send(events=(), *, fps=0, duration_ms=0, crop=None, scale=1, focus=True, lea
     capture = {"fps": fps, "duration_ms": duration_ms, "scale": scale, "lead_ms": lead_ms}
     if crop:
         capture["crop"] = [int(v) for v in crop]
-    # (her retreat's moves never bring the game forward: refused while another window is in front, control.player)
-    plan = {"events": [list(e) for e in events], "capture": capture, "focus": focus and kind != RETREAT}
+    # (her retreat's moves never bring the game forward: refused while another window is in front, control.player;
+    # nor does a plan while this process's gate holds it back: window.front_refused, the agent's: a hunt's segment
+    # running, a hunt taken over until `ctl hunt`; such a plan refused with the game behind is GameBehind: `wait`)
+    held_back = focus and kind != RETREAT and window.front_refused(plan=True) is not None
+    plan = {"events": [list(e) for e in events], "capture": capture,
+            "focus": focus and kind != RETREAT and not held_back}
     if end_ms is not None:
         plan["end_ms"] = end_ms
     if window_client is not None:
@@ -206,6 +237,8 @@ def send(events=(), *, fps=0, duration_ms=0, crop=None, scale=1, focus=True, lea
         refuse_stopped()
         if kind is not None:
             _KINDS.add(plan_id)
+        if held_back:
+            _HELD_BACK.add(plan_id)
         _stamp(plan_id, plan, asked, name, kind, spliced=False)
         tmp = INBOX / f"{plan_id}.tmp"
         tmp.write_text(json.dumps(plan), encoding="utf-8")
@@ -513,6 +546,7 @@ def cancel(plan_id: str) -> bool:
     try:
         (INBOX / f"{plan_id}.json").unlink()  # the player renames plans it takes, so it's not started
         _KINDS.discard(plan_id)
+        _HELD_BACK.discard(plan_id)
         _SENT.pop(plan_id, None)  # (withdrawn: no record)
         return True
     except FileNotFoundError:
@@ -603,12 +637,16 @@ def cut_running() -> None:
 
 def wait(plan_id: str, timeout: float = 120) -> dict:
     """The result of a plan sent with `send` (frames included if recorded), recorded as it's read if the player played
-    it (telemetry's `plan`: `_record`)."""
+    it (telemetry's `plan`: `_record`). One sent without its `focus`, the gate holding it back, that the player refused
+    for another window in front raises GameBehind (a LookLost: her hunt stands still), the Lie Detector's alarm
+    first."""
     plan_path = INBOX / f"{plan_id}.json"
     result_path = OUTBOX / f"{plan_id}.json"
     frames_path = OUTBOX / f"{plan_id}.npz"
     kind = plan_id in _KINDS  # sent with a kind: the player decides, the alarm up or not
     _KINDS.discard(plan_id)
+    held_back = plan_id in _HELD_BACK  # sent without its focus, the gate holding it back (`send`)
+    _HELD_BACK.discard(plan_id)
     sent = _SENT.pop(plan_id, None)  # (what its record says of it; dropped here too if no result comes)
     end = time.monotonic() + timeout
     while not result_path.exists():
@@ -633,6 +671,8 @@ def wait(plan_id: str, timeout: float = 120) -> dict:
             check_alarm()
         if error.startswith(LIE_DETECTOR_ERROR):  # refused for it: its file not written yet, or a kind's refusal
             raise LieDetectorAlarm(error, alarm=result.get("alarm"))  # (her window as the player has it)
+        if held_back and error.startswith(NOT_IN_FRONT_ERROR):  # (the game behind: her hunt stands still, its looks
+            raise GameBehind(error)                             # bring the game back)
         raise PlayerError(error)
     if frames_path.exists():
         with np.load(frames_path) as data:

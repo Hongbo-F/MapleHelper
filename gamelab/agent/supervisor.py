@@ -38,9 +38,15 @@ the session resumable, it resumes RESUME_SETTLE_S later (decision 2), its stack 
 and eyes first, nothing sent (the owner's answer 5 of 2026-11-19: nothing she perceived before the Lie Detector is
 kept), else it ends with no park of its own, the park wanted left to the guard (`wanted_park`; none after the Truth
 Booth, the alarm unanswered or the game gone: she may not be where she was). The alarm wins over a time up and a
-failure too, not over the game gone. Two ends skip the end handler: a failure (Over.ERROR; the game gone,
-Over.GAME_GONE: no park), raised again as it came, and a hard stop (the session's Stop asked `now`: Over.STOPPED,
-nothing more sent, whatever else ended the segment).
+failure too, not over the game gone. Three ends skip the end handler: a failure (Over.ERROR; the game gone,
+Over.GAME_GONE: no park), raised again as it came, a hard stop (the session's Stop asked `now`: Over.STOPPED, nothing
+more sent, whatever else ended the segment), and a hunt taken over (the owner's answer 2 of 2026-11-19: the game sent
+behind its policy's focus_losses times within focus_loss_window_s while a segment ran, told by the agent's desktop
+thread, `foreground`: FrontWatch; Over.TAKEN_OVER whatever else ended the segment, the hard stop aside: no retreat, no
+park, none wanted after it, no resume, paged). While a segment runs no plan asks the player for the game's focus, and
+her looks bring it back, a minimized game too, only once nobody has used the keyboard or mouse for FRONT_QUIET_S (the
+agent's gate, `front_refused`, which its loop sets for the whole process: window.front_refused); a resume waits for
+the game in front, or for that much quiet (`_resume_waits`).
 
 The agent (`loop`, on its controller thread, ticking every TICK_S until `shutdown`): its states (agent.states) are
 WAITING (the game window gone or minimized, the desktop locked, her idle hunter not built yet; a `ctl stop` or `ctl
@@ -104,6 +110,12 @@ only once the game is back with nothing in between: any halt drops it, said. Its
   or look, the hunt not told it hunts (agent.session.Stop.stopping: `run_session`); not started yet, withdrawn,
   nothing wanted; and a hunt it names that reaches the agent after it (its request on a connection of its own) never
   starts (`_held_posted`, HELD_GONE).
+- The game sent behind while she hunts (the owner's answer 2 of 2026-11-19): each time is a loss, said; at the
+  policy's focus_losses within focus_loss_window_s the hunt is taken over (`_front_taken`, on the desktop thread): its
+  stop asked, every plan cut (not with the alarm up), and the front held (`front_refused`: nothing of the agent's
+  brings the game forward, her pet isn't tended and no Alt+Enter of its own goes) until the next `ctl hunt` the loop
+  takes, started or queued in WAITING (`_on_hunt`; one queued that never starts puts the hold back, `_put_back`); IDLE
+  meanwhile, its status saying so; `ctl hunt --wait` exits as for a stop by hand (hunt_exit).
 - The hard stop (`Stop(now=True)`: `ctl stop --now`, `stop-player`; HardStop: the agent process, a lab/STOP it didn't
   write): the process's gate shut, then every plan cut at once, the alarm up or not (control.client.stop_all: from
   then on every send, submit and splice of the process is refused, whatever asks it, the Lie Detector's kinds too,
@@ -137,7 +149,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Protocol
 
-from .. import gcstats, telemetry
+from .. import gcstats, telemetry, window
 from .. import settings as settings_file
 from ..behavior import retreat as retreats
 from ..behavior.retreat import Cancel, Outcome, Retreat
@@ -145,8 +157,8 @@ from ..behavior.safety import HuntStop, SafetyStop, StopAsked
 from ..control import alarm, client
 from ..control.lie_recorder import TRUTH_BOOTH
 from . import marker
-from .session import (SEGMENT, Failed, HuntPolicy, HuntSession, HuntStopped, LieDetected, Over, SegmentEnd, Stopped,
-                      TimeUp)
+from .session import (FRONT_QUIET_S, SEGMENT, TAKEN_BY, Failed, FrontWatch, HuntPolicy, HuntSession, HuntStopped,
+                      LieDetected, Over, SegmentEnd, Stopped, TakenOver, TimeUp)
 from .states import Halt, Reply, Snapshot, State, WantedPark  # (Reply: a command's answer, kept with the states)
 
 FLUSH_S = 10.0  # s an activity's end waits for its pages to go before it goes on (control.alarm.page beeps 1.2 s)
@@ -220,6 +232,19 @@ GAME_AWAY = {"gone": "no game window", "minimized": "the game is minimized", "of
 READ_AT_START = object()  # (Supervisor's `previous` by default) the crash marker before read from its file at the start
 LIE_DETECTOR_EXIT = 3  # (`ctl hunt --wait`) the exit code after a Lie Detector that ended the hunt: gamelab.__main__'s
 FAILED_EXIT = 1        # ... after a hunt that failed (its stack not built, the game gone, anything else it raised)
+# (the owner's answer 2 of 2026-11-19) A hunt the game was sent behind too often in (FrontWatch): its page's title, and
+# what the agent's status says while nothing brings the game forward after it (FrontWatch.held: its gate, until `ctl
+# hunt`)
+TAKEN_TITLE = "MapleStory: the hunt was taken over"
+FRONT_HELD = "nothing brings the game forward until `ctl hunt`"
+# (the gate's quiet rule asked with `own`, the s since a size fix's last Alt+Enter was answered:
+# control.window_size._press) an input up to this much past that answer is still taken for those keys: Windows tells
+# its last input in GetTickCount's steps (as behavior.guard's look allows for), and the keys go just before the answer
+OWN_KEYS_SLACK_S = 0.05
+# (a resume after an answered Lie Detector, with the game behind or minimized: `_resume_waits`) HALTED's why meanwhile,
+# then ": <why it waits>"
+RESUME_WAITS = "the hunt waits to resume"
+HALTED_WHY = "the hunt waits on the Lie Detector"  # (HALTED inside a session, on the Lie Detector) its why
 
 
 class GameAway(RuntimeError):
@@ -241,8 +266,9 @@ def hunt_exit(session: HuntSession, error: BaseException | None = None) -> int:
     stop's own (Over.SAFETY_STOP, Over.STOP: behavior.safety.HuntStop.exit_code, the safety stop's 4, out of darts' 5, a
     key check's 6, the stat window's 7, out of MP's 8), a hard stop or the agent's end come in its retreat since
     changing nothing (`tour --loop` raised the stop again after its retreat, whatever came of that); a stop asked's 9
-    (Over.STOPPED: `ctl stop`, while halted too, and a hard stop that ended its segment or came before one);
-    FAILED_EXIT for a failure (its stack not built, the game gone, anything else raised)."""
+    (Over.STOPPED: `ctl stop`, while halted too, and a hard stop that ended its segment or came before one; and a hunt
+    taken over, Over.TAKEN_OVER: a stop by hand, the person's); FAILED_EXIT for a failure (its stack not built, the
+    game gone, anything else raised)."""
     over = session.over
     if error is not None or over in (Over.ERROR, Over.GAME_GONE, Over.BUILD_FAILED):
         return FAILED_EXIT
@@ -251,7 +277,7 @@ def hunt_exit(session: HuntSession, error: BaseException | None = None) -> int:
     end = session.segments[-1].end if session.segments else None
     if over in (Over.SAFETY_STOP, Over.STOP) and isinstance(end, HuntStopped):
         return end.stop.exit_code
-    if over is Over.STOPPED:
+    if over in (Over.STOPPED, Over.TAKEN_OVER):  # (a hunt taken over: a stop by hand, the person's)
         return StopAsked.exit_code
     return 0
 
@@ -530,6 +556,14 @@ class Supervisor:
         self._said: set = set()             # (failures said once a kind)
         self._broke_told = False            # (the loop's own failure) paged in the state it's in (afresh at a change)
         self._pid, self._created, self._started = os.getpid(), None, None
+        # The game sent behind while she hunts (the owner's answer 2 of 2026-11-19): told by the agent's desktop thread
+        # (`foreground`), armed while a segment runs (`_segment`), a session's numbers at its start (`run_session`)
+        self.front = FrontWatch(lambda: self.ports.clock.monotonic(), in_front=lambda: self.ports.window.in_front(),
+                                on_taken=self._front_taken, say=self._front_said)
+        self._hunting: HuntSession | None = None  # the session run_session drives (a takeover asks its stop)
+        # (a hunt queued in WAITING that lifted the front's hold: `_on_hunt`) its ticket and the hold's words, put back
+        # if it never starts (`_put_back`)
+        self._released: tuple[Ticket, str] | None = None
 
     # --- one activity and its end ----------------------------------------------------------------------------------
 
@@ -686,6 +720,96 @@ class Supervisor:
             self.on_outcome(self.last_outcome, by)
         self._hook("parked", self.last_outcome, by)
 
+    # --- the game sent behind while she hunts ----------------------------------------------------------------------
+
+    def foreground(self, front: bool | None) -> None:
+        """(any thread: the agent's desktop thread, Windows' EVENT_SYSTEM_FOREGROUND) The foreground changed: the game's
+        now (`front`), another window's, or one that couldn't be read (None) (`self.front`: FrontWatch)."""
+        self.front.told(front if front is None else bool(front))
+
+    def _front_said(self, text: str) -> None:
+        self.log(f"agent: {text}")
+        telemetry.emit("event", kind="front", text=text)
+
+    def _front_taken(self, why: str) -> None:
+        """(FrontWatch's on_taken: the telling thread, at the loss that takes the hunt over) The front held (FrontWatch:
+        the gate refuses every bring-forward and every plan's focus from now, `front_refused`) until the next `ctl hunt`
+        the loop takes (`_start_hunt`, `_on_hunt`); the session's stop asked (TAKEN_BY: the hunter's own gates at once,
+        its hands off, no plan of her actions' played, StopAsked at her next look), unless one is already; every plan
+        handed over cut (`_cut`, not with the alarm up); said. The segment ends at its hunter's next look, glance or
+        failing look (FrontWatch.check) or that stop, and the session with it (`_taken_over`)."""
+        self.front.hold(f"{TAKEN_BY} ({why})")
+        session = self._hunting
+        if session is not None and not session.stop.asked():
+            session.stop.ask(TAKEN_BY)
+        self._cut(with_alarm=False)
+        self._front_said(f"{why}: someone is using the PC; the hunt ends at its next look, and {FRONT_HELD}")
+
+    def front_refused(self, plan: bool = False, own: float | None = None) -> str | None:
+        """(the agent's process's gate: window.front_refused, set by `loop`) Why nothing of the agent's process may
+        bring the game to the front now, itself (window.bring_to_front: her looks' Feed.bring_forward and full frames,
+        the size fix, a start's restore) or, `plan`, by a plan's `focus` (control.client.send); None: it may. In turn:
+        the front held after a takeover (FrontWatch.held); the hard stop (client.stopped); a hunt's segment running
+        (FrontWatch.armed): never by a plan (her looks bring it back), and otherwise only with Windows telling the
+        foreground's changes (`heard`), where it is known (`front` not None) and nobody at the keyboard or mouse for
+        FRONT_QUIET_S (the desktop's `input_age`; not known: someone is), from the segment's start: her looks'
+        bring-back, and the size fix's Alt+Enter too (it presses keys in the game, in front or not); then no key player
+        up (the ports' input, PLAYER_INFO's pid alive, and its mutex held, `_player_held`: a Lie Detector come
+        meanwhile would raise no alarm), not for a plan's (the player looks for the Lie Detector before it takes one).
+        `own` (window.front_refused's: the s since the asker's own last keys were played, a size fix's Alt+Enter after
+        one it played, control.window_size._press): an input no newer than those keys (OWN_KEYS_SLACK_S) is theirs, not
+        someone's, so the quiet rule, which let its first through, doesn't hold its way back FULL_HOLD_S on (the game
+        had been left full screen by its own first's keys: the review of U4); an input past them is someone's, and holds
+        it as any. The game in front is no reason of its own: bring_to_front does nothing then anyway, and the size fix
+        must still be let press, once the input is quiet (its way back too, `own`). Its words carry no input age (a try
+        it holds says them once)."""
+        front = self.front
+        if (held := front.held) is not None:
+            return f"{held}: {FRONT_HELD}"
+        if (stopped := client.stopped()) is not None:
+            return stopped
+        if front.armed:
+            if plan:
+                return "a hunt's segment runs: its looks bring the game back, not its plans"
+            if not front.heard:
+                return "Windows tells nothing of the foreground's changes: the game isn't brought back"
+            if front.front is None:
+                return "where the foreground is isn't known: the game isn't brought back"
+            age = self._input_age()
+            if age is None:
+                return "whether the keyboard or mouse is in use can't be told: nothing is brought forward"
+            if age < FRONT_QUIET_S and (own is None or age < own - OWN_KEYS_SLACK_S):  # (`own`: its own keys the last)
+                return (f"the keyboard or mouse was used within {FRONT_QUIET_S:g} s: nothing is brought forward till "
+                        f"{FRONT_QUIET_S:g} s after its last use")
+        if not plan and (self.ports.input.up() is not True or not self._player_held()):
+            return "no key player up: a Lie Detector on screen would raise no alarm"
+        return None
+
+    def front_held(self) -> str | None:
+        """The front held after a takeover, its words (FrontWatch.held), till the next `ctl hunt`; None: it isn't."""
+        return self.front.held
+
+    def _input_age(self) -> float | None:
+        """S since the last keyboard or mouse input, anyone's (the ports' desktop: window.last_input_age); None if it
+        can't be told (no desktop port, it raises, or it isn't a number)."""
+        age = getattr(getattr(self.ports, "desktop", None), "input_age", None)
+        try:
+            got = None if age is None else age()
+        except Exception:
+            return None
+        return got if isinstance(got, (int, float)) and not isinstance(got, bool) else None
+
+    @staticmethod
+    def _player_held() -> bool:
+        """Whether the key player holds its mutex (control.player.running, as the Keeper asks it): Windows lets it go
+        however the player ended, where PLAYER_INFO is left behind by a killed player with a pid Windows may give again
+        (the ports' `up` alone passed then). Raising: False."""
+        try:
+            from ..control import player
+            return player.running() is True
+        except Exception:
+            return False
+
     # --- a hunt session -----------------------------------------------------------------------------------------
 
     def run_session(self, session: HuntSession, between: Callable[[], None] | None = None,
@@ -722,10 +846,14 @@ class Supervisor:
         escapes it later, the session over then if it isn't yet (Over.ERROR: one reason, once), said with the part it
         failed in. Its pages are flushed (FLUSH_S at most) before it returns why it's over. `started()`: told once its
         stack is built, before its first segment (the agent's reply to `ctl hunt`); `on_build(hunter)`: told of each
-        stack built, the start's (before `started`) and each resume's, before its next segment."""
+        stack built, the start's (before `started`) and each resume's, before its next segment. The game sent behind
+        its policy's focus_losses times within focus_loss_window_s while a segment runs ends it, taken over
+        (Over.TAKEN_OVER: `_taken_over`; the agent's FrontWatch, its numbers the session's from its start, the session
+        whose stop a takeover asks while it runs: `_hunting`)."""
         say = session.log
         self._on_build = on_build
         self._handed = None
+        self.front.start(session.policy.focus_losses, session.policy.focus_loss_window_s)
         built = False
         if session.over is None and session.stop.stopping() is None:  # (a hard or a held stop asked before its build:
             try:                                                        # none, nothing of it sent; over as below)
@@ -746,6 +874,7 @@ class Supervisor:
             + ("until stopped" if policy.minutes is None else f"{policy.minutes:g} minutes, the time halted counted")
             + f"; resumed after an answered Lie Detector: {'yes' if policy.resume else 'no'}")
         self._part = "its start's word"
+        self._hunting = session  # (whose stop a takeover asks: `_front_taken`)
         try:
             if built and session.stop.stopping() is None:  # (a hard or a held stop asked as its stack was built: not
                 if on_build is not None:                   # told it hunts)
@@ -768,6 +897,7 @@ class Supervisor:
                 say(f"session: {'over on ' if over else ''}an error in {self._part} ({type(e).__name__}: {e})")
             raise
         finally:
+            self._hunting = None
             self.ports.notifier.flush(FLUSH_S)
         if session.stop.now:  # (a hard stop: no park wanted after it, none of its retreat's or park's: question 73)
             self.wanted_park = None
@@ -789,22 +919,44 @@ class Supervisor:
     def _segment(self, session: HuntSession, between: Callable[[], None] | None) -> bool:
         """The session's next segment, and its end (see run_session): whether the session is to resume (`_halted`,
         after the Lie Detector), its stack to be built afresh once this has returned (`_resume`: nothing of this
-        segment holds the stack before then)."""
+        segment holds the stack before then). While it runs, the game sent behind is counted (FrontWatch, armed: its
+        `check` on the segment's own hunter's looks, glances and failing looks) and a minimized game brought back by
+        her looks too (the perception client's `restores`), both undone as it ends; taken over meanwhile, the session
+        is over (`_taken_over`), the hard stop aside."""
         clock = self.ports.clock
         segment = session.segment()
         self.done = None
         self._part = "a segment"
         self._to(State.HUNTING, activity=segment.name)
+        senses = getattr(segment.hunter, "senses", None)  # (its own hunter's: a stack built afresh at a resume too)
+        hooks = [hook for hook in (getattr(senses, name, None) for name in ("checks", "glance_checks", "waits"))
+                 if hook is not None]
+        for hook in hooks:
+            hook.append(self.front.check)
+        feed = getattr(senses, "feed", None)  # (the perception service's client: a minimized game brought back too)
+        restores = hasattr(feed, "restores")
+        if restores:
+            feed.restores = True
+        self.front.arm(True)
         try:
             end: SegmentEnd = segment.run()
         except Exception as e:
             end = segment.end_of(e)
         finally:
+            self.front.arm(False)
+            if restores:
+                feed.restores = False
+            for hook in hooks:
+                if self.front.check in hook:
+                    hook.remove(self.front.check)
             if segment.record is not None:
                 segment.record.ended = clock.monotonic()
         self._part = "a segment's end"
         if session.stop.now:  # (a hard stop: whatever ended it, the alarm up or not)
             return self._stopped_now(session, segment, end)
+        if (taken := self.front.taken) is not None:  # (taken over: whatever else ended it, the alarm too)
+            self._taken_over(session, segment, end, taken)
+            return False
         gone = isinstance(end, Failed) and end.where == "game"
         if isinstance(end, (TimeUp, Failed)) and not gone and self.ports.alarm.info() is not None:
             # (the alarm wins over its time up, and over a failure: a look lost to the test's board, say)
@@ -860,6 +1012,39 @@ class Supervisor:
         session.log(f"session: {STOPPED_NOW} ({session.stop.by}): no park, no resume (its segment's end: {end.what}"
                     + ("" if end.raised is None else f", {type(end.raised).__name__}: {end.raised}") + ")")
 
+    def _taken_over(self, session: HuntSession, segment, end: SegmentEnd, why: str) -> None:
+        """The game sent behind its policy's focus_losses times within focus_loss_window_s while she hunted (FrontWatch:
+        someone is using the PC; the owner's answer 2 of 2026-11-19): the session over (Over.TAKEN_OVER) whatever else
+        ended its segment (a hard stop aside: `_stopped_now`), with no end handler (no retreat and no park: the person
+        has the PC), no resume and no park wanted after it (she's the person's, as after a hard stop; nor at an alarm's
+        clear: `_session_over`), said, and paged (TAKEN_TITLE: [alerts] hunt_stop, not critical: the person is at the
+        PC); a stop its segment ended on as well (HuntStopped: the safety stop, out of darts, ...) said and paged as its
+        own end handler would (its alert, critical, in words that say she stays), its recording kept, with no retreat.
+        The front held since (`_front_taken`) until the next `ctl hunt`. Its segment's own end is kept in its record."""
+        if segment.record is not None:
+            segment.record.end = end
+        self.done = Done(end=end.raised if end.raised is not None else getattr(end, "report", None))
+        session.end(Over.TAKEN_OVER)
+        self.wanted_park = None
+        say = session.log
+        own = "" if isinstance(end, (TakenOver, Stopped)) else (
+            f"; its segment's end: {end.what}"
+            + ("" if end.raised is None else f", {type(end.raised).__name__}: {end.raised}"))
+        say(f"session: taken over ({why}): no retreat, no park, no resume{own}")
+        stop = end.stop if isinstance(end, HuntStopped) else None
+        title, critical, kind = TAKEN_TITLE, False, "hunt_stop"
+        text = f"The hunt is over: {why}, so someone is using the PC. She stays where she is, and {FRONT_HELD}."
+        if stop is not None:
+            say(f"{stop.label}: {stop}. The hunt ends: taken over too, she stays where she is")
+            telemetry.emit("event", kind=stop.event, text=str(stop))
+            if (page := stop.page()) is not None:  # (its own page's title and alert, critical: the phone's too)
+                title, critical, kind = page[0], True, alert_of(stop)
+                text = f"gamelab stopped the hunt: {stop}. It was taken over too ({why}): she stays where she is."
+        self._page_over(title, text, kind, say, critical=critical)
+        if stop is not None and stop.keep_s:
+            self.done.kept = alarm.keep_recent(stop.keep_s, stop.event.replace("_", "-"))
+            say(f"{stop.label}: {self.done.kept}")
+
     def _stopped_before(self, session: HuntSession) -> None:
         """A hard stop asked before a segment started (before its stack was built, none then; while it was built, its gc
         freeze, between segments): the session over (Over.STOPPED) with no segment run, no park and no resume, said;
@@ -892,17 +1077,28 @@ class Supervisor:
         cleared with the session not resumable (`_no_resume`): each returns False. Or it returns True, HUNTING, with
         the session to resume (its stack built afresh next, once `_segment` has returned: `_resume`), RESUME_SETTLE_S
         after the clear and, unless a test was seen in the cycle, not before its warning's lead and UNSEEN_TEST_S more
-        from its sighting (`_unseen_until`); a sighting meanwhile is waited out as one. A session it ends once the alarm
-        has cleared leaves the cycle (`_handed`: its record, when the wait began, when it cleared) for the agent's loop,
-        whose HALTED on it waits out what a resume would have before it goes on (`_take_cycle`)."""
+        from its sighting (`_unseen_until`); a sighting meanwhile is waited out as one, `alarm_wait_s` counted from it.
+        With the game behind or minimized then, only once its looks may bring it back without pulling it over anyone's
+        typing (`_resume_waits`: Windows telling the foreground's changes, a key player up, nobody at the keyboard or
+        mouse for FRONT_QUIET_S; the owner's answer 2 of 2026-11-19): HALTED meanwhile, its why saying so
+        (RESUME_WAITS), nothing sent, the alarm, a stop and the time left looked at as before. A session it ends once
+        the alarm has cleared leaves the cycle (`_handed`: its record, when the wait began, when it cleared) for the
+        agent's loop, whose HALTED on it waits out what a resume would have before it goes on (`_take_cycle`)."""
         clock, policy, say = self.ports.clock, session.policy, session.log
         began, began_wall = clock.monotonic(), clock.time()
+        waited_from = began  # (`alarm_wait_s` counted from: the halt, or the cycle seen again after a clear)
         info, cleared = self.ports.alarm.info(), None
-        self._to(State.HALTED, Halt.LIE_DETECTOR, why="the hunt waits on the Lie Detector")
+        waits_said: str | None = None  # (its resume waiting for the game: why, as said last)
+        self._to(State.HALTED, Halt.LIE_DETECTOR, why=HALTED_WHY)
         say(f"session: halted on the Lie Detector: its alarm waited for {policy.alarm_wait_s:g} s at most")
         while True:
             now_info, now = self.ports.alarm.info(), clock.monotonic()
             if now_info is not None:
+                if cleared is not None:  # (up again after its clear: a wait for the game didn't eat this one's time)
+                    waited_from = now
+                if waits_said is not None:  # (its resume's wait for the game over: the alarm's again)
+                    waits_said = None
+                    self._to(State.HALTED, Halt.LIE_DETECTOR, why=HALTED_WHY)
                 info, cleared = now_info, None
             if info is not None and TRUTH_BOOTH in (info.get("forms") or ()):
                 session.end(Over.TRUTH_BOOTH)
@@ -917,7 +1113,7 @@ class Supervisor:
                     self._handed = (info, began_wall, cleared)
                 return False
             if now_info is not None:
-                if now - began >= policy.alarm_wait_s:
+                if now - waited_from >= policy.alarm_wait_s:
                     session.end(Over.UNANSWERED)
                     self._page_over("MapleStory: the Lie Detector unanswered",
                                     f"The Lie Detector wasn't answered in {policy.alarm_wait_s / 60:g} minutes: the "
@@ -938,19 +1134,55 @@ class Supervisor:
                         self._handed = (info, began_wall, cleared)
                         self._no_resume(session, now)
                         return False
-                    with self._lock:  # (HUNTING with no stop asked, at once: a stop from then on is the hunt's)
-                        resumed = not session.stop.asked()
-                        if resumed:
-                            self._to(State.HUNTING, activity=SEGMENT)
-                    if not resumed:  # (a stop asked as it was to resume: it ends it here, as above)
-                        continue
-                    session.resumes += 1
-                    say(f"session: resumed ({session.resumes}) {now - began:.1f} s after the halt: "
-                        f"{session.left_s(now) / 60:.1f} minutes left")
-                    return True
+                    waits = self._resume_waits()
+                    if waits is not None:  # (the game behind: HALTED, nothing sent, its why said once while it holds)
+                        if waits != waits_said:
+                            waits_said = waits
+                            say(f"session: its resume waits: {waits}")
+                            self._to(State.HALTED, Halt.LIE_DETECTOR, why=f"{RESUME_WAITS}: {waits}")
+                    else:
+                        with self._lock:  # (HUNTING with no stop asked, at once: a stop from then on is the hunt's)
+                            resumed = not session.stop.asked()
+                            if resumed:
+                                self._to(State.HUNTING, activity=SEGMENT)
+                        if not resumed:  # (a stop asked as it was to resume: it ends it here, as above)
+                            continue
+                        session.resumes += 1
+                        say(f"session: resumed ({session.resumes}) {now - began:.1f} s after the halt: "
+                            f"{session.left_s(now) / 60:.1f} minutes left")
+                        return True
             if between is not None:
                 between()
             clock.sleep(TICK_S)
+
+    def _resume_waits(self) -> str | None:
+        """(a resume after an answered Lie Detector: `_halted`) Why the session doesn't go to HUNTING yet, in words
+        (None: it may): with the game in front, never (decision 2: RESUME_SETTLE_S after the clear); behind or
+        minimized, until its looks may bring it back without pulling it over anyone's typing: Windows telling the
+        foreground's changes (FrontWatch.heard), a key player up (the ports' input and its mutex held: `_player_held`)
+        and nobody at the keyboard or mouse for FRONT_QUIET_S (the desktop's `input_age`; not known: someone is). The
+        person answered the test at the PC seconds before; the resumed segment's looks then go by the agent's gate
+        (`front_refused`), asked again at each look. Its words carry no input age (said once while they hold)."""
+        try:
+            front = self.ports.window.in_front()
+        except Exception:
+            front = None
+        if front is True:
+            return None
+        behind = "the game isn't in front" if front is False else "whether the game is in front isn't known"
+        if not self.front.heard:
+            return (f"{behind} and Windows tells nothing of the foreground's changes: the hunt resumes once the game "
+                    "is in front")
+        if self.ports.input.up() is not True or not self._player_held():
+            return f"{behind} and no key player is up: the hunt resumes once the game is in front"
+        age = self._input_age()
+        if age is None:
+            return (f"{behind} and whether the keyboard or mouse is in use can't be told: the hunt resumes once the "
+                    "game is in front")
+        if age < FRONT_QUIET_S:
+            return (f"{behind} and the keyboard or mouse is in use: the hunt resumes once it's in front, or "
+                    f"{FRONT_QUIET_S:g} s after the last input, her looks bringing it back then")
+        return None
 
     def _resume(self, session: HuntSession) -> None:
         """(run_session, once `_halted` has gone to HUNTING to resume and `_segment` has returned) The session's stack
@@ -999,11 +1231,11 @@ class Supervisor:
             say(f"session: no park wanted after it ({why}), not the one her retreat left ({self.wanted_park.why})")
             self.wanted_park = None
 
-    def _page_over(self, title: str, text: str, kind: str, say: Callable[[str], None]) -> None:
-        """A session's end paged (critical, alert `kind`), said; a page lost is said and stops nothing."""
+    def _page_over(self, title: str, text: str, kind: str, say: Callable[[str], None], critical: bool = True) -> None:
+        """A session's end paged (`critical`, alert `kind`), said; a page lost is said and stops nothing."""
         say(f"session: {text}")
         try:
-            self.ports.notifier.page(title, text, True, kind)
+            self.ports.notifier.page(title, text, critical, kind)
         except Exception as e:
             say(f"page: not sent ({type(e).__name__}: {e}): {title}")
 
@@ -1015,11 +1247,13 @@ class Supervisor:
         HALTED on the Lie Detector if its alarm is up, else WAITING; then a tick every TICK_S on the ports' clock. What
         fails in its own machinery is said and halts it (HALTED(ERROR); halted already, its halt kept: `_broke`);
         Ctrl+C and the like go on raised. It returns once the agent's end is asked, the running activity cancelled
-        first, nothing sent after it."""
+        first, nothing sent after it. While it runs, the process's gate on bringing the game forward is its own
+        (window.set_front_gate: `front_refused`), dropped as it ends."""
         with self._lock:
             if self._looping:
                 raise RuntimeError("the agent's loop runs once at a time")
             self._looping = True
+        window.set_front_gate(self.front_refused)  # (this process's: nothing of it brings the game forward past it)
         try:
             self._start()
             while self._quit is None:
@@ -1282,6 +1516,7 @@ class Supervisor:
             t.answer(Reply(False, HELD_GONE))
         waits = self._queued_hunt is not None and self._queued_hunt.cmd.held == held
         if waits:
+            self._put_back(self._queued_hunt)  # (the front's hold its queueing lifted back: it never starts)
             self._queued_hunt = None
         if queued or waits:
             said = (f"{WITHDRAWN if waits else 'the hunt asked for withdrawn before it started'} ({by}): nothing sent "
@@ -1413,13 +1648,28 @@ class Supervisor:
 
     def _withdraw(self) -> str:
         """A hunt asked for while the game was away (`_queued_hunt`) withdrawn, as a `ctl stop` or a `ctl park` since
-        asks (none starts once the game is back), said in the log: its words for their reply ("" with none)."""
+        asks (none starts once the game is back), said in the log, the front's hold its queueing lifted put back
+        (`_put_back`): its words for their reply ("" with none)."""
         with self._lock:
             queued, self._queued_hunt = self._queued_hunt, None
         if queued is None:
             return ""
         self.log(f"agent: {WITHDRAWN}")
+        self._put_back(queued)
         return f"; {WITHDRAWN}"
+
+    def _put_back(self, ticket: Ticket) -> None:
+        """(a hunt queued in WAITING that lifted the front's hold after a takeover: `_on_hunt`) That hunt never started
+        (withdrawn by a `ctl stop` or a `ctl park`, or a held one's stop; dropped at a halt; refused at its start): the
+        hold back as if none had been asked (FrontWatch.hold: its pet not tended, the window fix trying nothing), said;
+        nothing for any other ticket."""
+        with self._lock:
+            released = self._released
+            if released is None or released[0] is not ticket:
+                return
+            self._released = None
+        self.front.hold(released[1])
+        self.log(f"agent: the hunt asked for didn't start: {FRONT_HELD}")
 
     def _withdrawing(self, reply: Reply) -> Reply:
         """`reply` (a stop's, a park's), a hunt asked for while the game was away withdrawn first (`_withdraw`), said
@@ -1636,15 +1886,19 @@ class Supervisor:
 
     def _ready_tick(self) -> None:
         """WAITING or IDLE, by the game window (there, not minimized) and the desktop (not locked), her idle hunter
-        built once they are (`_idle_hunter`); IDLE with no map to build it on, said (NO_MAP); IDLE, a hunt asked for
-        while the game wasn't there starts, asked (the snapshot's `hunt_asked`) until its session is known as running
-        (`_start_hunt`: in the same hold of the lock) or it's refused: `ctl hunt --wait` never looks between the two."""
+        built once they are (`_idle_hunter`); IDLE with no map to build it on, said (NO_MAP); IDLE after a hunt taken
+        over, the front held till `ctl hunt` (its words: FRONT_HELD); IDLE, a hunt asked for while the game wasn't there
+        starts, asked (the snapshot's `hunt_asked`) until its session is known as running (`_start_hunt`: in the same
+        hold of the lock) or it's refused (the front's hold its queueing lifted put back: `_put_back`): `ctl hunt
+        --wait` never looks between the two."""
         why = self._why_waiting()
         if why is None and self.hunter is None:
             why = self._idle_hunter()
         state = State.IDLE if why is None else State.WAITING
         if why is None and self.hunter is None and self.build is not None and not self.map_id:
             why = NO_MAP  # (nothing to wait for: IDLE all the same, the status saying so)
+        if why is None and state is State.IDLE and (held := self.front.held) is not None:
+            why = f"{held}: {FRONT_HELD}"  # (IDLE all the same: a hunt taken over, until `ctl hunt`)
         if (state, None, why) != (self.state, self.halt, self.why):
             with self._lock:
                 self.command = None
@@ -1659,8 +1913,11 @@ class Supervisor:
                     self._start_hunt(ticket)
                 finally:  # (refused, or failed, before its session was known: asked no more, never tried again)
                     with self._lock:
-                        if self._queued_hunt is ticket:
+                        refused = self._queued_hunt is ticket
+                        if refused:
                             self._queued_hunt = None
+                    if refused:
+                        self._put_back(ticket)
 
     def _why_waiting(self) -> str | None:
         """Why the agent waits (None: the game is there to act on): no game window, the game minimized, the desktop
@@ -1936,21 +2193,28 @@ class Supervisor:
         build, with what the person may do about it, `build_help`, a care feature's) unless a `ctl stop` or a `ctl
         park` withdraws it meanwhile (or a held one's stop: `_held_posted`), or the agent halts first (DROPPED); else it
         starts now (`_start_hunt`: refused with the Lie Detector's alarm up, as from IDLE). A held one whose stop came
-        as the loop took it is refused (HELD_GONE)."""
+        as the loop took it is refused (HELD_GONE). Queued, it lifts the front's hold after a takeover (said), so the
+        window fix may set the client right for it (agent.care.FixGate), put back if it never starts (`_put_back`)."""
         if ticket.withdrawn:
             return
         if (refused := self._halt_refusal()) is not None:
             return ticket.answer(Reply(False, refused))
         if self.state is State.WAITING:
+            held = None
             with self._lock:  # (queued and told in one: a withdrawal past its reply's time is wholly before or after)
                 if ticket.withdrawn:
                     return
                 if self._held_ended(ticket.cmd):
                     return ticket.answer(Reply(False, HELD_GONE))
-                self._queued_hunt = Ticket(ticket.cmd)
+                self._queued_hunt = queued = Ticket(ticket.cmd)
+                if (held := self.front.release()) is not None:  # (a hunt asked for: the hold lifted while it's queued)
+                    self._released = (queued, held)
                 helps = self.build_help if self.build_help and self.why == self._build_why else None
                 ticket.answer(Reply(True, f"the hunt starts once the game is back ({self.why})"
                                     + ("" if helps is None else f": {helps}"), hunt=self.hunts + 1))
+            if held is not None:
+                self.log(f"agent: a hunt asked for: the game may be brought to the front again (it wasn't since "
+                         f"{held})")
             return
         self._start_hunt(ticket)
 
@@ -2179,7 +2443,10 @@ class Supervisor:
                 else:
                     kept.append(queued)
             self._queue = kept
+            self._released = None  # (a hunt queued that lifted the front's hold: started, it stays lifted)
             self._to(State.HUNTING, activity=SEGMENT)
+        if (held := self.front.release()) is not None:  # (a hunt asked for: the game brought forward for it again)
+            self.log(f"agent: a hunt asked for: the game may be brought to the front again (it wasn't since {held})")
         self._hook("hunt_began")
         self._awake(True)
         error = None
@@ -2235,9 +2502,12 @@ class Supervisor:
         resume"), then as after a failed start (no park of the agent's own: one her retreat left wanted is the
         guard's); any other failure, `_failed`; the Truth Booth, HALTED(TRUTH_BOOTH); over in its wait on the Lie
         Detector once its alarm had cleared, HALTED on it till what a resume would have waited is over (`_take_cycle`);
-        the Lie Detector unanswered, HALTED on it with no park wanted at its clear; else the alarm first (up at the end
-        of her last park, her retreat from it), then IDLE or WAITING. All of it is still its hunt's for a held stop
-        (`_ended_held`: none of the agent's own begins once it has come, one running stopped where she is)."""
+        the Lie Detector unanswered, HALTED on it with no park wanted at its clear; taken over (the game sent behind too
+        often while she hunted: the person's), no retreat of the loop's own and no park wanted at an alarm's clear,
+        HALTED on the alarm if it's up, else IDLE or WAITING, the front held till `ctl hunt`; else the alarm first (up
+        at the end of her last park, her retreat from it), then IDLE or WAITING. All of it is still its hunt's for a
+        held stop (`_ended_held`: none of the agent's own begins once it has come, one running stopped where she
+        is)."""
         over = session.over
         handed, self._handed = self._handed, None
         if not ticket.answered:
@@ -2271,6 +2541,9 @@ class Supervisor:
             return
         if handed is not None and self._take_cycle(handed):
             return
+        if over is Over.TAKEN_OVER:  # (the person's: no retreat of the loop's, no park wanted at an alarm's clear)
+            self._no_park_after = True
+            return self._settle()
         self._no_park_after = over is Over.UNANSWERED
         self._settle(parked=self._parked_on())
 
@@ -2354,14 +2627,15 @@ class Supervisor:
 
     def _end(self) -> None:
         """The loop's end: what still waits answered (the agent is stopping), the hard stop's gate open again (the
-        agent's end: nothing of the loop's sends after it), the crash marker written as it's left, the PC let sleep
-        again."""
+        agent's end: nothing of the loop's sends after it) and its own gate on bringing the game forward dropped, the
+        crash marker written as it's left, the PC let sleep again."""
         with self._lock:
             tickets = [*self._queue, *self._hard_tickets, *(t for t, _ in self._end_tickets)]
             self._queue.clear()
             self._hard_tickets, self._end_tickets = [], []
             why = self._quit or "its loop ended"
         client.resume_all()
+        window.set_front_gate(None)
         for ticket in tickets:
             ticket.answer(Reply(False, f"the agent is stopping ({why})"))
         try:
@@ -2382,7 +2656,8 @@ class Supervisor:
         failure, her retreat from the Lie Detector at its end) once its held stop has come (`_held_came`: nothing more
         of the agent's own begins for it, the stop come between `_failed`'s look at it and its park's start too). Any
         halt drops a hunt asked for while the game was away (DROPPED, said: it never starts on its own after a Lie
-        Detector, the Truth Booth, an error or the hard stop). In the loop only, a change (`force`: the first) is said,
+        Detector, the Truth Booth, an error or the hard stop; the front's hold its queueing lifted put back:
+        `_put_back`). In the loop only, a change (`force`: the first) is said,
         its telemetry event emitted ("agent") and the crash marker written; run_once and run_session alone change
         nothing else."""
         with self._lock:
@@ -2392,12 +2667,13 @@ class Supervisor:
                 cancel.set()
             if (state, halt) != was[:2]:
                 self._broke_told = False
-            dropped = state is State.HALTED and self._queued_hunt is not None
-            if dropped:
+            dropped = self._queued_hunt if state is State.HALTED else None
+            if dropped is not None:
                 self._queued_hunt = None
             said = self._looping and (force or (state, halt, why) != was)
-        if dropped:
+        if dropped is not None:
             self.log(f"agent: {DROPPED}")
+            self._put_back(dropped)
         if said:
             text = self._state_text()
             self.log(f"agent: {text}")

@@ -115,9 +115,9 @@ def offline(monkeypatch, tmp_path):
         monkeypatch.setattr(win32, name, refuse(f"maplehelper.win32.{name}"))
     monkeypatch.setattr(win32, "foreground_title", refuse("maplehelper.win32.foreground_title"))
     # ... nor keep the PC awake or ask whether its desktop is locked (gamelab.agent's loop: its ports' desktop)
-    for name in ("bring_to_front", "move_cursor", "send_mouse_move", "find_game", "client_rect", "foreground_title",
-                 "shows", "minimized", "on_screen", "over", "overs", "describe", "window_rect", "inset", "monitor_of",
-                 "full_screen", "keep_awake", "desktop_locked"):
+    for name in ("bring_to_front", "come_to_front", "move_cursor", "send_mouse_move", "find_game", "client_rect",
+                 "foreground_title", "shows", "minimized", "on_screen", "over", "overs", "describe", "window_rect",
+                 "inset", "monitor_of", "full_screen", "keep_awake", "desktop_locked"):
         monkeypatch.setattr(window, name, refuse(f"gamelab.window.{name}"))
     monkeypatch.setattr(capture, "Dxgi", refuse("gamelab.capture.Dxgi (desktop duplication)"))
     monkeypatch.setattr(capture, "_open_mss", refuse("gamelab.capture's mss"))
@@ -127,6 +127,8 @@ def offline(monkeypatch, tmp_path):
     # ... and the hard stop's gate is the test's own (client.stop_all: a test's agent shuts it, and a later test's plans
     # in the same worker would all be refused)
     monkeypatch.setattr(client, "_GATE", client._Gate())
+    # ... and so is the agent's gate on bringing the game forward (window.set_front_gate: a test's agent's loop sets it)
+    monkeypatch.setattr(window, "_GATE", None)
     # Nor is the lab's own Lie Detector alarm read: a worktree whose lab was copied while the alarm was up had every
     # plan a test sent refused (and serve() refused to start).
     from gamelab.control import player
@@ -189,8 +191,12 @@ def offline(monkeypatch, tmp_path):
     # the Agent): the process-wide calls on its start's path. A test that drives one fakes it (the refusals' names are
     # looked up as they're called: agent.keys.release_held's senders, the Keeper's spawn, Agent._startup's
     # normal_priority, Agent.run's self._console_handler).
-    from gamelab.agent import elevate, jobs, keys, main, oldstack, task
+    from gamelab.agent import desktop, elevate, jobs, keys, main, oldstack, task
     monkeypatch.setattr(jobs, "spawn", refuse("gamelab.agent.jobs.spawn (a child of the agent started)"))
+    # ... nor make the agent's hidden window or set its foreground hook (agent.desktop.SessionWatch.run: Windows'
+    # EVENT_SYSTEM_FOREGROUND WinEvent hook, which Agent.startup always asks for): a test that runs one gives it a user32
+    # of its own (desktop._user32: a fake; or the real one, for a window with no `foreground` to tell, so no hook)
+    monkeypatch.setattr(desktop, "_user32", refuse("gamelab.agent.desktop._user32 (a real window or WinEvent hook)"))
     monkeypatch.setattr(task, "schtasks", refuse("gamelab.agent.task.schtasks (the logon task)"))
     monkeypatch.setattr(elevate, "relaunch_elevated", refuse("gamelab.agent.elevate.relaunch_elevated (a UAC prompt)"))
     monkeypatch.setattr(keys, "async_down", refuse("gamelab.agent.keys.async_down (the keyboard's state read)"))

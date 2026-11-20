@@ -2,7 +2,8 @@
 time, the file's own lines, comments and order kept (S1's settings).
 
 What goes in: the hunt policy ([hunt]: who plays, the map, how long, the resume after a Lie Detector and how long it's
-waited for, the shortest segment, the attack mix, the safety stop), her pet's care ([pet]), the guard's mode ([guard]),
+waited for, the shortest segment, the attack mix, the safety stop, how often the game may be sent behind while she
+hunts before the hunt ends: the owner's answer 2 of 2026-11-19), her pet's care ([pet]), the guard's mode ([guard]),
 each alert's channels ([alerts]), the rolling recording ([recording]), the hunt's checks ([checks]) and the viewer the
 agent starts beside perceive and the player ([agent]: owner question 71). What stays where
 it is: config.toml (her keys, timing, stats and [characters]: maplehelper.config), the secrets (lab/bark.json,
@@ -76,6 +77,10 @@ class HuntPolicy:
     min_segment_s: float = 60              # less time left than this after a resume: park and end
     attack: str = "choice"                 # ATTACKS
     low_hp: float = 0                      # the safety stop: 0 her reserve; 1 or under a share of her max HP; over 1 HP
+    focus_losses: int = 3                  # the game sent behind this many times within focus_loss_window_s while she
+    focus_loss_window_s: float = 60        # hunts ends the hunt (someone is using the PC); till then it's brought back
+                                           # once nobody uses the keyboard or mouse. 0 losses: never (the owner's
+                                           # answer 2 of 2026-11-19)
 
 
 @dataclass(frozen=True)
@@ -192,6 +197,18 @@ def _number(where: str, value):
     return value
 
 
+def _count(where: str, value):
+    if type(value) is not int or value < 0:
+        raise SettingsError(f"{where} must be a whole number, 0 or more, got {_shown(value)}")
+    return value
+
+
+def _positive(where: str, value):
+    if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+        raise SettingsError(f"{where} must be a number over 0, got {_shown(value)}")
+    return value
+
+
 def _map_id(where: str, value):
     if type(value) is not int or value < 0:
         raise SettingsError(f"{where} must be a map id (e.g. 10002073), or 0 for the last hunt's, got {_shown(value)}")
@@ -230,7 +247,8 @@ def _channels(never_off: bool):
 
 RULES = {  # each table's keys and what each may be
     "hunt": {"character": _text, "map": _map_id, "minutes": _number, "resume_after_lie_detector": _flag,
-             "lie_detector_wait_s": _number, "min_segment_s": _number, "attack": _one_of(*ATTACKS), "low_hp": _number},
+             "lie_detector_wait_s": _number, "min_segment_s": _number, "attack": _one_of(*ATTACKS), "low_hp": _number,
+             "focus_losses": _count, "focus_loss_window_s": _positive},
     "pet": {f.name: _flag for f in fields(Pet)},
     "guard": {"mode": _one_of(*GUARD_MODES)},
     "alerts": {f.name: _channels(f.name in NEVER_OFF) for f in fields(Alerts)},
@@ -435,6 +453,11 @@ _LAYOUT = (
         ("attack", "choice | skill | regular (today's --attack)"),
         ("low_hp", "the safety stop. 0: her reserve (her profile's hits of the map's",
          "largest touch); 1 or under: a share of her max HP; over 1: HP"),
+        ("focus_losses", "the game sent behind (another window brought to the front, the game",
+         "minimized) this many times within focus_loss_window_s while she hunts ends",
+         "the hunt: someone is using the PC. Till then it's brought back once nobody",
+         "is using the keyboard or mouse. 0: never ended for it"),
+        ("focus_loss_window_s", "s those times count within (over 0)"),
     )),
     ("pet", None, (
         ("care", "follow her pet's fullness and feed it between hunts and at hunt looks.",

@@ -1757,3 +1757,18 @@ def test_ctl_check_says_what_an_unelevated_process_opens(monkeypatch, capsys):
     assert "perceive's mutex: D:P(A;;FA;;;S-1-5-21-1)" in out and "perceive's pipe: D:P(A;;FA;;;S-1-5-21-1)" in out
     assert "perceive's look ring: one frame copied out (1366x768)" in out
     assert made[0] == ("ctl-check", {"ensure": None, "log": made[0][1]["log"]}) and made[-1] == "closed"
+
+
+def test_a_hunts_policy_takes_its_focus_losses_from_the_settings():
+    """`ctl hunt`'s policy (HuntAsk.policy, agent.host.policy_of) takes [hunt] focus_losses and focus_loss_window_s as
+    lab/settings.toml has them (the owner's answer 2 of 2026-11-19: the game sent behind that often ends the hunt), the
+    defaults 3 within 60 s."""
+    from dataclasses import replace
+
+    from gamelab import settings
+    from gamelab.agent.control import HuntAsk
+    features = replace(settings.DEFAULT, hunt=replace(settings.DEFAULT.hunt, focus_losses=5, focus_loss_window_s=30))
+    policy = HuntAsk().policy(features)
+    assert (policy.focus_losses, policy.focus_loss_window_s) == (5, 30)
+    policy = HuntAsk().policy(settings.DEFAULT)
+    assert (policy.focus_losses, policy.focus_loss_window_s) == (3, 60)

@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "10d330cf1b9a69d0cefb82cd98ddcf0d6312b314"
+  "commit": "be2c838bcdecdc440f514061deb6dda42deb7ce3"
  },
  "config_toml": {
   "capture.fence": true,
@@ -69,7 +69,7 @@
     "gamelab/character.py:296",
     "gamelab/character.py:303",
     "gamelab/character.py:314",
-    "gamelab/localization/service.py:230"
+    "gamelab/localization/service.py:233"
    ]
   },
   {
@@ -80,7 +80,7 @@
    "means": "a command line carried into a start through WMI (localization.service)",
    "name": "GAMELAB_CMD",
    "read_at": [
-    "gamelab/localization/service.py:254"
+    "gamelab/localization/service.py:257"
    ]
   },
   {
@@ -91,7 +91,7 @@
    "means": "the folder of a start through WMI (localization.service)",
    "name": "GAMELAB_DIR",
    "read_at": [
-    "gamelab/localization/service.py:255"
+    "gamelab/localization/service.py:258"
    ]
   },
   {
@@ -184,7 +184,7 @@
    "means": "'saved': a command reaches the perception service on saved frames (perceive --frames)",
    "name": "GAMELAB_PERCEIVE",
    "read_at": [
-    "gamelab/localization/service.py:166"
+    "gamelab/localization/service.py:169"
    ]
   },
   {
@@ -906,7 +906,7 @@
    }
   },
   {
-   "at": "gamelab/behavior/hunt.py:272",
+   "at": "gamelab/behavior/hunt.py:276",
    "category": "tests",
    "default": true,
    "freeze": "yes",
@@ -922,7 +922,7 @@
    }
   },
   {
-   "at": "gamelab/behavior/hunt.py:273",
+   "at": "gamelab/behavior/hunt.py:277",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -936,7 +936,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/hunt.py:282",
+   "at": "gamelab/behavior/hunt.py:286",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -950,7 +950,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/hunt.py:331",
+   "at": "gamelab/behavior/hunt.py:335",
    "category": "tests",
    "default": false,
    "freeze": "yes",
@@ -966,7 +966,7 @@
    }
   },
   {
-   "at": "gamelab/behavior/hunt.py:309",
+   "at": "gamelab/behavior/hunt.py:313",
    "category": "tests",
    "default": false,
    "freeze": "yes",
@@ -982,7 +982,7 @@
    }
   },
   {
-   "at": "gamelab/behavior/hunt.py:381",
+   "at": "gamelab/behavior/hunt.py:385",
    "category": "tests",
    "default": true,
    "freeze": "yes",
@@ -1012,7 +1012,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/hunt.py:234",
+   "at": "gamelab/behavior/hunt.py:238",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1026,7 +1026,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/hunt.py:221",
+   "at": "gamelab/behavior/hunt.py:225",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -2858,7 +2858,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/window.py:26",
+   "at": "gamelab/window.py:35",
    "category": "never",
    "default": true,
    "freeze": "yes",

@@ -1,7 +1,7 @@
 """What the agent knows of the world outside a hunt, as ports: the game's window (`window`: present, minimized,
 in_front), the Lie Detector alarm (`alarm.info`: its record, None while it isn't up), the key player (`input`: up, and
 cut_running), the clock (`clock`: monotonic, time, sleep), whoever is paged (`notifier`: page, flush), and the desktop
-(`desktop`: locked, keep_awake). The Supervisor (agent.supervisor) pages through them, and the parker it runs
+(`desktop`: locked, keep_awake, input_age). The Supervisor (agent.supervisor) pages through them, and the parker it runs
 (behavior.retreat.retreat_to_safety) asks them before it sends anything; the input's `cut_running` and the desktop are
 the agent's loop's alone (a stop's cut; the desktop locked, the PC kept awake while she hunts). LivePorts are the live
 ones, for the game window's title; the simulator's are sim.fakes.SimPorts (duck-typed: the simulator imports nothing
@@ -80,13 +80,16 @@ class NotifierPort(Protocol):
 
 
 class DesktopPort(Protocol):
-    """The desktop (the agent's loop's alone): whether it's locked (window.desktop_locked; None: couldn't be told), and
-    the PC kept awake while she hunts, or let sleep again (window.keep_awake, for the calling thread: whether it
-    took)."""
+    """The desktop (the agent's loop's alone): whether it's locked (window.desktop_locked; None: couldn't be told), the
+    PC kept awake while she hunts, or let sleep again (window.keep_awake, for the calling thread: whether it took), and
+    the s since the last keyboard or mouse input, anyone's (window.last_input_age; None: couldn't be told: the agent's
+    gate on bringing the game forward while she hunts, Supervisor.front_refused)."""
 
     def locked(self) -> bool | None: ...
 
     def keep_awake(self, on: bool) -> bool: ...
+
+    def input_age(self) -> float | None: ...
 
 
 class Ports(Protocol):
@@ -237,8 +240,9 @@ class _Player:
 
 
 class _Desktop:
-    """Whether the desktop is locked (window.desktop_locked; None where Windows couldn't tell), and the PC kept awake
-    (window.keep_awake)."""
+    """Whether the desktop is locked (window.desktop_locked; None where Windows couldn't tell), the PC kept awake
+    (window.keep_awake), and the s since the last keyboard or mouse input, anyone's (window.last_input_age; None where
+    Windows couldn't tell)."""
 
     def locked(self) -> bool | None:
         try:
@@ -248,6 +252,9 @@ class _Desktop:
 
     def keep_awake(self, on: bool) -> bool:
         return window.keep_awake(on)
+
+    def input_age(self) -> float | None:
+        return window.last_input_age()
 
 
 class LivePorts:

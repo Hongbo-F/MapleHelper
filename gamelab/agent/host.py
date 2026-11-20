@@ -5,7 +5,8 @@ sends every plan, behind an interface that keeps the process's code (agent.main,
   command from the control pipe, its reply; agent.control's HuntAsk, `ctl hunt`'s flags, made a Hunt by
   lab/settings.toml's [hunt] as the agent reads it then), `submit(cmd)` and `answer(ticket)` (the same in two steps:
   the hard stop's, whose player is held between them), `hard_stop(by)` (the Keeper's: a player stopped by a lab/STOP
-  the agent didn't write; posted, not waited for), `snapshot()`, `notice(event)` (the desktop's),
+  the agent didn't write; posted, not waited for), `snapshot()`, `notice(event)` and `foreground(front)` (the
+  desktop's: the game now the foreground window, another, or not known),
   `perception_heard_at()` (when its perception client last heard from perceive: the Keeper kills a perceive silent too
   long), `map_id()` (perceive's --map at each start), `page(title, text, critical)` and `shutdown(why)`.
 - `AgentPort`: what the controller may ask of the process: `restart(child, why)` (none asked yet: [AGT] 5.3's restart
@@ -66,6 +67,8 @@ class Controller(Protocol):
 
     def shutdown(self, why: str) -> None: ...
 
+    def foreground(self, front: bool | None) -> None: ...
+
 
 class AgentPort(Protocol):
     def restart(self, child: str, why: str) -> None: ...
@@ -79,13 +82,15 @@ class AgentPort(Protocol):
 
 def policy_of(features, map_id: int | None, minutes: float | None):
     """A hunt session's policy (agent.session.HuntPolicy) by lab/settings.toml's [hunt] (`features`): its resume after a
-    Lie Detector, the wait for its answer, the shortest segment, the attack mix and the safety stop's low HP (0: her
-    reserve), on `map_id` (None or 0: the agent's) for `minutes` (None or 0: until stopped)."""
+    Lie Detector, the wait for its answer, the shortest segment, the attack mix, the safety stop's low HP (0: her
+    reserve) and how often the game may be sent behind before it's taken over (focus_losses within
+    focus_loss_window_s), on `map_id` (None or 0: the agent's) for `minutes` (None or 0: until stopped)."""
     from .session import HuntPolicy
     hunt = features.hunt
     return HuntPolicy(map_id or 0, minutes or None, resume=hunt.resume_after_lie_detector,
                       shortest_segment_s=hunt.min_segment_s, alarm_wait_s=hunt.lie_detector_wait_s, attack=hunt.attack,
-                      low_hp=hunt.low_hp or None)
+                      low_hp=hunt.low_hp or None, focus_losses=hunt.focus_losses,
+                      focus_loss_window_s=hunt.focus_loss_window_s)
 
 
 def map_of(supervisor) -> int | None:
@@ -172,6 +177,11 @@ class SupervisorController:
 
     def shutdown(self, why: str) -> None:
         self.supervisor.shutdown(why)
+
+    def foreground(self, front: bool | None) -> None:
+        """(the agent's desktop thread) The foreground changed: the game's now, another window's, or not known (None)
+        (Supervisor.foreground)."""
+        self.supervisor.foreground(front)
 
 
 def build_controller(port: AgentPort, settings: Callable, args, parts, *, previous=None,
@@ -318,3 +328,6 @@ class NullController:
 
     def shutdown(self, why: str) -> None:
         self._stop.set()
+
+    def foreground(self, front: bool | None) -> None:
+        pass  # (nothing hunts)
