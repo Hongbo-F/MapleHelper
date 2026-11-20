@@ -261,6 +261,35 @@ def test_a_new_spawn_into_a_leg_is_replanned_within_a_state_and_spliced_with_no_
     assert trace["result"]["replans"] >= 1
 
 
+@REAL
+def test_a_splice_handed_over_after_the_hard_stop_is_refused_and_takes_nothing():
+    """The simulator's player asks the agent's hard stop's gate at a splice as client.splice does (FakePlayer.splice:
+    client.refuse_stopped): with the gate shut (client.stop_all: `ctl stop --now`) as a replanned chain's splice is
+    handed over, mid-chain, it's refused (HardStopped), nothing taken (no plan, no splice), and nothing is handed over
+    after it. No test reached that check: its sends' alone were (the review of S1S-stop), so the simulator could have
+    drifted from client.splice's gate unseen."""
+    from gamelab.control import client
+    refused = []
+
+    def wrap(sim, nav):
+        real = client.splice  # (the fake player's: the run puts the client's back at its end)
+
+        def splice(*a, **k):
+            client.stop_all("ctl stop --now")  # (the hard stop come as the splice is handed over)
+            before = len(sim.player.order), len(sim.trace.splices), len(sim.trace.plans)
+            try:
+                return real(*a, **k)
+            except client.HardStopped as e:
+                refused.append((str(e), before))
+                raise
+        client.splice = splice
+    trace, sim, _ = _spawn_run(wrap)
+    said = "a hard stop (ctl stop --now): nothing is sent until `ctl resume`"
+    assert [why for why, _ in refused] == [said] and trace["result"] == f"error: HardStopped: {said}", trace["result"]
+    (_, (plans, splices, sent)), = refused
+    assert (len(sim.player.order), len(trace["splices"]), len(trace["plans"])) == (plans, splices, sent)
+
+
 def _spawn_run(wrap=None, realism=None, think: float = 0.0, reads: bool = False):
     """The spawn into a later landing (_spawn_into_landing) up the tower from the floor's right, `wrap(sim, nav)` on the
     navigator first (`think`, `reads`: the clock's, fakes.Clock): (trace, sim, the spawn's state)."""

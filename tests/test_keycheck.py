@@ -214,6 +214,37 @@ def test_a_target_with_another_monster_nearer_its_way_isn_t_judged():
     assert [m.x for m in w.hidden(1.2, [target])] == [0.0] and w.hidden(2.0, [target]) == []
 
 
+def test_on_the_simulator_a_key_checks_retreat_ends_at_her_next_look_once_the_lie_detector_is_seen():
+    """Decision 1 (she retreats while the countdown runs), the review of S1S-stop: a key check's retreat (KeyCheck._place:
+    away by KEY_CHECK, her moves alone, which the player takes all through the Lie Detector's window) under way at a
+    sighting went on to its own place, the navigator looking at no alarm for her moves and her retreat's looks
+    neither, and her retreat from the Lie Detector (the hunt's, once the check's next look raised the alarm) had only
+    what was left of her window after it. Now it ends at her next look or glance once the alarm is up ("stopped: the
+    Lie Detector alarm is up"), nothing more of it handed over, and the check's next look raises the alarm. The real
+    Hunter, KeyCheck and retreat on the simulator: a Green Mushroom by her, the notice seen 1 s into her retreat."""
+    if not scenarios.available(scenarios.TREE):
+        pytest.skip("needs Tree Dungeon's game data (gamedata/data)")
+
+    def run(sim):
+        h = sim.hunter()
+        seen = sim.clock.now + 1.0
+        sim.player.lie_detector(seen, "mini-game notice")
+        try:
+            KeyCheck(h)._place()
+        except client.LieDetectorAlarm as e:
+            return {"seen": sim.trace.at(seen), "raised": str(e)}
+        return {"seen": sim.trace.at(seen), "raised": None}
+    sc = scenarios.Scenario("a key check's retreat, the Lie Detector seen", run, (21, 60.0),
+                            monsters=[("Green Mushroom", 21, 130.0)], seed=2, limit=60, map_id=scenarios.TREE)
+    tr = scenarios.run_scenario(sc)
+    r, log = tr["result"], "\n".join(tr["log"])
+    assert isinstance(r, dict) and r["raised"] and r["raised"].startswith("Lie Detector seen at"), (r, log)
+    over = [line for line in tr["log"] if "KEY CHECK: retreat over" in line]
+    assert len(over) == 1 and "retreat over (stopped: the Lie Detector alarm is up)" in over[0], log
+    assert r["seen"] <= float(over[0].split()[0]) <= r["seen"] + 0.3, (over, r)  # (at her next look or glance)
+    assert [p[0] for p in tr["plans"] if p[0] < r["seen"]] and not [p for p in tr["plans"] if p[0] > r["seen"] + 0.3]
+
+
 def test_held_off_and_its_targets():
     w = RegularWatch()
     m, other = mon(x=0.0), mon(x=500.0)
@@ -473,7 +504,7 @@ def quiet(monkeypatch, tmp_path):
     monkeypatch.setattr(client, "check_alarm", lambda: None)
     from gamelab.behavior import retreat
 
-    def away(h, seen, why, log=None, rng=None):
+    def away(h, seen, why, log=None, rng=None, *, before_play=None):
         h.retreats += 1
         if getattr(h, "clear_after_retreat", True):
             h.monsters = []
@@ -1189,7 +1220,7 @@ def test_a_retreat_for_the_check_that_timed_out_has_later_checks_wait_where_she_
     as for her moves doubted."""
     from gamelab.behavior import retreat
 
-    def stuck(h, seen, why, log=None, rng=None):
+    def stuck(h, seen, why, log=None, rng=None, *, before_play=None):
         h.retreats += 1
         return SimpleNamespace(result="timeout")
     monkeypatch.setattr(retreat, "away", stuck)

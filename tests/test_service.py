@@ -1257,6 +1257,39 @@ def test_a_hunter_built_with_the_agents_perception_options_starts_none_and_takes
     finally:
         cli._PERCEPTION.clear()
     assert [(kw["ensure"], kw["server_pid"]) for kw in made] == [(None, os.getpid), (service.ensure, None)]
+    from gamelab.control import client
+    assert all(kw["stopped"] is client.stopped for kw in made)  # (the hard stop's gate: no game brought forward)
+
+
+def test_a_whole_frame_read_brings_nothing_forward_while_the_hard_stop_holds(monkeypatch, tmp_path):
+    """The review of S1S-stop: the agent's hard stop gates every way its process brings the game forward (Senses.look
+    with hands off, the window fix, __main__._game_geometry), but a read of a whole frame (ServiceClient.full_frame:
+    her pet's panel, a hunt's start reads, a key check's, through the eyes' full_frames) brought it forward itself
+    when the game wasn't in front, after the cut too, pulling it in front of the console `ctl stop --now` was typed in.
+    With the gate shut (`stopped`: control.client.stopped, which __main__._perception hands every command's client) it
+    doesn't, and the read is asked again as ever; with it open, the game is brought forward as before."""
+    from gamelab import window
+    from gamelab.control import client
+    from gamelab.perception.framecheck import BadLook, Problem
+    fronted, asked = [], []
+    monkeypatch.setattr(window, "bring_to_front", lambda title, wait=0.0: fronted.append((title, client.stopped())))
+    c = ServiceClient("tour", acts=True, throws=True, map_id=1, title="MapleStory", ensure=None, start=False,
+                      address=r"\\.\pipe\gamelab-test-no-service", info=tmp_path / "perceive.json",
+                      stopped=client.stopped)
+
+    def full(after, timeout, any_size=False):  # (the game behind the console at each read's first ask)
+        asked.append(after)
+        if len(asked) % 2:
+            raise BadLook(Problem("window", "the game isn't in front (foreground: 'Windows PowerShell')"))
+        return np.zeros((768, 1366, 3), np.uint8)
+    monkeypatch.setattr(c, "_full", full)
+    client.stop_all("ctl stop --now")
+    assert c.full_frame(time.monotonic()).shape == (768, 1366, 3) and len(asked) == 2
+    c.bring_forward(Problem("window", "the game isn't in front"))  # (Senses.look's, with its hands on: none either)
+    assert fronted == []
+    client.resume_all()
+    c.full_frame(time.monotonic())
+    assert fronted == [("MapleStory", None)] and len(asked) == 4
 
 
 def test_a_command_lets_go_of_the_perception_clients_closed_before_each_new_one(monkeypatch):

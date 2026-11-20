@@ -20,7 +20,7 @@ from gamelab import paths, settings
 from gamelab.agent import care
 from gamelab.agent.session import HuntPolicy, HuntSession, Over
 from gamelab.agent.states import State, WantedPark
-from gamelab.agent.supervisor import NO_MAP, HardStop, Hunt, Reply, Resume, Status, Stop, Supervisor
+from gamelab.agent.supervisor import NO_MAP, NOT_KNOWN, HardStop, Hunt, Reply, Resume, Status, Stop, Supervisor
 from gamelab.behavior import guard as g
 from gamelab.behavior import pet as pet_module
 from gamelab.behavior import retreat
@@ -456,24 +456,23 @@ def test_the_guards_check_by_hand_goes_by_her_input_looked_at_all_along_in_any_m
     assert went == [(1099.0, "lie_detector")]
 
 
-NOT_KNOWN = "whether someone's playing her isn't known (her input not looked at all along lately, or not told)"
-
-
 def test_the_guards_check_by_hand_is_not_known_till_her_input_is_looked_at_all_along_again(monkeypatch, desk):
-    """Fail closed: after a gap over HANDS_FRESH_S in the looks at her input (an activity ran meanwhile: a park, a
-    hunt; no tick looks at it then), the guard's check that someone plays her can't say nobody does till it's been
-    looked at all along again for HANDS_KNOWN_S (one look can't tell when the game came to the front, nor see keys the
-    player's have hidden): None, and the Supervisor's retreat of its own from the Lie Detector isn't made (not known),
-    neither the look as it's asked nor the ticks' right after the gap counting as looked at all along. Then it's
-    known; someone's input within HAND_S, it's known either way. (One look, the one as it was asked, made it known.)"""
+    """Fail closed: from the agent's start, the guard's check that someone plays her can't say nobody does till her
+    input has been looked at all along for HANDS_KNOWN_S (one look can't tell when the game came to the front); after
+    a gap over HANDS_FRESH_S in the looks (an activity ran meanwhile: a park, a hunt; no tick looks at it then), till
+    it has been so for HIDDEN_S (the person's keys may hide among its plans' up to its end, HAND_S on from there): None,
+    and the Supervisor's retreat of its own from the Lie Detector isn't made (not known), neither the look as it's
+    asked nor the ticks' right after the gap counting as looked at all along. Then it's known; someone's input within
+    HAND_S, it's known either way. (One look, the one as it was asked, made it known; then HANDS_KNOWN_S of looks after
+    a gap did.)"""
     world = desk.world = World()
     sup = _agent(world, Feed(world))
-    _run(sup, world, 1010.0)  # (looked at every tick)
+    _run(sup, world, 1000.0 + care.HANDS_KNOWN_S + 1.0)  # (looked at every tick from the start)
     assert sup.by_hand() is False
     world.sleep(care.HANDS_FRESH_S + 1.0)
     assert sup._why_no_retreat() == NOT_KNOWN
     assert sup.by_hand() is None  # (looked at just now: one look)
-    for _ in range(round(care.HANDS_KNOWN_S / 0.25) - 1):  # (looked at again every tick: not all along that long yet)
+    for _ in range(round(care.HIDDEN_S / 0.25) - 1):  # (looked at again every tick: not all along that long yet)
         world.sleep(0.25)
         sup.guard.drain()
         assert sup.by_hand() is None
@@ -484,11 +483,12 @@ def test_the_guards_check_by_hand_is_not_known_till_her_input_is_looked_at_all_a
     assert sup.by_hand() is True
 
 
-def _a_park_then_the_lie_detector(monkeypatch, desk, after: float, hands: bool) -> tuple:
+def _a_park_then_the_lie_detector(monkeypatch, desk, after: float, hands: bool, pushed: bool = False) -> tuple:
     """The guard parks her (two touches): 30 s of the player's plans, each its 'ran' line and its key Windows' last
     input, with `hands` the person at the keyboard meanwhile, a key every second 0.1 s past (hidden: no tick looks at
     her input during an activity, and the player's keys come after theirs), none after it. The Lie Detector up `after`
-    s after the park ended. (her retreats and parks: (when, kind); the agent)."""
+    s after the park ended, with `pushed` the player's lines at its sighting more than the tail of its log the guard
+    reads (guard.LOG_TAIL: the park's 'ran' lines out of it). (her retreats and parks: (when, kind); the agent)."""
     monkeypatch.setattr(client, "alarm_retreat", lambda: (desk.world.t - desk.world.alarm_at, 9.0, "mini-game notice"))
     desk.input_at = None
     paths.PLAYER_LOG.unlink(missing_ok=True)
@@ -501,6 +501,10 @@ def _a_park_then_the_lie_detector(monkeypatch, desk, after: float, hands: bool) 
         paths.PLAYER_LOG.write_text(f"{stamp} ran park\n", encoding="utf-8")
         desk.input_at = world.time()
 
+    def sighted():  # (the watchdog's lines as it sees the Lie Detector, after the park's last 'ran' line)
+        with paths.PLAYER_LOG.open("a", encoding="utf-8") as f:
+            f.write("LIE DETECTOR seen (mini-game notice): input stopped\n" * (g.LOG_TAIL // 40))
+
     def away(h, seen, why, log=None, rng=None, *, before_play=None):
         began, end = round(world.t, 2), world.t + (30.0 if why.kind == "park" else 2.0)
         while world.t < end - 1e-9:
@@ -512,6 +516,8 @@ def _a_park_then_the_lie_detector(monkeypatch, desk, after: float, hands: bool) 
         went.append((began, why.kind))
         if why.kind == "park":
             world.lie_detector(world.t + after, world.t + after + 20.0)
+            if pushed:
+                world.at(world.t + after, sighted)
         return WENT
     monkeypatch.setattr(retreat, "away", away)
     sup = _agent(world, feed)
@@ -520,22 +526,62 @@ def _a_park_then_the_lie_detector(monkeypatch, desk, after: float, hands: bool) 
     if hands:
         for t in range(1020, 1041):
             world.at(t + 0.1, lambda: setattr(desk, "input_at", world.time()))
-    _run(sup, world, 1080.0)
+    _run(sup, world, 1042.5 + after + 25.0)
     return went, sup
 
 
-def test_her_input_unseen_through_an_activity_is_not_known_at_the_ticks_after_it(monkeypatch, desk, states):
-    """The Lie Detector up 0.1 s after a park of the guard's ended, at the loop's next tick, the person at the keyboard
-    all through the park (their keys hidden by the player's): whether someone plays her isn't known (her input not
-    looked at all along since the park: the tick's own look right before it doesn't count), so no retreat of the
-    agent's own, nothing sent. (The tick's drain counted as looked at all along: her retreat went at 1042.25 on one
-    look.) Nobody at the keyboard and the alarm more than HANDS_KNOWN_S after the park, it's known: her retreat goes."""
-    went, sup = _a_park_then_the_lie_detector(monkeypatch, desk, 0.1, hands=True)
-    assert [kind for _, kind in went] == ["park"]
-    assert f"agent: the Lie Detector, no hunt running: she stays where she is, nothing sent ({NOT_KNOWN})" in sup.said
-    went, sup = _a_park_then_the_lie_detector(monkeypatch, desk, care.HANDS_KNOWN_S + 1.0, hands=False)
+def test_her_input_unseen_through_an_activity_is_not_known_for_hand_s_after_it(monkeypatch, desk, states):
+    """The person at the keyboard all through a park of the guard's (their keys hidden by the player's), none after it,
+    the Lie Detector up 0.1 s after the park ended (at the loop's next tick) or HANDS_KNOWN_S + 1 s after: whether
+    someone plays her isn't known (her input not looked at all along since the park, the tick's own look right before
+    it not counting; and their keys hidden in it may be within HAND_S, up to its end), so no retreat of the agent's
+    own, nothing sent, whether the player's log still tells its plans then (its 'ran' lines within HIDDEN_S) or its
+    lines for the sighting have pushed them out of what the guard reads of it (the gap in the looks: HIDDEN_S from
+    it). (The tick's drain counted as looked at all along: her retreat went at 1042.25 on one look; then it went
+    HANDS_KNOWN_S after the park, 7.9 s after their last key: the review of S1S-care.) Nobody at the keyboard and the
+    alarm more than HIDDEN_S after the park, it's known: her retreat goes."""
+    for after, pushed in ((0.1, False), (care.HANDS_KNOWN_S + 1.0, False), (care.HANDS_KNOWN_S + 1.0, True)):
+        went, sup = _a_park_then_the_lie_detector(monkeypatch, desk, after, hands=True, pushed=pushed)
+        assert [kind for _, kind in went] == ["park"], (after, pushed)
+        assert (f"agent: the Lie Detector, no hunt running: she stays where she is, nothing sent ({NOT_KNOWN})"
+                in sup.said), (after, pushed)
+    went, sup = _a_park_then_the_lie_detector(monkeypatch, desk, care.HIDDEN_S + 1.0, hands=False)
     assert [kind for _, kind in went] == ["park", "lie_detector"]
-    assert went[1][0] - went[0][0] >= 30.0 + care.HANDS_KNOWN_S
+    assert went[1][0] - went[0][0] >= 30.0 + care.HIDDEN_S
+
+
+def test_a_key_hidden_by_a_food_played_between_two_looks_is_not_known_for_hand_s(monkeypatch, desk, states):
+    """Her input looked at all along (no gap: nothing the loop runs takes a tick), a key of the person's, then a plan
+    of the player's (her pet's food: its 'ran' line, its key Windows' last input) before the next look at it: their key
+    is never seen (Windows' last input the food's, within KEY_SLACK_S of its stamp: the player's), so for HIDDEN_S
+    after that plan (its log: guard.player_last_key) whether someone plays her isn't known, and the agent's own
+    retreat from a Lie Detector come 6 s on isn't made. It said nobody did once HANDS_KNOWN_S of looks had passed.
+    HIDDEN_S on, it's known: her retreat goes."""
+    def run(after: float) -> tuple:
+        monkeypatch.setattr(client, "alarm_retreat",
+                            lambda: (desk.world.t - desk.world.alarm_at, 9.0, "mini-game notice"))
+        desk.input_at, desk.front = None, TITLE
+        paths.PLAYER_LOG.unlink(missing_ok=True)
+        world = desk.world = World()
+        went = _trips(monkeypatch, world)
+        sup = _agent(world, Feed(world))
+
+        def key():
+            desk.input_at = world.time()
+
+        def food():  # (its log's 'ran' line, as the player writes it, and its key Windows' last input)
+            stamp = time.strftime("%H:%M:%S", time.localtime(world.time()))
+            paths.PLAYER_LOG.write_text(f"{stamp} ran pet_food\n", encoding="utf-8")
+            key()
+        world.at(1050.05, key)  # (between the ticks' looks at 1050.0 and 1050.25)
+        world.at(1050.1, food)
+        world.lie_detector(1050.1 + after, 1050.1 + after + 20.0)
+        _run(sup, world, 1050.1 + after + 10.0)  # (its alarm up still: the guard's park after it isn't this test's)
+        return [w[2] for w in went], sup
+    went, sup = run(6.0)
+    assert went == [] and f"nothing sent ({NOT_KNOWN})" in "\n".join(sup.said), sup.said
+    went, sup = run(care.HIDDEN_S + 1.0)
+    assert went == ["lie_detector"]
 
 
 def test_her_last_input_not_told_is_not_known_and_holds_the_guards_park(monkeypatch, desk, states):

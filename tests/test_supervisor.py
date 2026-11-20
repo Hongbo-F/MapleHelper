@@ -24,6 +24,7 @@ import heapq
 import json
 import os
 import random
+import re
 import threading
 import time
 from types import SimpleNamespace
@@ -35,9 +36,9 @@ from gamelab.agent import marker
 from gamelab.agent.ports import LivePorts, Notifier, routed
 from gamelab.agent.session import GAME_GONE_S, HuntPolicy, HuntSession, Over
 from gamelab.agent.states import State
-from gamelab.agent.supervisor import (ALARM_CLEARED, ALARM_UP, BY_HAND, FLUSH_S, ONE_HUNT, RESUME_SETTLE_S, TICK_S,
-                                      UNSEEN_TEST_S, Done, FnActivity, Guard, HardStop, Hunt, Park, Reply, Resume,
-                                      Status, Stop, Supervisor, WantedPark, telemetry_activity)
+from gamelab.agent.supervisor import (ALARM_CLEARED, ALARM_UP, BY_HAND, FLUSH_S, NOT_KNOWN, ONE_HUNT, RESUME_SETTLE_S,
+                                      TICK_S, UNSEEN_TEST_S, Done, FnActivity, Guard, HardStop, Hunt, Park, Reply,
+                                      Resume, Status, Stop, Supervisor, WantedPark, telemetry_activity)
 from gamelab.behavior import darts, retreat
 from gamelab.behavior.darts import OUT_OF_MP_EXIT, OutOfDarts, OutOfMp
 from gamelab.behavior.retreat import Place, Retreat
@@ -407,6 +408,61 @@ def test_a_page_a_test_doesnt_fake_is_refused_and_the_test_sees_it(offline):
                       "MapleStory: out of darts"]
     assert offline == [("MapleStory: out of darts", "gamelab stopped the hunt")]
     offline.clear()
+
+
+INNER_PAGES = '''
+import time
+
+from gamelab.agent import ports
+from gamelab.agent.ports import LivePorts
+from gamelab.control import alarm
+
+
+def test_flushed():
+    notifier = LivePorts("MapleStory", log=lambda line: None).notifier
+    notifier.page("MapleStory: out of darts", "flushed", True, "hunt_stop")
+    assert notifier.flush(5.0) is False
+
+
+def test_never_flushed(monkeypatch):
+    channels = ports.channels
+    monkeypatch.setattr(ports, "channels", lambda kind: time.sleep(0.3) or channels(kind))  # (sent after the test)
+    LivePorts("MapleStory", log=lambda line: None).notifier.page("MapleStory: out of darts", "never flushed", True,
+                                                                  "hunt_stop")
+
+
+def test_faked(monkeypatch):
+    monkeypatch.setattr(alarm, "page", lambda title, text: None)
+    notifier = LivePorts("MapleStory", log=lambda line: None).notifier
+    notifier.page("MapleStory: out of darts", "faked", True, "hunt_stop")
+    assert notifier.flush(5.0) is True
+'''
+
+
+def test_a_page_refused_in_a_test_fails_it_at_its_end_flushed_or_not(tmp_path):
+    """The review of S1S-care: under the repo's conftest (`offline`, copied beside three tests of its own, run in a
+    process of their own), a test that pages through the live ports without faking control.alarm.page fails at its end
+    whoever caught the refusal (the notifier's thread, routed's send: the test itself sees nothing), flushed or not: a
+    page its notifier's thread sends after the test's own end (here its channels looked up 0.3 s late) is waited for
+    before the refusals are looked at. Its refusal had landed after that look, and the test passed; and no test had
+    seen the look itself fail one. A test that fakes the page passes."""
+    import shutil
+    import subprocess
+    import sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    shutil.copy(Path(__file__).with_name("conftest.py"), tmp_path / "conftest.py")
+    (tmp_path / "test_inner_pages.py").write_text(INNER_PAGES, encoding="utf-8")
+    env = dict(os.environ, PYTHONPATH=str(root))
+    run = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-rE",
+                          f"--basetemp={tmp_path / 'inner'}", "test_inner_pages.py"],
+                         cwd=tmp_path, env=env, capture_output=True, text=True, timeout=300)
+    out = run.stdout + run.stderr
+    assert "3 passed, 2 errors" in out, out  # (each of the two passed, then failed at its end)
+    errors = re.findall(r"ERROR at teardown of (\w+) _+\n(.*)\n", out)
+    said = "gamelab.control.alarm.page called in a test (1, the first ('MapleStory: out of darts', '{}')), its refusal " \
+           "caught on the way: a test that pages fakes it"
+    assert errors == [("test_flushed", said.format("flushed")), ("test_never_flushed", said.format("never flushed"))], out
 
 
 def test_the_live_ports_ask_the_game_window_the_alarm_and_the_player(monkeypatch):
@@ -1473,8 +1529,7 @@ def test_a_lie_detector_warning_while_idle_retreats_unless_played_by_hand(monkey
     assert "LIE DETECTOR: her window is 9 s from the sighting, the mini-game notice seen first" in sup.said
     for kw, front, why in (({"by_hand": lambda: True}, True, "someone's playing her"),
                            ({"by_hand": None}, True, "whether someone's playing her isn't known"),
-                           ({"by_hand": lambda: None}, True, "whether someone's playing her isn't known (her input not "
-                                                             "looked at all along lately, or not told)"),
+                           ({"by_hand": lambda: None}, True, NOT_KNOWN),
                            ({"build": False}, True, "no idle hunter to drive her with"),
                            ({}, False, "the game isn't in front")):
         _grinds(monkeypatch, world := World())
@@ -1519,7 +1574,8 @@ def test_a_session_over_in_its_wait_once_the_alarm_cleared_says_so_till_idle(mon
     """The settle after a clear once a session's wait on the Lie Detector ended it (resume off; under the shortest
     segment left; `ctl stop` in the session's own settle): HALTED on the cycle the agent took from it (`_take_cycle`)
     till RESUME_SETTLE_S from the clear, and what it says all that time is that the alarm has cleared, not that it's
-    up: its status's why, and a hunt asked for (refused); then IDLE. (Its why said the alarm was up.)"""
+    up: its status's why, a hunt asked for (refused), and the `ctl stop` that ended it, answered at its end; then IDLE.
+    (Its why said the alarm was up, and so did that stop's reply: "nothing moves her with its alarm up".)"""
     for policy, stop, over in ((HuntPolicy(0, 10.0, resume=False), [], Over.LIE_DETECTOR),
                                (HuntPolicy(0, 1.2), [], Over.TIME_UP),
                                (HuntPolicy(0, 10.0), [(1050.6, Stop())], Over.STOPPED)):
@@ -1535,6 +1591,9 @@ def test_a_session_over_in_its_wait_once_the_alarm_cleared_says_so_till_idle(mon
         assert len(sup.sessions) == 1 and sup.sessions[0].over is over and sup.sessions[0].resumes == 0
         assert seen == [("halted", ALARM_CLEARED)] * 3 + [("idle", None)], (policy, seen)
         assert t[-1].reply == Reply(False, ALARM_CLEARED), policy
+        if stop:
+            assert t[1].reply == Reply(True, "the hunt is over (stopped while it waited on the Lie Detector); "
+                                             + ALARM_CLEARED)
         assert _seq(states)[-3:] == ["retreating", "halted (lie detector)", "idle"], policy
 
 
@@ -2053,6 +2112,58 @@ def test_a_stop_or_a_park_posted_as_a_park_has_just_ended_is_the_loops_to_answer
     assert t[1].reply == Reply(True, WENT.said()) and _seq(states)[-1] == "idle"
 
 
+def test_a_stop_or_a_hunt_posted_as_a_retreat_or_a_failures_park_has_just_ended_is_the_loops(monkeypatch, states):
+    """The review of S1S-stop: a retreat runs while its cancel is held too. `ctl stop` posted as the loop's own retreat
+    from the Lie Detector has just ended (`_ended`: its cancel let go of, RETREATING still) is the loop's, answered at
+    once by the state it moves to (HALTED on the alarm: nothing moves her), not left for some later activity's end to
+    answer as a retreat it stopped (here none: unanswered till the agent's end). A `ctl hunt` posted as the urgent
+    park after a hunt that failed has just ended is the loop's too, its park not stopped by hand: short of a safe place
+    after a failure in her perception, the agent halts all the same ("She can't park"), where it had been taken as
+    stood down by the hunt (no halt, no page)."""
+    import test_session
+    worlds = []
+    monkeypatch.setattr(client, "alarm_retreat", lambda: (worlds[-1].t - worlds[-1].alarm_at, 9.0, "mini-game notice"))
+    _grinds(monkeypatch, world := World())
+    worlds.append(world)
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    real_ended, posted, replies = Supervisor._ended, [], []
+
+    def ended(self):
+        real_ended(self)
+        if self.state is State.RETREATING and not posted:  # (her retreat over, its cancel let go of)
+            posted.append(self.submit(Stop()))
+    monkeypatch.setattr(Supervisor, "_ended", ended)
+    world.lie_detector(1010.0, 1030.0)
+    world.at(1013.0, lambda: replies.append(posted[0].reply))
+    _run(sup, world, 1050.0)
+    assert [w[1:] for w in went] == [("LIE DETECTOR", "lie_detector", "there")]
+    assert replies == [Reply(True, "no hunt is running, and with the Lie Detector alarm up nothing moves her")]
+    assert _seq(states) == ["waiting", "idle", "retreating", "halted (lie detector)", "idle"]
+
+    monkeypatch.setattr(Supervisor, "_ended", real_ended)
+    states.clear()
+    _grinds(monkeypatch, world := World())
+    worlds.append(world)
+    went = _moves(monkeypatch, world, there=False)
+    sup = _agent(world)
+    real_park, asked = Supervisor._park_now, []
+
+    def park_now(self, by, urgent=False):
+        out = real_park(self, by, urgent)
+        if by == "the hunt's failure" and not asked:  # (her park over, its cancel let go of, PARKING still)
+            asked.append(self.submit(Hunt(HuntPolicy(0, 10.0))))
+        return out
+    monkeypatch.setattr(Supervisor, "_park_now", park_now)
+    world.at(1011.0, lambda: setattr(world, "failure", test_session._raised_in("gamelab.localization.senses",
+                                                                               ValueError("no dot"))))
+    _run(sup, world, 1100.0, [(1001.0, Hunt(HuntPolicy(0, 10.0)))])
+    assert sup.sessions[0].over is Over.ERROR and asked
+    assert [p[1] for p in world.pages] == ["MapleStory: the hunt failed", "MapleStory: she can't park"]
+    assert "halted (error)" in _seq(states)
+    assert not [line for line in sup.said if "stopped by hand" in line]
+
+
 def test_no_retreat_of_the_loops_own_once_its_cycle_has_a_test_seen(monkeypatch, states):
     """[SUP] 4.2, the review of C23: a test on screen means nothing is sent, the agent halted on it. The loop's own
     retreat from the Lie Detector (her idle hunter's: come while she idles, or as a park of hers ended) went by her
@@ -2092,6 +2203,33 @@ def test_no_retreat_of_the_loops_own_once_its_cycle_has_a_test_seen(monkeypatch,
     _run(sup, world, 1050.0, [(1001.0, Park())])
     assert [w[2] for w in went] == ["park"] and not [s for s in world.sent if s[0] > went[0][0]]
     assert _seq(states) == ["waiting", "idle", "parking", "halted (lie detector)", "idle"]
+
+
+def test_no_retreat_of_the_agents_starts_once_its_cycle_has_a_test_seen(monkeypatch, states):
+    """The review of S1S-stop: the loop's own checked the record's forms, but the agent's other retreats from the Lie
+    Detector didn't: her retreat right after a park or a stop's retreat the alarm ended (`_lie_detector_next`), and a
+    session's from a segment ended on it, went by her window's file (or the refusal's), which a test's showing doesn't
+    change, and handed the player plans with the board seen. With the record's forms holding the test after its notice,
+    none starts: said, nothing of hers sent from the sighting on, HALTED on it. (A `ctl park` the alarm ends: PARK
+    "stopped", then LIE DETECTOR "there" with eight plans after the sighting.)"""
+    worlds = []
+    monkeypatch.setattr(client, "alarm_retreat", lambda: (worlds[-1].t - worlds[-1].alarm_at, 9.0, "mini-game notice"))
+    for posts, alarm_at, label, seq in (([(1001.0, Park())], 1005.0, "PARK", ["parking"]),
+                                         ([(1001.0, Hunt(HuntPolicy(0, 10.0))), (1011.0, Stop())], 1013.0,
+                                          "STOP ASKED", ["hunting", "parking"]),
+                                         ([(1001.0, Hunt(HuntPolicy(0, 10.0)))], 1031.0, None, ["hunting"])):
+        states.clear()
+        _grinds(monkeypatch, world := World())
+        worlds.append(world)
+        went = _moves(monkeypatch, world, took={"park": 30.0})
+        sup = _agent(world)
+        world.lie_detector(alarm_at, alarm_at + 25.0, shown=0.0)  # (its board on screen at once after its notice)
+        _run(sup, world, alarm_at + 45.0, posts)
+        assert [w[1:] for w in went] == ([] if label is None else [(label, "park", "stopped")]), went
+        assert not [s for s in world.sent if alarm_at + 0.25 < s[0] < alarm_at + 25.0], world.sent  # (till its clear)
+        assert "LIE DETECTOR: nothing sent: the mini-game seen in its cycle already" in sup.said, label
+        assert _seq(states)[:len(seq) + 3] == ["waiting", "idle", *seq, "halted (lie detector)"], label
+        assert sup.last_outcome.outcome == "blocked: the mini-game seen in its cycle already"
 
 
 def test_a_hunt_asked_as_she_parks_leaves_her_her_retreat_from_the_lie_detector_come_then(monkeypatch, states):

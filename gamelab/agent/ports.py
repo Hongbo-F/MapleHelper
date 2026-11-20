@@ -8,13 +8,15 @@ ones, for the game window's title; the simulator's are sim.fakes.SimPorts (duck-
 of the agent for them, and never runs the loop).
 
 A page goes on a thread of its own (Notifier), so it never delays her moves: control.alarm.page beeps for about 1.2 s
-before its toast. `flush` waits for the pages so far, as an activity's end does before it goes on, and says whether they
-all went (none failed since the last flush). Each kind of alert goes to the channels lab/settings.toml's [alerts] gives
-it (gamelab.settings.current, read at each page: a change made while the agent runs is followed): "pc" the PC's beeps
-and toast (control.alarm.page), "phone" a push (control.notify.phone: critical as the page is), "text" a mail to the
-user's text address (control.notify.mail); a kind [alerts] doesn't know goes where a hunt's stop does (HUNT_STOP). A
-channel that fails is said, and the others still go. The channels' senders are the ones there as the live ports are
-made (`routed`): a page their thread sends after a test's end goes to that test's fake or refusal, never to the PC.
+before its toast. `flush` waits for the pages so far, as an activity's end does before it goes on, and says whether each
+was handed to its channels with none raising (none waiting, none failed since the last flush): a phone push or a text
+goes on a thread of control.notify's own, which says its failure itself and raises nothing, so neither counts here.
+Each kind of alert goes to the channels lab/settings.toml's [alerts] gives it (gamelab.settings.current, read at each
+page: a change made while the agent runs is followed): "pc" the PC's beeps and toast (control.alarm.page), "phone" a
+push (control.notify.phone: critical as the page is), "text" a mail to the user's text address (control.notify.mail);
+a kind [alerts] doesn't know goes where a hunt's stop does (HUNT_STOP). A channel that fails is said, and the others
+still go. The channels' senders are the ones there as the live ports are made (`routed`): a page their thread sends
+after a test's end goes to that test's fake or refusal, never to the PC.
 """
 
 import threading
@@ -68,8 +70,9 @@ class ClockPort(Protocol):
 
 class NotifierPort(Protocol):
     """Whoever is paged: `page` a title and a line (`critical`; `kind`, the alert's, gamelab.settings.Alerts), and
-    `flush`, which waits up to `timeout` for the pages so far: whether they all went (none waiting, and none failed
-    since the last flush)."""
+    `flush`, which waits up to `timeout` for the pages so far: whether each was handed to its channels with none raising
+    (none waiting, and none failed since the last flush; a phone push's or a text's own failure is control.notify's to
+    say, on its thread)."""
 
     def page(self, title: str, text: str, critical: bool = True, kind: str = HUNT_STOP) -> None: ...
 
@@ -99,9 +102,11 @@ class Ports(Protocol):
 class Notifier:
     """Pages on a thread of its own: `send(title, text, critical, kind)` for each page, in turn, so a page never delays
     her moves. The thread lives while pages wait (a daemon: it never keeps the process up). A page whose send fails
-    (raises: logged; or answers False: `routed`'s, a channel that failed, said by it) is counted, and the rest go.
-    `flush(timeout)` waits for every page so far, and says whether they all went in that time: none waiting, and none
-    failed since the last flush (a test's page refused by its conftest among them, whatever logged it)."""
+    (raises: logged; or answers False: `routed`'s, a channel that raised, said by it) is counted, and the rest go.
+    `flush(timeout)` waits for every page so far, and says whether each was handed over in that time with none failing:
+    none waiting, and none failed since the last flush (a test's page refused by its conftest among them, whatever
+    logged it). A phone push or a text that fails on control.notify's own thread after it was handed over isn't seen
+    here."""
 
     def __init__(self, send: Callable[[str, str, bool, str], bool | None], log: Callable[[str], None] = print):
         self._send, self._log = send, log
@@ -155,9 +160,12 @@ def routed(log: Callable[[str], None] = print) -> Callable[[str, str, bool, str]
     """A Notifier's send that pages each kind of alert by its channels (`channels`: "pc" control.alarm.page, "phone"
     control.notify.phone, critical as the page is, "text" control.notify.mail through lab/smtp.json's account), each
     channel's failure said through `log`, the others still sent; [alerts] that can't be read at all, the PC's alone
-    (a page is never lost to the settings). The send says whether every channel it chose went. The channels' senders
-    are the ones there as it's made (LivePorts': as the live ports are made), not looked up at each page: a page its
-    thread sends after a test's end goes to that test's fake or refusal, never to the PC's beeps and toast."""
+    (a page is never lost to the settings). The send says whether each channel it chose took the page without raising:
+    the PC's page is made here, while a phone push and a text go on threads of control.notify's own, which never raise
+    and say their failure themselves (nothing at all without lab/bark.json or lab/smtp.json), so theirs isn't counted.
+    The channels' senders are the ones there as it's made (LivePorts': as the live ports are made), not looked up at
+    each page: a page its thread sends after a test's end goes to that test's fake or refusal, never to the PC's beeps
+    and toast."""
     page, phone, mail, load_mail = alarm.page, notify.phone, notify.mail, notify.load_mail
 
     def send(title: str, text: str, critical: bool, kind: str) -> bool:

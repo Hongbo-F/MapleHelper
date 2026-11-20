@@ -8,7 +8,8 @@ it; 4: a stop sends its alert, then finds her safety, then stops), in this order
   alarm up (`ports.alarm.info()`) whatever else ended the activity, her retreat is the Lie Detector's
   (behavior.retreat.retreat_to_safety by lie_detector_terms: her window as the player has it, by the form seen first,
   from the refusal's payload, else the alarm file's, polled for half a second at most: lie_detector_window); with no
-  window known, none left or its test on screen, she stays and nothing is sent, the log saying which;
+  window known, none left or its test on screen, or a test seen in its cycle after the warning it was first seen as
+  (the alarm's record's forms: `_lie_detector_next`), she stays and nothing is sent, the log saying which;
 - on a stop (behavior.safety.HuntStop: the safety stop, out of darts or MP, a key check's or the stat window's stop, a
   stop asked for): the stop in capitals in the log ("<label>: <stop>. The hunt ends: <ends>") and its telemetry event,
   then whoever is at the PC paged at once, before her retreat (through the ports' notifier, on a thread of its own: the
@@ -66,9 +67,10 @@ started yet is refused, and one queued behind it dropped as it starts: none star
 it). The Lie Detector's alarm come up while she parks (a park of its own, a session's last; not one stopped by hand,
 though one a hunt asked for cancelled is followed all the same) ends her park at her next look or plan and is followed
 by her retreat from it at once, as from PARKING: no check of the game in front nor of her played by hand (she was being
-driven), then HALTED; none of the loop's own once a test is seen in its cycle (its record's forms). A hunt asked for
-while the game was away starts only once the game is back with nothing in between: any halt drops it, said. Its own
-decisions over the specs':
+driven), then HALTED. None of the agent's own starts once a test is seen in its cycle (its record's forms): the
+loop's idle retreat (`_alarm_came`), hers right after a park or a stop's retreat the alarm ended, nor a session's from
+a segment it ended (`_lie_detector_next`). A hunt asked for while the game was away starts only once the game is back
+with nothing in between: any halt drops it, said. Its own decisions over the specs':
 - No park of its own after a Lie Detector: cleared with no session to resume (or with one that can't resume, whose
   cycle is the agent's from there), a park is wanted (WantedPark "after the Lie Detector", by "lie detector") unless
   her retreat in that cycle got her there, for the guard to make or not by its mode and its check that she isn't
@@ -163,6 +165,9 @@ ALARM_UP = "the Lie Detector alarm is up: nothing moves her"  # (HALTED(LIE_DETE
 # `_cleared`)
 ALARM_CLEARED = "the Lie Detector's alarm has cleared: nothing moves her until the agent goes on, shortly"
 BY_HAND = "stopped by hand: `ctl resume` first"  # (HALTED(STOPPED)) what a hunt or a park asked for is told
+# (IDLE or WAITING, the Lie Detector come: `by_hand` answering None) why no retreat of its own is made, in words
+NOT_KNOWN = ("whether someone's playing her isn't known (her input not looked at all along lately, or hidden among the "
+             "agent's own plans lately, or not told)")
 WITHDRAWN = "the hunt asked for while the game was away withdrawn"  # (by a `ctl stop` or `ctl park` since) its reply's
 # (owner question 63) IDLE with no map to watch between hunts: why, in words (the status's, the snapshot's)
 NO_MAP = "no map: no idle hunter, so the guard is blind (set [hunt] map, or hunt with --map)"
@@ -515,8 +520,7 @@ class Supervisor:
             # the alarm first, whatever ended it: her retreat the Lie Detector's, within her window, nothing past it
             if stop is None or self.ports.alarm.info() is not None:
                 by = LIE_DETECTOR_BY
-                self._to(State.RETREATING, cancel=cancel, activity=name)
-                outcome = self._lie_detector(driver, getattr(end, "alarm", None), cancel)
+                outcome = self._lie_detector_next(driver, name, cancel, getattr(end, "alarm", None))
             elif not stop.later:
                 self._to(State.PARKING, cancel=cancel, activity=name)
                 outcome = retreats.retreat_to_safety(driver, retreats.why_of(stop), cancel,
@@ -583,12 +587,24 @@ class Supervisor:
         cancel set: a stop, a hunt asked for, a hard stop, the agent's end)."""
         return cancel is not None and not cancel.is_set() and self.ports.alarm.info() is not None
 
-    def _lie_detector_next(self, driver: Driver, name: str | None, cancel: Cancel | None) -> Outcome:
-        """Her retreat from the Lie Detector right after a park or a stop's retreat its alarm ended (`_alarm_since`),
-        as the alarm's end: RETREATING, within what's left of her window (the alarm file's: `_lie_detector`), ended at
-        her next look by `cancel` once it's set. How it came out (the caller keeps it, for LIE_DETECTOR_BY)."""
+    def _lie_detector_next(self, driver: Driver, name: str | None, cancel: Cancel | None,
+                           payload: dict | None = None) -> Outcome:
+        """Her retreat from the Lie Detector as an activity's end (`_after`: with the refusal's `payload` if it carried
+        one), or right after a park or a stop's retreat its alarm ended (`_alarm_since`): RETREATING, within what's left
+        of her window (`_lie_detector`: the payload's, else the alarm file's), ended at her next look by `cancel` once
+        it's set. None once its alarm's record has a test seen in its cycle after the warning it was first seen as
+        (`_test_seen`, its forms: every input stops as a test shows, decision 1, and the file's window, the warning's,
+        says nothing of it): said, nothing sent (blocked), as `_alarm_came` has it; it had started after a park the
+        alarm ended and handed the player plans with the board seen (the review of S1S-stop). A test seen first opens
+        no window: `_lie_detector` sends nothing, and says why. How it came out (the caller keeps it, for
+        LIE_DETECTOR_BY)."""
+        info = self.ports.alarm.info() or {}
+        if (info.get("seen_first") or info.get("form")) in alarm.WARNING_LEAD_S and (test := _test_seen(info)):
+            why = f"the {test} seen in its cycle already"
+            driver.hunter.log(f"{retreats.LIE_DETECTOR.label}: nothing sent: {why}")
+            return Outcome(False, None, f"blocked: {why}", 0.0)
         self._to(State.RETREATING, cancel=cancel, activity=name)
-        return self._lie_detector(driver, None, cancel)
+        return self._lie_detector(driver, payload, cancel)
 
     def _came_out(self, outcome: Outcome, by: str, urgent: bool = False) -> None:
         """How her retreat came out (`outcome`), for whom (`by`): `done.retreat`, `last_outcome` with its wall time
@@ -1050,9 +1066,7 @@ class Supervisor:
             return False
         if session is not None and state is State.HALTED:  # (on the Lie Detector inside it: its wait ends it)
             session.stop.ask(by)
-            self._end_tickets.append((ticket, lambda: Reply(True, "the hunt is over (stopped while it waited on the "
-                                                                  "Lie Detector): nothing moves her with its alarm "
-                                                                  "up")))
+            self._end_tickets.append((ticket, self._said_wait_stopped))
             return False
         if session is not None:  # (a hunt's, its HUNTING not said yet: as one)
             session.stop.ask(by)
@@ -1157,6 +1171,16 @@ class Supervisor:
 
     def _said_retreat_stopped(self) -> Reply:
         return self._said_outcome("her retreat from the Lie Detector was stopped where she is: ")
+
+    def _said_wait_stopped(self) -> Reply:
+        """A `ctl stop` of a hunt waiting on the Lie Detector (HALTED inside its session), answered at its end: nothing
+        moves her with its alarm up, or, cleared by then (the session's own settle), what the agent says in its settle
+        (ALARM_CLEARED: `_take_cycle`'s, as a `ctl stop` in it is told). It had said the alarm was up all the same (the
+        review of S1S-care)."""
+        head = "the hunt is over (stopped while it waited on the Lie Detector)"
+        if self.ports.alarm.info() is None:
+            return Reply(True, f"{head}; {ALARM_CLEARED}")
+        return Reply(True, f"{head}: nothing moves her with its alarm up")
 
     # --- the loop's ticks ---------------------------------------------------------------------------------------
 
@@ -1323,8 +1347,9 @@ class Supervisor:
 
     def _why_no_retreat(self) -> str | None:
         """Why her retreat from the Lie Detector with no hunt running isn't made (None: it is): `by_hand` not given,
-        failing or answering None (not known: her input not looked at all along lately, or not told by Windows)
-        counts as someone playing her (fail closed: nothing sent)."""
+        failing or answering None (not known: her input not looked at all along lately, the person's keys maybe hidden
+        among the agent's own plans lately, or not told by Windows) counts as someone playing her (fail closed:
+        nothing sent)."""
         if self.hunter is None:
             return "no idle hunter to drive her with"
         if self.by_hand is None:
@@ -1334,7 +1359,7 @@ class Supervisor:
         except Exception as e:
             return f"whether someone's playing her isn't known ({type(e).__name__}: {e})"
         if played is None:
-            return "whether someone's playing her isn't known (her input not looked at all along lately, or not told)"
+            return NOT_KNOWN
         if played:
             return "someone's playing her"
         front = self.ports.window.in_front()

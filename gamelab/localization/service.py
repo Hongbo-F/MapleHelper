@@ -1242,17 +1242,21 @@ class ServiceClient(Feed):
     welcomed to (a state of the run before can come after the new run's welcome, which goes first). `server_pid()`: the
     pid the pipe's server must be (the agent's: its perceive child's; None, no perceive of its now), asked of Windows as
     it connects, before a thing it sends is unpickled (another process that took the pipe's name and wrote
-    lab/perceive.json first would feed the elevated agent its pickles); None: any. `heard`: when it last heard from the
-    service (time.monotonic; None: never), each message."""
+    lab/perceive.json first would feed the elevated agent its pickles); None: any. `stopped()`: why the game isn't to be
+    brought forward now (the agent's hard stop: control.client.stopped, which gamelab.__main__._perception hands every
+    command's client; this layer imports no control), None while it may be; with none given, it may be at any time.
+    `heard`: when it last heard from the service (time.monotonic; None: never), each message."""
 
     def __init__(self, name: str, *, acts: bool = False, throws: bool = False, fast: bool | None = None,
                  map_id: int | None = None, title: str = "", address: str | None = None, info: Path | None = None,
                  ensure: Callable[..., bool] | None = ensure, log: Callable[[str], None] = print,
-                 start: bool = True, server_pid: Callable[[], int | None] | None = None):
+                 start: bool = True, server_pid: Callable[[], int | None] | None = None,
+                 stopped: Callable[[], str | None] | None = None):
         self.hello = Hello(name, os.getpid(), acts, throws, acts and throws if fast is None else fast, map_id)
         self.title, self.address, self.info = title, address or pipe_address(), info or info_path()
         self._ensure, self.log = ensure, log
         self._server_pid = server_pid
+        self._stopped = stopped
         self.heard: float | None = None
         self.states: deque[WorldState] = deque(maxlen=KEEP)
         self.events: deque[Event] = deque(maxlen=EVENTS_KEPT)
@@ -1499,9 +1503,14 @@ class ServiceClient(Feed):
 
     def bring_forward(self, problem: Problem | None) -> None:
         """A command that sends keys brings the game to the front when it isn't (the service never does), once a second
-        at most, and never while the window is unfit in a way only the user sets right (framecheck.WAIT_KINDS)."""
+        at most, and never while the window is unfit in a way only the user sets right (framecheck.WAIT_KINDS), nor
+        while the agent's hard stop holds every input (`stopped`): a whole frame's read under way at its cut
+        (`full_frame`: the pet's panel, a hunt's start reads, a key check's) had pulled the game in front of the console
+        it was typed in, where Senses.look's no longer did, its hands off (the review of S1S-stop)."""
         from ..perception.framecheck import WAIT_KINDS
         if not self.hello.acts or problem is None or problem.kind != "window" or not self.title:
+            return
+        if self._stopped is not None and self._stopped() is not None:
             return
         now = time.monotonic()
         if now - self._fronted < 1.0 or problem.kind in WAIT_KINDS:

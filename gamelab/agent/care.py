@@ -27,8 +27,10 @@ stop come between that ask and the plan's write has the plan refused by the gate
   game in front, Windows' last input, the player's keys) is looked at every tick whatever the state and the mode
   (`drain`), so whether someone plays her (its passes' check, and the Supervisor's `by_hand` before a retreat of its
   own from the Lie Detector) goes by all of it: the person come to the game to answer a Lie Detector while it was
-  halted, their keys before a food the player played. Not looked at all along lately (an activity ran meanwhile), or
-  not told by Windows, `by_hand` can't say nobody plays her (not known: no retreat).
+  halted, their keys before a food the player played. Where it can't tell, `by_hand` can't say nobody plays her (not
+  known: no retreat of the agent's own): her input not looked at all along lately, nor told by Windows, and for HAND_S
+  after the agent's own plans (an activity: a park, a hunt, her pet's food), which hide the person's keys among
+  theirs.
 - PetFeature: the one PetCare (behavior.pet), shared by the idle tick and every hunter the agent builds (`share_pet`, as
   the simulator shares its own), so pet.json has one writer: every PET_EVERY_S her keys followed (`follow_keys`), then
   her pet tended as [pet] has it (with the game away its time not counted; back, `back`), a food the player refuses
@@ -49,7 +51,8 @@ from collections.abc import Callable
 
 from .. import settings as settings_file
 from .. import telemetry, window
-from ..behavior.guard import ALERT, BACK_S, OFF, ON, STATE_AGE_S, Guard, Pass
+from ..behavior.guard import (ALERT, BACK_S, HAND_S, KEY_SLACK_S, OFF, ON, STATE_AGE_S, Guard, Pass,
+                              player_last_key)
 from ..behavior.pet import WAIT_POLL_S, PetCare, PetWait, due_to_feed
 from ..behavior.vitals import Vitals
 from ..control import client, window_size
@@ -62,13 +65,18 @@ GUARD_TICK_S = 0.5  # s between the guard's passes in the agent (its own until t
 PET_EVERY_S = 60.0  # s between her pet's tends between hunts (`pet --every 1`'s minute)
 STATES_KEPT = 300   # states the VitalsTap holds between two drains at most (20 s at 15 a second)
 # The guard's check that someone plays her says nobody does only on her input looked at all along (`drain`: every
-# Supervisor tick, 0.25 s), each look within HANDS_FRESH_S of the one before, for HANDS_KNOWN_S at least; a longer gap
-# (an activity ran meanwhile, a park, a hunt, her pet's food: nothing looks at it then) starts the looks afresh, and
-# till then it's not known: one look after it can't tell when the game came to the front, nor see the keys the
-# player's have hidden (Windows' last input is anyone's; theirs within guard.KEY_SLACK_S of its last plan's
-# whole-second stamp aren't told from its own), so as after the game's return (guard.BACK_S)
+# Supervisor tick, 0.25 s), each look within HANDS_FRESH_S of the one before, for HANDS_KNOWN_S at least from the
+# agent's start (one look can't tell when the game came to the front: as after the game's return, guard.BACK_S); a
+# longer gap starts the looks afresh, and till then it's not known
 HANDS_FRESH_S = 1.0
 HANDS_KNOWN_S = BACK_S
+# ... for HIDDEN_S after a gap or a hunt's start: an activity of the agent's own ran (a park, a hunt, her pet's food:
+# nothing looks at her input then), whose plans hide the person's keys among theirs (Windows' last input is anyone's,
+# and theirs within guard.KEY_SLACK_S of a plan's whole-second stamp aren't told from its own), anywhere in it up to its
+# last plan, so they may have been within HAND_S of now till HAND_S past its end. The same goes from the player's last
+# plan (its log: guard.player_last_key), a food played inside a tick with no gap among them. The review of S1S-care:
+# keys of theirs all through a guard's park, none after it, and its retreat went 7.9 s after their last one
+HIDDEN_S = HAND_S + KEY_SLACK_S
 GUARD_BY = "the guard"  # whom the guard's parks are for (Supervisor.request_park's `by`, Outcome.by)
 CANCELLED = ("cancelled", "blocked: cancelled")  # how a park stopped by hand came out (its cancel: `ctl stop`, a hunt
                                                  # asked for, the hard stop, the agent's end): nothing pushed for it
@@ -271,17 +279,19 @@ class GuardFeature:
         self.clock = supervisor.ports.clock.time  # (the Guard's wall time: its episodes, its parks' cool-down)
         self.skipped: str | None = None  # why the last pass due wasn't made (no game window, the client unfit)
         self._next = float("-inf")  # when the next pass is due (the Supervisor's monotonic)
-        self._fresh()
+        self._fresh(activity=False)
 
-    def _fresh(self) -> None:
+    def _fresh(self, activity: bool = True) -> None:
         """A Guard and a Pass of its own, afresh: its episode, cool-down and alerts, her touches and lows, who played
-        her and since when, all new (her input not looked at yet for them)."""
+        her and since when, all new (her input not looked at yet for them); `activity`: as one starts (a hunt), its
+        plans to hide the person's keys (HIDDEN_S), not the agent's start."""
         self.guard = Guard(_pager(self.supervisor, "guard"), self._start_park, log=self.log, clock=self.clock,
                            note_done=self._note_done, keep=False)
         self.pass_ = Pass(self.guard, self._latest, self._low, self.title, self.vitals, mode=self._mode,
                           note=self._note, busy=self._busy, parked=self._parked, feed_vitals=False)
         self._looked_at = float("-inf")  # when her input was last looked at for them (the Supervisor's monotonic) ...
-        self._since = float("inf")       # ... and since when it's been looked at all along (`_look`)
+        self._since = float("inf")       # ... and since when it's been looked at all along (`_look`), ...
+        self._known_s = HIDDEN_S if activity else HANDS_KNOWN_S  # ... and how long it takes so to be known
 
     # --- what the Supervisor calls ----------------------------------------------------------------------------------
 
@@ -353,21 +363,31 @@ class GuardFeature:
         """Whether someone plays her now, by the guard's check (Pass.hands: input later than the player's own keys, the
         game in front, within HAND_S), on her input as it was looked at all along (`drain`), whatever the guard's mode:
         the Supervisor's `by_hand`, before a retreat of its own from the Lie Detector. None, not known (no retreat
-        then: fail closed), unless it shows someone playing now, when it hasn't been looked at all along for
-        HANDS_KNOWN_S (each look within HANDS_FRESH_S of the one before: a gap, an activity meanwhile, a park, a hunt,
-        starts them afresh, this tick's look and its own as it's asked among them), or Windows wouldn't tell her input
-        at this look (Pass.hands' None): one look can't tell when the game came to the front, nor see keys the
-        player's have hidden."""
+        then: fail closed), unless it shows someone playing now, where it can't tell: Windows wouldn't tell her input
+        at this look (Pass.hands' None); it hasn't been looked at all along (each look within HANDS_FRESH_S of the one
+        before, this tick's and its own as it's asked among them) for HANDS_KNOWN_S from the agent's start (one look
+        can't tell when the game came to the front), nor for HIDDEN_S after a gap or a hunt's start (an activity ran,
+        a park, a hunt, her pet's food: keys of the person's hidden among its plans' up to its end); or the player's
+        last plan (its log: guard.player_last_key) is within HIDDEN_S of now (a food played inside a tick, with no gap
+        in the looks). It had said nobody plays her 5 s after a park all through which someone did (the review of
+        S1S-care)."""
         now = self.supervisor.ports.clock.monotonic()
         played = self._look(now)
         if played:
             return True
-        return None if played is None or now - self._since < HANDS_KNOWN_S else False
+        if played is None or now - self._since < self._known_s:
+            return None
+        wall = self.clock()
+        last = player_last_key(wall)
+        return None if last is not None and wall - last <= HIDDEN_S else False
 
     def _look(self, now: float) -> bool | None:
         """Her input looked at now (Pass.hands; `now` the Supervisor's monotonic), the looks afresh from it after a gap
-        over HANDS_FRESH_S (`_since`): whether someone plays her (None: Windows wouldn't tell)."""
+        over HANDS_FRESH_S (`_since`; its activity's plans may hide keys: HIDDEN_S): whether someone plays her (None:
+        Windows wouldn't tell)."""
         if now - self._looked_at > HANDS_FRESH_S:
+            if self._looked_at > float("-inf"):  # (a gap, not the first look: an activity ran)
+                self._known_s = HIDDEN_S
             self._since = now
         self._looked_at = now
         return self.pass_.hands(self.clock())

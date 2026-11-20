@@ -74,13 +74,25 @@ def _own_lab(build, live: Path, own: Path):
     return built
 
 
+PAGES_S = 10.0  # s a test's end waits at most for the pages its notifiers were handed (`offline`)
+
+
+def _pages_sent(notifier, timeout: float) -> bool:
+    """Whether every page `notifier` (gamelab.agent.ports.Notifier) was handed has been sent or refused, waited for
+    `timeout` s at most; its count of failures left as it is (its flush would start it afresh)."""
+    with notifier._lock:
+        return notifier._lock.wait_for(lambda: notifier._pending == 0, timeout)
+
+
 @pytest.fixture(autouse=True)
 def offline(monkeypatch, tmp_path):
     """No test may press a key, click or move the mouse, touch the game window, capture the screen (DXGI desktop
     duplication or mss), send a plan to the player, page anyone, or write under the real gamelab/lab (learned stats,
     logs, the Lie Detector alarm). A test that needs one of these replaces it with its own fake, which takes
     precedence. A page refused (control.alarm.page) fails the test at its end whoever caught the refusal (a notifier's
-    thread says what its send raised, and goes on): the pages refused, each (title, text), are what this yields."""
+    thread says what its send raised, and goes on), the pages of every notifier made in the test (agent.ports.Notifier)
+    waited for first (PAGES_S at most: one still waiting then fails it too), so one its thread gets to after the test's
+    own end is seen all the same: the pages refused, each (title, text), are what this yields."""
     from maplehelper import win32
 
     from gamelab import capture, paths, window
@@ -142,6 +154,16 @@ def offline(monkeypatch, tmp_path):
     monkeypatch.setattr(gcstats, "report_every", lambda *a, **k: None)
     paged = []  # (the pages refused: seen at the test's end, below)
     monkeypatch.setattr(alarm, "page", refuse("gamelab.control.alarm.page", paged))
+    # ... and every notifier made in the test, its pages waited for at its end before those are looked at: a page is
+    # sent on the notifier's thread whenever it gets to it, after the test's own end too (a test that pages without
+    # flushing), and its refusal had landed in `paged` after the look, unseen
+    from gamelab.agent import ports as agent_ports
+    notifiers, made = [], agent_ports.Notifier.__init__
+
+    def notifier(self, *a, **k):
+        made(self, *a, **k)
+        notifiers.append(self)
+    monkeypatch.setattr(agent_ports.Notifier, "__init__", notifier)
     # Nor `gamelab stop`'s request, the guard's notes and what the phone's been told: a suite in the main checkout read
     # them live, a hunt's stop among them. Nor the settings (lab/settings.toml: gamelab.settings), `gamelab character
     # use`'s choice of who plays among them: the tests play the thief unless they say otherwise, and a test that writes
@@ -213,9 +235,13 @@ def offline(monkeypatch, tmp_path):
     for obj, name, value in _write_guards(paths.LAB):
         monkeypatch.setattr(obj, name, value)
     yield paged
+    waiting = [n for n in notifiers if not _pages_sent(n, PAGES_S)]
     if paged:  # (its refusal caught on the way: a notifier's thread, a handler that says what failed and goes on)
         pytest.fail(f"gamelab.control.alarm.page called in a test ({len(paged)}, the first {paged[0]!r}), its refusal "
                     "caught on the way: a test that pages fakes it", pytrace=False)
+    if waiting:
+        pytest.fail(f"{len(waiting)} notifier(s) of the test still sending its pages {PAGES_S:g} s after its end: "
+                    "a test that pages lets them go", pytrace=False)
 
 
 @pytest.fixture(autouse=True)

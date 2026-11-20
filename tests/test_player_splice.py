@@ -683,6 +683,37 @@ def test_a_plan_let_through_under_one_cycle_stops_at_the_next_ones_sighting(monk
     assert early.is_set() and up.is_set()
 
 
+def test_a_plan_let_through_whose_cycle_clears_as_it_starts_plays_on(monkeypatch, tmp_path):
+    """A plan let through with the alarm up whose cycle is answered and cleared (Watchdog._resume) between `run`'s
+    let-through check and its threads' start (here as the game's window is looked up) plays on, as one whose halt was
+    added before the clear: a clear is no other cycle's sighting (Alarm.add_halt), its halt set at the next one's. Its
+    halt had been set as it was added (the cycle it was let through under no longer the alarm's), and the plan stopped
+    before its first key, "her window closed", no test shown (the review of S1S-player)."""
+    from gamelab.control.alarm import RETREAT
+    from gamelab.control.timeline import SIM_KEYS_PET as keys
+    flag = _windowed(8.0)
+    p, sent, inbox, outbox = _player(monkeypatch, tmp_path, flag, keys=keys)
+    right = keys.right.name
+
+    def find_game(title):  # (the cycle over, answered, as the plan starts)
+        flag.clear()
+        return 1
+    monkeypatch.setattr(player_mod.window, "find_game", find_game)
+    result = p.run({"id": "flow", "kind": RETREAT, "capture": {"lead_ms": 0},
+                    "events": [[0, right, "down"], [100, right, "up"]]})
+    assert sent == [(right, True), (right, False)], result
+    assert result["problems"] == [] and "error" not in result and not flag._halts
+    # The halt itself: added for a cycle cleared since, none seen after it, it's set at the next one's sighting alone
+    halt = threading.Event()
+    flag.set()
+    cycle = flag.at
+    flag.clear()
+    flag.add_halt(halt, cycle)
+    assert not halt.is_set()
+    flag.set()
+    assert halt.is_set()
+
+
 def _down_at(sent, at: float) -> dict:
     """The keys down at `at` (time.monotonic) by `sent` ((t, name, down), in order), each with how long after `at` it
     went up (None: never)."""
@@ -695,6 +726,40 @@ def _down_at(sent, at: float) -> dict:
         if t >= at and not is_down and name in down:
             ups.setdefault(name, t - at)
     return {name: ups.get(name) for name in down}
+
+
+STALL_TRIES = 3  # a scenario's timing run at most this many times while the test's process stands still over its hold
+
+
+class _Stalls:
+    """Whether the test's own process stood still over a span (a garbage collection over the worker's heap of the tests
+    before, the PC busy elsewhere: every thread of it held up, its keys' times with them): a thread of its own notes
+    the time about every millisecond while the block runs, and `longest(t0, t1)` is the longest gap between its notes
+    over t0-t1 (time.monotonic). A key let go late while the notes go on (the releaser held up by its key thread: a
+    lock, a wait, a busy loop, which take turns with it on the interpreter's lock) is the player's, and fails."""
+
+    def __init__(self):
+        self.beats: list[float] = []
+        self._done = threading.Event()
+        self._thread = threading.Thread(target=self._beat, name="stalls", daemon=True)
+
+    def _beat(self) -> None:
+        while not self._done.is_set():
+            self.beats.append(time.monotonic())
+            time.sleep(0.001)
+
+    def __enter__(self) -> "_Stalls":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self._done.set()
+        self._thread.join(5)
+
+    def longest(self, t0: float, t1: float) -> float:
+        span = ([b for b in self.beats if b <= t0][-1:] + [b for b in self.beats if t0 < b < t1]
+                + [b for b in self.beats if b >= t1][:1])
+        return max((b - a for a, b in zip(span, span[1:])), default=t1 - t0)
 
 
 # What every plan's releaser lets go at (Player.run's `release`), whatever the key thread is doing: a plan sent with the
@@ -721,56 +786,74 @@ def test_every_plan_lets_go_of_every_key_at_once_at_any_stop_whatever_its_key_th
     woken by her window's end and the test alone: the plan sent with the alarm down held her arrow 0.37 s after a test
     seen first, and every plan 0.38-0.65 s after the stop or a cancel, a new arrow switch pressed among them (the review
     of S1S-player). Nothing goes down after, and the plan stops as its key thread then finds it, its releaser's mark
-    among the rest."""
+    among the rest. Its timing is run again (STALL_TRIES at most) only where the test's own process stood still over the
+    hold it measured (_Stalls): the review of S1S-care saw a hold of 2.33 s once in a loaded full run, the stop come
+    2.3 s after the instant taken for it and the key let go at once after it (the releaser was found never to wait on the
+    key thread: its lock held across SendInput alone)."""
     from gamelab.control.alarm import RETREAT
     from gamelab.control.timeline import SIM_KEYS_PET as keys
     retreat = sent_as == "her retreat let through"
-    flag = _windowed(8.0) if retreat else Alarm()
-    p, _, inbox, outbox = _player(monkeypatch, tmp_path, flag, keys=keys)
-    sent, front = [], {"title": "Game"}
-    monkeypatch.setattr(player_mod.win32, "send_key", lambda key, down: sent.append((time.monotonic(), key.name, down)))
-    monkeypatch.setattr(player_mod.win32, "foreground_title", lambda: front["title"])
     right, left = keys.right.name, keys.left.name
     kind = {"kind": RETREAT} if retreat else {}
     name = "flow" if retreat else "walk"
-    if how == "the splice's read":
-        real_read = player_mod._read_plan
-        monkeypatch.setattr(player_mod, "_read_plan", lambda path: time.sleep(0.5) or real_read(path))
-    else:
-        p.log = lambda line: time.sleep(0.6) if line.startswith(f"spliced {name} ->") else None
     holds = left if how.endswith("turning round") else right
-    splice = dict(kind, id=f"{name}2", capture={"lead_ms": 0}, held=[holds], events=[[300, holds, "up"]],
-                  at_ms=2500 if how == "the splice's read" else 200)  # (switch's: it takes over 0.2 s in)
-    (inbox / f"{name}.running").write_text("")
-    times = {}
-
-    def happen():
-        times["at"] = time.monotonic()
-        if stop == "a test seen first":  # (Watchdog.tick: the alarm, its window opened with none, closed on that frame)
-            flag.set()
-            flag.open("mini-game", 0.0)
-            flag.close("the mini-game is on screen: nothing goes")
-        elif stop == "a warning seen":  # (the notice: her window opened, 9 s)
-            flag.set()
-            flag.open("mini-game notice", 9.0)
-        elif stop == "lab/STOP":
-            player_mod.STOP.touch()
-        elif stop == "a cancel":
-            client.cut_running()
-        else:
-            front["title"] = "Notepad"
-    threads = [_splice_later(inbox, name, 0.1, splice), _after(0.25 if how == "the splice's read" else 0.35, happen)]
-    try:
-        result = p.run(dict(kind, id=name, capture={"lead_ms": 0}, events=[[0, right, "down"], [3000, right, "up"]]))
-    finally:
-        for thread in threads:
-            thread.join(10)
-    at = times["at"]
     alarm = stop in ("a test seen first", "a warning seen")
+    bound = RELEASE_S if alarm else POLL_S
+    real_read = player_mod._read_plan
+
+    def run(folder):
+        """The scenario, in `folder`: (the alarm, the plan's result, the keys sent, when the stop came)."""
+        flag = _windowed(8.0) if retreat else Alarm()
+        p, _, inbox, outbox = _player(monkeypatch, folder, flag, keys=keys)
+        sent, front = [], {"title": "Game"}
+        monkeypatch.setattr(player_mod.win32, "send_key",
+                            lambda key, down: sent.append((time.monotonic(), key.name, down)))
+        monkeypatch.setattr(player_mod.win32, "foreground_title", lambda: front["title"])
+        if how == "the splice's read":
+            monkeypatch.setattr(player_mod, "_read_plan", lambda path: time.sleep(0.5) or real_read(path))
+        else:
+            p.log = lambda line: time.sleep(0.6) if line.startswith(f"spliced {name} ->") else None
+        splice = dict(kind, id=f"{name}2", capture={"lead_ms": 0}, held=[holds], events=[[300, holds, "up"]],
+                      at_ms=2500 if how == "the splice's read" else 200)  # (switch's: it takes over 0.2 s in)
+        (inbox / f"{name}.running").write_text("")
+        player_mod.STOP.unlink(missing_ok=True)  # (a run before's lab/STOP)
+        times = {}
+
+        def happen():
+            times["at"] = time.monotonic()
+            if stop == "a test seen first":  # (Watchdog.tick: the alarm, its window opened with none, closed on that
+                flag.set()                   # frame)
+                flag.open("mini-game", 0.0)
+                flag.close("the mini-game is on screen: nothing goes")
+            elif stop == "a warning seen":  # (the notice: her window opened, 9 s)
+                flag.set()
+                flag.open("mini-game notice", 9.0)
+            elif stop == "lab/STOP":
+                player_mod.STOP.touch()
+            elif stop == "a cancel":
+                client.cut_running()
+            else:
+                front["title"] = "Notepad"
+        threads = [_splice_later(inbox, name, 0.1, splice),
+                   _after(0.25 if how == "the splice's read" else 0.35, happen)]
+        try:
+            result = p.run(dict(kind, id=name, capture={"lead_ms": 0},
+                                events=[[0, right, "down"], [3000, right, "up"]]))
+        finally:
+            for thread in threads:
+                thread.join(10)
+        return flag, result, sent, times["at"]
+
+    for attempt in range(STALL_TRIES):
+        with _Stalls() as stalls:
+            flag, result, sent, at = run(tmp_path / f"run{attempt}")
+        up = _down_at(sent, at).get(holds)
+        if up is None or up <= bound or stalls.longest(at, at + up) <= bound:  # (judged below: not the process's)
+            break
     assert not [s for s in sent if s[2] and s[0] >= at], (sent, at)  # (nothing down at or after it)
     held = _down_at(sent, at)
     assert set(held) == {holds} and held[holds] is not None, held  # (the arrow down then: let go ...)
-    assert 0 <= held[holds] <= (RELEASE_S if alarm else POLL_S), held  # (... at once)
+    assert 0 <= held[holds] <= bound, held  # (... at once)
     turned = [(right, True), (right, False), (left, True), (left, False)]
     assert [(n, d) for _, n, d in sent] == (turned if how.endswith("turning round") else turned[:2])
     why = {"lab/STOP": player_mod.STOPPED, "a cancel": "cancelled", "another window": player_mod.BEHIND}
@@ -977,7 +1060,8 @@ def test_a_cancel_come_as_a_splice_takes_over_is_acted_on_never_deleted_unread(m
     written yet, so the plan playing's cancel file alone is made), it stops the plan playing before anything of the
     splice is pressed, the splice answered as never reached; made as the plan left is answered SPLICED (the keys the
     splice holds down by then: they go down before the answer), it cuts the plan taking over there, its keys let go at
-    once and none of its own pressed. switch() deleted the plan left's cancel file, and the splice played whole."""
+    once, before switch's line however slow, and none of its own pressed. switch() deleted the plan left's cancel file,
+    and the splice played whole."""
     p, sent, inbox, outbox = _player(monkeypatch, tmp_path)
     old = {"id": "old", "events": [[0, "right", "down"], [900, "right", "up"]], "capture": {"lead_ms": 0}}
     new = {"id": "new", "at_ms": 0, "held": ["left"], "capture": {"lead_ms": 0},
@@ -1013,6 +1097,31 @@ def test_a_cancel_come_as_a_splice_takes_over_is_acted_on_never_deleted_unread(m
     assert sent == [("right", True), ("left", True), ("left", False), ("right", False)]
     assert result["id"] == "new" and result["sent"] == [] and result["problems"] == ["cancelled"]
     assert json.loads((outbox / "old.json").read_text())["problems"] == [client.SPLICED]
+    assert not (inbox / "old.cancel").exists()
+    # ... its cancel file made as the answer is written (client.cancel saw the .running just before), and switch's line
+    # slow (a busy disk: 0.6 s): every key is let go as switch takes the file, not after the line. The releaser looks
+    # at the cancel files of the plan playing and of the splice taken, and can't see one switch has taken: both arrows
+    # had stayed down the whole line (the review of S1S-player: let go 0.602 s after the cancel)
+    p, _, inbox, outbox = _player(monkeypatch, tmp_path / "three")
+    timed = []
+    monkeypatch.setattr(player_mod.win32, "send_key", lambda key, down: timed.append((time.monotonic(), key.name,
+                                                                                      down)))
+    p.log = lambda line: time.sleep(0.6) if line.startswith("spliced old ->") else None
+    (inbox / "old.running").write_text("")
+    (inbox / "old.splice").write_text(json.dumps(new), encoding="utf-8")  # (there as it starts)
+    cancelled = []
+
+    def answered_then_cancelled(path, result):
+        real_answer(path, result)
+        if path.name == "old.running" and client.SPLICED in result.get("problems", ()):
+            (inbox / "old.cancel").touch()
+            cancelled.append(time.monotonic())
+    monkeypatch.setattr(player_mod, "_answer", answered_then_cancelled)
+    result = p.run(old)
+    assert [(name, down) for _, name, down in timed] == [("right", True), ("left", True), ("left", False),
+                                                         ("right", False)]
+    assert all(0 <= t - cancelled[0] <= POLL_S for t, _, down in timed[2:]), (timed, cancelled)
+    assert result["id"] == "new" and result["sent"] == [] and result["problems"] == ["cancelled"]
     assert not (inbox / "old.cancel").exists()
 
 

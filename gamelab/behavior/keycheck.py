@@ -42,8 +42,10 @@ keyboard config (\\) to check the key configuration and see if attack button is 
    doubt, from behavior.pet's: her pet food taps that didn't raise its fullness, Hunter._pet_doubted): PET FOOD
    followed, or on her key as configured, "out of Pet Food?" (her pet's care paged it).
 2. **A place to do it**: no monster within PLACE_CLEAR of her in a look, she stays; else away to a safe place as on
-   the Lie Detector (behavior.retreat.away: her moves alone, 10 s at most), and a look after it: one still near puts the
-   check off (below). A retreat for a check that timed out has this run's later checks wait where she is.
+   the Lie Detector (behavior.retreat.away: her moves alone, 10 s at most; ended at her next look once the Lie
+   Detector's alarm is up, retreat.away_till_alarm, her retreat from it the hunt's next), and a look after it: one still
+   near puts the check off (below). A retreat for a check that timed out has this run's later checks wait where she
+   is.
 3. **Her stars** (the thief's: her profile's ammo, "throwing stars"; a magician's regular attack is her wand, nothing
    to run out of): a Lucky Seven cast that took MP since the doubt's first press (behavior.darts.DartWatch.mp_shown_at)
    says she has them; else, with the MP for a cast and a step, the Lucky Seven key and a monster in reach with none
@@ -836,10 +838,9 @@ class KeyCheck:
     # --- 1. a place ------------------------------------------------------------------------------------------------
 
     def _place(self, retreat: bool = True) -> str | None:
-        """No monster within PLACE_CLEAR of her in a look: she stays; else away to a safe place (behavior.retreat) and
-        a look after it (not with `retreat` False: her moves doubted, the check waits for a quiet moment where she is).
-        Why the check is put off (one still near), or None."""
-        from .retreat import KEY_CHECK, away
+        """No monster within PLACE_CLEAR of her in a look: she stays; else away to a safe place (behavior.retreat:
+        `_retreat`) and a look after it (not with `retreat` False: her moves doubted, the check waits for a quiet
+        moment where she is). Why the check is put off (one still near), or None."""
         model = getattr(self.h, "model", None)
         near = near_her(self._look(), model)
         if not near:
@@ -848,7 +849,7 @@ class KeyCheck:
         if not retreat:
             return f"{', '.join(sorted({m.kind for m in near}))} near her (her moves doubted: no retreat)"
         self.log(f"  the key check: {', '.join(m.kind for m in near)} near her: to a safe place first")
-        r = away(self.h, time.monotonic(), KEY_CHECK, self.log)
+        r = self._retreat()
         self._retreated(r)
         if near := near_her(self._look(), model):
             return (f"{', '.join(sorted({m.kind for m in near}))} near her still after the retreat "
@@ -979,8 +980,7 @@ class KeyCheck:
 
     def _quiet(self, retreat: bool = True) -> str | None:
         """A quiet moment for the window (`unquiet`, her still over two looks QUIET_LOOK_S apart) within QUIET_S, one
-        more retreat if a monster's near (`retreat`). Why the check is put off, or None."""
-        from .retreat import KEY_CHECK, away
+        more retreat if a monster's near (`retreat`: `_retreat`). Why the check is put off, or None."""
         retreated, last, why = not retreat, None, "not looked"
         end = time.monotonic() + QUIET_S
         while True:
@@ -990,13 +990,22 @@ class KeyCheck:
                 return None
             if why is not None and near_her(s, getattr(self.h, "model", None)) and not retreated:
                 self.log(f"  the key check: {why}: to a safe place first")
-                self._retreated(away(self.h, time.monotonic(), KEY_CHECK, self.log))
+                self._retreated(self._retreat())
                 retreated, last, end = True, None, time.monotonic() + QUIET_S
                 continue
             if time.monotonic() >= end:
                 return why or "not standing still"
             last = s if why is None else None
             time.sleep(QUIET_LOOK_S)
+
+    def _retreat(self):
+        """Her retreat for the check (behavior.retreat.away by KEY_CHECK, her moves alone), ended at her next look,
+        glance or plan once the Lie Detector's alarm is up (retreat.away_till_alarm): the player takes its plans all
+        through her window, and it had gone on to its own place under the alarm, her retreat from the Lie Detector
+        left only what remained of her window after it; the check's next look raises the alarm (Hunter.look), the
+        hunt's end handler's retreat from it next (decision 1)."""
+        from .retreat import KEY_CHECK, away_till_alarm
+        return away_till_alarm(self.h, KEY_CHECK, self.log)
 
     def _retreated(self, r) -> None:
         """A retreat for the check that timed out (her trip there not over in its time: an arrow or her jump on another

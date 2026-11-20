@@ -513,6 +513,28 @@ def away(h, seen: float, why: Why, log: Callable[[str], None] | None = None,
         h.retreating = was
 
 
+def away_till_alarm(h, why: Why, log: Callable[[str], None] | None = None) -> Retreat:
+    """`away` from now by `why` for a retreat a hunt makes for itself (behavior.keycheck's, before the key check: its
+    plans her moves alone, the kind the player takes all through the Lie Detector's window, alarm.RETREAT), ended at her
+    next look or glance (a Senses.checks, glance_checks and waits entry), or before her next plan, once the Lie
+    Detector's alarm is up (client.alarm_up: AlarmUp, "stopped: the Lie Detector alarm is up"), as retreat_to_safety's
+    `alarm_ends` ends a park: the navigator doesn't look at the alarm for such plans, nor do her retreat's looks, so it
+    went on for its own place under the alarm, and her retreat from the Lie Detector (the hunt's next, at its next look:
+    Hunter.look) had only what was left of her window after it (decision 1: she retreats while the countdown runs)."""
+    check = _cancel_check(None, lambda: True if client.alarm_up() else None)
+    senses = getattr(h, "senses", None)
+    hooks = tuple(hook for hook in (getattr(senses, "checks", None), getattr(senses, "glance_checks", None),
+                                    getattr(senses, "waits", None)) if hook is not None)
+    for hook in hooks:
+        hook.append(check)
+    try:
+        return away(h, time.monotonic(), why, log, before_play=check)
+    finally:
+        for hook in hooks:
+            if check in hook:
+                hook.remove(check)
+
+
 def _away(h, seen: float, why: Why, log: Callable[[str], None] | None = None,
           rng: random.Random | None = None, before_play: Callable[[], None] | None = None) -> Retreat:
     """away's retreat."""

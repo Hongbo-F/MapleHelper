@@ -28,7 +28,7 @@ from gamelab.behavior.darts import OutOfDarts, OutOfMp
 from gamelab.behavior.grind import Grind as REAL_GRIND  # (the real one, before any test fakes it: _carried's)
 from gamelab.behavior.retreat import Place, Retreat
 from gamelab.behavior.safety import SafetyStop, StopAsked
-from gamelab.control import client
+from gamelab.control import alarm, client
 
 EPOCH = 1_700_000_000.0  # the fake clock's wall time at its monotonic 0
 NOTICE = {"age": 0.2, "retreat_s": 9.0, "seen_first": "mini-game notice", "closed": False}  # a refusal's payload
@@ -65,13 +65,19 @@ class Ports:
             (round(self.clock.t, 2), title, text, kind)), flush=lambda timeout=None: True)
 
 
-def _cycle(at: float, clear: float, forms=("mini-game notice", "mini-game"), seen_first="mini-game notice"):
-    """A Lie Detector's alarm up from `at` until `clear` (the fake clock's), its record as the player writes it."""
+def _cycle(at: float, clear: float, forms=("mini-game notice", "mini-game"), seen_first="mini-game notice",
+           shown: float | None = None):
+    """A Lie Detector's alarm up from `at` until `clear` (the fake clock's), its record as the player writes it: its
+    `forms` those seen in the cycle so far, as its watchdog adds each, the first from the sighting and the rest `shown`
+    s after it (None: the warning's lead it was first seen as, control.alarm.WARNING_LEAD_S, the mini-game's board 10 s
+    after its notice; at once after a test seen first)."""
+    lead = alarm.WARNING_LEAD_S.get(seen_first, 0.0) if shown is None else shown
+
     def info(t):
         if not at <= t < clear:
             return None
         return {"reason": "lie_detector", "at": EPOCH + at, "form": forms[0], "seen_first": seen_first,
-                "retreat_s": 9.0, "forms": list(forms)}
+                "retreat_s": 9.0, "forms": list(forms if t >= at + lead else forms[:1])}
     return info
 
 
@@ -463,8 +469,8 @@ def test_the_truth_booth_and_an_alarm_left_unanswered_end_the_session_with_a_pag
     session = _session(clock)
     ports = Ports(clock, _cycle(1030.0, 1e9, forms=("mini-game notice", "mini-game", "truth booth")))
     assert Supervisor(ports).run_session(session) is Over.TRUTH_BOOTH and session.resumes == 0
-    assert ports.pages == [(1030.0, "MapleStory: Truth Booth", "Truth Booth: the hunt is over; clear the alarm and "
-                            "confirm the map", "truth_booth")]
+    assert ports.pages == [(1040.0, "MapleStory: Truth Booth", "Truth Booth: the hunt is over; clear the alarm and "
+                            "confirm the map", "truth_booth")]  # (in its forms 10 s on, with the board: `_cycle`)
     clock = Clock()
     _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0)])
     session, went[:] = _session(clock, HuntPolicy(10002073, 30.0)), []
@@ -716,6 +722,20 @@ def test_a_hard_stop_ends_the_session_with_no_park_and_cancels_her_retreat_or_pa
     with pytest.raises(StopAsked):
         Supervisor(Ports(clock)).run_once(FnActivity("tour", h, hunt))
     assert terms == [("park", False)]
+
+
+def test_a_session_over_already_builds_nothing_and_runs_no_segment(went):
+    """The review of S1S-stop (the C22 review's probe for its item 44): run_session with its session over already
+    (Over.STOPPED: ended before it ran) builds nothing (its start sends keys live: agent.build.hunter_for's size fix,
+    chat box and stat window), runs no segment and returns why it's over, said. Its stack had been built all the
+    same."""
+    clock, built = Clock(), []
+    session = _session(clock, built=built)
+    session.end(Over.STOPPED)
+    sup = Supervisor(Ports(clock))
+    assert sup.run_session(session) is Over.STOPPED
+    assert built == [] and session.hunter is None and session.segments == [] and went == []
+    assert "session over: stopped (0 segment(s), 0 resume(s))" in session.said
 
 
 def test_the_game_window_gone_for_a_minute_ends_the_session_with_no_park(monkeypatch, went):

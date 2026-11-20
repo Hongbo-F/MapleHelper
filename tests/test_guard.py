@@ -775,6 +775,45 @@ def test_a_senses_look_with_hands_off_doesnt_bring_the_game_forward():
     assert brought
 
 
+def test_a_senses_look_with_hands_off_waits_for_no_first_try_of_the_window_fix(monkeypatch):
+    """The review of S1S-stop: with hands off (her retreat, a stop asked, the hard stop) the window fix makes no try,
+    so a look with nothing to act on for a fault it mends, in a command that stops on LookLost, no longer waits past
+    LOST_S for its first try (Senses._fixing): LookLost comes at LOST_S of failing looks, nothing brought forward nor
+    handed to the fix. The fault seen with hands on first, its first try due STEADY_S on (SizeFix.pending), the look had
+    been held till STEADY_S + HOLD_S."""
+    from gamelab import window
+    from gamelab.control import window_size
+    from gamelab.localization import senses as senses_mod
+    from gamelab.localization.senses import Senses
+    from gamelab.perception.framecheck import LookLost, Problem
+    monkeypatch.setattr(senses_mod, "LOST_S", 0.3)
+    monkeypatch.setattr(window_size, "STEADY_S", 1.5)
+    monkeypatch.setattr(window_size, "HOLD_S", 1.5)
+    for name, fake in (("find_game", lambda title: 1), ("minimized", lambda hwnd: False),
+                       ("client_rect", lambda hwnd: {"left": 0, "top": 0, "width": 1920, "height": 1080}),
+                       ("full_screen", lambda hwnd, area=None: False)):
+        monkeypatch.setattr(window, name, fake)
+    size = Problem("size", "the client is 1920x1080, not 1366x768")
+    brought, tried = [], []
+    s = Senses.__new__(Senses)
+    s._feed = SimpleNamespace(look=lambda *a: None, problem=lambda: size, bring_forward=brought.append)
+    s.shows, s.keyed = lambda: -1e18, lambda: -1e18
+    s._looked, s.settled, s.shape = 0.0, 0.0, SimpleNamespace(shows_wait_s=0.0)
+    s.waits, s.log, s.failed, s._failing, s._set_right = [], lambda m: None, {"looks": 0, "lost": 0}, None, -1e18
+    s.regains, s.listeners, s.checks = False, [], []
+    fix = window_size.SizeFix("MapleStory", log=lambda m: None, spot=lambda: None)
+    assert fix(size) is False and fix.pending()  # (the fault seen with hands on: its first try STEADY_S on)
+    s.window_fix = lambda problem: tried.append(problem) or fix(problem)
+    s.window_fix.pending = fix.pending
+    s.hands_off = lambda: True  # (her retreat sets off)
+    started = time.monotonic()
+    with pytest.raises(LookLost):
+        s.look()
+    took = time.monotonic() - started
+    assert took < 1.0 and fix.pending(), took  # (its try still due: not waited for)
+    assert brought == [] and tried == [] and fix.tries == 0
+
+
 def test_nav_park_with_the_game_not_in_front_sends_nothing_and_leaves_the_note(monkeypatch, capsys):
     from gamelab import __main__ as cli
     monkeypatch.setattr(cli, "_game_title", lambda: "game")

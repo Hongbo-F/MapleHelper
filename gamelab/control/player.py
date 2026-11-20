@@ -418,14 +418,19 @@ class Alarm(threading.Event):
         """`halt`, a plan's let through with the alarm up (Player.run's: its key thread and its releaser wait on it),
         set once nothing more of it goes: her window closed (`close`), or another cycle seen after the one it was let
         through under (`at`, that one's; None for one let through by the alarm file, this player having seen none: the
-        closing alone, as before); at once if that has come already. Until the plan's end (`drop_halt`). Its halt had
-        been `closed` itself: a warning's sighting after an answered cycle cleared (Watchdog._resume) sets none, and a
-        retreat of the cycle before went on pressing for its window (the review of C18: 12 keys 1.1 s past it), where
-        the simulator's cuts at that sighting (sim.fakes.FakePlayer._cutoff). `at` SIGHTING: the releaser's wake of a
-        plan sent with the alarm down (its key thread waits on the alarm itself), set at the next sighting (`set`), at
-        once if the alarm is up already: every input stops then, whatever its key thread is doing."""
+        closing alone, as before); at once if that has come already. Its cycle cleared since (Watchdog._resume) with
+        none seen after it is no other cycle: its halt is set at the next one's sighting (`set`), as one added before
+        the clear is (the review of S1S-player: one added in the gap between `run`'s let-through check and its threads'
+        start had stopped the plan before its first key, "her window closed", no test shown). Until the plan's end
+        (`drop_halt`). Its halt had been `closed` itself: a warning's sighting after an answered cycle cleared
+        (Watchdog._resume) sets none, and a retreat of the cycle before went on pressing for its window (the review of
+        C18: 12 keys 1.1 s past it), where the simulator's cuts at that sighting (sim.fakes.FakePlayer._cutoff). `at`
+        SIGHTING: the releaser's wake of a plan sent with the alarm down (its key thread waits on the alarm itself), set
+        at the next sighting (`set`), at once if the alarm is up already: every input stops then, whatever its key
+        thread is doing."""
         with self._lock:
-            now = self.is_set() if at is SIGHTING else self.closed.is_set() or (at is not None and self.at != at)
+            now = (self.is_set() if at is SIGHTING else
+                   self.closed.is_set() or (at is not None and self.at is not None and self.at != at))
             if now:
                 halt.set()
             else:
@@ -1425,10 +1430,12 @@ class Player:
             had pressed none (the review of S1S-player). A cancel is acted on, never deleted unread: one come as the
             splice was claimed and read, or in the last spin before its time, has stopped the plan playing already, the
             splice answered as one never reached (`wait` looks again right before it says "splice"); one of the plan
-            left come while that's answered cuts the new plan here (False), its keys let go then, as one of the new
-            plan's or the stop (lab/STOP) come by then does at its first step (`cut`). A cancel made as a splice already
-            due was claimed (client.cut_running: the splice's own .running not written yet) had been deleted here, and
-            the splice played whole (the safety re-review of C17, 2026-11-17)."""
+            left come while that's answered cuts the new plan here (False), every key let go as its file is taken,
+            before the line (the releaser looks at the cancel files of the plan playing and of the splice taken: that
+            one gone, it can't see it, and a key had stayed down the whole line, the review of S1S-player), as one of
+            the new plan's or the stop (lab/STOP) come by then does at its first step (`cut`). A cancel made as a splice
+            already due was claimed (client.cut_running: the splice's own .running not written yet) had been deleted
+            here, and the splice played whole (the safety re-review of C17, 2026-11-17)."""
             new, at = cur["pending"]
             now = time.perf_counter()
             want = {k for k in new.get("held", []) if k in self.allowed}
@@ -1461,6 +1468,8 @@ class Player:
                 carried = False
             except OSError:  # (there, Windows not letting it go as it's made: a cancel all the same)
                 carried = True
+            if carried:  # (every key let go now, as the releaser would: its file gone, the releaser can't see it)
+                let_go(released="cancelled")
             self.log(f"spliced {old} -> {new['id']} at {new.get('at_ms', 0)} ms ({late:.1f} ms late)")
             cur.update(plan=new, t0=at, sent=[], problems=[], pending=None, taken=new.get("taken"), first_key=None)
             if carried:
