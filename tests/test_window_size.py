@@ -1125,6 +1125,43 @@ def test_no_look_or_glance_after_the_fix_is_of_a_frame_shown_before_the_window_s
     assert asked["look"][0][1] == senses.settled
 
 
+def test_a_hunter_built_afresh_at_a_resume_tells_the_window_fix_of_its_first_look_that_passes(monkeypatch):
+    """The review of U2: the window fix (SizeFix) carried onto the hunter built afresh at a resume (agent.build.
+    hunter_again) kept what it knew of a fault from before the Lie Detector: the Senses tells it only of a look that
+    passes after its own failing looks (Senses._passed), and the new one has none. The client set right by the resume,
+    the same fault come back later was tried at its first look, no STEADY_S (an Alt+Enter over a person's drag or a
+    passing glitch). Now the new Senses' first look that passes tells it (agent.build.FixPassed): the fault come back
+    waits STEADY_S, as on the Senses before. Here wrong 3 s (under STEADY_S) before it, right at the resume, wrong again
+    at the same rect 300 s on."""
+    from gamelab.agent import build
+    from gamelab.agent.session import HuntPolicy
+    from maplehelper.config import GameKeys
+    game = Resized(monkeypatch)
+    clock, eyes, fix = game.clock, game.eyes, game.fix
+    game.senses.regains = True  # (the hunt loop's: LookLost at LOST_S, no wait for a try)
+    with pytest.raises(LookLost):
+        game.senses.look(mobs=False)
+    assert game.tried == [] and clock.now - 1000.0 < window_size.STEADY_S  # (its fault held, untried)
+    eyes.client = (1366, 768)  # (set right as the person answered the Lie Detector)
+    before = SimpleNamespace(senses=game.senses, actions=SimpleNamespace(keys=GameKeys.__new__(GameKeys)),
+                             model=game.senses.model, stats=None, config_keys=None, keys_read_at=None,
+                             attacks=SimpleNamespace(watch=SimpleNamespace(off=None)),
+                             looter=SimpleNamespace(push=None))
+    h = build.hunter_again(before, build.BuildArgs.hunt(HuntPolicy(game.senses.model.id)),
+                           SimpleNamespace(log=game.said.append), low_hp=None, potion_hp=0.45, attack="choice")
+    assert h.senses is not game.senses and h.senses.window_fix is fix
+    h.senses.regains = True
+    h.senses.look(mobs=False)  # (her first look past the resume: it passes)
+    clock.now += 300.0
+    back = clock.now
+    eyes.client = (1350, 700)  # (the same fault at the same rect, minutes on)
+    with pytest.raises(LookLost) as e:
+        h.senses.look(mobs=False)
+    assert game.tried == []  # (not at its first look, nor before LOST_S)
+    assert h.senses.regain(e.value, until=clock.now + 60) is not None  # (tried once it stood, the client set right)
+    assert len(game.tried) == 1 and game.tried[0] - back >= window_size.STEADY_S
+
+
 # --- the commands ----------------------------------------------------------------------------------------------------
 
 class Viewer:
@@ -1311,6 +1348,38 @@ def test_a_starts_wait_its_restore_and_its_fix_end_at_its_sessions_held_stop(mon
     monkeypatch.setattr(window, "minimized", lambda hwnd: not fronted)
     cli._game_geometry("MapleStory", restore=True, stopped=stop.stopping)
     assert fronted == ["MapleStory"]
+
+
+@pytest.mark.parametrize("step", ["_fit_start", "her eyes"])
+def test_a_held_stop_come_as_a_starts_restore_finds_the_window_brings_no_minimized_game_forward(monkeypatch, lab,
+                                                                                               step):
+    """The review of S1T-agent: a hunt's start hands its session's stop to _game_geometry from both places it calls it,
+    _fit_start's wait (`stopped`, as its `**held`) and her eyes (_eyes, through _MainParts.eyes), whose `restore` brings
+    a minimized game back. Each asks the stop just before, so one come inside the call, here as the window is found
+    (`tour --loop` ended meanwhile), is the hand-off's alone to catch: the start ends there (StopAsked), the minimized
+    game never brought forward (without it, brought forward, then RuntimeError: it didn't come back)."""
+    from gamelab.agent.session import Stop
+    from gamelab.behavior.safety import StopAsked
+    clock = Clock()
+    Game(clock, full=True).install(monkeypatch)
+    monkeypatch.setattr(cli, "time", clock)
+    monkeypatch.setattr(cli, "_calibrated", lambda size: size in ((1366, 768), (1920, 1080)))
+    stop, fronted = Stop(clock), []
+
+    def find_game(title):  # (the held stop come as _game_geometry looks for the window)
+        if not stop.asked():
+            stop.ask("`tour --loop`'s end", park=False)
+        return 1
+    monkeypatch.setattr(window, "find_game", find_game)
+    monkeypatch.setattr(window, "minimized", lambda hwnd: True)
+    monkeypatch.setattr(window, "bring_to_front", lambda title, wait=0.0: fronted.append(title) or True)
+    with pytest.raises(StopAsked):
+        if step == "_fit_start":
+            cli._fit_start("MapleStory", SizeFix("MapleStory", log=cli._log, spot=NO_LD, stopped=stop.stopping),
+                           stopped=stop.stopping)
+        else:
+            cli._MainParts().eyes(SimpleNamespace(id=1), "MapleStory", None, True, stopped=stop.stopping)
+    assert fronted == [] and stop.stopping() is not None
 
 
 @pytest.mark.parametrize("argv", [["hunt", "kill"], ["hunt", "clear"], ["nav", "23"], ["tour"]])

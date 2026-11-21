@@ -781,7 +781,8 @@ def _agent(world: World, *, build: bool = True, features=(), by_hand=lambda: Fal
             built.append(("session", policy.map_id))
             h = _hunter(world, said)
             return h, SimpleNamespace(), SimpleNamespace(h=h)
-        session = HuntSession(policy, stack, clock=world, log=said.append, freeze=False)
+        session = HuntSession(policy, stack, clock=world, log=said.append, freeze=False,
+                              again=lambda policy, before: stack(policy))  # (a fake's builds send nothing)
         sessions.append(session)
         return session
     sup = Supervisor(world.ports(), log=said.append, build=idle if build else None, session_for=session_for,
@@ -2831,6 +2832,76 @@ def test_a_game_minimized_as_her_idle_hunter_is_built_is_a_wait_on_it_not_a_fail
     assert f"agent: her idle hunter not built on map {MAP}: the game is minimized; built once it's back" in sup.said
 
 
+OTHER_MAP = 10002074  # (a map `ctl resume --map M` names: her idle hunter built for it)
+
+
+def _fails_first(sup: Supervisor, world: World) -> list:
+    """`sup`'s idle build failing its first time (the perception service not up yet), building her after it: each
+    build kept, (map, when)."""
+    real, builds = sup.build, []
+
+    def build(map_id):
+        builds.append((map_id, round(world.t, 2)))
+        if len(builds) == 1:
+            raise RuntimeError("the perception service isn't up yet")
+        return real(map_id)
+    sup.build = build
+    return builds
+
+
+@pytest.mark.parametrize("cmd", [Park, Stop], ids=["ctl park", "ctl stop"])
+@pytest.mark.parametrize("since", [True, False], ids=["built since", "never built"])
+def test_a_stop_or_park_posted_with_a_resume_is_taken_once_her_idle_hunter_is_built_and_parks_her(monkeypatch, states,
+                                                                                                   cmd, since):
+    """The review of S1U-agent: her failed idle build isn't tried again while a `ctl stop` or `ctl park` waits, but
+    only while the agent waits on that very failure (WAITING on it: the window fix's last settle, the review of U3). A
+    failure she had been built since (its words never cleared), or one standing as an error of the loop's own halted
+    the agent, had kept a `ctl resume --map M` posted with a `ctl park` or `ctl stop` WAITING on the old failure's
+    words, no build on M tried ("resumed: waiting: her idle hunter not built on map 10002073 (...)"), and the command
+    taken in WAITING ("a park wanted, the guard's once it's back": none at all with the guard off). A resume builds her
+    at once, as before: "resumed: idle", and the command, taken IDLE, parks her. Her first build fails (1000); the
+    second builds her (1030: `built since`) or the agent halts first; an error of the loop's own at 1040 (or 1010); the
+    resume and the command posted together 30 s on."""
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    builds = _fails_first(sup, world)
+    read, failed, broke = sup.ports.alarm.info, [], 1040.0 if since else 1010.0
+
+    def info():  # (an error of the loop's own, once: HALTED(ERROR))
+        if world.t >= broke and not failed:
+            failed.append(world.t)
+            raise RuntimeError("the alarm file couldn't be read")
+        return read()
+    sup.ports.alarm.info = info
+    at = broke + 30.0
+    t = _run(sup, world, at + 10.0, [(at, Resume(OTHER_MAP)), (at, cmd())])
+    assert builds == [(MAP, 1000.0), *([(MAP, 1030.0)] if since else []), (OTHER_MAP, at)], builds
+    assert t[0].reply == Reply(True, "resumed: idle"), t[0].reply
+    assert t[1].reply == Reply(True, "parked on platform 27 (a safe platform), 4.0 s on"), t[1].reply
+    assert [w[1:] for w in went] == [("PARK", "park", "there")] and sup.wanted_park is None
+    assert _seq(states) == ["waiting", *(["idle"] if since else []), "halted (error)", "idle", "parking", "idle"]
+
+
+def test_her_idle_hunter_is_tried_again_at_once_only_for_a_failure_that_stands(monkeypatch, states):
+    """Supervisor.build_soon (a care feature's, once what failed her idle build is put right) does nothing and says
+    nothing while she's built or none failed since one last built her: a failure she has been built since stands no
+    more (the review of S1U-agent: its words were kept, and read as standing). Her first build fails (1000), the second
+    builds her (1030); a hard stop (1040); the game minimized (1050); `ctl resume --map M` (1060: her idle hunter
+    dropped, the agent WAITING on the game); build_soon (1061): nothing; the game restored (1070): built on M."""
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _agent(world)
+    builds = _fails_first(sup, world)
+    world.at(1050.0, lambda: setattr(world, "minimized", True))
+    world.at(1061.0, lambda: sup.build_soon("the game's client set right with Alt+Enter"))
+    world.at(1070.0, lambda: setattr(world, "minimized", False))
+    _run(sup, world, 1080.0, [(1040.0, HardStop("lab/STOP")), (1060.0, Resume(OTHER_MAP))])
+    assert builds == [(MAP, 1000.0), (MAP, 1030.0), (OTHER_MAP, 1070.0)], builds
+    assert not [line for line in sup.said if "tried again at once" in line], sup.said
+    assert _seq(states) == ["waiting", "idle", "halted (stopped)", "waiting", "idle"]
+
+
 def test_a_held_stop_ends_its_running_hunt_with_no_park_and_its_park_at_its_end_where_she_is(monkeypatch):
     """S1T-agent: the held stop (Stop's `held`: `tour --loop`'s end, naming the hunt it asked) ends that hunt as `ctl
     stop` does but with nothing of the agent's own sent for it, whoever ended the command maybe at the game: running,
@@ -2850,6 +2921,10 @@ def test_a_held_stop_ends_its_running_hunt_with_no_park_and_its_park_at_its_end_
     assert went == [] and world.cuts == [1010.0] and sup.sessions[0].over is Over.STOPPED
     assert sup.wanted_park is not None and sup.wanted_park.by == str(StopAsked(held=True))
     assert t[2].reply == Reply(False, "not parked: no retreat; a park wanted, the guard's")
+    # (its hunter her idle hunter now, with nothing of the hunt's stop: its `stopping` too, which would end a retreat of
+    # hers and refuse her eyes' whole frames for as long as she's idle; the review of S1T-ld)
+    assert sup.hunter is sup.sessions[0].hunter and sup.sessions[0].stop.stopping() is not None
+    assert sup.hunter.stopping() is None and not sup.hunter.stop_asked() and not sup.hunter.stoppable
 
     _grinds(monkeypatch, world := World())
     went = _moves(monkeypatch, world, took={"park": 5.0})
@@ -3448,6 +3523,7 @@ def _looks(world: World, sup: Supervisor, built=None) -> list:
                 built(n[0])
             return out
         session.build = stack
+        session.again = lambda policy, before: stack(policy)  # (a resume's: the fake's build, which sends nothing)
         return session
     sup.session_for = session_for
     return fronted
@@ -3538,8 +3614,8 @@ def test_the_game_sent_behind_three_times_in_a_minute_ends_the_hunt_and_nothing_
 def test_a_takeover_with_the_alarm_up_leaves_no_park_wanted_at_its_clear(monkeypatch, states):
     """Taken over with the Lie Detector's alarm up as the session ends: no retreat of the agent's own from it (the
     person is at the PC), nothing cut (the alarm up), HALTED on it, and no park wanted once it clears (owner question
-    74's park after the Lie Detector isn't the guard's to make after a takeover: she's the person's); then IDLE,
-    held."""
+    74's park after the Lie Detector isn't the guard's to make after a takeover: she's the person's), said for that
+    reason, not an unanswered test's (the review of U4); then IDLE, held."""
     _held_player(monkeypatch)
     _grinds(monkeypatch, world := World())
     went = _moves(monkeypatch, world)
@@ -3554,7 +3630,8 @@ def test_a_takeover_with_the_alarm_up_leaves_no_park_wanted_at_its_clear(monkeyp
     _run(sup, world, 1060.0, [(1001.0, Hunt(HuntPolicy(0, 10.0)))])
     assert sup.sessions[0].over is Over.TAKEN_OVER and went == [] and world.cuts == []  # (no cut with the alarm up)
     assert seen["at_1044"] == (State.HALTED, Halt.LIE_DETECTOR, None)
-    assert sup.wanted_park is None and "agent: no park wanted after it (she may not be where she was)" in sup.said
+    assert sup.wanted_park is None and "agent: no park wanted after it (she may not be where she was)" not in sup.said
+    assert "agent: no park wanted after it (the hunt was taken over: she's the person's)" in sup.said
     assert _seq(states)[-2:] == ["halted (lie detector)", "idle"] and sup.front_held() is not None
 
 

@@ -11,26 +11,28 @@ again, and a hard stop, which has none), the wait while the Lie Detector's alarm
 Built afresh at a resume (the owner's answer 5 of 2026-11-19: "after lie detector, the perception should re-run from
 scratch"): the segment after an answered Lie Detector hunts with a hunter, navigator and tour of its own, built on the
 perception client and eyes of the stack before (`rebuild`: `again`, gamelab.agent.build.hunt_stack's `on` live, the
-simulator's on its one feed and eyes; with none, `build` again), and no patrol (its Grind makes its own). Nothing she
-perceived before reaches it: her memory of the monsters, her drops and kills (memory, drops, ledger), the meter, the
-spawn clock, her senses, the navigator's chains and the patrol's belief are new; what the client holds that nothing
-drained is dropped first (Feed.drain_events: the wait's events); and the new drop store takes no strip of drops
-perception searched before it (DropStore.strips_since). What goes on is what isn't perception: the session's own (its
-policy, budget, stop, cancel, GameWatch, rng, segments and records), her keys, her window fix and her stats' run as the
-hunter before had them (agent.build.hunter_again), and what her files hold (her touches, stats, damage book, grounds,
-pet). Each segment has a Grind of its own, whose making re-points the hooks it sets on its hunter and navigator, and
-whose run puts back what it set for its run (Hunt.run's `finally`). The simulator's loop_tree_lie_detector_age_out
-shows it rather than assumes it.
+simulator's on its one feed and eyes; with none, no resume: never the start's whole build, which sends), and no patrol
+(its Grind makes its own). Nothing she perceived before reaches it: her memory of the monsters, her drops and kills
+(memory, drops, ledger), the meter, the spawn clock, her senses, the navigator's chains and the patrol's belief are new;
+what the client holds that nothing drained is dropped first (Feed.drain_events: the wait's events); and the new drop
+store takes no strip of drops perception searched before it (DropStore.strips_since). What goes on is what isn't
+perception: the session's own (its policy, budget, stop, cancel, GameWatch, rng, segments and records), her keys, her
+window fix and her stats' run as the hunter before had them (agent.build.hunter_again), and what her files hold (her
+touches, stats, damage book, grounds, pet). Each segment has a Grind of its own, whose making re-points the hooks it
+sets on its hunter and navigator, and whose run puts back what it set for its run (Hunt.run's `finally`). The
+simulator's loop_tree_lie_detector_age_out shows it rather than assumes it.
 
 Its stop is in memory (Stop: in place of lab/stop_hunt.json and the grind loops' STOP file): the hunter reads it as its
 `stop_asked`, StopAsked at its next look; asked `now` (a hard stop), it ends the session with no park and no resume, and
 the session's `cancel` ends a retreat or park of its driver's at her next look (so does a held stop's, which asks no
-park), its `stopping` one the hunt makes for itself (a key check's: Hunter.stopping). With the game minimized or behind
-she stands still (Senses.regain; her first look too: behavior.hunt.Hunt.run) until her looks bring it back, once nobody
-has used the keyboard or mouse for FRONT_QUIET_S (the agent's gate: Supervisor.front_refused), and the game sent behind
-its policy's focus_losses times within focus_loss_window_s ends the session (FrontWatch, FrontTaken: taken over, the
-owner's answer 2 of 2026-11-19); with no game window at all for GAME_GONE_S the session is over (GameWatch, GameGone:
-no park, after a relaunch she's at login or in town, and a hunt standing still would go on there).
+park), its `stopping` one the hunt makes for itself (a key check's: Hunter.stopping) and refuses every whole frame her
+eyes would read for the session from then on (Frames), and every bring-forward of the agent's process while the session
+runs (Supervisor.front_refused: a read under way as it came too). With the game minimized or behind she stands still
+(Senses.regain; her first look too: behavior.hunt.Hunt.run) until her looks bring it back, once nobody has used the
+keyboard or mouse for FRONT_QUIET_S (the agent's gate: Supervisor.front_refused), and the game sent behind its policy's
+focus_losses times within focus_loss_window_s ends the session (FrontWatch, FrontTaken: taken over, the owner's answer 2
+of 2026-11-19); with no game window at all for GAME_GONE_S the session is over (GameWatch, GameGone: no park, after a
+relaunch she's at login or in town, and a hunt standing still would go on there).
 """
 
 import enum
@@ -192,6 +194,7 @@ class FrontWatch:
         self.lost: deque[float] = deque()  # when each loss came, within `window_s` of the newest
         self.taken: str | None = None
         self.held: str | None = None
+        self._told = 0  # changes told so far (`told`): one told while `arm` asks where the foreground is wins over it
         self._lock = threading.Lock()
 
     def start(self, losses: int, window_s: float) -> None:
@@ -202,11 +205,16 @@ class FrontWatch:
             self.taken = None
 
     def arm(self, on: bool) -> None:
-        """A segment's run starts (`on`: where the foreground is now asked, `in_front`) or ends."""
+        """A segment's run starts (`on`: where the foreground is now asked, `in_front`) or ends. A change told while it
+        asks (`told`, the desktop's thread) is newer than its answer and kept: the answer had overwritten it, the game
+        come to the front as a segment was armed taken for behind, and the person's next click away not counted as a
+        loss (the review of U4)."""
+        with self._lock:
+            told = self._told
         front = self._asked() if on else None
         with self._lock:
             self.armed = on
-            if on:
+            if on and self._told == told:
                 self.front = front
 
     def _asked(self) -> bool | None:
@@ -221,7 +229,7 @@ class FrontWatch:
         (None)."""
         said = taken = None
         with self._lock:
-            self.heard = True
+            self.heard, self._told = True, self._told + 1
             was, self.front = self.front, front
             if not (self.armed and was is True and front is False) or self.taken is not None:
                 return
@@ -403,8 +411,10 @@ class Stop:
         asked (`now`), or a stop that asks no park (`parks` False: the held stop, `tour --loop`'s end); never a plain
         `ctl stop`, whose park at the hunt's end is the agent's own, asked. Its stack's build asks it as it goes
         (agent.build.hunter_for's `stopped`: its start's next step, plan or look isn't taken once it says why), the
-        Supervisor builds none and starts no segment once it does (Supervisor.run_session), and a retreat the hunt
-        makes for itself ends at her next look, glance or plan (its hunter's `stopping`: retreat.away_till_alarm)."""
+        Supervisor builds none and starts no segment once it does (Supervisor.run_session), a retreat the hunt makes
+        for itself ends at her next look, glance or plan (its hunter's `stopping`: retreat.away_till_alarm), no whole
+        frame of her eyes' is read for the hunt after it (Frames), and nothing of the agent's process brings the game
+        forward while the session runs (the agent's gate, Supervisor.front_refused: a read under way as it came too)."""
         if self.now:
             return f"stopped now ({self.by})"
         if self.asked() and not self.parks:
@@ -415,6 +425,27 @@ class Stop:
         self._event.clear()
         self.at = self.by = None
         self.now, self.parks = False, True
+
+
+class Frames:
+    """(a hunt session's hunter's eyes, from its start: HuntSession._take) Her eyes' whole frames (perception.eyes.Eyes
+    .full_frames: the perception client's full_frame, which brings the game forward for one it can't take) refused once
+    the session's stop has nothing more of the agent's own sent for it (`stopping`, Stop.stopping: a held or a hard
+    stop), StopAsked before the read, as her start's are (agent.build.stoppable_start), for the session's whole life:
+    a key check's window read, her stat window's put off to the hunt loop, her pet's panels, the pickup log, the message
+    bar (Eyes._capture, messages, chat_line). Her looks keep their hands off after a held stop, but these reads went on
+    between them and brought the game in front of the console `tour --loop` had ended in (the review of S1T-agent).
+    A read under way as the stop comes isn't cut here: its bring-forward for a frame it can't take is the agent's
+    gate's to refuse (Supervisor.front_refused asks Stop.stopping too, at the switch and at every look of its wait).
+    `own`: the eyes' own, which her idle hunter gets back (Supervisor._adopt)."""
+
+    def __init__(self, own: Callable, stopping: Callable[[], str | None]):
+        self.own, self.stopping = own, stopping
+
+    def __call__(self, *args, **kw):
+        if self.stopping() is not None:
+            raise StopAsked()
+        return self.own(*args, **kw)
 
 
 @dataclass
@@ -448,12 +479,13 @@ class SessionReport:
 class HuntSession:
     """One hunt by policy `policy` (see the top). `build(policy) -> (hunter, nav, tour)` builds its stack at its start;
     `again(policy, hunter) -> (hunter, nav, tour)` builds it afresh at a resume on that hunter's perception client and
-    eyes (`rebuild`; None: `build` again: the tests' fakes; the agent and the simulator give one); `clock` (monotonic,
-    time, sleep: the ports') its budget goes by; `log` says its lines; `rng` (None: the navigator's own) is what her
-    retreats' and park's trips go by; `telemetry(name, map_id)` starts each segment's own telemetry (`tour`, as `tour
-    --loop` recorded; None: none, the simulator's); `freeze`: its start and each resume's build are followed by a gc
-    freeze (gcstats.freeze, by the Supervisor's run_session: the agent's process), not in the simulator, whose process
-    isn't the session's alone and whose trace would carry a count that depends on what ran before it."""
+    eyes (`rebuild`: the agent and the simulator give one; None: no resume, fail closed, never `build` again, whose new
+    client, size fit, restore and start reads would go out seconds after the person answered the test); `clock`
+    (monotonic, time, sleep: the ports') its budget goes by; `log` says its lines; `rng` (None: the navigator's own) is
+    what her retreats' and park's trips go by; `telemetry(name, map_id)` starts each segment's own telemetry (`tour`, as
+    `tour --loop` recorded; None: none, the simulator's); `freeze`: its start and each resume's build are followed by a
+    gc freeze (gcstats.freeze, by the Supervisor's run_session: the agent's process), not in the simulator, whose
+    process isn't the session's alone and whose trace would carry a count that depends on what ran before it."""
 
     def __init__(self, policy: HuntPolicy, build: Callable, *, clock=time, log: Callable[[str], None] = print,
                  rng: random.Random | None = None, telemetry: Callable[[str, int], None] | None = None,
@@ -481,7 +513,8 @@ class HuntSession:
     def start(self) -> None:
         """Its stack built (`build`), once a session, its budget counted from now, its hunter's stop this session's
         (the hunter reads `stop.asked` at its looks, and `stop.stopping` in a retreat it makes for itself:
-        Hunter.stopping), and its hunter's looks watched for the game gone (`game`: GameWatch): `_take`."""
+        Hunter.stopping, and before each whole frame her eyes read: Frames), and its hunter's looks watched for the
+        game gone (`game`: GameWatch): `_take`."""
         if self.started is not None:
             raise RuntimeError("a hunt session starts once")
         self.started = self.clock.monotonic()
@@ -491,9 +524,14 @@ class HuntSession:
 
     def _take(self, stack) -> None:
         """`stack` (hunter, nav, tour) its own: its hunter's stop this session's (`stop_asked`, and `stopping` for a
-        retreat the hunt makes for itself), its looks watched for the game gone (GameWatch)."""
+        retreat the hunt makes for itself), its eyes' whole frames refused once that says why (Frames: eyes a resume's
+        stack shares with the one before wrapped once), its looks watched for the game gone (GameWatch)."""
         self.hunter, self.nav, self.tour = stack
         self.hunter.stop_asked, self.hunter.stopping = self.stop.asked, self.stop.stopping
+        eyes = getattr(self.hunter.senses, "eyes", None)
+        frames = getattr(eyes, "full_frames", None)
+        if frames is not None:  # (a command's eyes, the perception service's frames; the simulator's read their own)
+            eyes.full_frames = Frames(frames.own if isinstance(frames, Frames) else frames, self.stop.stopping)
         self.game.watch(self.hunter.senses)
 
     def rebuild(self) -> tuple:
@@ -501,13 +539,18 @@ class HuntSession:
         closed first (behavior.damage.Book.close: its last reads saved before the new one reads the file, and nothing
         of it saved over that at the process's end), its segments' ends let go of their frames (`_frameless`: they
         hold the stack before, which would live as long as the session), the events its perception client holds that
-        nothing drained dropped (Feed.drain_events: the wait's); then `again(policy, hunter)` (None: `build(policy)`),
-        taken as at its start (`_take`), its drop store taking no strip searched before now (DropStore.strips_since,
-        the session's clock), and no patrol (the next Grind makes its own). The stack it replaced, (hunter, nav,
-        tour); nothing of it is closed here. A build that raises leaves the one before the session's. Not before its
-        start (RuntimeError)."""
+        nothing drained dropped (Feed.drain_events: the wait's); then `again(policy, hunter)`, taken as at its start
+        (`_take`), its drop store taking no strip searched before now (DropStore.strips_since, the session's clock), and
+        no patrol (the next Grind makes its own). The stack it replaced, (hunter, nav, tour); nothing else of it is
+        closed here (its perception client is the new stack's too). A build that raises leaves the one before the
+        session's. Not before its start, nor with no `again` (RuntimeError, nothing of the stack before touched): the
+        start's whole build in its place (`build`, the agent's hunt_stack with no `on`) would make a new perception
+        client, set the client's size with Alt+Enter, bring a minimized game forward and send her start's reads seconds
+        after the person answered the test (the review of U2)."""
         if self.started is None:
             raise RuntimeError("a hunt session's stack is built afresh only once it has started")
+        if self.again is None:
+            raise RuntimeError("no build afresh on its perception client and eyes (`again`): the hunt doesn't resume")
         before = self.hunter, self.nav, self.tour
         book = getattr(getattr(self.hunter, "attacks", None), "book", None)
         if book is not None:
@@ -518,7 +561,7 @@ class HuntSession:
         if (drain := getattr(feed, "drain_events", None)) is not None:
             drain()  # (the wait's events, of frames before the rebuild: none reaches the new stack)
         since = self.clock.monotonic()
-        self._take(self.again(self.policy, self.hunter) if self.again is not None else self.build(self.policy))
+        self._take(self.again(self.policy, self.hunter))
         drops = getattr(self.hunter, "drops", None)
         if hasattr(drops, "strips_since"):
             drops.strips_since = since

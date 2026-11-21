@@ -14,18 +14,19 @@ sends every plan, behind an interface that keeps the process's code (agent.main,
   which its clients' pipe must be: ServiceClient's server_pid).
 - `SupervisorController` and `build_controller`: the live one, a Supervisor (agent.supervisor) on LivePorts for the game
   window's title, agent=True, with her idle hunter's `build` (agent.build.hunter_for, sending keys but not hunting, a
-  minimized game neither brought back nor waited for: `unminimized` and its eyes' own look, the parts' `waits` False,
-  a wait on the game, Supervisor.GameAway), its sessions' (agent.session.HuntSession on agent.build.hunt_stack, its
-  start asking the session's stop as it goes: agent.session.Stop.stopping, a held or a hard stop sending nothing
-  more), each activity's own telemetry file, the crash marker as the process read it before writing its own
-  (`previous`), and the care features (agent.care.install: one Vitals, the guard, her pet, and the window fix while
-  her idle hunter can't be built at the client's size, whose `viewer` is a perception client of its own, FIT_NAME,
-  that doesn't act: it sends no keys and never brings the game forward). Every hunter it builds, and that viewer,
-  reaches the agent's perceive alone: its client starts no perceive (`ensure` None: one started by WMI would be
-  outside the agent's Jobs) and checks the pipe's server is the Keeper's perceive before it unpickles a thing
-  (`server_pid`). The parts are gamelab.__main__'s (_MainParts, handed in from the top: this layer never imports
-  gamelab.__main__), their window fixer the agent's (control.window_size.FIXER: the hour's Alt+Enter tries counted in
-  memory).
+  minimized game neither brought back nor waited for: `unminimized` and its eyes' own look, the parts' `waits` False, a
+  wait on the game, Supervisor.GameAway), its sessions' (agent.session.HuntSession on agent.build.hunt_stack, its start
+  asking the session's stop as it goes: agent.session.Stop.stopping, a held or a hard stop sending nothing more; at a
+  resume after a Lie Detector its stack built afresh on the hunter before's client and eyes, nothing sent: hunt_stack's
+  `on`, the session's `again`, without which a resume fails closed), each activity's own telemetry file, the crash
+  marker as the process read it before writing its own (`previous`), and the care features (agent.care.install: one
+  Vitals, the guard, her pet, and the window fix while her idle hunter can't be built at the client's size, whose
+  `viewer` is a perception client of its own, FIT_NAME, that doesn't act: it sends no keys and never brings the game
+  forward). Every hunter it builds, and that viewer, reaches the agent's perceive alone: its client starts no perceive
+  (`ensure` None: one started by WMI would be outside the agent's Jobs) and checks the pipe's server is the Keeper's
+  perceive before it unpickles a thing (`server_pid`). The parts are gamelab.__main__'s (_MainParts, handed in from the
+  top: this layer never imports gamelab.__main__), their window fixer the agent's (control.window_size.FIXER: the hour's
+  Alt+Enter tries counted in memory).
 - `NullController` (`run --no-controller`, and tests): nothing sends a plan; every command but a status is refused.
 """
 

@@ -227,8 +227,9 @@ def stoppable_start(hunter, eyes, stopped: Callable[[], str | None] | None):
     neither brought forward nor set right for them, StopAsked at the next; her plans refused before they're sent,
     Actions.before_play), and her eyes' whole frames refused (`refuse`: a frame's read brings the game forward for one
     it can't take, localization.service.ServiceClient.full_frame, her stat window's among them); after them, all as
-    they were (her session's own stop is hers from its start, agent.session.HuntSession.start, and she's stoppable once
-    it hunts, Supervisor.run_session). None (a dev command's, her idle hunter's): nothing changed."""
+    they were (her session's own stop is hers from its start, agent.session.HuntSession.start, her eyes' whole frames
+    refused by it from then on, agent.session.Frames, and she's stoppable once it hunts, Supervisor.run_session). None
+    (a dev command's, her idle hunter's): nothing changed."""
     if stopped is None:
         yield
         return
@@ -265,8 +266,10 @@ def hunter_again(before, policy: BuildArgs, parts: Parts, **kw):
     `log` (no client made, no fit, no eyes made, a minimized game not brought back, no OCR load: done already),
     nothing sent (no chat box's collapse, no stat window's read), nothing waited for (her max HP is the run's), her
     keys not published again; the map's too-strong check is the new hunter's own, at its first look
-    (Hunter._reserve_check, _stop_now). So it needs no `stopped`: there's no step of its own to refuse. `policy`: what
-    it's built for (BuildArgs.hunt's), as hunter_for's. `kw`: the Hunter's (low_hp, potion_hp, attack)."""
+    (Hunter._reserve_check, _stop_now). So it needs no `stopped`: there's no step of its own to refuse. Its window fix
+    is told of the new Senses' first look that passes (`FixPassed`), as the Senses before would have told it once its
+    failing looks passed. `policy`: what it's built for (BuildArgs.hunt's), as hunter_for's. `kw`: the Hunter's
+    (low_hp, potion_hp, attack)."""
     from ..behavior.hunter import Hunter
     senses = before.senses
     hunter = Hunter(senses.eyes, before.actions.keys, before.model, log=parts.log, feed=senses.feed, run=before.stats,
@@ -277,7 +280,28 @@ def hunter_again(before, policy: BuildArgs, parts: Parts, **kw):
         hunter.regular_off(off)
     hunter.looter.push = before.looter.push
     hunter.senses.window_fix = senses.window_fix
+    if senses.window_fix is not None:
+        hunter.senses.listeners.append(FixPassed(senses.window_fix))
     return hunter
+
+
+class FixPassed:
+    """(a hunter built afresh at a resume: hunter_again) A listener of its Senses' (a look that passed) that tells the
+    window fix it took over from the hunter before (`fix`: the session's control.window_size.SizeFix) of its first
+    passing look, once (SizeFix.passed: the client right again, its going wrong again started afresh); nothing after
+    that. The Senses tells the fix only of a look that passes after its own failing looks (Senses._passed, its
+    `_failing`), and the new one has none of the looks before, so a fault the fix held from before the Lie Detector
+    (since when it stood, its tries, a give-up) went on past a resume that found the client right: a later fault at the
+    same client rect was tried at its first failing look, with no STEADY_S (the review of U2). A fault that still stands
+    at the resume is kept, a give-up too, until a look passes."""
+
+    def __init__(self, fix):
+        self.fix = fix
+
+    def __call__(self, scene) -> None:
+        fix, self.fix = self.fix, None
+        if fix is not None:
+            fix.passed()
 
 
 def hunt_stack(policy, parts: Parts, log=None, *, perception_kw: dict | None = None,

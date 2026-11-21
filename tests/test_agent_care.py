@@ -121,7 +121,8 @@ def _agent(world: World, feed: Feed, *, map_id: int | None = MAP, calibrated=Non
         def stack(policy):
             hunters.append(h := _hunter(world, said, feed))
             return h, SimpleNamespace(), SimpleNamespace(h=h)
-        session = HuntSession(policy, stack, clock=world, log=said.append, freeze=False)
+        session = HuntSession(policy, stack, clock=world, log=said.append, freeze=False,
+                              again=lambda policy, before: stack(policy))  # (a fake's builds send nothing)
         sessions.append(session)
         return session
     sup = Supervisor(world.ports(), log=said.append, build=idle, session_for=session_for, map_id=map_id, **kw)
@@ -2124,8 +2125,9 @@ def test_her_idle_hunter_not_built_at_a_size_with_no_calibration_is_built_once_a
     assert sup.views == [("made", 1005.0), ("closed", sup.views[1][1])] and len(sup.looks) == presses
     assert game.plans[0]["t"] == pytest.approx(1010.0, abs=0.01)
     words = "full screen (3840x2160)" if start == "full screen" else "1600x900"
-    assert sup.said.count(f"window: the client is {words}: her idle hunter can't be built at this size; Alt+Enter "
-                          "twice sets it back once the game is in front and nobody plays her") == 1
+    assert sup.said.count(f"window: the client is {words}: her idle hunter can't be built at this size; the agent sets "
+                          "it back with Alt+Enter twice once the game is in front and nobody plays her: bring the game "
+                          "to the front and leave it alone, or set its client back to 1366x768 yourself") == 1
     assert "agent: her idle hunter tried again at once: the game's client set right with Alt+Enter" in sup.said
     assert sup.window.status() == {"unfit": None, "why_not": None, "tries": 0, "gave_up": None}
     assert sup.build_help is None and world.sent == [] and world.pages == []
@@ -2258,13 +2260,17 @@ def test_the_window_fix_gives_up_after_its_tries_pages_once_and_starts_afresh_on
                                                                                               states):
     """An Alt+Enter that changes nothing (`deaf`): its two tries AGAIN_S apart at least (the second later on the
     branch: each try's settle is a gap in her input's looks, so `by_hand` isn't known for HIDDEN_S after it), then one
-    page (alert "guard", regular, the client's size and why it gave up), no third try. Set right by hand: said, her idle
-    hunter built at once, and the episode over."""
+    page (alert "guard", regular, the client's size and why it gave up), no third try. Given up, its viewer is closed
+    and not made again (the review of U3: made again whenever its gate opened, it took every state for as long as the
+    person took), why no try may come is the give-up, and a hunt asked meanwhile is told so (`build_help`). Set right
+    by hand: said, her idle hunter built at once, and the episode over."""
     world = desk.world = World()
     game = _game(monkeypatch, world, full=True)
     game.deaf = True  # (an Alt+Enter changes nothing)
     sup = _fit_agent(monkeypatch, world, game)
     world.at(1200.0, lambda: setattr(game, "area", dict(BACK)))  # (set right by hand)
+    seen = {}
+    world.at(1199.0, lambda: seen.update(status=sup.window.status(), help=sup.build_help))
     _run(sup, world, 1260.0)
     tries = [round(p["t"], 2) for p in game.plans]
     assert tries[0] == pytest.approx(1010.0) and len(tries) == 2 * window_size.BACK_PRESSES, _windows(sup)
@@ -2275,6 +2281,11 @@ def test_the_window_fix_gives_up_after_its_tries_pages_once_and_starts_afresh_on
     assert pages[0][2] == ("the client is full screen (3840x2160); Alt+Enter didn't set it right in 2 tries: waiting "
                            "for the user to set the client back to 1366x768. Till then her idle hunter isn't built: "
                            "the guard can't see her, her pet isn't fed and no hunt starts")
+    gave_up = pages[0][0]
+    assert ("closed", gave_up) in sup.views and [v for v in sup.views if v[1] > gave_up] == [], sup.views
+    why = "Alt+Enter didn't set it right in 2 tries: waiting for the user to set the client back to 1366x768"
+    assert seen["status"] == {"unfit": "full screen (3840x2160)", "why_not": why, "tries": 2, "gave_up": why}
+    assert seen["help"] == f"no Alt+Enter of the agent's own will come: {why}"
     assert "window: the client is fit again: her idle hunter is built at once" in sup.said
     assert ("agent: her idle hunter tried again at once: the game's client is a size her eyes are calibrated for "
             "again") in sup.said
@@ -2335,6 +2346,34 @@ def test_a_stop_a_command_posted_the_alarm_the_game_behind_or_her_input_ends_the
         assert seq == ["waiting"], name
 
 
+@pytest.mark.parametrize("cmd", ["ctl stop", "ctl park"])
+def test_a_stop_or_park_posted_in_the_window_fixs_last_settle_is_taken_in_waiting(monkeypatch, desk, states, cmd):
+    """The review of U3: a `ctl stop` or `ctl park` posted once the window fix's last Alt+Enter was played (its settle:
+    no check of the try's left; here sent from elsewhere, someone at the game from then on) was taken IDLE, not WAITING
+    as posted: the try set the client right, its `build_soon` had her idle hunter built at the next tick before the
+    loop read its queue, and she was parked at once, with no check of whoever was at the game. Her failed idle build
+    isn't tried again while one waits (Supervisor._idle_hunter): taken in WAITING, a park wanted, the guard's, which
+    makes none while someone plays her (she's theirs: its park wanted dropped); nothing sent for it; her idle hunter
+    built at the tick after."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, size=(1600, 900))
+    went = _trips(monkeypatch, world)
+    sup = _fit_agent(monkeypatch, world, game)
+    tickets = []
+
+    def post():
+        if len(game.plans) == 2:  # (the way back's Alt+Enter played: its settle next, then the try's end)
+            tickets.append(sup.submit(Stop() if cmd == "ctl stop" else Park()))
+            _plays(world, desk, world.t + 0.5, 1060.0)
+    game.after_plan = post
+    _run(sup, world, 1060.0)
+    assert [p["events"] for p in game.plans] == ALT * 2 and game.area == BACK, _windows(sup)  # (its try whole)
+    [ticket] = tickets
+    assert ticket.reply is not None and "a park wanted, the guard's once it's back" in ticket.reply.said, ticket.reply
+    assert _seq(states) == ["waiting", "idle"] and went == [] and world.sent == [], (_seq(states), went)
+    assert sup.hunter is not None and sup.said.count(f"agent: her idle hunter built on map {MAP}") == 1
+
+
 def test_the_lie_detector_seen_on_the_window_fixs_picture_raises_the_alarm_and_she_stays(monkeypatch, desk, states):
     """The Lie Detector seen on the window fix's picture before its Alt+Enter (window_size.lie_detector_sighting: the
     guard at another size): no Alt+Enter, the alarm raised as the player's watchdog raises it (its file, the page),
@@ -2383,6 +2422,45 @@ def test_a_hunt_asked_while_her_idle_hunter_cant_be_built_says_what_to_do_and_st
                                       "client back to 1366x768 yourself")
     assert [round(p["t"], 2) for p in game.plans] == [1010.0] and sup.fronted == []
     assert sessions and _seq(states)[:3] == ["waiting", "idle", "hunting"], _seq(states)
+
+
+@pytest.mark.parametrize("case", ["switch off", "unreadable"])
+def test_a_hunt_asked_while_no_alt_enter_of_the_agents_will_come_is_told_to_set_the_client_back(monkeypatch, desk,
+                                                                                                states, case):
+    """The review of U3: a `ctl hunt` queued on her idle build failed at the client's size was told the agent would set
+    it back with Alt+Enter once the game was in front and nobody played her, with [checks] window_size_fix off too (or
+    read as off: lab/settings.toml unreadable), where none comes and the hunt waits for the person. Its reply says so
+    then (the window fix's `build_help`, by what will come; its give-up's words: the test before), nothing is sent, and
+    once the person sets the client back the hunt starts. The episode's first line says the same (the review of
+    S1U-agent: it had promised the agent's Alt+Enter whatever the switch)."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, full=True)
+    _grinds(monkeypatch, world)
+    _trips(monkeypatch, world)
+    bad = "loot = = true\n" if case == "unreadable" else ""  # (a TOML error: the switch read as off)
+    paths.SETTINGS.write_text("[checks]\nwindow_size_fix = false\n" + bad, encoding="utf-8")
+    sessions = []
+
+    def session_for(policy):
+        def stack(policy):
+            h = _hunter(world, [], Feed(world))
+            return h, SimpleNamespace(), SimpleNamespace(h=h)
+        sessions.append(session := HuntSession(policy, stack, clock=world, log=lambda line: None, freeze=False))
+        return session
+    sup = _fit_agent(monkeypatch, world, game, session_for=session_for)
+    world.at(1100.0, lambda: setattr(game, "area", dict(BACK)))  # (set right by hand)
+    [ticket] = _run(sup, world, 1130.0, posts=[(1001.0, Hunt(HuntPolicy(MAP, 0.1)))])
+    said = ticket.reply.said
+    assert ticket.reply.ok and "bring the game to the front and leave it alone" not in said, said
+    off = ("[checks] window_size_fix is off" if case == "switch off" else
+           "lab/settings.toml can't be taken (")
+    assert f"): no Alt+Enter of the agent's own will come ({off}" in said, said
+    assert said.endswith("): set its client back to 1366x768 yourself"), said
+    [opened] = [line for line in sup.said if line.startswith("window: the client is ") and "can't be built" in line]
+    assert opened.startswith("window: the client is full screen (3840x2160): her idle hunter can't be built at this "
+                             f"size; no Alt+Enter of the agent's own will come ({off}"), opened
+    assert opened.endswith("): set its client back to 1366x768 yourself") and "Alt+Enter twice" not in opened, opened
+    assert game.plans == [] and sup.fronted == [] and sessions and "hunting" in _seq(states), _seq(states)
 
 
 PET_CASES = {"played full screen": "someone's playing her", "behind": care.NOT_IN_FRONT,

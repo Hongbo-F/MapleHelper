@@ -34,9 +34,10 @@ that failed), 1, NOT_SERVED said, but `ctl stop --now`, which does the hard stop
 and its reply each by the same deadline, or no connection that takes the wire; NoAgent: no pipe to reach);
 `status_now`, `hard_stop` and `stop_here` are what `run` (agent.main, agent.elevate) and `stop-player`
 (gamelab.__main__) ask of it, and `hunt_held` is `tour --loop`'s: `ctl hunt --wait` whose hunt ends with the command
-(Ctrl+C, its console's close, Ctrl+Break: the held stop, which names its hunt alone: she stays where she is, no park of
-the agent's own, a park wanted, the guard's to make, unless it's off or on alert only; a kill ends nothing: the hunt
-runs to its minutes, or till `ctl stop`), none asked for a character the agent doesn't play.
+(Ctrl+C, its console's close, Ctrl+Break: the held stop, which names its hunt alone: she stays where she is; running,
+no park of the agent's own, a park wanted, the guard's to make, unless it's off or on alert only; not started yet,
+withdrawn, nothing wanted, as HELD_ASKED says; a kill ends nothing: the hunt runs to its minutes, or till `ctl stop`),
+none asked for a character the agent doesn't play.
 """
 
 import contextlib

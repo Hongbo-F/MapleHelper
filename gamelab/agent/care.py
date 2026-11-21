@@ -57,7 +57,9 @@ by the gate it shuts before its cut (control.client.stop_all, HardStopped), or c
   calibrated for (Supervisor.idle_build_failed), the client set right with Alt+Enter twice (control.window_size.SizeFix,
   counted in its FIXER with the hunts' and her pet's tries, its plans with no focus, by the FixGate), the HUD and the
   Lie Detector looked for on the picture of a perception client of its own that sends no keys (`viewer`); set right,
-  her idle hunter built at once (Supervisor.build_soon); given up, paged once, and the person waited for.
+  her idle hunter built at once (Supervisor.build_soon); given up, its viewer let go of, paged once, and the person
+  waited for. A hunt asked meanwhile is told what will come (the Supervisor's `build_help`): the agent's Alt+Enter, or
+  with the fix given up or [checks] window_size_fix off, that the person sets the client back.
 `follow_keys`, `client_fit` and `resized` are the pet host's helpers, moved here from gamelab.__main__ with what they
 took of it as parameters (`log`, `calibrated`: this layer never imports it). `install` makes the four features and
 their gate for a Supervisor.
@@ -703,12 +705,13 @@ class FixGate:
         self.supervisor, self.guard = supervisor, guard
 
     def why_not(self) -> str | None:
-        """Why no try may start now, the first that holds: a hard stop or the agent's end asked, or a `ctl stop` or
+        """Why no try may start now, the first that holds: the front held after a hunt taken over
+        (Supervisor.front_held, until `ctl hunt`: `_held`); a hard stop or the agent's end asked, or a `ctl stop` or
         `ctl park` waiting for the loop (Supervisor.command_waiting); [checks] window_size_fix off, or lab/settings.toml
         that can't be taken as written (fail closed: `_switch`); the game not in front (nothing brings it forward
-        between hunts) or that not known; the player not up; someone playing her by the guard's check, or that not
-        known (GuardFeature.by_hand: her input looked at all along, HANDS_KNOWN_S from the agent's start, HIDDEN_S
-        after a gap or the player's last plan; fail closed); the game come to the front under twice BACK_S ago
+        between hunts) or that not known; the player not up; someone playing her by the guard's check, or that not known
+        (GuardFeature.by_hand: her input looked at all along, HANDS_KNOWN_S from the agent's start, HIDDEN_S after a gap
+        or the player's last plan; fail closed); the game come to the front under twice BACK_S ago
         (GuardFeature.just_back: the guard's own hold of a park after the game's return)."""
         sup = self.supervisor
         why = self._held() or sup.stopping() or sup.command_waiting()
@@ -737,10 +740,11 @@ class FixGate:
         return None
 
     def stopped(self) -> str | None:
-        """Why nothing more of a try may be sent now: a hard stop or the agent's end asked, a `ctl stop` or `ctl park`
-        waiting, the Lie Detector's alarm up (the ports': the alarm file) or unreadable, the game not in front any
-        more, someone's input seen or Windows not telling it (GuardFeature.played_now: one look each time, as a try's
-        own settle is a gap in the looks); None: go on."""
+        """Why nothing more of a try may be sent now, the first that holds: the front held after a hunt taken over
+        (`_held`); a hard stop or the agent's end asked, a `ctl stop` or `ctl park` waiting, the Lie Detector's alarm
+        up (the ports': the alarm file) or unreadable, the game not in front any more, someone's input seen or Windows
+        not telling it (GuardFeature.played_now: one look each time, as a try's own settle is a gap in the looks);
+        None: go on."""
         sup = self.supervisor
         why = self._held() or sup.stopping() or sup.command_waiting()
         if why is not None:
@@ -793,15 +797,17 @@ class WindowFeature:
     and with no idle hunter there's no guard's pass, no tend, no PetWait and no park). Every WAIT_POLL_S (the
     Supervisor's `now`) while the agent waits on her failed idle build (Supervisor.idle_build_failed), the client looked
     at (client_fit, the window alone: no capture); at a size her eyes have no calibration for, an episode (said once,
-    and the Supervisor's `build_help` for a hunt asked meanwhile), and the one window fix (control.window_size.SizeFix:
-    Alt+Enter twice, STEADY_S, AGAIN_S, TRIES, UNPRESSED, HOURLY in window_size.FIXER, the HUD seen and the Lie Detector
-    looked for before each Alt+Enter on its picture) when its gate allows (`gate`, FixGate.why_not; none: STEADY_S
-    afresh, its why said once an episode), on the perception service's picture through a client of its own that sends
-    no keys (`viewer()`: made once a try may come, closed whenever none may, at the episode's end and while the game is
-    minimized), never bringing the game forward (`in_front_only`), cut short by the gate (FixGate.stopped). Set right,
-    by it or by hand: her idle hunter tried again at once (Supervisor.build_soon). Given up: paged once (alert "guard",
-    regular), and it waits for the person (the client set right, the episode over). Nothing with no `calibrated` or no
-    `viewer`. Only on the controller thread, as every Alt+Enter of the agent's (window_size: one try at a time)."""
+    with what the person may do by what will come, which is also the Supervisor's `build_help`, what a hunt asked
+    meanwhile is told: `_help`), and the one window fix (control.window_size.SizeFix: Alt+Enter twice, STEADY_S,
+    AGAIN_S, TRIES, UNPRESSED, HOURLY in window_size.FIXER, the HUD seen and the Lie Detector looked for before each
+    Alt+Enter on its picture) when its gate allows (`gate`, FixGate.why_not; none: STEADY_S afresh, its why said once
+    an episode), on the perception service's picture through a client of its own that sends no keys (`viewer()`: made
+    once a try may come, closed whenever none may, at the episode's end, while the game is minimized and once the fix
+    has given up), never bringing the game forward (`in_front_only`), cut short by the gate (FixGate.stopped). Set
+    right, by it or by hand: her idle hunter tried again at once (Supervisor.build_soon). Given up: its viewer closed
+    and not made again, paged once (alert "guard", regular), and it waits for the person (the client set right, the
+    episode over: `_gave_up`). Nothing with no `calibrated` or no `viewer`. Only on the controller thread, as every
+    Alt+Enter of the agent's (window_size: one try at a time)."""
     name = "window"
 
     def __init__(self, supervisor, title: str, gate: FixGate, *,
@@ -831,13 +837,13 @@ class WindowFeature:
                 self.log("window: the client is fit again: her idle hunter is built at once")
                 sup.build_soon("the game's client is a size her eyes are calibrated for again")
             return self._over(gone=True)
-        if self.unfit is None:
+        helps = self._help()
+        if self.unfit is None:  # (said by what will come, as a hunt asked meanwhile is told: the review of S1U-agent)
             self.unfit = self._size_words()
-            self.log(f"window: the client is {self.unfit}: her idle hunter can't be built at this size; Alt+Enter "
-                     f"twice sets it back once the game is in front and nobody plays her")
-            sup.build_help = ("the agent sets it back with Alt+Enter twice once the game is in front and nobody plays "
-                              "her: bring the game to the front and leave it alone, or set its client back to "
-                              "1366x768 yourself")
+            self.log(f"window: the client is {self.unfit}: her idle hunter can't be built at this size; {helps}")
+        sup.build_help = helps
+        if self.fix.gave_up is not None:  # (no try till the client is set right, the episode over then: no viewer)
+            return self._gave_up()
         why = self.gate.why_not()
         if why is not None:  # (no try now: its STEADY_S afresh once one may, its viewer let go of)
             self.why_not = why
@@ -852,11 +858,37 @@ class WindowFeature:
             self.client = self.viewer()
         if self.fix(problem):
             sup.build_soon("the game's client set right with Alt+Enter")
-        elif self.fix.gave_up is not None and not self._paged:
+        elif self.fix.gave_up is not None:
+            sup.build_help = self._help()
+            self._gave_up()
+
+    def _gave_up(self) -> None:
+        """Its fix given up (SizeFix.gave_up: no try comes until the client is set right, by the person, which ends the
+        episode): its viewer closed and not made again (it had been made again whenever the gate let a try come, and
+        kept every state perceive sent for as long as the person took: the review of U3), why no try may come its
+        give-up's, and paged once (alert "guard", regular)."""
+        self._close()
+        self.why_not = self.fix.gave_up
+        if not self._paged:
             self._paged = True
-            _pager(sup, "guard")("The game's window is the wrong size",
-                                 f"the client is {self.unfit}; {self.fix.gave_up}. Till then her idle hunter isn't "
-                                 f"built: the guard can't see her, her pet isn't fed and no hunt starts", False)
+            _pager(self.supervisor, "guard")("The game's window is the wrong size",
+                                             f"the client is {self.unfit}; {self.fix.gave_up}. Till then her idle "
+                                             f"hunter isn't built: the guard can't see her, her pet isn't fed and no "
+                                             f"hunt starts", False)
+
+    def _help(self) -> str:
+        """What a hunt asked for while the agent waits on her idle build that failed at this size is told the person
+        may do (the Supervisor's `build_help`), and what the episode's first line says, by what will come: no Alt+Enter
+        of the agent's own with its fix given up, or with [checks] window_size_fix off or lab/settings.toml unreadable
+        (the gate's `_switch`), so the person sets the client back; else the agent's Alt+Enter once the game is in
+        front and nobody plays her. It had promised the agent's Alt+Enter with the switch off too, and the hunt waited
+        for one that never came (the review of U3); so had that line (the review of S1U-agent)."""
+        if self.fix.gave_up is not None:
+            return f"no Alt+Enter of the agent's own will come: {self.fix.gave_up}"
+        if (off := self.gate._switch()) is not None:
+            return f"no Alt+Enter of the agent's own will come ({off}): set its client back to 1366x768 yourself"
+        return ("the agent sets it back with Alt+Enter twice once the game is in front and nobody plays her: bring the "
+                "game to the front and leave it alone, or set its client back to 1366x768 yourself")
 
     def adopt(self, hunter) -> None:
         """A hunter the agent builds or takes: the episode over (her idle hunter built), its viewer let go of."""

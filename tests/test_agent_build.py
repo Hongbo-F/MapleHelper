@@ -60,7 +60,7 @@ def _fakes(monkeypatch, made):
 
     def hunter(eyes, keys, model, log, feed, **kw):
         h = SimpleNamespace(eyes=eyes, keys=keys, model=model, log=log, feed=feed, kw=kw, asked=[], max_hp=840,
-                            senses=SimpleNamespace(window_fix=None), looter=SimpleNamespace(push=None))
+                            senses=SimpleNamespace(window_fix=None, listeners=[]), looter=SimpleNamespace(push=None))
         h.wait_max_hp = lambda: h.asked.append("max HP") or True
         h.collapse_chat = lambda at_start, loop=None: h.asked.append(("chat", at_start, loop))
         h.read_stats = lambda at_start, loop=None: h.asked.append(("stats", at_start, loop))
@@ -292,6 +292,8 @@ def test_a_resumes_stack_is_built_on_the_hunter_befores_client_and_eyes_sending_
                                                                    before.model)
     assert h.kw == {"low_hp": None, "potion_hp": 0.45, "attack": "choice", "run": "her stats"}
     assert (h.config_keys, h.looter.push, h.senses.window_fix) == ("config keys", "the push", "the fix")
+    [told] = h.senses.listeners  # (the fix told of the new Senses' first look that passes, once: FixPassed)
+    assert isinstance(told, build.FixPassed) and told.fix == "the fix"
     assert h.keys_read_at == 123.0 and h.asked == [("regular off", "on no key")] and not hasattr(h, "ocr_warm")
     assert nav.fighting and nav.rng.random() == random.Random(7).random() and tour.worth == {"slime"}
     assert (route.ROUTES, hunt.GROUND_TIE) == (2, 0.3)

@@ -45,16 +45,18 @@ behind its policy's focus_losses times within focus_loss_window_s while a segmen
 thread, `foreground`: FrontWatch; Over.TAKEN_OVER whatever else ended the segment, the hard stop aside: no retreat, no
 park, none wanted after it, no resume, paged). While a segment runs no plan asks the player for the game's focus, and
 her looks bring it back, a minimized game too, only once nobody has used the keyboard or mouse for FRONT_QUIET_S (the
-agent's gate, `front_refused`, which its loop sets for the whole process: window.front_refused); a resume waits for
-the game in front, or for that much quiet (`_resume_waits`).
+agent's gate, `front_refused`, which its loop sets for the whole process: window.front_refused), and nothing of the
+process brings it forward once the session's stop has nothing more of the agent's own sent for it (a held or a hard
+stop); a resume waits for the game in front, or for that much quiet (`_resume_waits`).
 
 The agent (`loop`, on its controller thread, ticking every TICK_S until `shutdown`): its states (agent.states) are
 WAITING (the game window gone or minimized, the desktop locked, her idle hunter not built yet; a `ctl stop` or `ctl
-park` posted during a care feature's Alt+Enter-twice try ends that try at its next check, `command_waiting`, and is
-taken in WAITING), IDLE, HUNTING (a session, run by run_session: RETREATING, PARKING and HALTED inside it too; the game
-away, her hunt stands still in its segment, its status "waiting for the game" (owner question 44), and no game window
-for a minute ends it with no park),
-PARKING (a park of its own: `ctl park`, `ctl stop` with no hunt running, the guard's `request_park`, after a failure),
+park` posted during the window fix's Alt+Enter-twice try ends that try at its next check, if one is left,
+`command_waiting`, and is taken in WAITING, her failed idle build not tried again before it, `_idle_hunter`; one posted
+during her pet's try, which runs IDLE, ends it so and is taken IDLE), IDLE, HUNTING (a session, run by run_session:
+RETREATING, PARKING and HALTED inside it too; the game away, her hunt stands still in its segment, its status "waiting
+for the game" (owner question 44), and no game window for a minute ends it with no park), PARKING (a park of its own:
+`ctl park`, `ctl stop` with no hunt running, the guard's `request_park`, after a failure),
 RETREATING (from the Lie Detector with no hunt running) and HALTED (the Lie Detector, the Truth Booth, an error, or
 stopped by hand). Each tick the alarm is read first, then the features drain (`drain()`: the care features' VitalsTap,
 and the guard's look at her input for its check that someone plays her; neither sends anything: in every state,
@@ -157,8 +159,8 @@ from ..behavior.safety import HuntStop, SafetyStop, StopAsked
 from ..control import alarm, client
 from ..control.lie_recorder import TRUTH_BOOTH
 from . import marker
-from .session import (FRONT_QUIET_S, SEGMENT, TAKEN_BY, Failed, FrontWatch, HuntPolicy, HuntSession, HuntStopped,
-                      LieDetected, Over, SegmentEnd, Stopped, TakenOver, TimeUp)
+from .session import (FRONT_QUIET_S, SEGMENT, TAKEN_BY, Failed, Frames, FrontWatch, HuntPolicy, HuntSession,
+                      HuntStopped, LieDetected, Over, SegmentEnd, Stopped, TakenOver, TimeUp)
 from .states import Halt, Reply, Snapshot, State, WantedPark  # (Reply: a command's answer, kept with the states)
 
 FLUSH_S = 10.0  # s an activity's end waits for its pages to go before it goes on (control.alarm.page beeps 1.2 s)
@@ -237,6 +239,10 @@ FAILED_EXIT = 1        # ... after a hunt that failed (its stack not built, the 
 # hunt`)
 TAKEN_TITLE = "MapleStory: the hunt was taken over"
 FRONT_HELD = "nothing brings the game forward until `ctl hunt`"
+# Why no park is wanted at the clear of a Lie Detector a session ended in (`_cleared`), by how it ended: left
+# unanswered, or taken over (the person has the PC)
+UNANSWERED_NO_PARK = "she may not be where she was"
+TAKEN_NO_PARK = "the hunt was taken over: she's the person's"
 # (the gate's quiet rule asked with `own`, the s since a size fix's last Alt+Enter was answered:
 # control.window_size._press) an input up to this much past that answer is still taken for those keys: Windows tells
 # its last input in GetTickCount's steps (as behavior.guard's look allows for), and the keys go just before the answer
@@ -538,13 +544,14 @@ class Supervisor:
         self._handed: tuple[dict | None, float, float] | None = None
         self._looping = False
         self._ran = False                   # (a tick) an activity ran
-        self._no_park_after = False         # (HALTED on the Lie Detector, no session) no park wanted at its clear
+        # (HALTED on the Lie Detector, no session) why no park is wanted at its clear, in words (None: one is)
+        self._no_park_after: str | None = None
         self._cycle_info: dict | None = None  # (HALTED on the Lie Detector) the alarm's record as last seen up ...
         self._cycle_began = 0.0             # ... when the agent halted on it (wall time) ...
         self._cycle_outcome: Outcome | None = None  # ... how her retreat in it came out (None: none made) ...
         self._cleared_at: float | None = None  # ... and when it cleared (monotonic)
         self._build_at = float("-inf")      # when her idle hunter may be tried again (monotonic) ...
-        self._build_why: str | None = None  # ... and why the last try failed
+        self._build_why: str | None = None  # ... and why the last try failed (None once one builds her)
         # (a care feature's words, agent.care.WindowFeature's) what the person may do about her idle hunter's failed
         # build, added to the reply of a hunt asked for while the agent waits on it; None: nothing
         self.build_help: str | None = None
@@ -749,13 +756,19 @@ class Supervisor:
         """(the agent's process's gate: window.front_refused, set by `loop`) Why nothing of the agent's process may
         bring the game to the front now, itself (window.bring_to_front: her looks' Feed.bring_forward and full frames,
         the size fix, a start's restore) or, `plan`, by a plan's `focus` (control.client.send); None: it may. In turn:
-        the front held after a takeover (FrontWatch.held); the hard stop (client.stopped); a hunt's segment running
-        (FrontWatch.armed): never by a plan (her looks bring it back), and otherwise only with Windows telling the
-        foreground's changes (`heard`), where it is known (`front` not None) and nobody at the keyboard or mouse for
-        FRONT_QUIET_S (the desktop's `input_age`; not known: someone is), from the segment's start: her looks'
-        bring-back, and the size fix's Alt+Enter too (it presses keys in the game, in front or not); then no key player
-        up (the ports' input, PLAYER_INFO's pid alive, and its mutex held, `_player_held`: a Lie Detector come
-        meanwhile would raise no alarm), not for a plan's (the player looks for the Lie Detector before it takes one).
+        the front held after a takeover (FrontWatch.held); the hard stop (client.stopped); the running session's stop,
+        once it has nothing more of the agent's own sent for its hunt (agent.session.Stop.stopping: a held stop, `tour
+        --loop`'s end, or one asked `now`, the agent's end's too, which shuts no gate; the session the loop made known
+        as running, from before its build, or the one run_session drives), so a whole frame's read under way as it came
+        (agent.session.Frames asks it before a read alone), a start's restore wait or a size fix's press brings nothing
+        forward after it, at its switch or at any look of its wait (the review of S1U-agent: a read's bring-forward
+        had gone after a held stop); a hunt's segment running (FrontWatch.armed): never by a plan (her looks bring it
+        back), and otherwise only with Windows telling the foreground's changes (`heard`), where it is known (`front`
+        not None) and nobody at the keyboard or mouse for FRONT_QUIET_S (the desktop's `input_age`; not known: someone
+        is), from the segment's start: her looks' bring-back, and the size fix's Alt+Enter too (it presses keys in the
+        game, in front or not); then no key player up (the ports' input, PLAYER_INFO's pid alive, and its mutex held,
+        `_player_held`: a Lie Detector come meanwhile would raise no alarm), not for a plan's (the player looks for the
+        Lie Detector before it takes one).
         `own` (window.front_refused's: the s since the asker's own last keys were played, a size fix's Alt+Enter after
         one it played, control.window_size._press): an input no newer than those keys (OWN_KEYS_SLACK_S) is theirs, not
         someone's, so the quiet rule, which let its first through, doesn't hold its way back FULL_HOLD_S on (the game
@@ -768,6 +781,9 @@ class Supervisor:
             return f"{held}: {FRONT_HELD}"
         if (stopped := client.stopped()) is not None:
             return stopped
+        session = self.session if self.session is not None else self._hunting
+        if session is not None and (stopping := session.stop.stopping()) is not None:
+            return stopping
         if front.armed:
             if plan:
                 return "a hunt's segment runs: its looks bring the game back, not its plans"
@@ -1118,7 +1134,7 @@ class Supervisor:
                     self._page_over("MapleStory: the Lie Detector unanswered",
                                     f"The Lie Detector wasn't answered in {policy.alarm_wait_s / 60:g} minutes: the "
                                     "hunt is over", "lie_detector", say)
-                    self._no_park(say, "she may not be where she was")
+                    self._no_park(say, UNANSWERED_NO_PARK)
                     return False
             else:
                 if cleared is None:
@@ -1811,7 +1827,8 @@ class Supervisor:
         seen in the cycle may be over (`_unseen_until`, owner question 36), no park of the agent's own (the person has
         just answered the test at the keyboard): a park wanted for the guard (AFTER_LIE_DETECTOR, by
         LIE_DETECTOR_WANTED) unless her retreat in that cycle got her there, or none after a session left unanswered
-        (she may not be where she was); then IDLE or WAITING. Meanwhile its words say so (ALARM_CLEARED: the status's,
+        (UNANSWERED_NO_PARK: she may not be where she was) or taken over (TAKEN_NO_PARK: she's the person's), said with
+        that reason (`_no_park_after`); then IDLE or WAITING. Meanwhile its words say so (ALARM_CLEARED: the status's,
         and what a hunt or a park asked for is told), not that the alarm is up."""
         clock = self.ports.clock
         now = clock.monotonic()
@@ -1823,12 +1840,12 @@ class Supervisor:
         if now - self._cleared_at < RESUME_SETTLE_S or (unseen is not None and clock.time() < unseen):
             return
         out, wanted = self._cycle_outcome, self.wanted_park
-        if self._no_park_after:
-            self.log("agent: no park wanted after it (she may not be where she was)")
+        if self._no_park_after is not None:
+            self.log(f"agent: no park wanted after it ({self._no_park_after})")
         elif (out is None or not out.there) and not (wanted is not None and wanted.urgent):  # (an urgent one stays)
             self.wanted_park = WantedPark(AFTER_LIE_DETECTOR, False, clock.time(), LIE_DETECTOR_WANTED)
             self.log("agent: no park of its own after the Lie Detector: a park wanted, the guard's (by hand or not)")
-        self._no_park_after, self._cycle_outcome, self._cycle_info = False, None, None
+        self._no_park_after, self._cycle_outcome, self._cycle_info = None, None, None
         self._ready_tick()
 
     def _alarm_came(self, info: dict, parked: bool = False) -> None:
@@ -1841,7 +1858,7 @@ class Supervisor:
         retreat_to_safety asks the ports all the same). Neither once its record has a test seen in its cycle already
         (`_test_seen`, its forms: [SUP] 4.2's test on screen, nothing sent): every input stops as a test shows, so no
         retreat starts after it (her window's file says nothing of it)."""
-        self._no_park_after = False
+        self._no_park_after = None
         self._cycle(info, None)
         if (test := _test_seen(info)) is not None:
             why_not = f"the {test} seen in its cycle already"
@@ -1982,11 +1999,23 @@ class Supervisor:
         failure; a build that found the game away, GameAway, at the next tick that finds it there: it waits on the
         game, as `_why_waiting` does, with no back-off, the review of C28 having seen a game minimized as it was built
         and restored at once leave her unbuilt for 30 s); none to build (no `build`, no map) isn't a reason to wait:
-        IDLE with none. Built, the agent's process frozen for the garbage collector, once (`_freeze_idle`)."""
+        IDLE with none. A failed build isn't tried again while a `ctl stop` or `ctl park` waits for the loop
+        (`command_waiting`) and the agent waits on that very failure (`idle_build_failed`: WAITING on it): one posted
+        then, the window fix's try or its last Alt+Enter's settle among it, is taken first, in WAITING, the state it was
+        posted in (a park wanted, the guard's), and the build comes at the next tick; built first, the command was taken
+        IDLE and parked her at once, whoever was at the game (the review of U3: `build_soon` after a try that set the
+        client right). From any other state the build goes first, as before: a resume's (HALTED) at once, a stop or a
+        park posted with it taken once she's built (the review of S1U-agent: a failure she had been built since, its
+        words never cleared, had kept the agent WAITING on them at a `ctl resume --map M`, no build on M tried and the
+        park posted with it not made). One posted while the build runs is taken IDLE, as any posted as the agent goes
+        IDLE. Built, no failure stands (`_build_why` None), and the agent's process is frozen for the garbage
+        collector, once (`_freeze_idle`)."""
         if self.build is None or not self.map_id:
             return None
         now = self.ports.clock.monotonic()
         if now < self._build_at:
+            return self._build_why
+        if self.idle_build_failed() is not None and self.command_waiting() is not None:
             return self._build_why
         try:
             hunter = self.build(self.map_id)
@@ -1999,6 +2028,7 @@ class Supervisor:
             self._build_why = f"her idle hunter not built on map {self.map_id} ({type(e).__name__}: {e})"
             self.log(f"agent: {self._build_why}; tried again in {BUILD_AGAIN_S:g} s")
             return self._build_why
+        self._build_why = None  # (built: no failure stands, whatever failed before)
         self._adopt(hunter, self.map_id)
         self.log(f"agent: her idle hunter built on map {self.map_id}")
         self._freeze_idle(hunter)
@@ -2022,7 +2052,8 @@ class Supervisor:
         `_build_why`, tried again BUILD_AGAIN_S on); None: built, none wanted (no `build`, no map), or the agent waits
         on something else (the game window gone or minimized, the desktop locked: `_why_waiting`; a build that found the
         game minimized, GameAway, is a wait on the game, no failed build) or isn't waiting. The care features'
-        (agent.care.WindowFeature: the client set to a size her eyes are calibrated for)."""
+        (agent.care.WindowFeature: the client set to a size her eyes are calibrated for), and `_idle_hunter`'s (a `ctl
+        stop` or `ctl park` posted meanwhile taken first, in WAITING)."""
         if (self.state is State.WAITING and self.hunter is None and self._build_why is not None
                 and self.why == self._build_why):
             return self._build_why
@@ -2031,8 +2062,8 @@ class Supervisor:
     def build_soon(self, why: str) -> None:
         """Her idle hunter tried again at the next tick that finds the game there, not BUILD_AGAIN_S after its last
         failure: a care feature's, on the loop's thread, once what failed it is put right (agent.care.WindowFeature:
-        the client set to a size her eyes are calibrated for); said. Nothing while one is built or none failed (a
-        build that found the game minimized is tried again once it's back anyway: GameAway)."""
+        the client set to a size her eyes are calibrated for); said. Nothing while one is built or none failed since
+        one last built her (a build that found the game minimized is tried again once it's back anyway: GameAway)."""
         if self.hunter is not None or self._build_why is None:
             return
         self.log(f"agent: her idle hunter tried again at once: {why}")
@@ -2041,8 +2072,11 @@ class Supervisor:
     def command_waiting(self) -> str | None:
         """A `ctl stop` or `ctl park` posted and waiting for the loop (its queue), in words; None: none. A care
         feature's Alt+Enter-twice try (agent.care.FixGate) ends at its next check for it, so the loop takes the
-        command in the state it was posted in (WAITING: a park wanted, the guard's). A hunt or a `ctl resume` isn't
-        one: a queued hunt is what the window fix's try makes possible. (A hard stop isn't queued: `stopping`.)"""
+        command in the state the try ran in: the window fix's WAITING (a park wanted, the guard's), its failed idle
+        build not tried again before (`_idle_hunter`: one posted after the try's last check, in its last Alt+Enter's
+        settle, is taken so too); her pet's IDLE (she parks then, as `ctl stop` and `ctl park` have it there). A hunt or
+        a `ctl resume` isn't one: a queued hunt is what the window fix's try makes possible. (A hard stop isn't
+        queued: `stopping`.)"""
         with self._lock:
             for ticket in self._queue:
                 if isinstance(ticket.cmd, (Stop, Park)):
@@ -2063,16 +2097,22 @@ class Supervisor:
 
     def _adopt(self, hunter, map_id: int | None) -> None:
         """`hunter` her idle hunter now (built, or a session's after it: its monster memory warm), on `map_id`, with
-        nothing of a hunt's: no hunt's stop is its own (`stoppable`, `stop_asked`), and no window fix (the session's
+        nothing of a hunt's: no hunt's stop is its own (`stoppable`, `stop_asked`, `stopping`: a session's held or
+        hard stop would end a retreat of hers and refuse her eyes' whole frames, her pet's panels among them, for as
+        long as she's the idle hunter: agent.session.Frames, its eyes' own given back), and no window fix (the session's
         Alt+Enter twice on a client of another size, agent.build.hunter_for's for a command that hunts: no park of the
         agent's tries one, owner question 57, as `nav --park`'s hunter never did); the features' (`_care`); the one it
         replaces let go of (`_let_go`)."""
         try:
             hunter.stoppable = False
             hunter.stop_asked = _never
+            hunter.stopping = _not_stopping
         except AttributeError:
             pass
         senses = getattr(hunter, "senses", None)
+        eyes = getattr(senses, "eyes", None)
+        if isinstance(getattr(eyes, "full_frames", None), Frames):
+            eyes.full_frames = eyes.full_frames.own
         if senses is not None and getattr(senses, "window_fix", None) is not None:
             senses.window_fix = None
         replaced, self.hunter, self.hunter_map = self.hunter, hunter, map_id
@@ -2280,7 +2320,7 @@ class Supervisor:
             # (built again for the map, once the game is there)
             dropped, self.hunter, self.hunter_map = self.hunter, None, None
             self._let_go(dropped)
-        self._no_park_after, self._build_at = False, float("-inf")
+        self._no_park_after, self._build_at = None, float("-inf")
         with self._lock:  # (the hard stop's gate open again: not if another hard stop came since this tick began, the
             if self._hard is None:  # next tick's to halt on, its gate kept)
                 client.resume_all()
@@ -2376,7 +2416,7 @@ class Supervisor:
         if self.ports.alarm.info() is not None:
             return False
         info, began, cleared = handed
-        self._no_park_after = False
+        self._no_park_after = None
         self._cycle_info, self._cycle_began, self._cycle_outcome = info, began, self.last_outcome
         self._cleared_at = cleared
         self._to(State.HALTED, Halt.LIE_DETECTOR, why=ALARM_CLEARED)
@@ -2542,9 +2582,9 @@ class Supervisor:
         if handed is not None and self._take_cycle(handed):
             return
         if over is Over.TAKEN_OVER:  # (the person's: no retreat of the loop's, no park wanted at an alarm's clear)
-            self._no_park_after = True
+            self._no_park_after = TAKEN_NO_PARK
             return self._settle()
-        self._no_park_after = over is Over.UNANSWERED
+        self._no_park_after = UNANSWERED_NO_PARK if over is Over.UNANSWERED else None
         self._settle(parked=self._parked_on())
 
     def _failed(self, session: HuntSession, error: Exception) -> None:
@@ -2778,3 +2818,9 @@ def _unseen_until(info: dict | None, began_wall: float) -> float | None:
 def _never() -> bool:
     """(her idle hunter's `stop_asked`: Supervisor._adopt) no hunt's stop is asked of it."""
     return False
+
+
+def _not_stopping() -> None:
+    """(her idle hunter's `stopping`: Supervisor._adopt) no hunt's stop has nothing more sent for it: a session's held
+    or hard stop it ended on is that session's (the review of S1T-ld)."""
+    return None

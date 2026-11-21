@@ -1206,6 +1206,12 @@ def test_the_controller_is_the_supervisors_and_reaches_the_agents_perceive_alone
     assert stacks[-1][1]["perception_kw"]["ensure"] is None and stacks[-1][1]["perception_kw"]["server_pid"]() == 4321
     # ... and its start asks the session's stop as it goes (the review of S1T-agent: a held stop sends nothing more)
     assert stacks[-1][1]["stopped"] == session.stop.stopping
+    # ... and at a resume after a Lie Detector it's built afresh on the hunter before's client and eyes alone
+    # (hunt_stack's `on`: no client made, no size fit, no restore, no start reads; the review of U2: the wiring had no
+    # test, and a session with none fails closed, HuntSession.rebuild)
+    before = SimpleNamespace()
+    session.again(hunt, before)
+    assert stacks[-1] == (hunt, {"on": before})
     # What the process asks of it.
     assert ctl.map_id() == 10002073 and ctl.perception_heard_at() is None
     sup.hunter = SimpleNamespace(senses=SimpleNamespace(feed=SimpleNamespace(heard=5.0)))

@@ -132,7 +132,8 @@ def _senses() -> SimpleNamespace:
 
 def _session(clock: Clock, policy: HuntPolicy | None = None, built: list | None = None, **kw) -> HuntSession:
     """A session on `clock` with a fake stack (a hunter that says into `said`, its memory, drops and ledger, its senses,
-    a navigator and a tour), built when it starts (each build in `built`); no gc freeze unless asked."""
+    a navigator and a tour), built when it starts and afresh at a resume (each build in `built`: a fake's builds send
+    nothing, so its `again` is its `build` unless one is given); no gc freeze unless asked."""
     said = []
 
     def build(policy):
@@ -142,6 +143,7 @@ def _session(clock: Clock, policy: HuntPolicy | None = None, built: list | None 
         if built is not None:
             built.append(stack)
         return stack
+    kw.setdefault("again", lambda policy, before: build(policy))
     kw.setdefault("freeze", False)
     s = HuntSession(policy or HuntPolicy(10002073, 10.0), build, clock=clock, log=said.append, **kw)
     s.said = said
@@ -175,9 +177,11 @@ def test_a_policys_attack_is_choice_unless_it_names_one_as_her_hunts_today():
 
 def test_the_stack_is_built_at_its_start_and_afresh_at_each_resume(monkeypatch, went):
     """A session's stack is built at its start and afresh at a resume after an answered Lie Detector (the owner's
-    answer 5 of 2026-11-19): by `again(policy, the hunter before)` where it's given (the agent's, the simulator's), else
-    by `build` again; the resumed segment hunts with the new hunter, navigator and tour, its hunter's stop the
-    session's and stoppable; a second start is refused."""
+    answer 5 of 2026-11-19), by `again(policy, the hunter before)` (the agent's, the simulator's); the resumed segment
+    hunts with the new hunter, navigator and tour, its hunter's stop the session's and stoppable; a second start is
+    refused. With no `again` the resume fails closed (the review of U2): over (Over.BUILD_FAILED) and raised, nothing
+    built again and nothing of the stack before touched, never the start's whole build in its place (live: a new
+    perception client, the size fit with Alt+Enter, a minimized game brought forward, her start's reads)."""
     clock, built = Clock(), []
     _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"])
     session = _session(clock, built=built)
@@ -187,6 +191,23 @@ def test_the_stack_is_built_at_its_start_and_afresh_at_each_resume(monkeypatch, 
     assert session.hunter.stop_asked == session.stop.asked and session.hunter.stoppable
     with pytest.raises(RuntimeError):
         session.start()
+
+    clock, built, closed = Clock(), [], []
+    _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"])
+    session = _session(clock, built=built, again=None)
+    build = session.build
+
+    def booked(policy):  # (a hunter with a damage book: a resume's build closes it first)
+        stack = build(policy)
+        stack[0].attacks = SimpleNamespace(book=SimpleNamespace(close=lambda: closed.append(True)))
+        return stack
+    session.build = booked
+    with pytest.raises(RuntimeError, match=r"no build afresh on its perception client and eyes \(`again`\)"):
+        Supervisor(Ports(clock, _cycle(1030.0, 1060.0))).run_session(session)
+    assert session.over is Over.BUILD_FAILED and len(built) == 1 and session.hunter is built[0][0]
+    assert len(session.segments) == 1 and closed == []  # (nothing of the stack before touched: its book still open)
+    assert ("session: an error in the resume's build (RuntimeError: no build afresh on its perception client and "
+            "eyes (`again`): the hunt doesn't resume)") in session.said
 
     clock, built, asked = Clock(), [], []
     made = _runners(monkeypatch, [_ran(client.LieDetectorAlarm("x", alarm=NOTICE), 30.0), "report"])
@@ -416,7 +437,8 @@ def test_a_session_freezes_after_its_start_and_after_each_resumes_build(monkeypa
         seen.append("build")
         h = SimpleNamespace(log=seen.append, clock=clock, ocr_warm=load, senses=_senses())
         return h, SimpleNamespace(), SimpleNamespace(h=h)
-    session = HuntSession(HuntPolicy(10002073, 10.0), build, clock=clock, log=seen.append)
+    session = HuntSession(HuntPolicy(10002073, 10.0), build, clock=clock, log=seen.append,
+                          again=lambda policy, before: build(policy))
     Supervisor(Ports(clock, _cycle(1030.0, 1060.0))).run_session(session)
     assert seen.count("freeze") == 2 and seen.count("build") == 2
     second = len(seen) - 1 - seen[::-1].index("build")
@@ -1210,6 +1232,145 @@ def test_on_the_simulator_a_held_stop_in_a_key_checks_retreat_sends_nothing_afte
     assert out["wanted"] == str(StopAsked(held=True)), out
 
 
+@pytest.mark.parametrize("stop", ["held", "hard"])
+def test_a_held_or_hard_stop_refuses_every_whole_frame_of_its_hunt_and_her_idle_hunter_has_them_back(monkeypatch,
+                                                                                                         stop):
+    """The review of S1T-agent: a whole frame her eyes read in a segment (Eyes._capture: a key check's window read, her
+    stat window's put off to the hunt loop, her pet's panels; Eyes.chat_line, messages) goes to the perception client's
+    full_frame, whose bring_forward brings the game in front for a frame it can't take, which the hard stop's gate alone
+    held off: after `tour --loop`'s held stop, with the game behind the console it ended in, such a read between two of
+    her looks (their hands off) brought it forward. Her start's were refused (agent.build.stoppable_start), not the
+    segments'. The session's hunter's eyes refuse them for its whole life once its stop has nothing more of the agent's
+    own sent (agent.session.Frames: StopAsked before the read, nothing read nor brought forward), a resume's stack's too
+    (the same eyes, wrapped once); a plain `ctl stop` (her park the agent's own) refuses none. Her idle hunter after it
+    (Supervisor._adopt) has the eyes' own back and nothing of the hunt's stop, its `stopping` too (the review of
+    S1T-ld). The real ServiceClient.full_frame and bring_forward on a bare client (the game behind till brought
+    forward), the real Eyes._capture and chat_line."""
+    from gamelab import window
+    from gamelab.agent.session import Frames
+    from gamelab.localization import service
+    from gamelab.perception.eyes import Eyes
+    from gamelab.perception.framecheck import BadLook, Problem
+    fronted, reads = [], []
+    monkeypatch.setattr(window, "bring_to_front", lambda title, wait=0.0: fronted.append(title) or True)
+    perception = service.ServiceClient.__new__(service.ServiceClient)
+    perception.hello, perception.title, perception.restores = SimpleNamespace(acts=True), "MapleStory", False
+    perception._while_open, perception._fronted = None, -1e18
+
+    def full(after, timeout, any_size=False):  # (its frame fails the window's check till the game is in front)
+        reads.append(after)
+        if not fronted:
+            raise BadLook(Problem("window", "the game isn't in front"))
+        return "frame"
+    perception._full = full
+    eyes = Eyes.__new__(Eyes)
+    eyes.full_frames = own = perception.full_frame  # (as gamelab.__main__._eyes gives a command's eyes)
+    clock = Clock()
+
+    def build(policy):
+        h = SimpleNamespace(log=lambda line: None, clock=clock, ocr_warm=None,
+                            senses=SimpleNamespace(eyes=eyes, waits=[], listeners=[], checks=[], glance_checks=[]))
+        return h, SimpleNamespace(), SimpleNamespace(h=h)
+    session = HuntSession(HuntPolicy(10002073, 10.0), build, clock=clock, freeze=False,
+                          again=lambda policy, before: build(policy))
+    session.start()
+    session.stop.ask("ctl stop")  # (a plain `ctl stop`: none refused, as before it)
+    assert eyes._capture() == "frame" and fronted == ["MapleStory"] and len(reads) == 2
+    session.stop.clear()
+    fronted.clear()
+    reads.clear()
+    if stop == "held":
+        session.stop.ask("`tour --loop`'s end", park=False)
+    else:
+        session.stop.ask("ctl stop --now", now=True)
+    for read in (eyes._capture, eyes.chat_line):
+        with pytest.raises(StopAsked):
+            read()
+    session.rebuild()  # (its stack afresh on the same eyes: wrapped once, refused still)
+    assert isinstance(eyes.full_frames, Frames) and eyes.full_frames.own == own
+    with pytest.raises(StopAsked):
+        eyes._capture()
+    assert reads == [] and fronted == []
+    Supervisor(Ports(clock), log=lambda line: None)._adopt(session.hunter, 10002073)  # (her idle hunter now)
+    assert eyes.full_frames == own and session.hunter.stopping() is None and not session.hunter.stop_asked()
+    assert eyes._capture() == "frame" and fronted == ["MapleStory"]
+
+
+@pytest.mark.parametrize("stop", ["held", "now"])
+def test_a_stop_come_as_a_whole_frame_is_read_has_nothing_brought_forward_by_the_agents_gate(monkeypatch, went,
+                                                                                            stop):
+    """The review of S1U-agent: Frames asks the session's stop before a whole frame's read, not inside it, and a stop
+    come as one was under way (the perception client's round trip, FULL_WAIT_S at most, then its bring-forward for a
+    frame it couldn't take, BRING_WAIT_S) still had the game brought forward: the agent's gate (Supervisor.
+    front_refused) knew the hard stop's gate and a takeover's hold, nothing of the session's own stop (`tour --loop`'s
+    held stop; one asked `now` with no gate shut, the agent's end's). It refuses while the running session's stop has
+    nothing more of the agent's own sent for it (Stop.stopping), before a segment's own rules, at the switch and at
+    every look of the wait: nothing done to any window. In a segment with nobody at the keyboard or mouse for 20 s and
+    the key player up (her looks' bring-back let through), another window in front: the real Eyes._capture,
+    ServiceClient.full_frame and bring_forward through the hard stop's gate (client.while_open), the real
+    window.bring_to_front and come_to_front (test_front's copy of gamelab/window.py: its Windows calls kept, nothing
+    done). At a hunt's start too (the session the loop made known as running, before run_session drives it: no
+    segment, the key player up): its stop's words; a plain `ctl stop` (her park the agent's own) holds nothing."""
+    from gamelab.control import player
+    from gamelab.localization import service
+    from gamelab.perception.eyes import Eyes
+    from gamelab.perception.framecheck import BadLook, Problem
+    from test_front import _window
+    monkeypatch.setattr(player, "running", lambda name=None: True)  # (the key player's mutex held)
+    shown = {"title": "Notepad"}  # (the game behind the console `tour --loop` was ended in)
+    win, calls, _ = _window(monkeypatch, shown)
+    monkeypatch.setattr(service, "window", win)  # (the perception client's bring-forward: the copy's real one)
+    clock = Clock()
+    sup = Supervisor(_gate_ports(clock, {"s": 20.0}, {"now": True}, {"now": False}), log=lambda line: None)
+    win.set_front_gate(sup.front_refused)  # (as the agent's loop sets it for its process)
+
+    def ask(s: HuntSession) -> None:
+        if stop == "held":
+            s.stop.ask("`tour --loop`'s end", park=False)
+        else:  # (the agent's end's: Supervisor.shutdown, which shuts no gate)
+            s.stop.ask("the agent stopping (ctl stop --quit)", now=True)
+    perception = service.ServiceClient.__new__(service.ServiceClient)
+    perception.hello, perception.title, perception.restores = SimpleNamespace(acts=True), "MapleStory", False
+    perception._while_open, perception._fronted = client.while_open, -1e18
+    reads, got = [], []
+
+    def full(after, timeout, any_size=False):  # (the stop asked as the read is under way; the game behind all along)
+        reads.append(after)
+        if len(reads) == 1:
+            ask(session)
+        raise BadLook(Problem("window", "the game isn't in front"))
+    perception._full = full
+    eyes = Eyes.__new__(Eyes)
+    eyes.full_frames = perception.full_frame  # (as gamelab.__main__._eyes gives a command's eyes)
+
+    def build(policy):
+        h = SimpleNamespace(log=lambda line: None, clock=clock, ocr_warm=None,
+                            senses=SimpleNamespace(eyes=eyes, waits=[], listeners=[], checks=[], glance_checks=[]))
+        return h, SimpleNamespace(), SimpleNamespace(h=h)
+    session = HuntSession(HuntPolicy(10002073, 10.0), build, clock=clock, log=lambda line: None, freeze=False,
+                          again=lambda policy, before: build(policy))
+
+    def look():  # (a key check's window read in her segment, between two of her looks)
+        try:
+            eyes._capture()
+        except BadLook as e:
+            got.append(e.kind)
+        return "report"
+    _runners(monkeypatch, [look])
+    sup.foreground(False)  # (Windows' word: another window in front)
+    assert sup.run_session(session) is Over.STOPPED
+    assert len(reads) == 2 and got == ["window"] and calls == [], calls  # (the read asked again once: nothing done)
+    start = _session(clock)  # (a hunt's start: known as running, its stack being built, no segment)
+    sup.session = start
+    start.stop.ask("ctl stop")
+    assert sup.front_refused() is None and win.bring_to_front("MapleStory") is False and calls  # (brought forward)
+    calls.clear()
+    start.stop.clear()
+    ask(start)
+    assert sup.front_refused() == sup.front_refused(plan=True) == sup.front_refused(own=0.0) == start.stop.stopping()
+    assert win.bring_to_front("MapleStory", wait=3.0) is False and calls == []
+
+
 # --- the game sent behind while she hunts (the owner's answer 2 of 2026-11-19) ----------------------------------------
 
 def test_each_time_the_game_is_sent_behind_while_a_segment_runs_is_one_loss():
@@ -1249,6 +1410,29 @@ def test_each_time_the_game_is_sent_behind_while_a_segment_runs_is_one_loss():
     front["now"] = None  # (where the foreground is can't be told as a segment starts: not known)
     watch.arm(True)
     assert watch.front is None
+
+
+@pytest.mark.parametrize("came", ["the game", "another window"])
+def test_a_change_told_while_a_segment_is_armed_is_kept_over_the_answer_it_asked(came):
+    """The review of U4: FrontWatch.arm(True) asked where the foreground is (the ports' in_front), then set it, so a
+    change Windows told meanwhile (`told`, the desktop's thread) was overwritten by the older answer: the game come to
+    the front as a segment was armed taken for behind, and the person's click away after it not counted as a loss; or
+    another window come to the front taken for the game, and a switch between two other windows after it counted as
+    one. The change told meanwhile is kept, newer than the answer."""
+    clock, said, taken, told = Clock(), [], [], {}
+    to_game = came == "the game"
+
+    def in_front():  # (Windows asked: the foreground as it was; the change told before the answer is taken)
+        told["watch"].told(to_game)
+        return not to_game
+    watch = told["watch"] = FrontWatch(clock.monotonic, in_front=in_front, on_taken=taken.append, say=said.append)
+    watch.start(3, 60.0)
+    watch.told(not to_game)
+    watch.arm(True)
+    assert watch.front is to_game
+    clock.sleep(1.0)
+    watch.told(False)  # (the person sends the game behind; or one other window gives way to another)
+    assert len(watch.lost) == (1 if to_game else 0) and taken == []
 
 
 def test_the_losses_within_the_window_take_it_over_once_and_zero_never_does():

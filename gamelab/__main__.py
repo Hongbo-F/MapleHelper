@@ -3150,10 +3150,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--loop", action="store_true",
                    help="the hunt loop instead of the sweep's stops (gamelab/docs/hunt-modes.md), the agent's: `ctl "
                         "hunt --wait` with the flags given (none given: lab/settings.toml's [hunt], but --minutes), "
-                        "its hunt ended with this command (Ctrl+C or its console closed: she stays where she is, the "
-                        "park left to the guard, which makes it once nobody plays her, unless it's off or on alert "
-                        "only; a kill ends nothing: `ctl stop` does); the agent must run (`python -m gamelab run`), as "
-                        "the one --character names")
+                        "its hunt ended with this command (Ctrl+C or its console closed: she stays where she is; "
+                        "running, no park of the agent's own, a park wanted, the guard's, which makes it once nobody "
+                        "plays her, unless it's off or on alert only; not started yet, withdrawn, nothing wanted; a "
+                        "kill ends nothing: `ctl stop` does); the agent must run (`python -m gamelab run`), as the one "
+                        "--character names")
     s.add_argument("--minutes", type=float, default=TOUR_LOOP_MINUTES,
                    help=f"with --loop: how long to hunt, wall clock, then she parks (default {TOUR_LOOP_MINUTES:g})")
     # Grinding is the default since 2026-10-27 (the user: "Yes make that the default"; live it made 318-408 EXP a
