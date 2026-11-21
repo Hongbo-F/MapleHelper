@@ -3,8 +3,8 @@
  "layer": "sim",
  "title": "Simulator: the offline world and the fakes",
  "tagline": "A deterministic offline game the whole stack plays, with no game window and no keys",
- "summary": "World simulates MapleStory on a real map, tick by tick: her body by the client's movement engine, monsters with v83's AI, attacks, kills, EXP, drops, touches, knock-backs, respawns and other players. The fakes (FakeEyes, FakePlayer, a fake Clock) put it behind gamelab's own seams, so the unchanged stack runs on it, including the Lie Detector via FakePlayer.alarm_at. Scene sets replay moments of live recordings in it to check fixes before they go live.",
- "details_md": "The simulator is a small, deterministic stand-in for MapleStory that the **whole** gamelab stack runs against with no game window and no key player. (*The stack* means gamelab's code above the game: perception's readers, localization, the planners, the hunter.) It plays on a real map (`localization.mapdata.MapModel`, from the game data), in map units, on a fake clock. Three parts:\n\n- **The world** (`world.py`, `World`): her body, the monsters, attacks, kills, EXP, drops, touches, knock-backs, ropes, portals, pets and other players: \"the game\".\n- **The fakes** (`fakes.py`): gamelab's existing seams faked over the world: `FakeEyes` for `perception.eyes.Eyes`, `FakePlayer` for `control.client` (the elevated key player), `Clock` for `time`; `patched` swaps them in and refuses anything that would reach the real game.\n- **Scene sets** (`no_hit_scenes.py`, `hunt_scenes.py`): moments of live recordings put back into the world, to check a fix against what live play showed.\n\nThe sim-harness slice (`scenarios.py`, `harness.py`, `golden.py`) builds the stack on these and runs it.\n\n**Words.** A *key plan* is a timed list of key down/up events for the key player; a *splice* replaces the rest of a running plan. A *seed* numbers one world (same seed, same run). A *golden trace* is a recorded scenario run later code must reproduce exactly; the *harness* runs many seeds and tabulates them.\n\n### Time and determinism\n\nThe world keeps time in whole milliseconds on a **5 ms tick** (`TICK_MS`), and the game's own **30 ms step** (`STEP_MS`, from `motion.body.STEP`) falls at a phase drawn from the seed. Keys are events in a sorted queue (`Event`), and the world only runs forward when a fake asks (`World.advance`: every fake look, glance, message read or cancel), so its state depends only on the key events, never on how often the stack looked. Random draws are keyed by what they are for, the seed and the tick (`World.chance`: `Random(f\"{what}:{seed}:{ms}\")`), and each optional knob has its own generator, so switching one off leaves the other draws unchanged.\n\n### What happens to a key\n\nThe game sees a key half a step (15 ms) before the measured medians (`body.Lags`: arrow pressed 66 ms, let go 68 ms, jump 65 ms) and acts at its next 30 ms step, so on average it acts those medians after the key. On the ground an arrow accelerates her by the engine's rule (`body.ground_step`) and letting go brakes her; a jump gets the \"kick\" (`body.takeoff`); in the air she flies `body.fly`'s arc, re-flown whenever the arrow the game sees changes. Walls stop her by the client's rule plus foothold group 0's walls (`Realism.zero_walls`). Up grabs a rope, down on a rope's top climbs down it, jump with down held drops her through a platform.\n\nAn attack's timeline:\n\n| When (after the key) | What |\n|---|---|\n| 65 ms (`JUMP_LAG`) | it picks its target from where she is then: the claw's swipe up close, else the star's band search (from a jump: `AIR_PICK` 'search'); then the line to the star's pick is checked (`sight_stop`) |\n| 290 ms (`DAMAGE_SHOWS_MS`) | the server's damage: HP off, or the kill, her EXP and (2 s later) drops |\n| 520 ms (`STAR_DELAY_MS`) | the star lands: the monster's flinch, push-back and its chase of her (aggro) |\n| 0.75 s + distance / 1490 | a killed monster stops being drawn alive and plays its death (`Realism.dies_late`) |\n\n### Monsters and touches\n\nMonsters walk as the v83 client's AI moves them (each decision a whole number of 90 ms AI steps, 1-3 s long), turning 20 units in from their platform's ends (`WALK_EDGE`); Slimes jump (`SimJumper`). A hit makes the monster chase her for 180-240 s. A monster touches her when the box of the frame it shows meets a 50-unit vertical line over her feet (the client's touch test). A touch leaves her invulnerable for 1.5 s and is a MISS (her evasion) or takes HP (a share of the monster's touch damage, or meowdb's formula with her DEF), knocks her back 270 units/s out and up (not on a rope), and may make her pet drink a potion.\n\n### Knobs\n\n- `Noise`: the real game's and perception's errors (missed stars, spread lags, lost taps, detector misses, hidden name tag or minimap dot...), all off by default.\n- `Realism`: what isn't known of the game and how busy the map is (respawn passes, other players, drops, inventory, walls, knock, aggro...); the defaults are the simulator's own world.\n- `Her`: the character (`LEVEL_19` ... `LEVEL_25`, `MAGE_32`, `HER_35`).\n\nThe world keeps **its own truth** apart from the stack's beliefs (invulnerability 1.5 s in the world, 1.45 s in the stack's `perception.touches.INVULNERABLE_S`; her true walking speed whatever her planner assumes), so a wrong belief shows up as a cost instead of being hidden.\n\n### The fakes\n\n`FakeEyes` draws each look as a blank frame carrying a `Screen` record (monsters, drops, her heading, touch popups); the fake detectors read that record, not pixels. Monsters' HP bars and her EXP, HP and level numbers are real pixels, read by the real readers. Her place comes straight from the world (`TRUE_PLACE`). `FakePlayer` plays each key plan's events on the world, one plan after another, with cancels, splices and the **Lie Detector**: with `alarm_at` set, the running plan stops then, and afterwards only what the real player's rule (`control.player.alarm_refusal`) lets through plays: pet food, her retreat's moves for 12 s, the solver's cursor and OK clicks.\n",
+ "summary": "World simulates MapleStory on a real map, tick by tick: her body by the client's movement engine, monsters with v83's AI, attacks, kills, EXP, drops, touches, knock-backs, respawns and other players. The fakes (FakeEyes, FakePlayer, a fake Clock) put it behind gamelab's own seams, so the unchanged stack runs on it, including the Lie Detector via FakePlayer.lie_detector (a cycle: a Sighting). Scene sets replay moments of live recordings in it to check fixes before they go live.",
+ "details_md": "The simulator is a small, deterministic stand-in for MapleStory that the **whole** gamelab stack runs against with no game window and no key player. (*The stack* means gamelab's code above the game: perception's readers, localization, the planners, the hunter.) It plays on a real map (`localization.mapdata.MapModel`, from the game data), in map units, on a fake clock. Three parts:\n\n- **The world** (`world.py`, `World`): her body, the monsters, attacks, kills, EXP, drops, touches, knock-backs, ropes, portals, pets and other players: \"the game\".\n- **The fakes** (`fakes.py`): gamelab's existing seams faked over the world: `FakeEyes` for `perception.eyes.Eyes`, `FakePlayer` for `control.client` (the elevated key player), `Clock` for `time`; `patched` swaps them in and refuses anything that would reach the real game.\n- **Scene sets** (`no_hit_scenes.py`, `hunt_scenes.py`): moments of live recordings put back into the world, to check a fix against what live play showed.\n\nThe sim-harness slice (`scenarios.py`, `harness.py`, `golden.py`) builds the stack on these and runs it.\n\n**Words.** A *key plan* is a timed list of key down/up events for the key player; a *splice* replaces the rest of a running plan. A *seed* numbers one world (same seed, same run). A *golden trace* is a recorded scenario run later code must reproduce exactly; the *harness* runs many seeds and tabulates them.\n\n### Time and determinism\n\nThe world keeps time in whole milliseconds on a **5 ms tick** (`TICK_MS`), and the game's own **30 ms step** (`STEP_MS`, from `motion.body.STEP`) falls at a phase drawn from the seed. Keys are events in a sorted queue (`Event`), and the world only runs forward when a fake asks (`World.advance`: every fake look, glance, message read or cancel), so its state depends only on the key events, never on how often the stack looked. Random draws are keyed by what they are for, the seed and the tick (`World.chance`: `Random(f\"{what}:{seed}:{ms}\")`), and each optional knob has its own generator, so switching one off leaves the other draws unchanged.\n\n### What happens to a key\n\nThe game sees a key half a step (15 ms) before the measured medians (`body.Lags`: arrow pressed 66 ms, let go 68 ms, jump 65 ms) and acts at its next 30 ms step, so on average it acts those medians after the key. On the ground an arrow accelerates her by the engine's rule (`body.ground_step`) and letting go brakes her; a jump gets the \"kick\" (`body.takeoff`); in the air she flies `body.fly`'s arc, re-flown whenever the arrow the game sees changes. Walls stop her by the client's rule plus foothold group 0's walls (`Realism.zero_walls`). Up grabs a rope, down on a rope's top climbs down it, jump with down held drops her through a platform.\n\nAn attack's timeline:\n\n| When (after the key) | What |\n|---|---|\n| 65 ms (`JUMP_LAG`) | it picks its target from where she is then: the claw's swipe up close, else the star's band search (from a jump: `AIR_PICK` 'search'); then the line to the star's pick is checked (`sight_stop`) |\n| 290 ms (`DAMAGE_SHOWS_MS`) | the server's damage: HP off, or the kill, her EXP and (2 s later) drops |\n| 520 ms (`STAR_DELAY_MS`) | the star lands: the monster's flinch, push-back and its chase of her (aggro) |\n| 0.75 s + distance / 1490 | a killed monster stops being drawn alive and plays its death (`Realism.dies_late`) |\n\n### Monsters and touches\n\nMonsters walk as the v83 client's AI moves them (each decision a whole number of 90 ms AI steps, 1-3 s long), turning 20 units in from their platform's ends (`WALK_EDGE`); Slimes jump (`SimJumper`). A hit makes the monster chase her for 180-240 s. A monster touches her when the box of the frame it shows meets a 50-unit vertical line over her feet (the client's touch test). A touch leaves her invulnerable for 1.5 s and is a MISS (her evasion) or takes HP (a share of the monster's touch damage, or meowdb's formula with her DEF), knocks her back 270 units/s out and up (not on a rope), and may make her pet drink a potion.\n\n### Knobs\n\n- `Noise`: the real game's and perception's errors (missed stars, spread lags, lost taps, detector misses, hidden name tag or minimap dot...), all off by default.\n- `Realism`: what isn't known of the game and how busy the map is (respawn passes, other players, drops, inventory, walls, knock, aggro...); the defaults are the simulator's own world.\n- `Her`: the character (`LEVEL_19` ... `LEVEL_25`, `MAGE_32`, `HER_35`).\n\nThe world keeps **its own truth** apart from the stack's beliefs (invulnerability 1.5 s in the world, 1.45 s in the stack's `perception.touches.INVULNERABLE_S`; her true walking speed whatever her planner assumes), so a wrong belief shows up as a cost instead of being hidden.\n\n### The fakes\n\n`FakeEyes` draws each look as a blank frame carrying a `Screen` record (monsters, drops, her heading, touch popups); the fake detectors read that record, not pixels. Monsters' HP bars and her EXP, HP and level numbers are real pixels, read by the real readers. Her place comes straight from the world (`TRUE_PLACE`). `FakePlayer` plays each key plan's events on the world, one plan after another, with cancels, splices and the **Lie Detector** as the player's watchdog sees it: each cycle a `Sighting` (`lie_detector`: its first form, its test's showing, its answer, the Truth Booth), the running plan stopped at the sighting, and afterwards only what the real player's rule (`control.player.alarm_refusal`) lets through plays: her retreat's moves and the solver's cursor and OK clicks, for her window by the form seen first (9 s for the notice, 14 for the countdown's box, 27 for the quiz's warning) and until the test shows; no pet food. `SimPorts` are the agent's ports there, for the Supervisor that ends every scenario's hunt.\n",
  "groups": [
   {
    "id": "sim-the-world",
@@ -496,122 +496,122 @@
    "path": "gamelab/sim/fakes.py",
    "title": "The fakes",
    "tagline": "Fake eyes, a fake key player and a fake clock over the world, with guards",
-   "summary": "FakeEyes answers perception's questions from the world (looks, glances, monsters, bars, drops, numbers, windows), FakePlayer plays key plans on it as the real key player would (cancels, splices, the Lie Detector via alarm_at), and Clock makes time pass only when something sleeps or looks. patched swaps them into gamelab for a run and makes anything that would touch the real game or gamelab/lab raise SimViolation.",
-   "details_md": "`fakes.py` fakes the three seams between gamelab and the outside world, so the unchanged stack runs on a `World`.\n\n### `Clock`\n\nReplaces `time.monotonic`, `sleep`, `time`, `perf_counter` and `strftime`. It starts at `START` (10,000 s; `time.time()` reads `EPOCH` plus elapsed). Nothing takes time but sleeps and the fakes' own calls, each charged a documented cost (`LOOK_S` 0.10 s a look, `GLANCE_S` 0.035 s, `DETECT_S` 0.03 s, `DETECT_WIDE_S` 0.25 s, `LOOT_S` 0.02 s a strip, `MESSAGES_S` 0.4 s...): a loop that only looked would otherwise never see time move. Options: `limit` (raises `SimTimeout`, a `BaseException` so `except Exception` recovery loops can't swallow it), `pace` (also sleep in real time, to watch on the mini-map), `think` (charge the stack's real computing time, measured with the real `perf_counter`) and `reads` (charge it at every clock read). `frames` calls a function at every game frame the clock passes (the continuous feed's `SyncFeed.tick` at 60 Hz).\n\n### `FakeEyes` (a subclass of `perception.eyes.Eyes`)\n\nEach `look()` runs the world to the clock, draws the screen as the world is then into an `Observation` stamped as taken at `now + LOOK_LAG`, then sleeps `LOOK_S` on the fake clock. `observe()` is the same picture with no cost, for the continuous feed. A frame is a blank half-size (540x960) array of sky colour, viewed as `Frame`, with a `Screen` record attached: monsters as `perception.mobs.Mob` (position, size, facing, pose `move`/`stand`/`hit1`, fade-in alpha), drops as `perception.loot.Item`, her heading as a `heading.Reading`, and touch popups. `FakeDetector` and `FakeLoot` \"find\" what is wholly inside the searched rows or box. Real pixels are drawn where real readers read them: HP bars (`hud.draw_hp_bar`, read by the inherited `Eyes.bar`, cached by the box's bytes), her EXP number (`exp_number.draw` with the game's glyphs, levels carried with the EXP table: `shown_exp`), her HP and level numbers, the KEY BINDINGS window and her stat window (`_capture`, at 1366x768). With `TRUE_PLACE` her place is the world's own, handed over as a `localization.locate.Located` with confidence 1.0 (her dot only while `Noise.unfound`).\n\nWhat a look misses is decided in `_unseen`, all from the world's seeded chances: a death animation after `DIE_LOST_S`, a newborn still too faint (`Noise.spawn_found`), a hit monster hiding under its numbers (`Noise.hit_hidden`; the magician's `SimMagic.hidden`), the detector's misses by distance on her platform (`Noise.near_seen`, in spells: `near_spell`) or on another (`off_seen`), and plain `detect_miss`. `FakeDeaths` and `FakeTouches` stand in for the death watch and the touch watch; `FakePetCare` reads the pet's fullness straight off the world.\n\n### `FakePlayer`\n\nImplements `client.send / submit / wait / done / cancel / splice / taken / can_splice` and the alarm calls. A plan is validated with the real `control.player.validate`, starts `START_LATENCY` (10 ms) after it is handed over and after the plans before it, and its events are pushed onto the world as timed key events; every key still held is released at its end. `cancel` withdraws a plan not started (one due at that very moment counts as not started) or cuts a running one (release all, the next plan 10 ms later). `splice` withdraws the running plan's later keys from the moment it takes over (at its `at_ms` or when the player sees it, `SPLICE_SEEN_S` 17 ms after hand-over), adjusting held keys; one the player would only see after the plan ended is never taken.\n\n**The Lie Detector** (`alarm_at`): from that clock time `alarm_up()` is true and `check_alarm()` raises `client.LieDetectorAlarm`. `_cutoff` decides each plan's fate as the real player would: a plan running at the sighting stops there (answered with `alarm.LIE_DETECTOR_ERROR`); one starting later plays only if its kind is in `alarm.PLAN_KINDS` (pet food, retreat, and the solver's `lie_cursor` and `lie_ok` clicks) and the real `player.alarm_refusal` lets it through; a `retreat` plan is cut at `RETREAT_WINDOW_S` (12 s) after the sighting. `page` and `keep_recent` are recorded, not executed.\n\n### `patched`\n\nThe context manager that puts all this in place for a run and restores everything after: `time.*`, `client.*`, `alarm.page` and `keep_recent`; every `Path` under `gamelab/lab` in loaded gamelab modules (globals and function defaults) moved to a temporary folder; write guards on `open`, `io.open`, `os.open`, `os.replace/rename/remove/unlink/mkdir/rmdir/utime` for paths under the real lab; and `maplehelper.win32.send_key`, the `gamelab.window` calls and `analysis.recordings.record` replaced by functions that raise `SimViolation`.\n",
-   "lines": 1330,
+   "summary": "FakeEyes answers perception's questions from the world (looks, glances, monsters, bars, drops, numbers, windows), FakePlayer plays key plans on it as the real key player would (cancels, splices, the Lie Detector's cycles: lie_detector, Sighting), SimPorts stand in for the agent's ports, and Clock makes time pass only when something sleeps or looks. patched swaps them into gamelab for a run and makes anything that would touch the real game or gamelab/lab raise SimViolation.",
+   "details_md": "`fakes.py` fakes the three seams between gamelab and the outside world, so the unchanged stack runs on a `World`.\n\n### `Clock`\n\nReplaces `time.monotonic`, `sleep`, `time`, `perf_counter` and `strftime`. It starts at `START` (10,000 s; `time.time()` reads `EPOCH` plus elapsed). Nothing takes time but sleeps and the fakes' own calls, each charged a documented cost (`LOOK_S` 0.10 s a look, `GLANCE_S` 0.035 s, `DETECT_S` 0.03 s, `DETECT_WIDE_S` 0.25 s, `LOOT_S` 0.02 s a strip, `MESSAGES_S` 0.4 s...): a loop that only looked would otherwise never see time move. Options: `limit` (raises `SimTimeout`, a `BaseException` so `except Exception` recovery loops can't swallow it), `pace` (also sleep in real time, to watch on the mini-map), `think` (charge the stack's real computing time, measured with the real `perf_counter`) and `reads` (charge it at every clock read). `frames` calls a function at every game frame the clock passes (the continuous feed's `SyncFeed.tick` at 60 Hz).\n\n### `FakeEyes` (a subclass of `perception.eyes.Eyes`)\n\nEach `look()` runs the world to the clock, draws the screen as the world is then into an `Observation` stamped as taken at `now + LOOK_LAG`, then sleeps `LOOK_S` on the fake clock. `observe()` is the same picture with no cost, for the continuous feed. A frame is a blank half-size (540x960) array of sky colour, viewed as `Frame`, with a `Screen` record attached: monsters as `perception.mobs.Mob` (position, size, facing, pose `move`/`stand`/`hit1`, fade-in alpha), drops as `perception.loot.Item`, her heading as a `heading.Reading`, and touch popups. `FakeDetector` and `FakeLoot` \"find\" what is wholly inside the searched rows or box. Real pixels are drawn where real readers read them: HP bars (`hud.draw_hp_bar`, read by the inherited `Eyes.bar`, cached by the box's bytes), her EXP number (`exp_number.draw` with the game's glyphs, levels carried with the EXP table: `shown_exp`), her HP and level numbers, the KEY BINDINGS window and her stat window (`_capture`, at 1366x768). With `TRUE_PLACE` her place is the world's own, handed over as a `localization.locate.Located` with confidence 1.0 (her dot only while `Noise.unfound`).\n\nWhat a look misses is decided in `_unseen`, all from the world's seeded chances: a death animation after `DIE_LOST_S`, a newborn still too faint (`Noise.spawn_found`), a hit monster hiding under its numbers (`Noise.hit_hidden`; the magician's `SimMagic.hidden`), the detector's misses by distance on her platform (`Noise.near_seen`, in spells: `near_spell`) or on another (`off_seen`), and plain `detect_miss`. `FakeDeaths` and `FakeTouches` stand in for the death watch and the touch watch; `FakePetCare` reads the pet's fullness straight off the world.\n\n### `FakePlayer`\n\nImplements `client.send / submit / wait / done / cancel / splice / taken / can_splice` and the alarm calls. A plan is validated with the real `control.player.validate`, starts `START_LATENCY` (10 ms) after it is handed over and after the plans before it, and its events are pushed onto the world as timed key events; every key still held is released at its end. `cancel` withdraws a plan not started (one due at that very moment counts as not started) or cuts a running one (release all, the next plan 10 ms later). `splice` withdraws the running plan's later keys from the moment it takes over (at its `at_ms` or when the player sees it, `SPLICE_SEEN_S` 17 ms after hand-over), adjusting held keys; one the player would only see after the plan ended is never taken.\n\n**The Lie Detector** (`lie_detector(at, form, test_s=, answered_s=, booth=, unseen=)`: a `Sighting`, one cycle as the player's watchdog has it, its alarm up from its sighting until the watchdog clears an answered one END_S after it went; `alarm_at` reads the one up now): while one is up `alarm_up()` is true, `check_alarm()` raises `client.LieDetectorAlarm` and `alarm_retreat()` gives her window as the alarm file has it. `_cutoff` decides each plan's fate as the real player would, cycle by cycle: a plan running at a sighting stops there (answered with `alarm.LIE_DETECTOR_ERROR`); one starting while an alarm is up plays only if `_refusal` lets it through (its kind in `alarm.PLAN_KINDS`, the real `player.alarm_refusal` for her window: `Sighting.retreat_left`), until her window's end (`Sighting.window_s`, by the form seen first) or the test's showing (`Sighting.closed_at`: answered with `player.RETREAT_CLOSED`); no pet food goes. `page` and `keep_recent` are recorded, not executed. `FakeEyes` draws a test's window over the play area (`lie_window`, `TEST_WINDOWS`): no monster or drop under it is seen, as live; in the Truth Booth a look fails as on another map.\n\n### `SimPorts`\nThe agent's ports (gamelab.agent.ports.Ports) in a simulated run, duck-typed (the simulator imports nothing of gamelab.agent for them): the game's window there, not minimized and in front; the alarm the fake player's; the player up; the fake clock; a page kept as `alarm.page`'s is, at once. The Supervisor that ends every scenario's hunt (`run_once`, `run_session`) and the parker it may run (behavior.retreat.retreat_to_safety) ask them.\n\n### `patched`\n\nThe context manager that puts all this in place for a run and restores everything after: `time.*`, `client.*`, `alarm.page` and `keep_recent`; every `Path` under `gamelab/lab` in loaded gamelab modules (globals and function defaults) moved to a temporary folder; write guards on `open`, `io.open`, `os.open`, `os.replace/rename/remove/unlink/mkdir/rmdir/utime` for paths under the real lab; and `maplehelper.win32.send_key`, the `gamelab.window` calls and `analysis.recordings.record` replaced by functions that raise `SimViolation`.\n",
+   "lines": 1709,
    "key_items": [
     {
      "name": "FakeEyes",
      "kind": "class",
-     "line": 388,
-     "signature": "class FakeEyes(Eyes): def __init__(self, world: World, clock: Clock, model: MapModel, guard=None)",
+     "line": 402,
+     "signature": "class FakeEyes(Eyes): def __init__(self, world: World, clock: Clock, model: MapModel, guard: Callable[[], None] | None = None, cycles: Callable[[], tuple] | None = None)",
      "summary": "perception.eyes.Eyes over the world: the game's camera (CAMERA_DOWN per map), a Localizer for her minimap dot, fake detectors, and the death and touch watches.",
      "details_md": "`guard` is called before every look; `scenarios.Sim` passes one that raises unless the fakes are in place."
     },
     {
      "name": "FakeEyes.look",
      "kind": "method",
-     "line": 569,
+     "line": 593,
      "signature": "def look(self) -> Observation",
      "summary": "Runs the world to the clock (after the guard and any charged thinking), draws the screen as it is then, stamps the Observation as taken LOOK_LAG (0.04 s) later, then sleeps LOOK_S (0.10 s) on the fake clock."
     },
     {
      "name": "FakeEyes._observation",
      "kind": "method",
-     "line": 586,
+     "line": 610,
      "signature": "def _observation(self, t: float, ropes: bool, counts: dict) -> Observation",
      "summary": "The screen as a look sees it: name tag (unless hidden), HP to the bar's 147 px, MP to MP_STEPS, grass extent, minimap dots, ropes, EXP/HP/level boxes, chat box, and her true place as a Located (TRUE_PLACE)."
     },
     {
      "name": "FakeEyes._draw",
      "kind": "method",
-     "line": 708,
-     "signature": "def _draw(self, frame: np.ndarray, her: tuple[int, int], x: float, y: float) -> Screen",
-     "summary": "Puts the world's visible monsters (pose move/stand/hit1, facing, fade alpha) and drops into the frame's Screen record, and draws hurt monsters' HP bars as real pixels."
-    },
-    {
-     "name": "FakeEyes._unseen",
-     "kind": "method",
-     "line": 802,
-     "signature": "def _unseen(self, m, alive: bool) -> bool",
-     "summary": "Whether this look misses a monster that shows: death animation past DIE_LOST_S, newborn too faint, hidden under a hit's numbers, the detector's distance-based misses (in spells), or a plain detect_miss; all from the world's seeded chances."
+     "line": 749,
+     "signature": "def _draw(self, frame: np.ndarray, her: tuple[int, int], x: float, y: float, cover=None) -> Screen",
+     "summary": "Puts the world's visible monsters (pose move/stand/hit1, facing, fade alpha) and drops into the frame's Screen record (none under a Lie Detector test's window, `cover`), and draws hurt monsters' HP bars as real pixels."
     },
     {
      "name": "FakePlayer",
      "kind": "class",
-     "line": 901,
+     "line": 1126,
      "signature": "class FakePlayer: def __init__(self, world: World, clock: Clock, trace: Trace, keys: GameKeys)",
      "summary": "control.client's submit/send/done/wait/cancel/splice/taken, playing each plan's keys on the world in order, with the real player's validation and its Lie Detector rules."
     },
     {
      "name": "FakePlayer.send",
      "kind": "method",
-     "line": 950,
+     "line": 1249,
      "signature": "def send(self, events=(), *, fps=0, duration_ms=0, crop=None, scale=1, focus=True, lead_ms=100, name=\"plan\", end_ms: int | None = None, kind: str | None = None) -> str",
      "summary": "Hands over a plan: checks the alarm (unless it has a kind), validates it with control.player.validate, records it in the Trace, and schedules its events on the world."
     },
     {
      "name": "FakePlayer.splice",
      "kind": "method",
-     "line": 985,
+     "line": 1287,
      "signature": "def splice(self, running_id: str, events=(), at_ms: int = 0, held=(), *, end_ms=None, name=\"plan\", kind=None) -> str",
      "summary": "Takes over a running plan from at_ms of its clock (or when the player sees the splice, SPLICE_SEEN_S later): withdraws its later keys, fixes up held keys, and plays the new plan; never taken if the old plan ended first."
     },
     {
      "name": "FakePlayer.cancel",
      "kind": "method",
-     "line": 1081,
+     "line": 1393,
      "signature": "def cancel(self, plan_id: str) -> bool",
      "summary": "Withdraws a plan not started yet (True) or cuts a running one, releasing every key (False); later plans are requeued."
     },
     {
      "name": "FakePlayer._cutoff",
      "kind": "method",
-     "line": 1165,
+     "line": 1481,
      "signature": "def _cutoff(self, p: Plan, start: float) -> float",
-     "summary": "When a plan stops for the Lie Detector seen at alarm_at: a running plan stops at the sighting; later ones play only if player.alarm_refusal allows (pet food, retreat cut at RETREAT_WINDOW_S)."
+     "summary": "When a plan stops for the Lie Detector, cycle by cycle: one running at a sighting stops there; one starting while an alarm is up plays only if `_refusal` lets it through, until her window's end or the test's showing (RETREAT_CLOSED); one starting after the clear plays as any."
     },
     {
      "name": "Clock",
      "kind": "class",
-     "line": 166,
+     "line": 180,
      "signature": "class Clock: def __init__(self, start=START, limit=None, pace=None, think=0.0, reads=False)",
      "summary": "The fake time: monotonic, sleep, time, strftime; advance_to calls the feed at every game frame (frames); limit raises SimTimeout; think/reads optionally charge the stack's real computing time."
     },
     {
      "name": "patched",
      "kind": "function",
-     "line": 1205,
+     "line": 1582,
      "signature": "def patched(clock: Clock, player: FakePlayer, folder: Path) -> Iterator[None]",
      "summary": "Context manager that installs the fake time and player, redirects every gamelab/lab path to `folder`, installs write guards, and makes window/key/recording calls raise SimViolation; restores everything on exit."
     },
     {
-     "name": "_write_guards",
-     "kind": "function",
-     "line": 1283,
-     "signature": "def _write_guards(root: Path) -> list[tuple[object, str, Callable]]",
-     "summary": "Stand-ins for open(), io.open, os.open and the os calls that change files, refusing any path under `root` (also used by tests/conftest.py)."
+     "name": "FakePlayer.lie_detector",
+     "kind": "method",
+     "line": 1148,
+     "signature": "def lie_detector(self, at: float, form: str | None = None, *, test_s: float | None = None, answered_s: float | None = None, booth: bool = False, unseen: bool = False) -> Sighting",
+     "summary": "The player sees the Lie Detector at clock time `at`: a cycle (Sighting) of first form `form`, its test showing `test_s` later and answered `answered_s` after; several a run, each once the one before has cleared."
     },
     {
-     "name": "TRUE_PLACE",
-     "kind": "constant",
-     "line": 385,
-     "signature": "TRUE_PLACE = True",
-     "summary": "Her place in every look is the world's own, as a Located with full confidence; False places her by her minimap dot as before."
+     "name": "Sighting",
+     "kind": "dataclass",
+     "line": 1009,
+     "signature": "@dataclass(frozen=True) class Sighting",
+     "summary": "One Lie Detector cycle as the player's watchdog has it: its first form seen `at`, its test on screen from `test_at` to `gone_at`, its alarm up from `at` to `clear_at`, her window (`window_s`, `closed_at`)."
     },
     {
-     "name": "FakeDetector",
+     "name": "FakePlayer._refusal",
+     "kind": "method",
+     "line": 1515,
+     "signature": "def _refusal(self, p: Plan, start: float, s: Sighting) -> str | None",
+     "summary": "Why the player refuses a plan with a cycle's alarm up, as control.player has it: any but PLAN_KINDS, and those as alarm_refusal lets them through for her window (none once it's over or a test shows); splices held to it too."
+    },
+    {
+     "name": "SimPorts",
      "kind": "class",
-     "line": 269,
-     "signature": "class FakeDetector: def __init__(self, kinds=KINDS, clock: Clock | None = None)",
-     "summary": "Eyes.detector over a fake frame: finds the Screen's monsters wholly inside the searched rows (detect, detect_wide), charging DETECT_S / DETECT_WIDE_S."
+     "line": 1560,
+     "signature": "class SimPorts",
+     "summary": "The agent's ports in a simulated run (the game's window, the alarm, the player, the clock, pages), duck-typed, for the Supervisor that ends a scenario's hunt and the parker it runs."
     }
    ],
    "inputs": [
     "the World (positions, monsters, drops, HP/MP/EXP, windows, logs)",
     "key plans from the stack through the patched control.client functions",
     "the stack's sleeps and clock reads through the patched time functions",
-    "alarm_at set by a scenario or test: when the player sees the Lie Detector"
+    "the Lie Detector's cycles a scenario or test adds (`lie_detector`): when the player sees it, its form, its test and answer"
    ],
    "outputs": [
     "Observations, glances, messages, chat lines and captures for perception and localization",
@@ -779,9 +779,9 @@
     "A plan due to start at the very moment it is cancelled hasn't pressed anything: it is withdrawn.",
     "splice raises RuntimeError if another plan is queued after the one it takes over (the navigator must withdraw it first).",
     "With TRUE_PLACE the localizer itself is not exercised in the simulator; it has its own tests on the game's frames.",
-    "send() checks the alarm only for plans without a kind: pet food and retreat plans go to _cutoff for the real player's rules.",
+    "send() checks the alarm only for plans without a kind: retreat and the solver's plans go to _cutoff for the real player's rules (pet food is a plan of no kind since 2026-11-16, refused with the alarm up).",
     "FakeEyes.bar caches readings by the box's bytes and clears the cache past 4096 entries (reads were 8 of 18 s of a feed scenario).",
-    "The Lie Detector's cut is decided when a plan is scheduled (_schedule calls _cutoff): alarm_at is set before the plans it should stop are handed over, as scenarios.lie_detector does at the run's start.",
+    "The Lie Detector's cut is decided when a plan is scheduled (_schedule calls _cutoff): a cycle is added (`lie_detector`) before the plans it should stop are handed over, as scenarios.lie_detector does at the run's start; one added after is refused (ValueError).",
     "FakeTouches tells a touch in the first frame that shows its popup; live, a damage number is read a median 0.04 s later, as her bar moves.",
     "The harness's measured look costs (LOOK_S 0.020, LOOK_LAG 0.006, ...) are swapped in by setattr on this module for a run and put back after (harness.run_one, the scene sets)."
    ],
@@ -801,7 +801,10 @@
     "tests/test_rope_hang.py",
     "tests/test_statcheck.py",
     "tests/test_jump_reach.py",
-    "tests/test_panel_speed.py"
+    "tests/test_panel_speed.py",
+    "tests/test_alarm.py",
+    "tests/test_session.py",
+    "tests/test_supervisor.py"
    ]
   },
   {
@@ -1535,7 +1538,7 @@
   {
    "name": "Plan",
    "module": "gamelab/sim/fakes.py",
-   "line": 869,
+   "line": 932,
    "summary": "A key plan as FakePlayer runs it: its events, timing, state and the Lie Detector's answer.",
    "fields": [
     {
@@ -1568,7 +1571,7 @@
   {
    "name": "Screen",
    "module": "gamelab/sim/fakes.py",
-   "line": 260,
+   "line": 274,
    "summary": "What is drawn in a fake frame, as data: the fake detectors, heading and touch watches read it instead of pixels.",
    "fields": [
     {
@@ -1801,8 +1804,8 @@
   {
    "id": "sim-lie-detector",
    "title": "The Lie Detector in a simulated hunt",
-   "summary": "A scenario sets FakePlayer.alarm_at; from then on the fake player refuses and cuts plans by the real elevated player's own rule (control.player.alarm_refusal).",
-   "trigger": "A scenario or test sets sim.player.alarm_at (e.g. scenarios.lie_detector, tests/test_retreat.py)",
+   "summary": "A scenario adds a Lie Detector cycle (FakePlayer.lie_detector: a Sighting); from its sighting the fake player refuses and cuts plans by the real elevated player's own rule (control.player.alarm_refusal), for her window by the form seen first, until the test shows.",
+   "trigger": "A scenario or test adds a cycle with sim.player.lie_detector(at, form, ...) (a Sighting; e.g. scenarios.lie_detector, tests/test_retreat.py)",
    "steps": [
     {
      "module": "gamelab/sim/fakes.py",
@@ -1819,7 +1822,7 @@
     {
      "module": "gamelab/sim/fakes.py",
      "symbol": "FakePlayer._cutoff",
-     "text": "Plans of a kind in alarm.PLAN_KINDS (pet food, retreat, the solver's lie_cursor and lie_ok) go through the real control.player.alarm_refusal; retreat moves are cut at RETREAT_WINDOW_S (12 s) after the sighting, pet food is counted; any other plan is refused.",
+     "text": "Plans of a kind in alarm.PLAN_KINDS (retreat, the solver's lie_cursor and lie_ok) go through the real control.player.alarm_refusal (`_refusal`) for her window (Sighting.window_s: 9 s from the notice, 14 from the countdown's box, 27 from the quiz's warning), cut at its end or the test's showing (RETREAT_CLOSED); any other plan, pet food among them, is refused.",
      "process": ""
     },
     {
@@ -1831,7 +1834,7 @@
     {
      "module": "gamelab/sim/world.py",
      "symbol": "World.call_at",
-     "text": "The scenario looks at the world 10 s after the sighting (whatever the retreat is doing) to check she is on a safe place.",
+     "text": "The scenario looks at the world at her window's end (whatever the retreat is doing) to check she is on a safe place.",
      "process": ""
     }
    ]

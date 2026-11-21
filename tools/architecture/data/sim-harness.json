@@ -4,12 +4,12 @@
   "title": "Simulator: scenarios, the harness, goldens and replay",
   "tagline": "How offline runs are set up, judged, cached and compared, with no game and no keys",
   "summary": "This slice is the offline test bench around the simulated game. Scenarios run the real stack against the simulated world and pin what it does as golden traces; the harness hunts many seeded worlds and judges a change against master's cached baseline; soak and latency runs watch memory and the stack's own computing; and the replay kit runs her real recordings through any commit's perception and scores them against hand-checked labels.",
-  "details_md": "Everything here runs with **no game window and no key player**. Inside a simulated run that is enforced, not hoped for: entering `with Sim(...)` calls `fakes.patched`, which points `control.client`'s `submit`/`send`/`wait`/`cancel` (and the Lie Detector alarm calls) at the fake player, makes `maplehelper.win32.send_key`, the game-window functions of `gamelab.window` and `analysis.recordings.record` raise `SimViolation`, and refuses any write under the real `gamelab/lab`. The simulated world itself (`sim/world.py`) and the fakes that stand in for the screen, the clock and the key player (`sim/fakes.py`) belong to the neighbouring slice; this slice is how they are *used* to check the stack.\n\n**Four ways a change is checked offline** (README, Checking a change, from 2026-10-28):\n\n1. **Scenarios and golden traces.** `scenarios.py` holds 47 named set-pieces, all on Tree Dungeon, Forest Up North II (map 10002073): 13 trips (`nav_tree_*`), 33 hunt-loop or grinding runs (`loop_tree_*`) and one tour (`tour_tree_run`). Each builds the stack the way `gamelab/__main__.py` does, inside `with Sim(model, scenario)`, which swaps in a fake clock, a fake player and fake eyes and refuses to run otherwise. A run returns a *trace*: every key plan sent, every cancel and splice, every log line, the result, and what the world saw. Traces are deterministic, so `golden.py record` stores them and `golden.py check` re-runs every scenario and diffs: a refactor that leaves all traces byte-identical hasn't changed what she does. Each scenario also `expects` the behaviour it is there for (a hop, an arrival, a retreat within 10 s), and `tests/test_sim.py` checks those.\n2. **The harness** (`harness.py`). A *policy* (`tour`, `loop`, `loop-grind`, `walk`) hunts for a fixed simulated time on many world seeds, under a *preset* (how noisy and crowded the game is) and any of 60 named `--world` switches (what isn't known of the game, or a rule of the stack switched off to price it). What each run gave is read from the simulated world, not the bot's own reports: EXP a minute, kills, touches, HP lost, deaths, falls, drops picked up, trip and rope statistics, over a hundred keys a seed. `compare` applies *the bar* seed by seed (the pass/fail rule: more EXP a minute on at least 8 of 10 paired seeds and none more than 10% worse, no fewer drops picked up, no more HP lost, no death, fall, portal or hunt stop); `ab` runs the candidate against master's cached results and adds seeds (12, then 24, then 48) only while a *headline* difference (EXP a minute, touches, deaths, falls, stops) is within 2 standard errors of the paired seed-by-seed differences, i.e. can't yet be told from noise.\n3. **The baseline cache** (`baseline.py`). Master's side of a comparison is run once and read after: one file per seed, keyed by the commit's *code* (a hash of its tree under `gamelab/`, `gamedata/`, `maplehelper/` and `config.toml`, Markdown left out) and a hash of the run's arguments, the game data's stamp, the Python and package versions and the resolved `GAMELAB_*` environment. Only deterministic runs are cached.\n4. **Replay** (`replay.py`, `replay_run.py`, `replay_score.py`, from 2026-11-02). The simulator's eyes give no pixels, so a perception change is checked on three lossless recordings of the magician grinding Tree Dungeon (R1-R3). A child process imports a chosen code tree's `gamelab` and runs its perception frame step over the frames exactly as the live service did, fed her throws and the drops the hunt asked for from that night's telemetry. It writes a compact per-frame dump, which is scored against labels kept in git (`tests/fixtures/recordings/<clip>/labels-v3.json`): spawn onsets, births, touches, monsters under her, which monster each kill was, her casts at the dead, other players.\n\n**Long runs.** `soak.py` keeps the stack going for minutes (on saved frames, in the simulator, or against the real perception service in a child process) and fits a line to memory samples to find leaks. `latency.py` runs the harness's hunts while timing, with the real clock, each stretch of the stack's own computing between two calls to the game, without charging it to the fake clock. Neither takes a `--map`: both run on the harness's default, the first map (10000012), whose scenarios are gone.\n\n**Determinism is the backbone.** `golden`, `harness`, `soak` and `latency` each restart themselves with `PYTHONHASHSEED=0` (`golden --hashseed N` another, and `golden sweep` each of several to show a trace that hangs on a set's order) (so Python's set order is the same every run) and `GAMELAB_FIXED_STATS=1` (her stats as measured, not as `config.toml` has them); the replay kit instead runs its child with the clip's `GAMELAB_CHARACTER`; worlds and policies are seeded (`POLICY_SEED = 7`), and outputs are made the same to the byte whatever the number of worker processes. That is what lets a reviewer `spot`-check two seeds instead of re-running a table, and lets master's numbers be cached at all.\n\n**Where things live.** Golden traces and saved harness runs hold map-derived data, so they stay in the git-ignored `gamelab/lab/golden` and `gamelab/lab/harness`. The caches and the recordings are on the scratch drive (`D:/MapleHelper-scratch/baselines`, `D:/MapleHelper-scratch/golden-clips`). Every job that runs frames or many seeds goes through the CPU rules' wrapper (`bg_quiet.cmd` / heavy.sh), 2 workers while the user plays.",
+  "details_md": "Everything here runs with **no game window and no key player**. Inside a simulated run that is enforced, not hoped for: entering `with Sim(...)` calls `fakes.patched`, which points `control.client`'s `submit`/`send`/`wait`/`cancel` (and the Lie Detector alarm calls) at the fake player, makes `maplehelper.win32.send_key`, the game-window functions of `gamelab.window` and `analysis.recordings.record` raise `SimViolation`, and refuses any write under the real `gamelab/lab`. The simulated world itself (`sim/world.py`) and the fakes that stand in for the screen, the clock and the key player (`sim/fakes.py`) belong to the neighbouring slice; this slice is how they are *used* to check the stack.\n\n**Four ways a change is checked offline** (README, Checking a change, from 2026-10-28):\n\n1. **Scenarios and golden traces.** `scenarios.py` holds 50 named set-pieces, all on Tree Dungeon, Forest Up North II (map 10002073): 13 trips (`nav_tree_*`), 36 hunt-loop or grinding runs (`loop_tree_*`, three of them hunt sessions as the agent runs `ctl hunt`) and one tour (`tour_tree_run`). Each builds the stack the way `gamelab/__main__.py` or the agent does (every hunt ended by the agent's Supervisor, on the simulator's ports), inside `with Sim(model, scenario)`, which swaps in a fake clock, a fake player and fake eyes and refuses to run otherwise. A run returns a *trace*: every key plan sent, every cancel and splice, every log line, the result, and what the world saw. Traces are deterministic, so `golden.py record` stores them and `golden.py check` re-runs every scenario and diffs: a refactor that leaves all traces byte-identical hasn't changed what she does. Each scenario also `expects` the behaviour it is there for (a hop, an arrival, a retreat within her window), and `tests/test_sim.py` checks those.\n2. **The harness** (`harness.py`). A *policy* (`tour`, `loop`, `loop-grind`, `walk`) hunts for a fixed simulated time on many world seeds, under a *preset* (how noisy and crowded the game is) and any of 60 named `--world` switches (what isn't known of the game, or a rule of the stack switched off to price it). What each run gave is read from the simulated world, not the bot's own reports: EXP a minute, kills, touches, HP lost, deaths, falls, drops picked up, trip and rope statistics, over a hundred keys a seed. `compare` applies *the bar* seed by seed (the pass/fail rule: more EXP a minute on at least 8 of 10 paired seeds and none more than 10% worse, no fewer drops picked up, no more HP lost, no death, fall, portal or hunt stop); `ab` runs the candidate against master's cached results and adds seeds (12, then 24, then 48) only while a *headline* difference (EXP a minute, touches, deaths, falls, stops) is within 2 standard errors of the paired seed-by-seed differences, i.e. can't yet be told from noise.\n3. **The baseline cache** (`baseline.py`). Master's side of a comparison is run once and read after: one file per seed, keyed by the commit's *code* (a hash of its tree under `gamelab/`, `gamedata/`, `maplehelper/` and `config.toml`, Markdown left out) and a hash of the run's arguments, the game data's stamp, the Python and package versions and the resolved `GAMELAB_*` environment. Only deterministic runs are cached.\n4. **Replay** (`replay.py`, `replay_run.py`, `replay_score.py`, from 2026-11-02). The simulator's eyes give no pixels, so a perception change is checked on three lossless recordings of the magician grinding Tree Dungeon (R1-R3). A child process imports a chosen code tree's `gamelab` and runs its perception frame step over the frames exactly as the live service did, fed her throws and the drops the hunt asked for from that night's telemetry. It writes a compact per-frame dump, which is scored against labels kept in git (`tests/fixtures/recordings/<clip>/labels-v3.json`): spawn onsets, births, touches, monsters under her, which monster each kill was, her casts at the dead, other players.\n\n**Long runs.** `soak.py` keeps the stack going for minutes (on saved frames, in the simulator, or against the real perception service in a child process) and fits a line to memory samples to find leaks. `latency.py` runs the harness's hunts while timing, with the real clock, each stretch of the stack's own computing between two calls to the game, without charging it to the fake clock. Neither takes a `--map`: both run on the harness's default, the first map (10000012), whose scenarios are gone.\n\n**Determinism is the backbone.** `golden`, `harness`, `soak` and `latency` each restart themselves with `PYTHONHASHSEED=0` (`golden --hashseed N` another, and `golden sweep` each of several to show a trace that hangs on a set's order) (so Python's set order is the same every run) and `GAMELAB_FIXED_STATS=1` (her stats as measured, not as `config.toml` has them); the replay kit instead runs its child with the clip's `GAMELAB_CHARACTER`; worlds and policies are seeded (`POLICY_SEED = 7`), and outputs are made the same to the byte whatever the number of worker processes. That is what lets a reviewer `spot`-check two seeds instead of re-running a table, and lets master's numbers be cached at all.\n\n**Where things live.** Golden traces and saved harness runs hold map-derived data, so they stay in the git-ignored `gamelab/lab/golden` and `gamelab/lab/harness`. The caches and the recordings are on the scratch drive (`D:/MapleHelper-scratch/baselines`, `D:/MapleHelper-scratch/golden-clips`). Every job that runs frames or many seeds goes through the CPU rules' wrapper (`bg_quiet.cmd` / heavy.sh), 2 workers while the user plays.",
   "groups": [
     {
       "id": "scenarios-goldens",
       "title": "Scenarios and golden traces",
-      "summary": "The 47 Tree Dungeon set-pieces, the Sim that runs the real stack against the fakes, and the golden traces that pin their exact output.",
+      "summary": "The 50 Tree Dungeon set-pieces, the Sim that runs the real stack against the fakes, and the golden traces that pin their exact output.",
       "modules": [
         "gamelab/sim/scenarios.py",
         "gamelab/sim/golden.py"
@@ -56,22 +56,22 @@
     {
       "path": "gamelab/sim/scenarios.py",
       "title": "Scenarios",
-      "tagline": "47 Tree Dungeon set-pieces: the real stack against the simulated world",
-      "summary": "Each scenario runs one of gamelab's entry points (a trip, the hunt loop, grinding, a tour, a Lie Detector retreat, the safety stop...) built the way `gamelab/__main__.py` builds it, but with a fake clock, a fake key player and fake eyes over the simulated world. It returns a deterministic trace and declares what it `expects` to show. The harness, the goldens, soak and latency all run through its `Sim` and `run_sim`.",
-      "details_md": "**The registry.** A scenario is a function decorated with `@tree(start, **kw)` (a wrapper of `@scenario`) that registers a `Scenario` in `SCENARIOS` under the function's name. Since 2026-10-31 all are on Tree Dungeon (`TREE`, 10002073). Today 48 are registered: 13 `nav_tree_*` (trips, rope grabs and misses, landings near monsters, the evade step), 34 `loop_tree_*` (the hunt loop and grinding: crowds, the detector's misses, the Lie Detector, the safety stop, out of darts, her keys, the stat window, rope tops, a wall's corner) and `tour_tree_run`.\n\n**What a scenario says.** `start` is (platform, x); `monsters` is `None`, `\"all\"` (the map's spawns), a set of platform ids or an explicit list; `seed`, `hp`, `limit` (900 fake seconds by default, then `SimTimeout`); `noise` and `realism` are the world's knobs (`world.Noise`, `world.Realism`), `her` the character (`world.Her`; by default `her_on(map)`: the thief's `LEVEL_25` from `HER`, level 25, HP 774, MP 623, keys `SIM_KEYS_PET`, or `HERS`' magician `MAGE_32` when the process plays her), `attack` the stack's attack mode, `remembered` her key bindings as last read, `book` her damage book. `expects` is a tuple of (what, trace -> bool) built by small helpers: `ends`, `logs`, `no_log`, `happens` (the world's log), `sends`, `moves`, `check`.\n\n**`Sim`: one run.** It builds the `Clock`, the `World`, a `FakeEyes` for the stack, the `FakePlayer` and a `Trace`, and a second `FakeEyes` for perception: a `SyncFeed` over `WorldStep(Senses(...))` with her Shape and the look band (`reach.LOOK_UP`, `LOOK_DOWN`), ticked by the clock at the game's 60 frames a second (`feed.GAME_HZ`) and taking a frame 15 times a second as the live perception service does. Every look and glance of hers comes from that feed. Entering `with Sim(...)` first imports all of gamelab (`_import_all`) so that `fakes.patched` can point every path under `gamelab/lab` at a temporary folder (`gamelab-sim-*`), replace `time`'s functions with the fake clock's and the client's `submit`/`send`/`wait`/`cancel` (and the alarm calls) with the fake player's, make the real key sender, the game-window functions and the recorder raise `SimViolation`, and guard every write under the real `gamelab/lab`. `guard()` raises `SimViolation` whenever the fakes aren't in place, and `hunter()` wraps `Actions.play` with it, so nothing built here can reach the real player or game.\n\n**`Sim.hunter`** builds `Hunter` as `__main__` does, plus what makes runs repeatable: the damage book's fits made on the spot (not on a thread), her jump-attack jitter from `Random(\"jitter:<seed>\")`, a stub phone push, `FakePetCare`, a listener telling the world which way each throw was meant, and `_judged` hooks that tell the world (changing nothing of hers) each throw's target (`World.aimed_at`) and each live monster her ledger wrote off (`World.live_taken`), for the harness's `at_dead_*` and `live_taken` counts. `navigator()`, `tour()` and `tour_stack()` (potion HP 0.45, a fighting navigator) complete the stack.\n\n**Running.** `run_sim` calls the scenario's function inside the `Sim`; `SimDied`, `SimTimeout`, `PlayerError`, `RuntimeError` and `ValueError` become the result string `error: ...`, a `HuntStop` becomes its label; only `SimViolation` propagates. The trace collects the plans, cancels, splices, log, `world.summary()`, the world's log, the eyes' and frames' counts, the files the run wrote under its temp lab, and the feed's record. `unmet` lists what a trace fails: unless `may_die`, she must end alive and on the map (not through a portal, not fallen out), then each `expects`. `tree()` adds one more check to every hunt: no hanging on a rope throwing (the world's `refused` at most `NO_HANG_REFUSED` = 10).\n\n**Factories for families of runs.** `_loop(minutes)` and `_grind(minutes)` run the hunt loop or grinding and return its report; `lie_detector(after)` sets `FakePlayer.alarm_at` and records where the world has her `RETREAT_S` after the sighting and every key played since (checked by `LIE_DETECTOR_EXPECTS`: on a safe place within 10 s, moves alone, a late retreat refused); `safety_stop`, `darts_stop`, `key_check_run` and `stat_run` do the same for the safety stop, running out of stars, her keys moved in the game's bindings window, and the stat window read.\n\n**Set-ups, not lucky seeds** (2026-10-31): a scenario about a reaction to an event sets the event up (monsters hurt at the start via `Realism.hurt`, points left vacant, the Lie Detector 2 s in) rather than keeping a seed that happens to bring it, so re-rolled world draws can't take the event away. Each docstring records how many of seeds 1-13 (or 1-16) meet its checks.",
-      "lines": 2338,
+      "tagline": "50 Tree Dungeon set-pieces: the real stack against the simulated world",
+      "summary": "Each scenario runs one of gamelab's entry points (a trip, the hunt loop, grinding, a tour, a Lie Detector retreat, the safety stop, a hunt session as the agent runs `ctl hunt`...) built the way `gamelab/__main__.py` or the agent builds it, its hunt ended by the agent's Supervisor (`run_once`, `run_session`) on the simulator's ports (`SimPorts`), but with a fake clock, a fake key player and fake eyes over the simulated world. It returns a deterministic trace and declares what it `expects` to show. The harness, the goldens, soak and latency all run through its `Sim` and `run_sim`.",
+      "details_md": "**The registry.** A scenario is a function decorated with `@tree(start, **kw)` (a wrapper of `@scenario`) that registers a `Scenario` in `SCENARIOS` under the function's name. Since 2026-10-31 all are on Tree Dungeon (`TREE`, 10002073). Today 50 are registered: 13 `nav_tree_*` (trips, rope grabs and misses, landings near monsters, the evade step), 36 `loop_tree_*` (the hunt loop and grinding: crowds, the detector's misses, the Lie Detector and its resume and age-out as hunt sessions, the safety stop and its session, out of darts, her keys, the stat window, rope tops, a wall's corner) and `tour_tree_run`.\n\n**What a scenario says.** `start` is (platform, x); `monsters` is `None`, `\"all\"` (the map's spawns), a set of platform ids or an explicit list; `seed`, `hp`, `limit` (900 fake seconds by default, then `SimTimeout`); `noise` and `realism` are the world's knobs (`world.Noise`, `world.Realism`), `her` the character (`world.Her`; by default `her_on(map)`: the thief's `LEVEL_25` from `HER`, level 25, HP 774, MP 623, keys `SIM_KEYS_PET`, or `HERS`' magician `MAGE_32` when the process plays her), `attack` the stack's attack mode, `remembered` her key bindings as last read, `book` her damage book. `expects` is a tuple of (what, trace -> bool) built by small helpers: `ends`, `logs`, `no_log`, `happens` (the world's log), `sends`, `moves`, `check`.\n\n**`Sim`: one run.** It builds the `Clock`, the `World`, a `FakeEyes` for the stack, the `FakePlayer` and a `Trace`, and a second `FakeEyes` for perception: a `SyncFeed` over `WorldStep(Senses(...))` with her Shape and the look band (`reach.LOOK_UP`, `LOOK_DOWN`), ticked by the clock at the game's 60 frames a second (`feed.GAME_HZ`) and taking a frame 15 times a second as the live perception service does. Every look and glance of hers comes from that feed. Entering `with Sim(...)` first imports all of gamelab (`_import_all`) so that `fakes.patched` can point every path under `gamelab/lab` at a temporary folder (`gamelab-sim-*`), replace `time`'s functions with the fake clock's and the client's `submit`/`send`/`wait`/`cancel` (and the alarm calls) with the fake player's, make the real key sender, the game-window functions and the recorder raise `SimViolation`, and guard every write under the real `gamelab/lab`. `guard()` raises `SimViolation` whenever the fakes aren't in place, and `hunter()` wraps `Actions.play` with it, so nothing built here can reach the real player or game.\n\n**`Sim.hunter`** builds `Hunter` as `__main__` does, plus what makes runs repeatable: the damage book's fits made on the spot (not on a thread), her jump-attack jitter from `Random(\"jitter:<seed>\")`, a stub phone push, `FakePetCare`, a listener telling the world which way each throw was meant, and `_judged` hooks that tell the world (changing nothing of hers) each throw's target (`World.aimed_at`) and each live monster her ledger wrote off (`World.live_taken`), for the harness's `at_dead_*` and `live_taken` counts. `navigator()`, `tour()` and `tour_stack(run=)` (potion HP 0.45, a fighting navigator; `run`, her stats' run a resume's hunter goes on) complete the stack, and `session(policy)` makes a hunt session as the agent runs `ctl hunt` (gamelab.agent.session.HuntSession on the simulator's stack, run by the Supervisor's `run_session` on `SimPorts`; at a resume its stack built afresh on the same feed and eyes, as `hunter_again` does live).\n\n**Running.** `run_sim` calls the scenario's function inside the `Sim`; `SimDied`, `SimTimeout`, `PlayerError`, `RuntimeError` and `ValueError` become the result string `error: ...`, a `HuntStop` becomes its label; only `SimViolation` propagates. The trace collects the plans, cancels, splices, log, `world.summary()`, the world's log, the eyes' and frames' counts, the files the run wrote under its temp lab, and the feed's record. `unmet` lists what a trace fails: unless `may_die`, she must end alive and on the map (not through a portal, not fallen out), then each `expects`. `tree()` adds one more check to every hunt: no hanging on a rope throwing (the world's `refused` at most `NO_HANG_REFUSED` = 10).\n\n**Factories for families of runs.** `_loop(minutes)` and `_grind(minutes)` run the hunt loop or grinding and return its report; `lie_detector(after, form=)` has the player see the Lie Detector (`FakePlayer.lie_detector`: a `Sighting` whose first form is `form`, the mini-game's notice by default) and records where the world has her at her window's end (by the form seen first: 9 s for the notice) and every key played since (checked by `LIE_DETECTOR_EXPECTS`: on a safe place within her window, moves alone, a late retreat refused); `lie_detector_resume` and `lie_detector_age_out` run it as a hunt session that resumes after the answer, its stack built afresh (nothing she perceived before kept); each hunt ended by the agent's Supervisor (`run_once`), as live; `safety_stop` (and `safety_stop_session`, its hunt session: no resume), `darts_stop`, `key_check_run` and `stat_run` do the same for the safety stop, running out of stars, her keys moved in the game's bindings window, and the stat window read.\n\n**Set-ups, not lucky seeds** (2026-10-31): a scenario about a reaction to an event sets the event up (monsters hurt at the start via `Realism.hurt`, points left vacant, the Lie Detector 2 s in) rather than keeping a seed that happens to bring it, so re-rolled world draws can't take the event away. Each docstring records how many of seeds 1-13 (or 1-16) meet its checks.",
+      "lines": 2770,
       "key_items": [
         {
           "name": "Scenario",
           "kind": "dataclass",
-          "line": 99,
+          "line": 101,
           "signature": "@dataclass class Scenario: name, fn, start, monsters=None, seed=1, hp=1.0, ..., limit=900.0, noise, realism, think, think_reads, expects=(), may_die=False, map_id, her, attack, remembered, book, doc",
           "summary": "Everything one run needs: where she starts, which monsters, the world seed and knobs, her character and attack mode, the time limit, and what it expects to show."
         },
         {
           "name": "Sim",
           "kind": "class",
-          "line": 138,
+          "line": 140,
           "signature": "class Sim: def __init__(self, model: MapModel, sc: Scenario, pace: float | None = None)",
           "summary": "One simulated run as a context manager: the world, the fakes, the perception feed and the stack built on them; refuses to run outside its `with`.",
           "details_md": "`pace` lets simulated time also pass in real time, that many times faster, to watch a run on the mini-map (`python -m gamelab sim NAME --speed 4`). On exit it collects every `.json`/`.jsonl` the run wrote under its temp lab into `files`, resets a held planner (`physics.reset`) and detaches damage books so nothing saves into the vanished folder."
@@ -79,93 +79,93 @@
         {
           "name": "Sim.hunter",
           "kind": "method",
-          "line": 293,
+          "line": 299,
           "signature": "def hunter(self, **kw) -> Hunter",
-          "summary": "Builds the hunter as `__main__` does, made repeatable (seeded jitter, synchronous damage-book fits, stub push, fake pet care) and guarded at every key plan."
-        },
-        {
-          "name": "Sim._feed",
-          "kind": "method",
-          "line": 174,
-          "signature": "def _feed(self)",
-          "summary": "Perception on the world as live's service looks at the game: a SyncFeed over WorldStep(Senses(...)) on its own FakeEyes, ticked by the clock every 1/60 s."
-        },
-        {
-          "name": "Sim.guard",
-          "kind": "method",
-          "line": 277,
-          "signature": "def guard(self) -> None",
-          "summary": "Raises SimViolation unless inside `with Sim(...)` and the client's submit/send are the fake player's."
+          "summary": "Builds the hunter as `__main__` and the agent's build do, made repeatable (seeded jitter, synchronous damage-book fits, stub push, fake pet care) and guarded at every key plan."
         },
         {
           "name": "run_sim",
           "kind": "function",
-          "line": 385,
+          "line": 413,
           "signature": "def run_sim(sc: Scenario, model: MapModel | None = None, pace: float | None = None) -> tuple[dict, Sim]",
           "summary": "Runs a scenario on its real map and returns its trace and the Sim (whose world the harness reads its outcomes from). Expected failures become the result string."
         },
         {
           "name": "unmet",
           "kind": "function",
-          "line": 407,
+          "line": 435,
           "signature": "def unmet(trace: dict, sc: Scenario | None = None) -> list[str]",
           "summary": "What a trace fails of what its scenario is there for: alive and on the map unless `may_die`, then each `expects` check (one that raises counts as failed)."
         },
         {
           "name": "scenario",
           "kind": "function",
-          "line": 131,
+          "line": 133,
           "signature": "def scenario(start: tuple[int, float], **kw)",
           "summary": "Decorator registering a function as a Scenario in SCENARIOS under its name, its docstring as `doc`."
         },
         {
           "name": "tree",
           "kind": "function",
-          "line": 546,
+          "line": 574,
           "signature": "def tree(start: tuple[int, float], **kw)",
           "summary": "The Tree Dungeon decorator: sets `map_id=TREE` and adds the 'no hang on a rope' check to every hunt scenario (not the rope-top ones)."
         },
         {
           "name": "HER",
           "kind": "constant",
-          "line": 59,
+          "line": 61,
           "signature": "HER = {MAP_ID: (SIM_KEYS, LEVEL_19), ROCKY: (SIM_KEYS_PET, LEVEL_23), TREE: (SIM_KEYS_PET, LEVEL_25)}",
           "summary": "Her keys and her world character per map; any other map (the tests' synthetic ones) gets the first map's."
         },
         {
-          "name": "HERS",
-          "kind": "constant",
-          "line": 63,
-          "signature": "HERS = {(TREE, \"magician\"): (SIM_KEYS_MAGE, MAGE_32)}",
-          "summary": "Another character by (map, id): the magician on Tree Dungeon as the recordings of 2026-11-02 measured her, Magic Claw on Shift."
-        },
-        {
-          "name": "_import_all",
-          "kind": "function",
-          "line": 359,
-          "signature": "def _import_all() -> None",
-          "summary": "Imports every gamelab module (but `__main__` and `sim`) before a run, so `patched` redirects all their lab paths; a module first imported mid-run would keep the real path and trip the write guard."
-        },
-        {
           "name": "lie_detector",
           "kind": "function",
-          "line": 1145,
-          "signature": "def lie_detector(after: float, minutes: float = 5, grind: bool = False)",
-          "summary": "Factory: the hunt loop (or grinding) inside `retreat.on_alarm` with the Lie Detector seen `after` s in; records how the hunt stopped, the retreat, where she is `RETREAT_S` (10 s) later and whether that is safe, every key played since, and whether a retreat plan sent past the player's 12 s window is refused."
+          "line": 1175,
+          "signature": "def lie_detector(after: float, minutes: float = 5, grind: bool = False, form: str = \"mini-game notice\")",
+          "summary": "Factory: the hunt loop (or grinding) as the agent's hunt session ends it (the Supervisor's run_once), the player seeing the Lie Detector `after` s in, `form` seen first (the mini-game's notice by default: her window 9 s); records how the hunt stopped, the retreat, where she is at her window's end and whether that is safe, every key played since, and what became of a retreat plan sent past her window."
         },
         {
           "name": "safety_stop",
           "kind": "function",
-          "line": 1312,
+          "line": 1663,
           "signature": "def safety_stop(minutes: float = 5, grind: bool = False)",
-          "summary": "Factory: the hunt loop until the safety stop fires; records the stop's numbers, her retreat, whether she ends safe, the pages sent and the keys played after."
+          "summary": "Factory: the hunt loop until the safety stop fires, ended by the agent's Supervisor (run_once); records the stop's numbers, her retreat, whether she ends safe, the pages sent and the keys played after."
         },
         {
           "name": "NO_HANG_REFUSED",
           "kind": "constant",
-          "line": 543,
+          "line": 571,
           "signature": "NO_HANG_REFUSED = 10",
           "summary": "A hunt's attacks the game may refuse her on a rope, all told; past this she hung on a rope throwing and the scenario fails."
+        },
+        {
+          "name": "Sim.session",
+          "kind": "method",
+          "line": 363,
+          "signature": "def session(self, policy, **kw)",
+          "summary": "A hunt session as the agent runs `ctl hunt` on the simulator's stack (built at its start as `tour --loop`'s is here, afresh at a resume on the same feed and eyes), its waits on the fake clock; run by the Supervisor's run_session on SimPorts."
+        },
+        {
+          "name": "lie_detector_resume",
+          "kind": "function",
+          "line": 1399,
+          "signature": "def lie_detector_resume(after: float, minutes: float, answered_s: float, form: str = \"mini-game notice\")",
+          "summary": "Factory: `ctl hunt` as the agent runs it, the Lie Detector seen `after` s in and answered `answered_s` s after its test shows; records the segments and resumes, the cycle's times, every input from the sighting to the clear, the first plan after it, and whether her stack was built afresh."
+        },
+        {
+          "name": "lie_detector_age_out",
+          "kind": "function",
+          "line": 1514,
+          "signature": "def lie_detector_age_out(after: float, answered_s: float, minutes: float | None = None, form: str = \"mini-game notice\")",
+          "summary": "Factory: a hunt session that waits out a long answer and resumes: what she knew before the wait and what of it is left after (her memory, the feed's events, her piles, her kills): nothing from before the rebuild."
+        },
+        {
+          "name": "safety_stop_session",
+          "kind": "function",
+          "line": 1786,
+          "signature": "def safety_stop_session(minutes: float, rest: float)",
+          "summary": "Factory: the safety stop in a hunt session, resume on: paged at the stop, her retreat to a safe place, the session over with no resume and nothing sent after."
         }
       ],
       "inputs": [
@@ -281,12 +281,12 @@
         }
       ],
       "gotchas": [
-        "The code registers 47 scenarios (13 nav, 33 loop, 1 tour), as the README's layer table says, and gamelab/lab/golden holds 47 traces (loop_tree_ore_waits removed 2026-11-16).",
+        "The code registers 50 scenarios (13 nav, 36 loop, 1 tour), and gamelab/lab/golden holds 50 traces (loop_tree_ore_waits removed 2026-11-16; loop_tree_lie_detector_resume, loop_tree_lie_detector_age_out and loop_tree_safety_stop_session added in S1).",
         "A run that dies, times out or hits a player error doesn't raise: its result becomes the string `error: ...`. Only `SimViolation` propagates, so check `unmet`, not exceptions.",
         "`SimTimeout` is a BaseException on purpose: a loop that recovers from errors with `except Exception` must not swallow it and spin.",
         "`scenarios` imports `harness` at the top (for its presets and camps) and `harness` imports `scenarios` inside functions: the cycle only works because of that.",
         "Scenario docstrings carry long seed histories (which of seeds 1-N met the checks after each change); the current seed is the decorator's.",
-        "Ten scenarios (SLOW_SCENARIOS in tests/test_sim.py) run only under `--slow`."
+        "Eleven scenarios (SLOW_SCENARIOS in tests/test_sim.py) run only under `--slow` (loop_tree_lie_detector_age_out among them: its wait of 590 s on the fake clock costs about 25 s)."
       ],
       "tests": [
         "tests/test_sim.py",
@@ -301,7 +301,9 @@
         "tests/test_rope_top.py",
         "tests/test_navigation.py",
         "tests/test_guard.py",
-        "tests/test_statcheck.py"
+        "tests/test_statcheck.py",
+        "tests/test_session.py",
+        "tests/test_supervisor.py"
       ]
     },
     {
@@ -310,103 +312,103 @@
       "tagline": "Record every scenario's trace once; check a change leaves them byte-identical",
       "summary": "A golden-master check: `record` writes each scenario's trace to `gamelab/lab/golden/<scenario>.json`, `check` runs them again and reports the first difference per part. A refactor whose traces stay byte-identical hasn't changed what she does. Both can run on a pool of processes with output identical to one process.",
       "details_md": "**Commands.** `python -m gamelab.sim.golden record|check|list [names] [--jobs N] [--folder DIR] [--hashseed N]`, and `sweep [names] [--hashseeds 0,1,2,3,4,5] [--jobs N] [--folder DIR]` (from 2026-11-17). With no names, every scenario. Scenarios whose map data isn't on the computer are named and left out; if nothing is left, exit 2.\n\n**Same environment every time.** `main` parses its options first, then restarts itself in a subprocess unless `PYTHONHASHSEED` is the seed asked (`--hashseed`, 0 by default: so no set of strings iterates in a different order) and `GAMELAB_FIXED_STATS=1` (her stats as measured, so editing `config.toml`'s `[character]` changes nothing). It refuses outright when `GAMELAB_CHARACTER` names anyone but the thief (`_thief_only`): the scenarios are the thief's until the magician's come (the design's S6), and `record` would overwrite the thief's traces with her stats. `record` under a seed other than 0 is refused without `--folder` (the lab's traces stay seed 0's).\n\n**The hash-order sweep** (`sweep`, `_verdict`). `check` once per seed (`SEEDS` 0-5 unless `--hashseeds` names others; seed 0, the control, first), each in a process started under that seed, its lines printed as they come prefixed `seed N:`; then a line per scenario that didn't match under every seed: \"stale: differs at seed 0\" when the control differs, \"hash order: matches at seed 0, differs at seed ...\" otherwise. Exit 0 only when every scenario matched under every seed, 1 otherwise, 2 when a seed's check ran nothing. At S0's start all 47 matched under seeds 0-5.\n\n**Running on a pool** (`ran`). With `--jobs N`, a `ProcessPoolExecutor` of N workers, each made ready as the command is (`_ready`: scenarios imported, every map loaded), runs each scenario exactly as here and sends back its trace as the JSON `record` writes (`Ran`). The longest go first, judged by their recorded traces' file size, but results are yielded in the order the names were given, each once it and those before it are done; what a worker printed is printed in its place. So `check`'s output is the same to the byte whatever N. The README's timing for Tree Dungeon's 30 scenarios at the time: 411 s in one process, 265 s on 2, 135 s on 4.\n\n**Diffing** (`diff`). Per top-level key of the trace (but `IGNORED`, the docstring), the first item that differs: for lists, the index and both sides shortened to 300 characters (labelled plan, log line, cancel, world event); for a plan, which field parts (sent at, name, events from which event, end_ms); for dicts, each key that differs.\n\n**Exit codes.** `record` exits 1 when a scenario no longer shows what it's there for (`scenarios.unmet`), but still writes the trace. `check` exits 0 only when every scenario asked for ran and matched, 1 on any difference or missing trace, and 2 when nothing could be compared: a check that compared nothing never passes.\n\nThe traces hold map-derived data, so they live in git-ignored `gamelab/lab/golden`. A branch in its own worktree re-records them in its own lab; once merged, `record` is run in the main checkout too.",
-      "lines": 375,
+      "lines": 385,
       "key_items": [
         {
           "name": "main",
           "kind": "function",
-          "line": 275,
+          "line": 280,
           "signature": "def main(argv: list[str] | None = None) -> int",
-          "summary": "Refuses a non-thief character, restarts itself with PYTHONHASHSEED at --hashseed's seed (0) and fixed stats, loads every map involved, then runs record, check, sweep or list."
+          "summary": "Refuses a non-thief character, restarts itself with PYTHONHASHSEED at --hashseed's seed (0) and fixed stats, goes to below-normal priority (`feed.quiet`, idle if started there), loads every map involved, then runs record, check, sweep or list."
         },
         {
           "name": "ran",
           "kind": "function",
-          "line": 100,
+          "line": 105,
           "signature": "def ran(names: list[str], jobs: int = 1, folder: Path | None = None) -> Iterator[tuple[str, Ran]]",
           "summary": "Each scenario's run in name order: in this process, or on a pool longest-first with results handed back in order."
         },
         {
           "name": "check",
           "kind": "function",
-          "line": 141,
+          "line": 146,
           "signature": "def check(names: list[str], jobs: int = 1, folder: Path | None = None) -> int",
           "summary": "Runs the scenarios again and compares each with its recorded trace through JSON; prints ok, DIFFERS with the diff lines, or MISSING."
         },
         {
           "name": "record",
           "kind": "function",
-          "line": 125,
+          "line": 130,
           "signature": "def record(names: list[str], jobs: int = 1, folder: Path | None = None) -> int",
           "summary": "Writes each scenario's trace and its counts; exit 1 if one no longer meets its `expects`."
         },
         {
           "name": "diff",
           "kind": "function",
-          "line": 219,
+          "line": 224,
           "signature": "def diff(want: dict, got: dict) -> list[str]",
           "summary": "What differs between two traces, readably: per part, the first item that differs (and for a plan, which field)."
         },
         {
           "name": "Ran",
           "kind": "dataclass",
-          "line": 59,
+          "line": 61,
           "signature": "@dataclass class Ran: text, unmet, plans, log, seconds, took, out='', err=''",
           "summary": "One scenario's run as record and check use it, including what a worker printed."
         },
         {
           "name": "run_one",
           "kind": "function",
-          "line": 73,
+          "line": 75,
           "signature": "def run_one(name: str) -> Ran",
           "summary": "Runs scenario `name` in this process and packs its trace as JSON with its counts and wall time."
         },
         {
           "name": "_ready",
           "kind": "function",
-          "line": 93,
+          "line": 95,
           "signature": "def _ready(map_ids: tuple[int, ...]) -> None",
-          "summary": "Pool initializer: a worker made ready as main() makes the command (scenarios imported, maps loaded)."
+          "summary": "Pool initializer: a worker made ready as main() makes the command (quiet first: `feed.quiet`, then the scenarios imported and the maps loaded)."
         },
         {
           "name": "_thief_only",
           "kind": "function",
-          "line": 263,
+          "line": 268,
           "signature": "def _thief_only() -> str | None",
           "summary": "Why the command refuses to run under another GAMELAB_CHARACTER, or None."
         },
         {
           "name": "IGNORED",
           "kind": "constant",
-          "line": 50,
+          "line": 52,
           "signature": "IGNORED = (\"doc\",)",
           "summary": "Trace keys left out of the comparison: a scenario's description may change without its behaviour changing."
         },
         {
           "name": "FOLDER",
           "kind": "constant",
-          "line": 49,
+          "line": 51,
           "signature": "FOLDER = LAB / \"golden\"",
           "summary": "Where the traces live: gamelab/lab/golden, git-ignored."
         },
         {
           "name": "sweep",
           "kind": "function",
-          "line": 168,
+          "line": 173,
           "signature": "def sweep(names: list[str], hashseeds: Sequence[int] = SEEDS, jobs: int = 1, folder: Path | None = None) -> int",
           "summary": "check once per hash seed, each in a process started under it, seed 0 the control; the scenarios that differ, stale or hash order."
         },
         {
           "name": "_options",
           "kind": "function",
-          "line": 326,
+          "line": 336,
           "signature": "def _options(argv: list[str]) -> tuple[list[str], int, Path | None, int]",
           "summary": "The names, --jobs, --folder and --hashseed (0 to 4294967295), parsed before the restart."
         },
         {
           "name": "SEEDS",
           "kind": "constant",
-          "line": 51,
+          "line": 53,
           "signature": "SEEDS = (0, 1, 2, 3, 4, 5)",
           "summary": "sweep's hash seeds unless --hashseeds names others; 0, the control, first."
         }
@@ -432,7 +434,7 @@
           "what": "one golden trace per scenario (written by record, read by check)"
         }
       ],
-      "concurrency": "Restarts itself once in a subprocess to fix the environment. With `--jobs N`, a ProcessPoolExecutor of N workers (initializer `_ready`); results are consumed in name order and the pool shut down with pending futures cancelled.",
+      "concurrency": "Restarts itself once in a subprocess to fix the environment. With `--jobs N`, a ProcessPoolExecutor of N workers (initializer `_ready`, each at below-normal priority); results are consumed in name order and the pool shut down with pending futures cancelled.",
       "tunables": [
         {
           "name": "--jobs",
@@ -481,12 +483,12 @@
       "tagline": "Seeded simulated hunts, outcomes read from the world, the bar and `ab`",
       "summary": "Runs a hunting policy for a fixed simulated time on many world seeds, under a preset and any of 60 named world switches, and reads about a hundred outcomes from the simulated world itself. `compare` applies the bar seed by seed; `ab` runs this checkout against a base commit's cached seeds, adding seeds only while a headline difference is unsettled; `spot` re-runs a saved seed or two to check it reproduces to the digit.",
       "details_md": "**Commands.** `python -m gamelab.sim.harness run POLICY [--seeds 10] [--minutes 20] [--preset game] [--jobs N] [--map M] [--world W ...] [--costs coded|measured|measured-1366] [--cache] ...`, plus `cached` (a commit's cached seeds read, nothing run), `ab`, `compare BASE CAND`, `spot RUN [--seeds 3,9]` and `check` (the world's own logs agree with its summary in every scenario). The standard command in the README: `ab loop --map 10002073 --preset crowd --attack choice --costs measured --world zero-walls --world near-misses --world walkers --minutes 5 --jobs 2` (and `loop-grind`).\n\n**One run** (`scenario`, `run_one`). A policy (`POLICIES`: `tour`, `loop` = the hunt loop, `loop-grind`, `walk` = movement only, as the live QA walk) is wrapped in `_safely` (the Lie Detector and safety-stop retreat around it, `HuntStop` ending the hunt) and made into a `scenarios.Scenario` starting at one of the map's ten start places (`STARTS[map]`, the seed modulo their count), every spawn on, `may_die`, `limit = minutes x 60`. The preset gives `world.Noise` and `world.Realism`; each `--world` name then replaces fields of Realism, of her (`HER_FIELDS`), of Noise (`NOISE_FIELDS`), sets a `start`, or lists `stack` switches: module constants of the stack set for the run and put back after (`aim-before`, `hang-2s`, `no-hang`...). Worlds in `LAST_WORLDS` apply after the others whatever the order given. Some worlds are scenes: `s1`-`s7` set her start and the other players' camps as live on 2026-11-05 (README, Where she hunts); `policy-each`/`policy-other` set `POLICY_SEED` from the world seed for the run. `--attack choice|skill|regular` gives the thief `ATTACK_HER` (her Lucky Seven key casting it at its MP, each star's damage drawn); `--grounds 23,...` cuts the policy's hunting grounds to those (`_only`). `run_one` also applies the magician's Magic Claw search when she is played (`magic.apply`), sets the fakes' look costs (`COSTS`), the feed's costs and `route.ROUTES` (`--ways`), records telemetry with `telemetry.captured()`, calls `scenarios.run_sim` and restores everything in a `finally`.\n\n**Outcomes, from the world** (`outcomes` and its helpers). EXP a minute over the horizon; her kills and a rival's; HP lost, touches, hurt and evaded; deaths, falls out of the map, portals; drops picked up as a share and by worth (`looting.worth_for`), cash a minute after potions at the user's reference prices; idle stretches beyond 60 s (`IDLE_GRACE`); time and touches on trips, piles and waits; retouches within 2 s; rope tops; landings near monsters; attacks at monsters dead by then (`DEAD_BEFORE_S` 2.5 s, `DEAD_NEAR` 40 units); jump throws by why chosen; trips and evades; loot visits; the nav log's cuts, replans, misses and falls. `run_one` adds the run's arguments, a coverage tally of her moves (`analysis.coverage.tally`, 3-7 KB a run), the feed's record, turning and attack kinds. A safety stop or out-of-darts stop ends the run's time there and counts against the bar as a death.\n\n**The bar** (`compare`, at least `MIN_PAIRS` = 10 seeds in both runs, paired by seed): EXP a minute better on at least 80% of the paired seeds (8 of 10) and no seed more than 10% worse; at least the base's mean drops share; no more mean HP lost; no death, no fall out of the map, no portal, no stop (counted on every candidate seed, paired or not). It refuses runs on different maps or of different characters.\n\n**`ab`** (`difference`, `ab_next`). The base commit's seeds come from the baseline cache; missing ones are run in the base's own checkout by a filler script (`--fill`, `GAMELAB_BASE_FILL`, else `<baselines>/base.py`) with the environment the base's key resolved. The candidate's seeds run here through `cached_run`. For each headline metric (`HEADLINE`: EXP a minute, touches, deaths, falls, stops) and each `--metric` (a dotted key of the result), the paired differences give a mean, standard error and t, and a verdict: 'zero' (every seed identical), 'too few' (under 2 seeds with values), 'beyond 2 se' or 'within 2 se'. While any is 'within 2 se' or 'too few', it moves to the next of `AB_SEEDS` (12, 24, 48). Then the bar is shown (only shown), and both sides saved.\n\n**Saving and repeatability.** Runs save to `gamelab/lab/harness/<name>.json`, the name built from the options (`_name`). `main` restarts itself with `PYTHONHASHSEED=0`, `GAMELAB_FIXED_STATS=1` and the character (`--character magician` or `GAMELAB_CHARACTER`). Pool workers run at below-normal priority so a perception service beside them keeps its frame rate.",
-      "lines": 2103,
+      "lines": 2104,
       "key_items": [
         {
           "name": "run_one",
           "kind": "function",
-          "line": 650,
+          "line": 651,
           "signature": "def run_one(policy, seed, preset='game', minutes=20.0, think=0.0, costs='coded', ways=None, map_id=FIRST_MAP, world=(), grounds=(), attack=None, think_clock=0.0) -> dict",
           "summary": "One seeded hunt: sets the run's costs, routes and stack switches, runs the scenario with telemetry captured, puts everything back, and returns the outcomes plus the run's arguments and tallies.",
           "details_md": "Its signature, bound with defaults minus the seed, is exactly what `baseline.params` keys the cache by, so a new argument must default to 'off' to keep earlier keys."
@@ -494,42 +496,42 @@
         {
           "name": "scenario",
           "kind": "function",
-          "line": 611,
+          "line": 612,
           "signature": "def scenario(policy, seed, preset='game', minutes=20.0, think=0.0, map_id=FIRST_MAP, world=(), grounds=(), attack=None, think_clock=0.0)",
           "summary": "Builds the Scenario for one run: the preset's Noise and Realism with each world switch applied (LAST_WORLDS last), her as the map has her, the policy, the start point for the seed."
         },
         {
           "name": "outcomes",
           "kind": "function",
-          "line": 815,
+          "line": 816,
           "signature": "def outcomes(world, records: list[dict], horizon: float) -> dict",
           "summary": "What a run gave, read from the simulated world's logs and the run's telemetry: EXP, kills, touches, HP, drops, deaths, stops, time on trips/piles/waits and dozens more."
         },
         {
           "name": "compare",
           "kind": "function",
-          "line": 1518,
+          "line": 1519,
           "signature": "def compare(base: list[dict], cand: list[dict]) -> tuple[bool, list[str]]",
           "summary": "The bar: better EXP a minute on at least 80% of the paired seeds (8 of 10) with none over 10% worse, drops share and HP lost no worse on average, no death, fall, portal or stop on any candidate seed."
         },
         {
           "name": "ab",
           "kind": "function",
-          "line": 2018,
+          "line": 2019,
           "signature": "def ab(args) -> int",
           "summary": "This checkout against a base commit's cached seeds, 12 then 24 then 48 only while a headline difference is unsettled; fills the base's missing seeds through the filler script."
         },
         {
           "name": "difference",
           "kind": "function",
-          "line": 1656,
+          "line": 1657,
           "signature": "def difference(base: list[dict], cand: list[dict], name: str) -> dict",
           "summary": "A metric seed by seed: n, the means, the mean paired difference, its standard error, t, and the verdict 'zero', 'too few', 'beyond 2 se' or 'within 2 se'."
         },
         {
           "name": "ab_next",
           "kind": "function",
-          "line": 1683,
+          "line": 1684,
           "signature": "def ab_next(rows: list[dict], seeds: int, steps: tuple[int, ...] = AB_SEEDS) -> tuple[int | None, str]",
           "summary": "`ab`'s escalation rule: the next seed count while any verdict is OPEN, else stop and say why (or what is still unsettled at the most)."
         },
@@ -550,21 +552,21 @@
         {
           "name": "POLICIES",
           "kind": "constant",
-          "line": 589,
+          "line": 590,
           "signature": "POLICIES = {\"tour\": _tour, \"loop\": _loop, \"loop-grind\": _loop_grind, \"walk\": _walk}",
           "summary": "The hunting commands a run can play, each built on the same hunter, navigator and tour, inside the safety and Lie Detector retreat."
         },
         {
           "name": "cached_run",
           "kind": "function",
-          "line": 1432,
+          "line": 1433,
           "signature": "def cached_run(policy, seeds, preset, minutes, jobs=1, ..., say=print) -> list[dict]",
           "summary": "run_seeds through the baseline cache: seeds this commit has are read, the rest run and kept as each ends, only while the checkout's code is still as committed."
         },
         {
           "name": "spot",
           "kind": "function",
-          "line": 1975,
+          "line": 1976,
           "signature": "def spot(results, seeds, jobs=1, say=print) -> bool",
           "summary": "A reviewer's spot check: a saved run's seeds run again with the arguments each result records (SPOT_KEYS); each the same to the digit, or the keys that differ."
         },
@@ -585,7 +587,7 @@
         {
           "name": "main",
           "kind": "function",
-          "line": 1758,
+          "line": 1759,
           "signature": "def main(argv: list[str] | None = None) -> int",
           "summary": "Resolves the character, restarts itself with PYTHONHASHSEED=0, fixed stats and that character, then dispatches run, cached, ab, compare, spot or check."
         }
@@ -1291,111 +1293,111 @@
       "title": "The replay kit",
       "tagline": "Her recordings through any commit's perception, cached per commit and scored",
       "summary": "Runs a code tree's perception frame step over three lossless recordings of the magician grinding Tree Dungeon (R1-R3, 2026-11-02), feeding it what the live service took from outside (her throws, the drops the hunt asked for) from that night's telemetry. Each run is a child process (`replay_run.py`) per recording; a commit's dumps are cached like the harness's baselines; `score` (in `replay_score.py`) compares dumps against labels in git.",
-      "details_md": "**Why.** The simulator's eyes give no pixels, so a perception change can't be judged there. The kit (ROADMAP item 5, 2026-11-02) replaces hand-built replay scripts with one command set, in the simulator's layer beside the harness (the analysis layer may import neither localization nor sim).\n\n**Commands.** `run [CLIPS] [--root DIR | --commit REF] [--out DIR] [--range A:B] [--unpaced] [--jobs 2]`, `cached [CLIPS] [--commit master] [--where]`, `score [CLIPS] [--dumps DIR] [--base REF] [--labels v3] [--json FILE]`, `check A B` (two dumps the same to the byte, or the first frame and fields where they part), `bench [CLIPS] --base REF [--rounds 1]`, `feed CLIP`. CLIPS are R1, R2, R3 (`CLIPS`, the `Clip`s for folders under `GAMELAB_GOLDEN_CLIPS`, default `D:/MapleHelper-scratch/golden-clips`; 6.6 GB of 1366x768 PNG at 15 a second, kept as fixtures by the user's word). Every job that runs frames goes through the CPU rules' wrapper; a replay takes about a core and a half.\n\n**The clock** (`clock`). Frames are stamped in wall time (summary.json's `from`, local UTC-8, plus index.jsonl's `t`); the perception service's telemetry names frame times on its own `time.monotonic` (a victim's gain, a touch's popup). `clock` finds the one offset that puts the most of those within 2 ms of a frame, over candidates on a 1 ms grid around the median. The README: 1793544509.301 s on all three (R2 106 of 107 within 2 ms). The step then runs on the service's own clock (frame 0 at `t0`), so its events read against the live ones directly.\n\n**The feed** (`feed`). From the tour's telemetry: each `attack` record becomes a throw told when the record went, with its side (the record's own, else the fight's `stance` within `STANCE_S` = 1.2 s before, else her target's side by the last scene), its key `TURN_S` = 0.080 s later when her keys didn't have her facing that way (as `Actions.throw` taps the arrow first), and its aim (kind, x, platform, track). Each tour `scene` that looked at drops becomes an ask on the last frame shown 12 ms before it (her platform's, or every one in view if the look was wide; mesos only if her backpack was full). `how` counts how each was told.\n\n**Trees** (`tree`). `--commit REF` runs a commit: `git archive` of its `gamelab/`, `gamedata/`, `maplehelper/` and `config.toml` under `<cache>/trees/<code 12>-<lab 8>/`, with this checkout's DLLs and this checkout's lab inputs (`LAB_INPUTS`: calibration, name tags, character.json, the stat window's place, plate and pose models, map art), so both sides read the same; made once and marked `.ready`. A tree with no game data of its own reads `MAIN_DATA`.\n\n**Running** (`run_one`, `run_all`). Each recording gets a `replay_run.py` child (`-B`, by path) in an environment with `GAMELAB_CHARACTER` set to the clip's character (`child_env`); `jobs` run at once, polled every 0.5 s; a failure prints the log's tail.\n\n**The cache** (`cached`, `key_of`, `_keep`, `data_stale`). A commit's dumps live under `<GAMELAB_REPLAYS, else baselines ROOT/recordings>/<code 12>/<key 16>/`. The key hashes the runner's own source (so editing `replay_run.py` remakes every commit's dumps), the feed, the lab inputs by content, the child's GAMELAB_* environment as the harness resolves it, Python and package versions, the recording's frames stamp and the range. The game data is checked rather than keyed: `key.json` names every data file the run read, by content, and a dump whose data changed since is stale and made again. A dump that opened a lab file `LAB_INPUTS` doesn't cover isn't kept. Labels aren't in the key: a score takes seconds.\n\n**`bench`.** Pass times only from runs made side by side: base and tree alternated (base, tree, tree, base per round) on the same frames, paced, one at a time; never against a cached dump's times, since the machine changes between them.",
-      "lines": 614,
+      "details_md": "**Why.** The simulator's eyes give no pixels, so a perception change can't be judged there. The kit (ROADMAP item 5, 2026-11-02) replaces hand-built replay scripts with one command set, in the simulator's layer beside the harness (the analysis layer may import neither localization nor sim).\n\n**Commands.** `run [CLIPS] [--root DIR | --commit REF] [--out DIR] [--range A:B] [--unpaced] [--jobs 2]`, `cached [CLIPS] [--commit master] [--where]`, `score [CLIPS] [--dumps DIR] [--base REF] [--labels v3] [--json FILE]`, `check A B` (two dumps the same to the byte, or the first frame and fields where they part), `bench [CLIPS] --base REF [--rounds 1]`, `feed CLIP`. CLIPS are R1, R2, R3 (`CLIPS`, the `Clip`s for folders under `GAMELAB_GOLDEN_CLIPS`, default `D:/MapleHelper-scratch/golden-clips`; 6.6 GB of 1366x768 PNG at 15 a second, kept as fixtures by the user's word). Every job that runs frames goes through the CPU rules' wrapper; a replay takes about a core and a half.\n\n**The clock** (`clock`). Frames are stamped in wall time (summary.json's `from`, local UTC-8, plus index.jsonl's `t`); the perception service's telemetry names frame times on its own `time.monotonic` (a victim's gain, a touch's popup). `clock` finds the one offset that puts the most of those within 2 ms of a frame, over candidates on a 1 ms grid around the median. The README: 1793544509.301 s on all three (R2 106 of 107 within 2 ms). The step then runs on the service's own clock (frame 0 at `t0`), so its events read against the live ones directly.\n\n**The feed** (`feed`). From the tour's telemetry: each `attack` record becomes a throw told when the record went, with its side (the record's own, else the fight's `stance` within `STANCE_S` = 1.2 s before, else her target's side by the last scene), its key `TURN_S` = 0.080 s later when her keys didn't have her facing that way (as `Actions.throw` taps the arrow first), and its aim (kind, x, platform, track). Each tour `scene` that looked at drops becomes an ask on the last frame shown 12 ms before it (her platform's, or every one in view if the look was wide; mesos only if her backpack was full). `how` counts how each was told.\n\n**Trees** (`tree`). `--commit REF` runs a commit: `git archive` of its `gamelab/`, `gamedata/`, `maplehelper/` and `config.toml` under `<cache>/trees/<code 12>-<lab 8>/`, with this checkout's DLLs and this checkout's lab inputs (`LAB_INPUTS`: calibration, name tags, the stat window's place, plate and pose models, map art; and who plays there, `WHO`: character.active_id over the lab's settings.toml, not a file's content), so both sides read the same; made once and marked `.ready`. A tree with no game data of its own reads `MAIN_DATA`.\n\n**Running** (`run_one`, `run_all`). Each recording gets a `replay_run.py` child (`-B`, by path) in an environment with `GAMELAB_CHARACTER` set to the clip's character (`child_env`); `jobs` run at once, polled every 0.5 s; a failure prints the log's tail.\n\n**The cache** (`cached`, `key_of`, `_keep`, `data_stale`). A commit's dumps live under `<GAMELAB_REPLAYS, else baselines ROOT/recordings>/<code 12>/<key 16>/`. The key hashes the runner's own source (so editing `replay_run.py` remakes every commit's dumps), the feed, the lab inputs by content, the child's GAMELAB_* environment as the harness resolves it, Python and package versions, the recording's frames stamp and the range. The game data is checked rather than keyed: `key.json` names every data file the run read, by content, and a dump whose data changed since is stale and made again. A dump that opened a lab file `LAB_INPUTS` doesn't cover isn't kept. Labels aren't in the key: a score takes seconds.\n\n**`bench`.** Pass times only from runs made side by side: base and tree alternated (base, tree, tree, base per round) on the same frames, paced, one at a time; never against a cached dump's times, since the machine changes between them.",
+      "lines": 620,
       "key_items": [
         {
           "name": "Clip",
           "kind": "dataclass",
-          "line": 102,
+          "line": 107,
           "signature": "@dataclass(frozen=True) class Clip: name, folder, character='magician'",
           "summary": "A recording: its folder in golden-clips, who played, a short name; gives its frames, rows, frame-0 wall time, telemetry files and labels."
         },
         {
           "name": "CLIPS",
           "kind": "constant",
-          "line": 136,
+          "line": 141,
           "signature": "CLIPS = {R1: ricebaby-grind-20261102-0009, R2: ...-0017-5min, R3: ...-0017-5min-b}",
           "summary": "The three recordings of RiceBaby (level 31-32) grinding Tree Dungeon on master 40ba190."
         },
         {
           "name": "clock",
           "kind": "function",
-          "line": 160,
+          "line": 165,
           "signature": "def clock(clip: Clip) -> dict",
           "summary": "The offset (wall time minus the service's monotonic) that puts the most named frame times within 2 ms of a frame, searched on a 1 ms grid."
         },
         {
           "name": "feed",
           "kind": "function",
-          "line": 188,
+          "line": 193,
           "signature": "def feed(clip: Clip) -> dict",
           "summary": "What the service took from outside that night, from the run's records: t0, her throws (side, time told, key time, aim) and the drop asks per frame."
         },
         {
           "name": "tree",
           "kind": "function",
-          "line": 283,
+          "line": 289,
           "signature": "def tree(ref: str, lab_from: Path = ...) -> tuple[Path, str, str]",
           "summary": "A commit's code exported once as a runnable tree, with this checkout's DLLs and lab inputs."
         },
         {
           "name": "run_one",
           "kind": "function",
-          "line": 343,
+          "line": 349,
           "signature": "def run_one(clip, root, out, start=0, limit=0, paced=True, the_feed=None) -> subprocess.Popen",
           "summary": "Writes the feed file and starts replay_run.py on one recording with tree `root`."
         },
         {
           "name": "run_all",
           "kind": "function",
-          "line": 360,
+          "line": 366,
           "signature": "def run_all(clips, root, out, start, limit, paced, jobs) -> list[Path]",
           "summary": "Each recording through `root`, `jobs` at once; returns the dumps made."
         },
         {
           "name": "cached",
           "kind": "function",
-          "line": 411,
+          "line": 417,
           "signature": "def cached(clips, ref, start, limit, jobs, make=True) -> dict[str, Path]",
           "summary": "A commit's dumps, read where kept and fresh, else made paced and kept (unless make=False)."
         },
         {
           "name": "key_of",
           "kind": "function",
-          "line": 380,
+          "line": 386,
           "signature": "def key_of(clip, code, lab, start, limit, the_feed) -> dict",
           "summary": "What a cached dump depends on beside its code: runner hash, feed, lab, environment, versions, frames stamp, range."
         },
         {
           "name": "_keep",
           "kind": "function",
-          "line": 456,
+          "line": 462,
           "signature": "def _keep(c, where, k, tmp, sha) -> Path | None",
           "summary": "Moves a fresh dump into its key's folder with key.json (and the data files it read), unless it opened an unkeyed lab file."
         },
         {
           "name": "data_stale",
           "kind": "function",
-          "line": 390,
+          "line": 396,
           "signature": "def data_stale(where: Path, data: Path = MAIN_DATA) -> list[str]",
           "summary": "The game data files a kept dump read that have changed since (all of them if key.json says none)."
         },
         {
           "name": "LAB_INPUTS",
           "kind": "constant",
-          "line": 93,
-          "signature": "LAB_INPUTS = (\"character.json\", \"calibration*.json\", \"tag_template*.npy\", \"stat_window.json\", \"plate*.npz\", \"poses*.npz\", \"mapart/*.npz\", ...)",
+          "line": 94,
+          "signature": "LAB_INPUTS = (\"calibration*.json\", \"tag_template*.npy\", \"stat_window.json\", \"plate*.npz\", \"poses*.npz\", \"mapart/*.npz\", ...)",
           "summary": "The git-ignored lab files the frame step reads, keyed by content."
         },
         {
           "name": "bench",
           "kind": "function",
-          "line": 511,
+          "line": 517,
           "signature": "def bench(clips, base, root, out, start, limit, rounds) -> int",
           "summary": "Pass and spawn-watch times of base and tree alternated on the same frames, paced, one at a time: median, p90, p99."
         },
         {
           "name": "check",
           "kind": "function",
-          "line": 489,
+          "line": 495,
           "signature": "def check(a: Path, b: Path) -> int",
           "summary": "Two dumps the same to the byte (0), else the first frame where they part and in which fields (1)."
         },
         {
           "name": "TURN_S",
           "kind": "constant",
-          "line": 96,
+          "line": 101,
           "signature": "TURN_S = 0.080",
           "summary": "A ground throw that turns her first: its key 80 ms after the arrow's tap (50 ms tap plus 30 ms settle)."
         }
@@ -1863,49 +1865,49 @@
       "path": "gamelab/sim/live_config.py",
       "title": "Every flag's live value: native/live_config.json",
       "tagline": "Every module flag and GAMELAB_* switch with the value it has live, made from the code",
-      "summary": "Scans gamelab for its module-level booleans (166) and who sets each, in gamelab/, tests/, tools/ and maplehelper/, and the GAMELAB_* names the code reads (23), and writes native/live_config.json: each flag's place, setters, category, live value for each character and whether it can be frozen; each name's read sites, default, kind and fate; the hooks only tests set; how each live process starts; config.toml's switches. `--check` makes it again and names the first difference, and the suite runs it, so S2, S5 and S7a freeze, port or turn into a character's fields from a list that can't go stale.",
-      "details_md": "**Run it** as `python -m gamelab.sim.live_config [--out native/live_config.json] [--check]`: a plain run writes the\nfile (sorted, indent 1, with the lab's guard_mode.txt and character.json and the commit); `--check` compares,\nleaving `lab` and `code` aside (`NOT_COMPARED`), and exits 1 at the first difference, named.\n\n**Flags** (`flags`, `_File`). A module-level `NAME = True|False` in gamelab/**/*.py (lab/ left out), inside top-level\nif/try/with too. Its setters by the scan's rules: attribute assignments through each file's imports, `setattr` and\n`monkeypatch.setattr` (a module or a dotted string), `patch.object` and `patch`, an assignment after `global` in the\nflag's own module, `attack.magic.swaps`' {(module, name): value} table and the harness worlds' (\"gamelab.x\", \"NAME\",\nvalue) triples. Its category: never, tests, runtime, latch, sim (74, 74, 7, 6, 5). Its live value per character\n(`character_values`: `magic.swaps` through `magic.swapped`, so everything is put back, with GAMELAB_FIXED_STATS left\nout; `CONFIGURED`: localization.locate.ON from config.toml's `[perception] scene`), and its `freeze`: yes (144), per\ncharacter (S7a: the six the magician's swaps flip), no (config.toml) for a configured flag live off its default (none\ntoday), no (state) for a latch, n/a for the simulator's own.\n\n**GAMELAB_* names** (`env`, `ENV`). Every `<mapping>.get(NAME[, default])` and `os.getenv` (a literal, or a constant\nof the file or of a module it imports) and PowerShell's `$env:NAME`, with ENV's hand-kept kind, meaning and fate: a\nname read but not in ENV, or one of ENV's nothing reads, stops the generator. `HOOKS`: the reach scorer's switches and\nthe simulator's `Realism.air_pick`/`damage_ms`, which only tests set since probe went (dead: S2/S7b). `LIVE`: how each\nlive process starts until S1's `python -m gamelab run`, each launch site checked to be where it's cited.\n\nIt imports attack.magic and localization.locate, so it's the simulator's layer, not analysis's (tests/test_architecture.py).",
-      "lines": 626,
+      "summary": "Scans gamelab for its module-level booleans (166) and who sets each, in gamelab/, tests/, tools/ and maplehelper/, and the GAMELAB_* names the code reads (26), and writes native/live_config.json: each flag's place, setters, category, live value for each character and whether it can be frozen; each name's read sites, default, kind and fate; the hooks only tests set; how each live process starts; config.toml's switches. `--check` makes it again and names the first difference, and the suite runs it, so S2, S5 and S7a freeze, port or turn into a character's fields from a list that can't go stale.",
+      "details_md": "**Run it** as `python -m gamelab.sim.live_config [--out native/live_config.json] [--check]`: a plain run writes the\nfile (sorted, indent 1, with the lab's settings.toml [guard] mode and [hunt] character, and the commit); `--check` compares,\nleaving `lab` and `code` aside (`NOT_COMPARED`), and exits 1 at the first difference, named.\n\n**Flags** (`flags`, `_File`). A module-level `NAME = True|False` in gamelab/**/*.py (lab/ left out), inside top-level\nif/try/with too. Its setters by the scan's rules: attribute assignments through each file's imports, `setattr` and\n`monkeypatch.setattr` (a module or a dotted string), `patch.object` and `patch`, an assignment after `global` in the\nflag's own module, `attack.magic.swaps`' {(module, name): value} table and the harness worlds' (\"gamelab.x\", \"NAME\",\nvalue) triples. Its category: never, tests, runtime, latch, sim (74, 74, 7, 6, 5). Its live value per character\n(`character_values`: `magic.swaps` through `magic.swapped`, so everything is put back, with GAMELAB_FIXED_STATS left\nout; `CONFIGURED`: localization.locate.ON from config.toml's `[perception] scene`), and its `freeze`: yes (144), per\ncharacter (S7a: the six the magician's swaps flip), no (config.toml) for a configured flag live off its default (none\ntoday), no (state) for a latch, n/a for the simulator's own.\n\n**GAMELAB_* names** (`env`, `ENV`). Every `<mapping>.get(NAME[, default])` and `os.getenv` (a literal, or a constant\nof the file or of a module it imports) and PowerShell's `$env:NAME`, with ENV's hand-kept kind, meaning and fate: a\nname read but not in ENV, or one of ENV's nothing reads, stops the generator. `HOOKS`: the reach scorer's switches and\nthe simulator's `Realism.air_pick`/`damage_ms`, which only tests set since probe went (dead: S2/S7b). `LIVE`: how each\nlive process starts until S1's `python -m gamelab run`, each launch site checked to be where it's cited.\n\nIt imports attack.magic and localization.locate, so it's the simulator's layer, not analysis's (tests/test_architecture.py).",
+      "lines": 632,
       "key_items": [
         {
           "name": "main",
           "kind": "function",
-          "line": 589,
+          "line": 595,
           "signature": "def main(argv: list[str] | None = None, lab: Path | None = None) -> int",
           "summary": "Writes native/live_config.json, or with --check compares and names the first difference."
         },
         {
           "name": "generate",
           "kind": "function",
-          "line": 547,
+          "line": 553,
           "signature": "def generate(root: Path = paths.REPO, config: Path = paths.CONFIG) -> dict",
           "summary": "The whole document: flags, env, hooks, processes, config_toml, format."
         },
         {
           "name": "flags",
           "kind": "function",
-          "line": 405,
+          "line": 410,
           "signature": "def flags(root: Path = paths.REPO, values: dict | None = None, config: Path = paths.CONFIG, ...) -> list[dict]",
           "summary": "Every module flag with its setters, category, live values per character and freeze."
         },
         {
           "name": "character_values",
           "kind": "function",
-          "line": 392,
+          "line": 397,
           "signature": "def character_values(config: Path = paths.CONFIG) -> dict[str, dict[str, object]]",
           "summary": "Each character's live values of the flags magic.swaps sets, through magic.swapped."
         },
         {
           "name": "env",
           "kind": "function",
-          "line": 458,
+          "line": 463,
           "signature": "def env(root: Path = paths.REPO, files: list | None = None) -> list[dict]",
           "summary": "Every GAMELAB_* name the code reads, with its read sites and ENV's kind, meaning and fate."
         },
         {
           "name": "first_difference",
           "kind": "function",
-          "line": 558,
+          "line": 564,
           "signature": "def first_difference(old, new, where: str = \"\") -> str | None",
           "summary": "--check's verdict: the first place the file and the code's document differ."
         },
@@ -1919,7 +1921,7 @@
         {
           "name": "LIVE",
           "kind": "constant",
-          "line": 137,
+          "line": 148,
           "signature": "LIVE = {...}",
           "summary": "How each live process starts, with its launch site's evidence."
         }
@@ -1927,7 +1929,7 @@
       "inputs": [
         "gamelab/, tests/, tools/ and maplehelper/ (parsed, never imported but for attack.magic, character and localization.locate)",
         "config.toml (characters, capture, scene)",
-        "the lab's guard_mode.txt and character.json (a plain run only)"
+        "the lab's settings.toml ([guard] mode, [hunt] character; a plain run only)"
       ],
       "outputs": [
         "native/live_config.json",
@@ -1992,7 +1994,7 @@
     {
       "name": "Scenario",
       "module": "gamelab/sim/scenarios.py",
-      "line": 99,
+      "line": 101,
       "summary": "A named simulated run: made by the `@tree` decorator (or by `harness.scenario` for each seed), consumed by `run_sim`, `unmet`, the goldens and the tests.",
       "fields": [
         {
@@ -2070,7 +2072,7 @@
     {
       "name": "Sim",
       "module": "gamelab/sim/scenarios.py",
-      "line": 138,
+      "line": 140,
       "summary": "One run's world, fakes and perception feed; the stack is built through it. The harness reads `sim.world` for outcomes; soak and latency run through it via the harness.",
       "fields": [
         {
@@ -2118,7 +2120,7 @@
     {
       "name": "trace",
       "module": "gamelab/sim/scenarios.py",
-      "line": 398,
+      "line": 426,
       "summary": "A scenario run's trace (plain JSON), made by `run_sim`; recorded and diffed by golden.py, checked by `unmet` and the tests.",
       "fields": [
         {
@@ -2176,7 +2178,7 @@
     {
       "name": "outcomes",
       "module": "gamelab/sim/harness.py",
-      "line": 815,
+      "line": 816,
       "summary": "One seed's result: what `outcomes` reads from the world plus what `run_one` adds. Saved as a list per run in gamelab/lab/harness, cached per seed by baseline.Cache, compared by `compare`, `difference` and `spot`.",
       "fields": [
         {
@@ -2234,7 +2236,7 @@
     {
       "name": "Ran",
       "module": "gamelab/sim/golden.py",
-      "line": 59,
+      "line": 61,
       "summary": "One scenario's run as golden's record and check use it, sent back from pool workers.",
       "fields": [
         {
@@ -2351,7 +2353,7 @@
     {
       "name": "Clip",
       "module": "gamelab/sim/replay.py",
-      "line": 102,
+      "line": 107,
       "summary": "One of her recordings (R1-R3) and where its frames, telemetry and labels are; used throughout the replay kit.",
       "fields": [
         {
@@ -2379,7 +2381,7 @@
     {
       "name": "feed",
       "module": "gamelab/sim/replay.py",
-      "line": 188,
+      "line": 193,
       "summary": "The replay feed dict: what the perception service took from outside while the grind ran, made from the run's records and written beside each dump for replay_run (and for score_casts).",
       "fields": [
         {

@@ -28,7 +28,9 @@ CODE_ROOTS = ("gamelab", "maplehelper", "gamedata", "tools/review_pages")
 # The layers in the order the page shows them, with the README's one-line description of each.
 LAYERS = [
     ("runtime", "Runtime", "The command line and the processes it starts: who runs, who's elevated, how they talk"),
-    ("behavior", "Behavior", "What to do next: the hunter (the agent), fights, looting, tours, safety"),
+    ("agent", "Agent", "The agent, python -m gamelab run (S1): hunt sessions, parks, her care between hunts, the hard "
+                       "stop"),
+    ("behavior", "Behavior", "What to do next: the hunter, fights, looting, tours, safety"),
     ("attack", "Attack", "Which monster, from where, and how: pure decisions"),
     ("control", "Control", "Decisions turned into keys: actions, one move, a route; the elevated key player"),
     ("motion", "Motion", "Getting from A to B: physics, routes, chained key timelines (pure planning)"),
@@ -38,7 +40,8 @@ LAYERS = [
     ("analysis", "Analysis", "Measuring combos, movement and the hunt from recordings and telemetry"),
     ("ui", "UI", "Watching a run: the mini-map window, the web page, review pages"),
     ("tests", "Tests", "The checks: layer rules, the simulator's goldens, the test data"),
-    ("shared", "Shared", "What every layer may use: telemetry, the game window, capture, native C, her profile"),
+    ("shared", "Shared", "What every layer may use: telemetry, the game window, capture, native C, her profile, the "
+                         "settings, Windows security"),
     ("foundation", "Foundation", "maplehelper (the library gamelab imports: config, keys, input, combo and move scripts, "
                                  "OCR) and the game data reader"),
 ]

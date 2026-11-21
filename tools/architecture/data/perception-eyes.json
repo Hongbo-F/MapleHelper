@@ -4,7 +4,7 @@
  "title": "Perception: the eyes, the HUD and her own state",
  "tagline": "Pixels in; her place, vitals, minimap and the screen's checks out, no map knowledge.",
  "summary": "The core of the perception layer: Eyes, the only door to the game's pixels, turns each checked frame into an Observation (her name tag, HP/MP, the ground and ropes, minimap dots, her EXP/HP/level boxes) in screen pixels. Around it sit the frame source and frame checks, exact readers for the HUD's numbers and her heading, the plate and pose cues her scene-based place uses, readers for the stat and key bindings windows, and the matching helpers the monster and loot detectors share.",
- "details_md": "### Where this slice sits\n\nThe autonomous player (`gamelab`) is layered like a self-driving stack; perception is the bottom layer. It imports no other gamelab layer, only gamelab's shared modules: `tests/test_architecture.py` enforces that, its shared set being `capture`, `character`, `classes`, `directions`, `gcstats`, `native`, `paths`, `screen`, `telemetry` and `window` (the package docstring still names the first five it had; this slice also uses `native` for its C and `directions`). Outside gamelab it uses `gamedata` for the game's own pictures and `maplehelper` for OCR. The same test holds the one-capture rule: only localization/service.py makes `ScreenFrames`, and only frames.py calls `capture.shared()`. It knows nothing of the map: everything it says is in screen pixels, and localization turns that into map units.\n\n### One process looks\n\nSince 2026-10-25 the game is captured by one process only, the **perception service** (`python -m gamelab perceive`, localization/service.py). Its frame loop takes a `Frame` from `ScreenFrames` (frames.py) 15 times a second through the process's single DXGI desktop duplication (mss as fallback), never bringing the game forward, and hands it to `Eyes.look_at` (eyes.py), which builds an `Observation`. Commands (a hunt, the pet, `hunt look`) read the service's states over a pipe; their own Eyes have `NoScreen`, which refuses to capture.\n\n### Checked before read\n\nA frame is read only if it really is the game as expected (framecheck.py): the window there, in front, uncovered, the right client size, not moved during the shot, the frame fresh, and two anchors the game draws at fixed pixels (the minimap's title strip and the HUD's border on row 700) in place. A failure is a `Problem` whose *kind* decides the response: reopen the capture (offset, stale, capture), wait for the user (size, minimized, gone, offscreen), or Alt+Enter twice from a command that acts (size, drawn). The checks came after 2026-10-24, when a hunt read her place off the map and sent a plan off a rope every 5 s for two minutes, a window drag produced offset frames, and another program's window was captured.\n\n### What an Observation holds\n\n- **Her on screen**: her name tag's centre (nametag.py: gray template matching near where she was), or through the scene `locator` that localization supplies, her plate's exact colours (plate.py) or her body against her own pose bank (poses.py), with her feet.\n- **Her vitals**: HP and MP fractions from bar colours (hud.py), and boxes for the exact glyph-by-glyph readers of her EXP number, HP number and level (exp_number.py, hp_number.py, lv_number.py), which the world step runs only when their pixels change.\n- **The minimap**: her yellow dot and other players' markers (minimap.py), shifted by where the map's own minimap picture sits so they always read with one origin.\n- **Terrain**: the ground under her and ropes in view (terrain.py).\n\nFurther questions about a look's frame go through Eyes methods: monsters, drops, a monster's HP bar (hud.py), her facing (heading.py). The simulator's `FakeEyes` subclasses Eyes and answers the same questions from its world, which is why localization never reads pixels itself.\n\n### Three pixel spaces\n\n**Full-size px** are the client area's own pixels (minimap dots, ropes, the bar boxes). **Look-frame px** are the client shrunk `look_scale` times: half size on the old 1920x1080 window, full size at the game's own 1366x768, which it has run at since 2026-10-23 (her tag, the ground, monsters). **Game px** are the game's own 1366x768 picture, one per map unit (glyph positions, the HUD's anchors). `screen.Geometry` converts the many constants measured on the 1920x1080 window to any size.\n\n### Exactness over thresholds\n\nAt its own size the game draws its pictures pixel for pixel, and several readers exploit that. The number readers draw every glyph at every position and find the best path by dynamic programming, refusing any reading whose cells don't clearly fit: a wrong value must never come out, no value is fine. The plate (plate.py) and the exact finder (exact.py) count exact colours, so whatever covers part of her or a monster only removes evidence. The KEY BINDINGS and stat windows are matched against the game copy's own UI pictures. The price: these readers need lossless frames at 1366x768 (JPEG recordings fail them by design).\n\n### Helpers and windows\n\nmatch.py is the masked colour match (in C with AVX2, about four times OpenCV's speed) used by the monster and loot detectors; sprites.py builds monster templates from the game's sprites and makes the map's detector; gates.py learns which colours belong to a monster kind; kinds.py names kinds. stat_window.py reads her stat window (W.DEF for the safety stop) and keybindings.py the KEY BINDINGS window (which key ATTACK is on); behavior opens and closes those windows, perception only reads frames.",
+ "details_md": "### Where this slice sits\n\nThe autonomous player (`gamelab`) is layered like a self-driving stack; perception is the bottom layer. It imports no other gamelab layer, only gamelab's shared modules: `tests/test_architecture.py` enforces that, its shared set being `capture`, `character`, `classes`, `directions`, `gcstats`, `native`, `paths`, `screen`, `telemetry` and `window` (the package docstring still names the first five it had; this slice also uses `native` for its C and `directions`). Outside gamelab it uses `gamedata` for the game's own pictures and `maplehelper` for OCR. The same test holds the one-capture rule: only localization/service.py makes `ScreenFrames`, and only frames.py calls `capture.shared()`. It knows nothing of the map: everything it says is in screen pixels, and localization turns that into map units.\n\n### One process looks\n\nSince 2026-10-25 the game is captured by one process only, the **perception service** (`python -m gamelab perceive`, localization/service.py). Its frame loop takes a `Frame` from `ScreenFrames` (frames.py) 15 times a second through the process's single DXGI desktop duplication (mss as fallback), never bringing the game forward, and hands it to `Eyes.look_at` (eyes.py), which builds an `Observation`. Its clients (the agent's hunts and her idle hunter, a command, `hunt look`) read the service's states over a pipe; their own Eyes have `NoScreen`, which refuses to capture.\n\n### Checked before read\n\nA frame is read only if it really is the game as expected (framecheck.py): the window there, in front, uncovered, the right client size, not moved during the shot, the frame fresh, and two anchors the game draws at fixed pixels (the minimap's title strip and the HUD's border on row 700) in place. A failure is a `Problem` whose *kind* decides the response: reopen the capture (offset, stale, capture), wait for the user (size, minimized, gone, offscreen), or Alt+Enter twice from a command that acts (size, drawn). The checks came after 2026-10-24, when a hunt read her place off the map and sent a plan off a rope every 5 s for two minutes, a window drag produced offset frames, and another program's window was captured.\n\n### What an Observation holds\n\n- **Her on screen**: her name tag's centre (nametag.py: gray template matching near where she was), or through the scene `locator` that localization supplies, her plate's exact colours (plate.py) or her body against her own pose bank (poses.py), with her feet.\n- **Her vitals**: HP and MP fractions from bar colours (hud.py), and boxes for the exact glyph-by-glyph readers of her EXP number, HP number and level (exp_number.py, hp_number.py, lv_number.py), which the world step runs only when their pixels change.\n- **The minimap**: her yellow dot and other players' markers (minimap.py), shifted by where the map's own minimap picture sits so they always read with one origin.\n- **Terrain**: the ground under her and ropes in view (terrain.py).\n\nFurther questions about a look's frame go through Eyes methods: monsters, drops, a monster's HP bar (hud.py), her facing (heading.py). The simulator's `FakeEyes` subclasses Eyes and answers the same questions from its world, which is why localization never reads pixels itself.\n\n### Three pixel spaces\n\n**Full-size px** are the client area's own pixels (minimap dots, ropes, the bar boxes). **Look-frame px** are the client shrunk `look_scale` times: half size on the old 1920x1080 window, full size at the game's own 1366x768, which it has run at since 2026-10-23 (her tag, the ground, monsters). **Game px** are the game's own 1366x768 picture, one per map unit (glyph positions, the HUD's anchors). `screen.Geometry` converts the many constants measured on the 1920x1080 window to any size.\n\n### Exactness over thresholds\n\nAt its own size the game draws its pictures pixel for pixel, and several readers exploit that. The number readers draw every glyph at every position and find the best path by dynamic programming, refusing any reading whose cells don't clearly fit: a wrong value must never come out, no value is fine. The plate (plate.py) and the exact finder (exact.py) count exact colours, so whatever covers part of her or a monster only removes evidence. The KEY BINDINGS and stat windows are matched against the game copy's own UI pictures. The price: these readers need lossless frames at 1366x768 (JPEG recordings fail them by design).\n\n### Helpers and windows\n\nmatch.py is the masked colour match (in C with AVX2, about four times OpenCV's speed) used by the monster and loot detectors; sprites.py builds monster templates from the game's sprites and makes the map's detector; gates.py learns which colours belong to a monster kind; kinds.py names kinds. stat_window.py reads her stat window (W.DEF for the safety stop) and keybindings.py the KEY BINDINGS window (which key ATTACK is on); behavior opens and closes those windows, perception only reads frames.",
  "groups": [
   {
    "id": "eyes-core",
@@ -527,75 +527,75 @@
    "tagline": "Is this capture really the game, where and as the eyes expect?",
    "summary": "Decides whether a capture may be read: the window (minimized, size, on screen, in front, uncovered), whether it moved during the shot, whether the frame is stale, and two anchors the game draws at fixed pixels at 1366x768 (the minimap's title strip and the HUD's border). A failure is a `Problem` whose kind tells Eyes.recover and the commands what to do; `BadLook` and `LookLost` carry it as exceptions.",
    "details_md": "Two **anchors**, which the game draws at the same pixels on every map at its own 1366x768, tell whether a frame lines up with the client area:\n\n- the minimap window's title strip (\"MINI MAP\", `TITLE_BOX` x 0-80, rows 2-20) against `assets/minimap_title.png`: mean absolute difference at most `TITLE_DIFF` (10). On 79 good frames 0.0-1.1; shifted 1 px 24-33 (the README says 22-33, which counts a 2 px shift across); another window over the game 191. A server notice's dark band halves the strip's brightness, so it is also compared with the picture at half brightness (`TITLE_DIMMED_DIFF`, 5: 0.46 under the notice of 2026-11-05 18:31:42);\n- the HUD's border: row 700 (`screen.HUD_TOP_GAME`) darker than `HUD_DARK` (40) in every channel and row 701 brighter than `HUD_WHITE` (200), sampled every 4th px of x 290-1075, at least half of them (`HUD_SHARE`), and the white row's ends at x 285 and 1080 (`ends_right`), which tell a shift across.\n\n**`frame_problem`** (0.04 ms on a good frame) fails a frame as `minimap` or `hud`. When both anchors are off it searches the border 48 px each way (`find_offset`, about 4 ms, only then) to say how far the frame is `offset` (the frames of the 16:48 drag came out +26,+26 and -5,+6). If instead the border is whole much further up (`_far`: up to `DRAWN_REACH` 160 px, `DRAWN_ACROSS` 64 across) the game itself drew its picture off its client: kind `drawn` (seen 2026-10-25 23:40 at (-18, -85); Alt+Enter twice set it right). `ScreenFrames` knows the window frame's inset and also catches a drawn picture nearer than 48 px exactly there (`drawn_offset`, within `DRAWN_SLACK` 2).\n\n**`window_problem`** (about 0.25 ms) checks the window itself, the faults the user sets right first: minimized, a client of another size, partly off every monitor, not in front, or another window over it at a grid of points (`COVER_GRID` (6, 4) spaces, 7 x 5 points 225 x 188 px apart at 1366x768: the five points used before missed a box over x 300-660, y 60-360). `moved_problem` and `stale_problem` (`STALE_S`, 2 s) cover the capture itself.\n\n**Kinds decide what happens next.**\n\n| Group | Kinds | Response |\n|---|---|---|\n| `CAPTURE_KINDS` | offset, stale, capture | the capture may be at fault: Eyes.recover reopens the duplication or falls back to mss |\n| `WAIT_KINDS` | size, minimized, gone, offscreen | only the user sets these right: a look asks the window alone and never brings the game forward |\n| `FIX_KINDS` | size, drawn | Alt+Enter twice mends them (control.window_size, from a command that acts) |\n| others | window, moved, minimap, hud, picture, tag, place | taken again shortly; `place` is localization.placecheck's |\n\n`BadLook` carries a Problem as an exception (raised by `Eyes.look`); `LookLost` is raised by Senses after `LOST_S` (3 s) of failed looks, and nothing may act until a look passes.\n\n**`hud_seen`** matches the HUD's three buttons (CASH SHOP, MENU, SHORT CUT) on a frame of any size brought to 1366x768: 0.774 or more on the good frames and as clients of 3840x2160, 2560x1440, 1600x900, 1396x1952, 1350x700 and 1280x720 show them (69 frames), 0.52 at most on the desktop or the play area moved over the HUD. It tells \"the game is in play\" where the 1-px border doesn't survive resampling (the size fix and the pet use it).\n\nNothing is checked at 1920x1080 or in the simulator (`checked(geo)`): the anchors were measured at 1366x768 only.",
-   "lines": 381,
+   "lines": 384,
    "key_items": [
     {
      "name": "frame_problem",
      "kind": "function",
-     "line": 311,
+     "line": 314,
      "signature": "def frame_problem(full: np.ndarray, geo: Geometry) -> Problem | None",
      "summary": "What's wrong with a full-size frame by the two anchors (minimap strip, HUD border): offset, drawn, minimap or hud; None if fine or not checked at this size."
     },
     {
      "name": "window_problem",
      "kind": "function",
-     "line": 339,
+     "line": 342,
      "signature": "def window_problem(hwnd: int, area: dict, title: str, geo: Geometry) -> Problem | None",
      "summary": "What's wrong with the window for a capture: minimized, another size, off screen, not in front, or covered at COVER_GRID's points."
     },
     {
      "name": "Problem",
      "kind": "dataclass",
-     "line": 124,
+     "line": 127,
      "signature": "@dataclass(frozen=True) class Problem: kind: str; why: str",
      "summary": "What's wrong with a look: its kind (which decides the response) and why, in words for the log."
     },
     {
      "name": "BadLook",
      "kind": "class",
-     "line": 133,
+     "line": 136,
      "signature": "class BadLook(RuntimeError): problem: Problem",
      "summary": "A look that isn't of the game as expected; not to be acted on."
     },
     {
      "name": "LookLost",
      "kind": "class",
-     "line": 149,
+     "line": 152,
      "signature": "class LookLost(BadLook)",
      "summary": "Looks kept failing for longer than localization.senses.LOST_S: a hunt stands still until one passes."
     },
     {
      "name": "find_offset",
      "kind": "function",
-     "line": 215,
+     "line": 218,
      "signature": "def find_offset(full, up=OFFSET_REACH, down=OFFSET_REACH, across=OFFSET_REACH, whole=False) -> tuple[int, int] | None",
      "summary": "How far a frame is off its client area, by where the HUD's border is in it (by its nearer end across); about 4 ms, only for a frame that failed."
     },
     {
      "name": "drawn_offset",
      "kind": "function",
-     "line": 250,
+     "line": 253,
      "signature": "def drawn_offset(full, inset=None) -> tuple[int, int] | None",
      "summary": "How far the game drew its picture off its client area, if it did: the border whole further up than OFFSET_REACH, or nearer exactly at the window frame's inset."
     },
     {
      "name": "hud_seen",
      "kind": "function",
-     "line": 287,
+     "line": 290,
      "signature": "def hud_seen(full: np.ndarray) -> tuple[float, tuple[int, int]]",
      "summary": "How well the HUD's three buttons match on a frame of any size brought to 1366x768, and at what shift: whether the game is in play."
     },
     {
      "name": "title_diff",
      "kind": "function",
-     "line": 174,
+     "line": 177,
      "signature": "def title_diff(strip: np.ndarray) -> float",
      "summary": "Mean difference of the minimap title strip from its picture, or from the picture at half brightness under a server notice's band."
     },
     {
      "name": "hud_share",
      "kind": "function",
-     "line": 188,
+     "line": 191,
      "signature": "def hud_share(full, dx=0, dy=0) -> float",
      "summary": "The share of the HUD border's sampled px that are dark over white, with the picture moved dx, dy."
     },
@@ -609,14 +609,14 @@
     {
      "name": "WAIT_KINDS",
      "kind": "constant",
-     "line": 117,
+     "line": 119,
      "signature": "WAIT_KINDS = (\"size\", \"minimized\", \"gone\", \"offscreen\")",
      "summary": "Kinds only the user sets right: a look asks the window alone, never brings the game forward or captures."
     },
     {
      "name": "FIX_KINDS",
      "kind": "constant",
-     "line": 120,
+     "line": 123,
      "signature": "FIX_KINDS = (\"size\", \"drawn\")",
      "summary": "Kinds Alt+Enter twice sets right (control.window_size)."
     },
@@ -3706,7 +3706,7 @@
   {
    "name": "Problem",
    "module": "gamelab/perception/framecheck.py",
-   "line": 124,
+   "line": 127,
    "summary": "What's wrong with a look or frame. Its kind decides the response (Eyes.recover, waiting for the user, or Alt+Enter twice); carried by BadLook, LookLost, Observation.bad, Frame.problem and the service's states.",
    "fields": [
     {

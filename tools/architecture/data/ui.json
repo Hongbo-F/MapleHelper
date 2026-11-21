@@ -701,7 +701,7 @@
    ],
    "gotchas": [
     "A `--replay` with both window and page makes two independent ReplaySources: each UI plays it with its own controls.",
-    "A command file written to for longer than a day, its directory entry not brought up to date, is judged by when it was made; the comment at `COMMANDS_RECENT_S` accepts that because a hunt lasts hours and the pet babysitter (`pet --every 1`, the long-running command that keeps her in-game pet fed) is started again after each. The perception service's files keep telemetry's 7-day `RECENT_S`: it runs for days."
+    "A command file written to for longer than a day, its directory entry not brought up to date, is judged by when it was made; the comment at `COMMANDS_RECENT_S` accepts that because a hunt lasts hours (it was written when the babysitter started the pet host again after each; since S1 the agent's hunt segments each start a file of their own). The perception service's files keep telemetry's 7-day `RECENT_S`: it runs for days."
    ],
    "tests": [
     "tests/test_ui.py",

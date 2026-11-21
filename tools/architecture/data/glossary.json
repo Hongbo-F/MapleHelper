@@ -11,17 +11,18 @@
     },
     {
       "term": "Lie Detector",
-      "meaning": "The game's anti-bot test. It comes in several forms: a countdown window with a yellow 'LIE DETECTOR' title, the mouse mini-game and the notice 10 s before it, the image quiz and its warning 30 s before it, the Violetta game, and the Truth Booth a failed test sends her to. The player's watchdog looks for them 4 times a second. On a sighting it stops all input within about 10 ms, raises the alarm, pages whoever is at the PC and records the cycle, and any hunt retreats.",
+      "meaning": "The game's anti-bot test. It comes in several forms: a countdown window with a yellow 'LIE DETECTOR' title (its box at the right 15 s before it), the mouse mini-game and the notice 10 s before it, the image quiz and its warning 30 s before it, the Violetta game, and the Truth Booth a failed test sends her to. The player's watchdog looks for them 4 times a second. On a sighting it stops all input within about 10 ms, raises the alarm, pages whoever is at the PC and records the cycle; the agent's hunt retreats within her window (by the form seen first: 9 s after the notice, 14 after the box, 27 after the quiz's warning), every input stops once the test shows, whoever is at the PC answers it, and the hunt resumes (decisions 1 and 2, 2026-11-16).",
       "see": [
-        "gamelab/perception/lie_detector.py",
-        "gamelab/control/player.py",
-        "gamelab/control/alarm.py",
-        "gamelab/behavior/retreat.py"
-      ]
+               "gamelab/perception/lie_detector.py",
+               "gamelab/control/player.py",
+               "gamelab/control/alarm.py",
+               "gamelab/behavior/retreat.py",
+               "gamelab/agent/supervisor.py"
+             ]
     },
     {
       "term": "Mouse mini-game",
-      "meaning": "A Lie Detector form: 'use the mouse to follow the fading figure'. Since 2026-11-02 the perception service follows the figure on its own frames by its outline (`TargetTracker`). It can move the cursor there through the player with `lie_cursor` plans, which the player confines to the mini-game's board (`alarm.LIE_CURSOR_BOX`).",
+      "meaning": "A Lie Detector form: 'use the mouse to follow the fading figure'. Since 2026-11-02 the perception service follows the figure on its own frames by its outline (`TargetTracker`) and records where it is. Its `lie_cursor` plans, confined to the mini-game's board (`alarm.LIE_CURSOR_BOX`), are refused once the board shows (the gate since 2026-11-16, `player.INPUT_CLOSED`), and the tracker turns its cursor off at the first refusal: the page asks whoever is at the PC to follow the figure with the mouse themselves.",
       "see": [
         "gamelab/perception/lie_target.py",
         "gamelab/control/lie_tracking.py",
@@ -37,7 +38,7 @@
     },
     {
       "term": "Violetta game",
-      "meaning": "The Lie Detector's shuffle game: 'Keep your eyes on the Violetta who's wearing make-up'. Since 2026-11-03 the perception service finds every Violetta with a YOLO model on each frame. It fits each round to the client's own shuffle rules and clicks the answer's button through the player while the buttons are lit. After a pass it clicks the OK of the 'successfully passed' dialog.",
+      "meaning": "The Lie Detector's shuffle game: 'Keep your eyes on the Violetta who's wearing make-up'. Since 2026-11-03 the perception service finds every Violetta with a YOLO model on each frame. It fits each round to the client's own shuffle rules and sends the player a click on the answer's button while the buttons are lit, and after a pass one on the OK of the 'successfully passed' dialog. Since 2026-11-16 the player refuses them while the alarm is up, a test having shown (the game is one) or her window having run out (the gate, `player.INPUT_CLOSED`, owner question 34): the person at the PC answers the test by hand.",
       "see": [
         "gamelab/perception/violetta.py",
         "gamelab/control/violetta_live.py",
@@ -46,7 +47,7 @@
     },
     {
       "term": "Truth Booth",
-      "meaning": "Where a failed Lie Detector test sends her. The spotter recognises it by its 'Time Left' clock together with the Maple Administrator's name tag. The clock alone also shows on other timed maps, and since 2026-11-03 the name tag is required too. A cycle that saw the Truth Booth stays locked until `clear-alarm` and a person starts the player again.",
+      "meaning": "Where a failed Lie Detector test sends her. The spotter recognises it by its 'Time Left' clock together with the Maple Administrator's name tag. The clock alone also shows on other timed maps, and since 2026-11-03 the name tag is required too. A cycle that saw the Truth Booth stays locked until `clear-alarm`; the player then stops and the agent's Keeper starts it again, and `ctl resume [--map M]` lifts the agent's halt on the Truth Booth (with no agent, a person runs `player --elevate`).",
       "see": [
         "gamelab/perception/lie_detector.py",
         "gamelab/control/player.py"
@@ -96,7 +97,7 @@
     },
     {
       "term": "Thief and magician (characters, her profile)",
-      "meaning": "The two characters gamelab plays, since 2026-10-27; a process plays one. It is chosen by `--character`, else GAMELAB_CHARACTER, else `character use` (lab/character.json), else config.toml, and otherwise it's the thief. Her profile is plain data: stats, keys, attacks, safety hits, pet, and the `Shape` localization takes of her attacks (how near and how far they pick).",
+      "meaning": "The two characters gamelab plays, since 2026-10-27; a process plays one. It is chosen by `--character`, else GAMELAB_CHARACTER, else lab/settings.toml's [hunt] character (`character use` writes it; lab/character.json, its file before S1, is imported into it once, as the file is first written), else config.toml, and otherwise it's the thief. Her profile is plain data: stats, keys, attacks, safety hits, pet, and the `Shape` localization takes of her attacks (how near and how far they pick).",
       "see": [
         "gamelab/character.py",
         "gamelab/classes/thief.py",
@@ -183,7 +184,7 @@
     },
     {
       "term": "Kind",
-      "meaning": "Two meanings. (1) A monster's or drop's name in lower case with dashes ('orange-mushroom'). It is made in one place (`perception/kinds.py`), so templates, EXP tables, the tracker and decisions agree. (2) A key plan's kind (`client.send(kind=...)`). With the Lie Detector alarm up, the player plays only the kinds `pet_food`, `retreat`, `lie_cursor` and `lie_ok` (`alarm.PLAN_KINDS`).",
+      "meaning": "Two meanings. (1) A monster's or drop's name in lower case with dashes ('orange-mushroom'). It is made in one place (`perception/kinds.py`), so templates, EXP tables, the tracker and decisions agree. (2) A key plan's kind (`client.send(kind=...)`). With the Lie Detector alarm up, the player plays only the kinds `retreat`, `lie_cursor` and `lie_ok` (`alarm.PLAN_KINDS`), those only within her window and none once a test shows; pet food goes no more (decision 1, 2026-11-16).",
       "see": [
         "gamelab/perception/kinds.py",
         "gamelab/control/alarm.py",
@@ -219,12 +220,12 @@
     },
     {
       "term": "Pet, pet food and potions",
-      "meaning": "Her pet drinks her HP and MP potions for her, but a hungry pet stops. `behavior/pet.py` reads the pet's fullness off her Character Info window. It feeds Pet Food (config.toml `pet_food`, U) under 70 until 80, then follows fullness in time (a point every 55 s) and feeds under 60. With the Lie Detector alarm up, the player still takes `pet_food` taps, 3 a minute at most.",
+      "meaning": "Her pet drinks her HP and MP potions for her, but a hungry pet stops. `behavior/pet.py` reads the pet's fullness off her Character Info window. It feeds Pet Food (config.toml `pet_food`, U) under 70 until 80, then follows fullness in time (a point every 55 s) and feeds under 60: during a hunt at the hunter's health checks, between hunts by the agent's PetFeature on her idle hunter (lab/settings.toml [pet]). Since 2026-11-16 no pet food goes with the Lie Detector alarm up (decision 1).",
       "see": [
-        "gamelab/behavior/pet.py",
-        "gamelab/control/alarm.py",
-        "config.toml"
-      ]
+               "gamelab/behavior/pet.py",
+               "gamelab/agent/care.py",
+               "config.toml"
+             ]
     },
     {
       "term": "Stat window and SPEED",
@@ -274,11 +275,12 @@
     },
     {
       "term": "Client size (1366x768, Alt+Enter)",
-      "meaning": "The game draws a 1366x768 view and stretches it to its window's client area. gamelab looks at the client at 1366x768 full size, or at 1920x1080 half size. `window_size.py` sets the size back with Alt+Enter twice, at most 4 tries an hour.",
+      "meaning": "The game draws a 1366x768 view and stretches it to its window's client area. gamelab looks at the client at 1366x768 full size, or at 1920x1080 half size. `window_size.py` sets the size back with Alt+Enter twice, at most 4 tries an hour in the process: a hunt's tries, and between hunts the agent's window fix and her pet's wait, those only with the game in front already and nobody at it.",
       "see": [
-        "gamelab/screen.py",
-        "gamelab/control/window_size.py"
-      ]
+               "gamelab/screen.py",
+               "gamelab/control/window_size.py",
+               "gamelab/agent/care.py"
+             ]
     },
     {
       "term": "v83 client and meowdb",
@@ -290,7 +292,7 @@
     },
     {
       "term": "gamelab",
-      "meaning": "The autonomous player: a Python package laid out like a self-driving car's stack, run as `python -m gamelab <command>`. Its layers are perception, localization, motion, attack, control and behavior, with ui, sim and analysis on the side. It began on 2026-10-18 as a way to measure MapleHelper's combos in the game.",
+      "meaning": "The autonomous player: a Python package laid out like a self-driving car's stack, run as `python -m gamelab <command>`; since S1 its hunts run in one process, the agent (`python -m gamelab run`). Its layers are perception, localization, motion, attack, control and behavior, with the agent on top and ui, sim and analysis on the side. It began on 2026-10-18 as a way to measure MapleHelper's combos in the game.",
       "see": [
         "gamelab/README.md",
         "gamelab/__main__.py"
@@ -315,7 +317,7 @@
     },
     {
       "term": "Layer",
-      "meaning": "One package of gamelab's stack. Perception is at the bottom, then localization and motion, then attack and control, with behavior on top. Each layer imports only the layers below it, and `tests/test_architecture.py` reads every import to keep it so. The shared modules (paths, screen, telemetry, window, capture, native, character) can be used by every layer.",
+      "meaning": "One package of gamelab's stack. Perception is at the bottom, then localization and motion, then attack and control, with behavior above them and the agent on top. Each layer imports only the layers below it, and `tests/test_architecture.py` reads every import to keep it so. The shared modules (paths, screen, telemetry, window, capture, native, character, settings, winsec) can be used by every layer.",
       "see": [
         "tests/test_architecture.py",
         "gamelab/README.md"
@@ -378,7 +380,7 @@
     },
     {
       "term": "Perception service",
-      "meaning": "The one always-on process per PC that looks at the game (`python -m gamelab perceive`, `localization/service.py`). Every frame (15 a second) it hands that frame's WorldState to every attached command over a named pipe, with the frames themselves in shared memory. Since 2026-10-25 no command captures the screen itself. The service also writes telemetry, keeps the rolling recording, and follows the Lie Detector's mini-games.",
+      "meaning": "The one always-on process per PC that looks at the game (`python -m gamelab perceive`, `localization/service.py`), the agent's child since S1 (elevated as the agent is, kept running and stopped on its event). Every frame (15 a second) it hands that frame's WorldState to every attached client over a named pipe, with the frames themselves in shared memory, both made for this user, SYSTEM and the administrators (`gamelab.winsec`). Since 2026-10-25 no command captures the screen itself. The service also writes telemetry, keeps the rolling recording, and follows the Lie Detector's mini-games.",
       "see": [
         "gamelab/localization/service.py",
         "gamelab/localization/rate.py",
@@ -633,7 +635,7 @@
     },
     {
       "term": "The player (the key player)",
-      "meaning": "`python -m gamelab player --elevate`, the one administrator process; Windows blocks input from normal programs into the game's admin window. It plays plans from lab/inbox only while the game is in front, answers in lab/outbox, and runs the watchdog, a thread that looks for the Lie Detector every 0.25 s, idle or not. It loads its code once, and exits on lab/STOP or after 24 idle hours.",
+      "meaning": "The only process that plays her plans (`control/player.py`), elevated because Windows blocks input from normal programs into the game's admin window; the agent, elevated too, sends key-ups alone, after its player ended uncleanly (`agent.keys`). The agent starts it as its child, with no prompt, and again after it ends; with no agent, `python -m gamelab player --elevate` (a UAC click). It plays plans from lab/inbox only while the game is in front, answers in lab/outbox, and runs the watchdog, a thread that looks for the Lie Detector every 0.25 s, idle or not. It loads its code once, and exits on lab/STOP, after 24 idle hours, or by its leash once the agent that started it is gone.",
       "see": [
         "gamelab/control/player.py",
         "gamelab/control/lie_recorder.py"
@@ -641,14 +643,14 @@
     },
     {
       "term": "Client",
-      "meaning": "`control/client.py`, the only way the unelevated stack gets keys into the game. `send` writes a plan into lab/inbox/<id>.json, and `wait` polls lab/outbox for the answer every 10 ms. `cancel` and `splice` cut a plan short or hand over a replacement.",
+      "meaning": "`control/client.py`, the only way the stack (in the agent's process or a command's) gets keys into the game. `send` writes a plan into lab/inbox/<id>.json, and `wait` polls lab/outbox for the answer every 10 ms. `cancel` and `splice` cut a plan short or hand over a replacement.",
       "see": [
         "gamelab/control/client.py"
       ]
     },
     {
       "term": "The lab folder (inbox and outbox)",
-      "meaning": "`gamelab/lab/`, which git ignores, holds everything the processes share and keep. That includes plans in inbox/ and answers in outbox/, ALARM.json, hunt.json and the stop files, the telemetry, the recordings, and her calibration, key bindings and pet state.",
+      "meaning": "`gamelab/lab/`, which git ignores, holds everything the processes share and keep. That includes plans in inbox/ and answers in outbox/, ALARM.json and STOP, settings.toml, the agent's crash marker session.json and its logs, the telemetry, the recordings, and her calibration, key bindings and pet state. The handshake files between the processes before S1 (hunt.json, stop_hunt.json and the like) went in S1.",
       "see": [
         "gamelab/paths.py",
         "gamelab/control/client.py"
@@ -656,7 +658,7 @@
     },
     {
       "term": "Alarm (ALARM.json and clear-alarm)",
-      "meaning": "lab/ALARM.json says the Lie Detector was seen. While it exists every command that sends keys or brings the game to the front refuses to run (exit code 3), and the player plays only the four allowed plan kinds. `python -m gamelab clear-alarm` deletes it, but refuses while the cycle's recording is still running. Since 2026-10-29 a Lie Detector answered without reaching the Truth Booth clears its own alarm (`player.AUTO_RESUME`). Paging whoever is at the PC means 3 beeps 0.4 s apart and a Windows notification that doesn't take focus from the game (`alarm.page`), plus phone pushes through the Bark app (`control/notify.py`).",
+      "meaning": "lab/ALARM.json says the Lie Detector was seen (with the form seen first and her window, `retreat_s`). While it exists every command that sends keys or brings the game to the front refuses to run (exit code 3), and the player plays only the three allowed plan kinds, within her window. Since 2026-10-29 a Lie Detector answered without reaching the Truth Booth clears its own alarm 10 s after its last sight (`player.AUTO_RESUME`); `python -m gamelab clear-alarm` is for the Truth Booth's, refused while the cycle's recording still runs, and the player is started again after it by the agent's Keeper (then `ctl resume [--map M]`), or with no agent by `player --elevate`. Paging whoever is at the PC means 3 beeps 0.4 s apart and a Windows notification that doesn't take focus from the game (`alarm.page`), plus phone pushes through the Bark app (`control/notify.py`).",
       "see": [
         "gamelab/control/alarm.py",
         "gamelab/control/player.py",
@@ -665,47 +667,50 @@
     },
     {
       "term": "Retreat",
-      "meaning": "On the Lie Detector, or on any HuntStop, she goes to a safe place using only her moves (`behavior/retreat.py`, `on_alarm` around every hunting command). On the Lie Detector she has 10 s, and the player takes `retreat` plans for 12 s; on a stop she has 60 s. She goes to the quickest wholly safe platform or a rope nothing reaches, else to a place 'safe enough'.",
+      "meaning": "On the Lie Detector, or on any HuntStop, she goes to a safe place using only her moves (`behavior/retreat.py`: `retreat_to_safety`, which the agent's Supervisor runs at a hunt's end). On the Lie Detector she has her window, by the form seen first (9 s after the mini-game's notice, 14 after the countdown's box, 27 after the quiz's warning; none after a test seen first), and the player takes `retreat` plans only within it; on a stop she has 60 s. She goes to the quickest wholly safe platform or a rope nothing reaches, else to a place 'safe enough'.",
       "see": [
-        "gamelab/behavior/retreat.py",
-        "gamelab/control/alarm.py"
-      ]
+               "gamelab/behavior/retreat.py",
+               "gamelab/control/alarm.py",
+               "gamelab/agent/supervisor.py"
+             ]
     },
     {
       "term": "Park",
-      "meaning": "Moving her to the map's safe place outside a hunt, with `nav --park` (`retreat.park_place`: the retreat's choice with no time limit). `gamelab stop` parks her, and the guard starts a detached `nav --park --tell` when she's in trouble between hunts.",
+      "meaning": "Moving her to the map's safe place outside a hunt (`retreat.park_place`: the retreat's choice with no time limit to speak of), by the agent's Supervisor: at a hunt's end, at `ctl stop` or `ctl park`, and for the guard; a park that can't be made now stays wanted (the wanted park). `nav --park` went in S1.",
       "see": [
-        "gamelab/behavior/retreat.py",
-        "gamelab/behavior/guard.py"
-      ]
+               "gamelab/behavior/retreat.py",
+               "gamelab/agent/supervisor.py",
+               "gamelab/behavior/guard.py"
+             ]
     },
     {
       "term": "Guard",
-      "meaning": "Since 2026-11-05 the guard runs inside the pet feeder (`pet --every`) once a second while no hunt runs (`behavior/guard.py`). It reads the perception service's newest state and acts on any of three things: two touches within 30 s, her HP under the safety stop's rule, or a note left by a stop or by a hunt that died. Then it parks her, at most 3 times an episode, or says why it can't.",
+      "meaning": "Since 2026-11-05 the guard (`behavior/guard.py`) watches her between hunts; since S1 it runs in the agent (`agent/care.py`'s GuardFeature, a pass every 0.5 s on its controller thread). It reads her vitals off the perception service's states and acts on two touches within 30 s or her HP under the safety stop's rule, by lab/settings.toml's [guard] mode (`ctl guard`): played by hand, it leaves her alone; else it pages and asks the Supervisor for a park, at most 3 times an episode, or says why it can't.",
       "see": [
-        "gamelab/behavior/guard.py",
-        "gamelab/behavior/pet.py"
-      ]
+               "gamelab/behavior/guard.py",
+               "gamelab/agent/care.py"
+             ]
     },
     {
-      "term": "Stop (`gamelab stop`)",
-      "meaning": "The way to end a hunt. It writes lab/stop_hunt.json, which the hunt reads at its next look (`StopAsked`: only her moves from then on). It also cuts the plan that's playing, and waits to say where she ended up.",
+      "term": "Stop (`ctl stop`, `gamelab stop`)",
+      "meaning": "The way to end a hunt: `ctl stop` (`stop` is its alias) asks the agent over its control pipe. Her hunt's stop is asked in memory (the session's Stop: `StopAsked` at her next look), the plan playing is cut, she's parked, and the reply says where she ended up (0 she's there or no park is made now, 1 a park short of a safe place or stopped where she is). With no agent nothing is sent. `ctl stop --now` and `stop-player` are the hard stop.",
       "see": [
-        "gamelab/behavior/guard.py",
-        "gamelab/behavior/safety.py"
-      ]
+               "gamelab/agent/ctl.py",
+               "gamelab/agent/supervisor.py",
+               "gamelab/behavior/safety.py"
+             ]
     },
     {
       "term": "Babysitter",
-      "meaning": "An external PowerShell script (babysit3.ps1, not in this repo) that keeps the always-on processes running. It starts the perception service when none runs, and stops the pet feeder while a hunting command runs, starting it again after. It also hands the rolling recording over from an old recorder to the service.",
+      "meaning": "An external PowerShell script (babysit3.ps1, not in this repo) that kept the always-on processes running until S1: it started the perception service when none ran, and stopped the pet feeder while a hunting command ran, starting it again after. The agent (`python -m gamelab run`) replaces it, and refuses to start while it runs (agent.oldstack).",
       "see": [
-        "gamelab/behavior/guard.py",
-        "gamelab/localization/service.py"
-      ]
+               "gamelab/agent/main.py",
+               "gamelab/agent/oldstack.py"
+             ]
     },
     {
       "term": "Safety stop (and her reserve)",
-      "meaning": "Since 2026-10-28 the hunt ends when her HP stays under a reserve (`behavior/safety.py`). The reserve is her profile's hits (3 by default) times the largest touch any monster on the map can deal her, worked out live from her level and DEF. Two readings under it 0.25 s apart by her HP number (0.6 s by her bar) end the hunt: she retreats, the PC is paged, and the command exits with code 4. She has not rested to recover HP since 2026-10-26.",
+      "meaning": "Since 2026-10-28 the hunt ends when her HP stays under a reserve (`behavior/safety.py`). The reserve is her profile's hits (3 by default) times the largest touch any monster on the map can deal her, worked out live from her level and DEF. Two readings under it 0.25 s apart by her HP number (0.6 s by her bar) end the hunt: whoever is at the PC is paged first, she retreats, and the agent's hunt session is over with no resume (decision 4, 2026-11-16). She has not rested to recover HP since 2026-10-26.",
       "see": [
         "gamelab/behavior/safety.py",
         "gamelab/behavior/hunter.py"
@@ -713,12 +718,12 @@
     },
     {
       "term": "HuntStop",
-      "meaning": "The exceptions that end a hunt for a person to put right (`behavior/safety.py`): `SafetyStop`, `OutOfDarts`, `OutOfMp` and `StopAsked`. Each one sets its exit code, what's paged and how much of the rolling recording is saved. When one is raised, `retreat.on_alarm` sends her to a safe place, or leaves that to the guard if the game isn't in front.",
+      "meaning": "The exceptions that end a hunt for a person to put right (`behavior/safety.py`): `SafetyStop`, `OutOfDarts`, `OutOfMp` and `StopAsked`. Each one sets its exit code, what's paged and how much of the rolling recording is saved. When one is raised, the agent's Supervisor ends the segment (its one end handler) and sends her to a safe place, or leaves a park wanted if the game isn't in front.",
       "see": [
-        "gamelab/behavior/safety.py",
-        "gamelab/behavior/darts.py",
-        "gamelab/behavior/retreat.py"
-      ]
+               "gamelab/behavior/safety.py",
+               "gamelab/behavior/darts.py",
+               "gamelab/agent/supervisor.py"
+             ]
     },
     {
       "term": "Out of darts",
@@ -736,8 +741,8 @@
       ]
     },
     {
-      "term": "Hunter (the agent)",
-      "meaning": "`behavior/hunter.py`, the agent object every hunting command builds once. It owns her Senses, Actions and Looter and her books: ledger, drops, memory, aggro, attack choice. After every look it counts EXP gains as kills, measures her HP and touches, reads her facing, and runs `health_check`, which raises the stops.",
+      "term": "Hunter",
+      "meaning": "`behavior/hunter.py`, her in the game, built once per hunt's stack (the agent's build, afresh at a resume; a dev command's). It owns her Senses, Actions and Looter and her books: ledger, drops, memory, aggro, attack choice. After every look it counts EXP gains as kills, measures her HP and touches, reads her facing, and runs `health_check`, which raises the stops. (Not gamelab.agent, the process that runs her hunts.)",
       "see": [
         "gamelab/behavior/hunter.py"
       ]
@@ -761,7 +766,7 @@
     },
     {
       "term": "Grind (grinding)",
-      "meaning": "`behavior/grind.py`, the default for `tour --loop` since 2026-10-27; `--camp` hunts one ground at a time instead. It's the hunt loop going round a loop of stops over the map's spawn points. She stays at a stop only while it gives as much EXP a second as going on would, and shoots and loots on the legs between stops.",
+      "meaning": "`behavior/grind.py`, the default hunt (`ctl hunt`, `tour --loop`) since 2026-10-27; `--camp` hunts one ground at a time instead. It's the hunt loop going round a loop of stops over the map's spawn points. She stays at a stop only while it gives as much EXP a second as going on would, and shoots and loots on the legs between stops.",
       "see": [
         "gamelab/behavior/grind.py",
         "gamelab/behavior/patrol.py"
@@ -838,7 +843,7 @@
     },
     {
       "term": "Rolling recording",
-      "meaning": "The game's last 5 minutes, kept in memory (`control/rolling.py`). Since 2026-10-26 it's fed by the perception service's own frames, 15 a second (`control/recording.py`). It's saved into a Lie Detector's cycle and as alarm clips, after a stop, and on demand with `save-recent`.",
+      "meaning": "The game's last 5 minutes, kept in memory (`control/rolling.py`). Since 2026-10-26 it's fed by the perception service's own frames, 15 a second (`control/recording.py`). It's saved into a Lie Detector's cycle and as alarm clips, after a stop, and on demand with `save-recent`; since S1, while no key player is up, it looks for the Lie Detector itself and clips what it sees (no alarm, nothing sent).",
       "see": [
         "gamelab/control/rolling.py",
         "gamelab/control/recording.py",
@@ -871,14 +876,14 @@
     },
     {
       "term": "Fakes",
-      "meaning": "`sim/fakes.py`. `FakeEyes` answers perception's questions from the World. `FakePlayer` plays plans on the World as the real player would, including cancels, splices and the Lie Detector (`alarm_at`). `Clock` makes time pass only when something sleeps or looks.",
+      "meaning": "`sim/fakes.py`. `FakeEyes` answers perception's questions from the World. `FakePlayer` plays plans on the World as the real player would, including cancels, splices and the Lie Detector (`lie_detector`: a cycle, a `Sighting`). `Clock` makes time pass only when something sleeps or looks.",
       "see": [
         "gamelab/sim/fakes.py"
       ]
     },
     {
       "term": "Scenario",
-      "meaning": "One of gamelab's entry points (a trip, the hunt loop, grinding, a retreat, the safety stop...) built as `__main__` builds it, but run against the simulator. It gives a deterministic trace, and each scenario says what it `expects`, which tests/test_sim.py checks (`sim/scenarios.py`).",
+      "meaning": "One of gamelab's entry points (a trip, the hunt loop, grinding, a retreat, the safety stop, a hunt session as the agent runs it...) built as `__main__` or the agent builds it, but run against the simulator, every hunt ended by the agent's Supervisor on its simulated ports. It gives a deterministic trace, and each scenario says what it `expects`, which tests/test_sim.py checks (`sim/scenarios.py`).",
       "see": [
         "gamelab/sim/scenarios.py"
       ]
@@ -954,16 +959,16 @@
     },
     {
       "term": "Pass",
-      "meaning": "One round of a loop, so the word has several uses. A navigator pass is look, route, chain, send, watch; a hunt-loop pass is one look and one step; a guard pass comes once a second. The server's spawn pass is the periodic refill of the spawn points.",
+      "meaning": "One round of a loop, so the word has several uses. A navigator pass is look, route, chain, send, watch; a hunt-loop pass is one look and one step; a guard pass comes every 0.5 s. The server's spawn pass is the periodic refill of the spawn points.",
       "see": [
-        "gamelab/control/navigator.py",
-        "gamelab/behavior/hunt.py",
-        "gamelab/behavior/guard.py"
-      ]
+               "gamelab/control/navigator.py",
+               "gamelab/behavior/hunt.py",
+               "gamelab/behavior/guard.py"
+             ]
     },
     {
       "term": "GAMELAB_* switches",
-      "meaning": "Environment variables that change behaviour for a run. GAMELAB_CHARACTER says who plays. GAMELAB_TARGET, GAMELAB_SCREEN and GAMELAB_LOOT_CHAIN set to 0 turn off the target planner, its whole screen or the loot chain. GAMELAB_FIXED_STATS (for tests and the harness) fixes her stats and leaves config.toml unread. The harness's baseline cache keys on all of them. `native/live_config.json` lists every one the code reads (23), with its read sites, kind and fate (`python -m gamelab.sim.live_config`); GAMELAB_GPU went in S0.",
+      "meaning": "Environment variables that change behaviour for a run. GAMELAB_CHARACTER says who plays. GAMELAB_TARGET, GAMELAB_SCREEN and GAMELAB_LOOT_CHAIN set to 0 turn off the target planner, its whole screen or the loot chain. GAMELAB_FIXED_STATS (for tests and the harness) fixes her stats and leaves config.toml unread. The harness's baseline cache keys on all of them. `native/live_config.json` lists every one the code reads (26), with its read sites, kind and fate (`python -m gamelab.sim.live_config`); GAMELAB_GPU went in S0.",
       "see": [
         "gamelab/character.py",
         "gamelab/sim/baseline.py",
@@ -977,6 +982,72 @@
       "see": [
         "config.toml",
         "maplehelper/config.py"
+      ]
+    },
+    {
+      "term": "Agent",
+      "meaning": "`python -m gamelab run` (the plan's S1, `gamelab/agent/`): one elevated process that runs her hunts, parks, retreats and her care between hunts, with perceive, the key player and the viewer as its children in Job objects, kept running by its Keeper. It replaces the babysitter, the pet host and the grind loops; it starts through the logon task with no prompt, or one UAC prompt. Steered by `ctl` over its control pipe.",
+      "see": [
+        "gamelab/agent/main.py",
+        "gamelab/agent/children.py",
+        "gamelab/agent/supervisor.py"
+      ]
+    },
+    {
+      "term": "Supervisor (and its states)",
+      "meaning": "The agent's loop on its controller thread (`agent/supervisor.py`), the only thread that sends plans: WAITING (no game), IDLE (her idle hunter built, her care between hunts), HUNTING, PARKING, RETREATING and HALTED (the Lie Detector, a hard stop, an error). Every activity's end goes through its one end handler: a retreat, a park, a resume, a page.",
+      "see": [
+        "gamelab/agent/supervisor.py",
+        "gamelab/agent/states.py"
+      ]
+    },
+    {
+      "term": "Hunt session (and segment)",
+      "meaning": "A hunt as the agent runs it (`agent/session.py`'s HuntSession, `ctl hunt`): its stack built at its start, hunted in segments (each a Grind for the time left), each ended by what escaped it, typed, and resumed after an answered Lie Detector with its stack built afresh (nothing she perceived before kept), until its minutes are over or something ends it for good.",
+      "see": [
+        "gamelab/agent/session.py",
+        "gamelab/agent/build.py"
+      ]
+    },
+    {
+      "term": "Wanted park",
+      "meaning": "A park the agent couldn't make when it was due (the game not in front, a stop that asks none): kept until the guard makes it once nobody plays her, unless the guard is off or on alert only.",
+      "see": [
+        "gamelab/agent/supervisor.py",
+        "gamelab/agent/care.py"
+      ]
+    },
+    {
+      "term": "Job object",
+      "meaning": "A Windows group of processes the agent puts each child in (`agent/jobs.py`): killed together, so a child's own children (perceive's lie tracker) go with it. The player's Job isn't killed with the agent: its leash stops it, so its `finally` lets go of the keys.",
+      "see": [
+        "gamelab/agent/jobs.py",
+        "gamelab/agent/children.py"
+      ]
+    },
+    {
+      "term": "Control pipe (`ctl`)",
+      "meaning": "\\\\.\\pipe\\gamelab-agent: the agent's door for `ctl hunt`, `stop`, `park`, `guard`, `status` and `resume` (JSON both ways, this user alone, remote clients refused), served by its agent-ctl thread. `stop`, `guard` and `tour --loop` ask it too.",
+      "see": [
+        "gamelab/agent/control.py",
+        "gamelab/agent/ctl.py",
+        "gamelab/winsec.py"
+      ]
+    },
+    {
+      "term": "Hard stop",
+      "meaning": "`ctl stop --now`, `stop-player`, or a lab/STOP the agent didn't write: every plan cut at once, nothing more sent by the agent's process (its gate, `client.stop_all`), the player held, she goes nowhere; HALTED(STOPPED) until `ctl resume` or the agent's end, a new start being a fresh one (owner question 73).",
+      "see": [
+        "gamelab/agent/main.py",
+        "gamelab/control/client.py",
+        "gamelab/agent/children.py"
+      ]
+    },
+    {
+      "term": "lab/settings.toml",
+      "meaning": "One file for gamelab's switches since S1 (`gamelab/settings.py`): who plays, the map, the hunt's policy, her pet's care, the guard's mode, the alerts' channels, the viewer, the recording and the checks; read again whenever it changes, patched a value at a time with its comments kept.",
+      "see": [
+        "gamelab/settings.py"
       ]
     }
   ],
@@ -1460,6 +1531,17 @@
         "gamelab/sim/live_config.py",
         "gamelab/gcstats.py",
         "gamelab/sim/golden.py"
+      ]
+    },
+    {
+      "date": "2026-11-20",
+      "title": "S1: the agent",
+      "what": "`python -m gamelab run`: one elevated process runs her hunts (sessions in segments, resumed after an answered Lie Detector with the stack built afresh), parks, retreats, the guard and her pet's care between hunts, with perceive, the key player and the viewer as its children; `ctl` over its control pipe; the hard stop; lab/settings.toml; the Lie Detector's window by its form with every input stopped at its end and no pet food; the babysitter, the pet host, `nav --park`, the grind loops and the lab handshake files gone.",
+      "see": [
+        "gamelab/agent/main.py",
+        "gamelab/agent/supervisor.py",
+        "gamelab/settings.py",
+        "gamelab/winsec.py"
       ]
     }
   ]

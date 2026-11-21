@@ -4,7 +4,7 @@
   "title": "Perception: detectors for monsters, loot, events and the Lie Detector",
   "tagline": "Questions answered about one frame: monsters, drops, deaths, newborns, touches, messages, Lie Detector.",
   "summary": "These modules turn a frame of the game into answers: which monsters are where and which way they face, which drops lie on the platforms, which followed monster is dying, which spawn point has a monster fading in, whether a monster just touched her (MISS or damage), what the game's message bar and chat box show, and whether a Lie Detector test is on screen. They know nothing about the map: localization places their answers and behavior acts on them. Most run on every frame of the perception service's one pass (15 a second); the Lie Detector spotter runs in the elevated key player's watchdog, 4 times a second.",
-  "details_md": "Every detector here answers one question about pixels and returns frame pixels; `localization` (the `Scene`, `worldstate`, `tracking`) turns those into map units. They are called from three places:\n\n- **The perception service's per-frame pass** (`localization.worldstate.WorldStep.step`, 15 frames a second, one pass reads everything off one frame): the whole-screen monster search (`MobDetector.detect_wide`, on the pass's one-thread pool 'wide' beside her look, followed on that thread by `perception.exact`'s finder, another slice, which adds the partly covered monsters near her that the masked search misses), the spawn watch (`SpawnWatch.look`), the death watch (`DeathWatch.dying` for tracks found weakly or lost lately), the touch watch (`TouchWatch.update`), the chat box (`chatbox.read`, in `Eyes.look_at`) and the drop strips a consumer asked for, then one strip in view by rotation every 0.2 s (worldstate's `DROPS_STRIPS`, `DROPS_EVERY_S`; `LootDetector.detect_each` through `Eyes.items_in`).\n- **The hunt's own questions**, through `Eyes` (perception's door to pixels, another slice): her attack's MISS over her targets (`MissReader`), the message bar's refusals (`ChatReader`), the pickup log's rows (`log_rows`, `says_full`, `says_no_darts`).\n- **The Lie Detector chain**: the elevated key player's watchdog (`control.player.Watchdog`) asks `LieDetectorSpotter` 4 times a second; once the alarm is up, the perception service runs `lie_target.TargetTracker` on the mouse mini-game (in a child process of its own, `control.lie_tracking`) and `violetta` on the Violetta game (on a thread of its own, `control.violetta_live`).\n\n| Detector | Question | How | Cost (measured) |\n|---|---|---|---|\n| `MobDetector` | which monsters, where, facing | colour silhouettes, then masked picture match | a crowd's whole screen 14-17 ms on its thread, about 22 ms of CPU (2026-10-27) |\n| `LootDetector` | which drops on a platform | masked shape match plus a colour check | her platform's strips 6-9 ms, every platform in view 54-111 ms |\n| `DeathWatch` | is this track dying | die1 frames at its feet | 0.83 ms a look |\n| `SpawnWatch` | is a monster fading in at a point | alpha-blend fit over the map's art | 1.19 ms a frame |\n| `TouchWatch` | did a monster touch her | violet popup over her tag | 0.42 ms a frame |\n| `MissReader` | did her attack miss | the orange MISS shape's IoU | about 0.12 ms a box |\n| `ChatReader` | did the game refuse her key | pink line, OCR only when new | under 1 ms; 285 ms per new line |\n| `chatbox.read` | is the chat box expanded | its +/- button and input row | 0.04-0.08 ms |\n| `LieDetectorSpotter` | is a Lie Detector up | templates near each form's place | 11 ms near, 151 ms whole frame |\n| `TargetTracker` | where is the mini-game's target | outline particle filter | 30 ms a frame |\n| `violetta` | where did the made-up Violetta go | YOLO boxes plus the client's shuffle rules | about 10 ms a frame on the GPU |\n\n**Shared techniques.**\n- *The game's own pictures*: monster sprites, item icons and coins, die1 frames, the NoViolet and NoRed popup sprites, all read from the game data copy (`gamedata`) and drawn the way the look frame shows them. At the game's own 1366x768 (since 2026-10-23) a picture's opaque pixels appear exactly, so only alpha-255 pixels are matched: half-transparent ones are partly background.\n- *Masked normalised correlation* (`perception.match`, in C where `gamelab.native` is built), and colour tests to reject look-alikes: hand-made palettes and learned gates in the monster search, `PIXEL_SLACK` for drops, HSV ranges for popups, the game's pink for its own lines.\n- *Measured thresholds*: every number comes from labelled recordings, and the comments say which and where (scripts under D:/MapleHelper-scratch).\n- *C hot paths with the same answers* as the numpy reference (`search.c`, `spawns.c`, `native.c`), which also release Python's lock so thread pools help.\n- *False positives avoided before misses*: the spawn watch's rule has its nearest negative 11.8 times off it, and the spawn and death watches run only on the maps and kinds that were measured.\n\n**Geometry.** Look frames are 1 px a game px at the game's own 1366x768; the older 1920x1080 window gave half-size look frames at 0.703 px a game px, where many numbers were first measured. Detectors take a `scale` (`Geometry.frame_scale`) or bring their pictures to it, and the Lie Detector templates (cut at 1920x1080) have frames stretched up to them.\n\n**Safety.** `LieDetectorSpotter` is loaded by the elevated key player and imports only `gamelab.paths`. The mini-game tracker and the Violetta solver only say where; any cursor move or click goes through the elevated player, which refuses any that isn't inside the board or a button's box (`control.player`'s `alarm_refusal`, the boxes in `control.alarm`).",
+  "details_md": "Every detector here answers one question about pixels and returns frame pixels; `localization` (the `Scene`, `worldstate`, `tracking`) turns those into map units. They are called from three places:\n\n- **The perception service's per-frame pass** (`localization.worldstate.WorldStep.step`, 15 frames a second, one pass reads everything off one frame): the whole-screen monster search (`MobDetector.detect_wide`, on the pass's one-thread pool 'wide' beside her look, followed on that thread by `perception.exact`'s finder, another slice, which adds the partly covered monsters near her that the masked search misses), the spawn watch (`SpawnWatch.look`), the death watch (`DeathWatch.dying` for tracks found weakly or lost lately), the touch watch (`TouchWatch.update`), the chat box (`chatbox.read`, in `Eyes.look_at`) and the drop strips a consumer asked for, then one strip in view by rotation every 0.2 s (worldstate's `DROPS_STRIPS`, `DROPS_EVERY_S`; `LootDetector.detect_each` through `Eyes.items_in`).\n- **The hunt's own questions**, through `Eyes` (perception's door to pixels, another slice): her attack's MISS over her targets (`MissReader`), the message bar's refusals (`ChatReader`), the pickup log's rows (`log_rows`, `says_full`, `says_no_darts`).\n- **The Lie Detector chain**: the elevated key player's watchdog (`control.player.Watchdog`) asks `LieDetectorSpotter` 4 times a second; once the alarm is up, the perception service runs `lie_target.TargetTracker` on the mouse mini-game (in a child process of its own, `control.lie_tracking`) and `violetta` on the Violetta game (on a thread of its own, `control.violetta_live`); since 2026-11-16 (decision 1) the player refuses their cursor moves and clicks once the test is on screen, so they follow and record only. The spotter also tells the watchdog the form a cycle is first seen as (`seen_as`) and when a test shows (`test_on`), which her retreat's window goes by.\n\n| Detector | Question | How | Cost (measured) |\n|---|---|---|---|\n| `MobDetector` | which monsters, where, facing | colour silhouettes, then masked picture match | a crowd's whole screen 14-17 ms on its thread, about 22 ms of CPU (2026-10-27) |\n| `LootDetector` | which drops on a platform | masked shape match plus a colour check | her platform's strips 6-9 ms, every platform in view 54-111 ms |\n| `DeathWatch` | is this track dying | die1 frames at its feet | 0.83 ms a look |\n| `SpawnWatch` | is a monster fading in at a point | alpha-blend fit over the map's art | 1.19 ms a frame |\n| `TouchWatch` | did a monster touch her | violet popup over her tag | 0.42 ms a frame |\n| `MissReader` | did her attack miss | the orange MISS shape's IoU | about 0.12 ms a box |\n| `ChatReader` | did the game refuse her key | pink line, OCR only when new | under 1 ms; 285 ms per new line |\n| `chatbox.read` | is the chat box expanded | its +/- button and input row | 0.04-0.08 ms |\n| `LieDetectorSpotter` | is a Lie Detector up | templates near each form's place | 11 ms near, 151 ms whole frame |\n| `TargetTracker` | where is the mini-game's target | outline particle filter | 30 ms a frame |\n| `violetta` | where did the made-up Violetta go | YOLO boxes plus the client's shuffle rules | about 10 ms a frame on the GPU |\n\n**Shared techniques.**\n- *The game's own pictures*: monster sprites, item icons and coins, die1 frames, the NoViolet and NoRed popup sprites, all read from the game data copy (`gamedata`) and drawn the way the look frame shows them. At the game's own 1366x768 (since 2026-10-23) a picture's opaque pixels appear exactly, so only alpha-255 pixels are matched: half-transparent ones are partly background.\n- *Masked normalised correlation* (`perception.match`, in C where `gamelab.native` is built), and colour tests to reject look-alikes: hand-made palettes and learned gates in the monster search, `PIXEL_SLACK` for drops, HSV ranges for popups, the game's pink for its own lines.\n- *Measured thresholds*: every number comes from labelled recordings, and the comments say which and where (scripts under D:/MapleHelper-scratch).\n- *C hot paths with the same answers* as the numpy reference (`search.c`, `spawns.c`, `native.c`), which also release Python's lock so thread pools help.\n- *False positives avoided before misses*: the spawn watch's rule has its nearest negative 11.8 times off it, and the spawn and death watches run only on the maps and kinds that were measured.\n\n**Geometry.** Look frames are 1 px a game px at the game's own 1366x768; the older 1920x1080 window gave half-size look frames at 0.703 px a game px, where many numbers were first measured. Detectors take a `scale` (`Geometry.frame_scale`) or bring their pictures to it, and the Lie Detector templates (cut at 1920x1080) have frames stretched up to them.\n\n**Safety.** `LieDetectorSpotter` is loaded by the elevated key player and imports only `gamelab.paths`. The mini-game tracker and the Violetta solver only say where; any cursor move or click goes through the elevated player, which refuses any that isn't inside the board or a button's box (`control.player`'s `alarm_refusal`, the boxes in `control.alarm`) and, since 2026-11-16, every one once a test shows or her window has run out (owner question 34): the person at the PC answers by hand.",
   "groups": [
     {
       "id": "monsters",
@@ -1665,100 +1665,114 @@
       "path": "gamelab/perception/lie_detector.py",
       "title": "Lie Detector spotter (LieDetectorSpotter)",
       "tagline": "Recognises every form of the Lie Detector test so the hunt stops at once.",
-      "summary": "LieDetectorSpotter scores a frame against templates of each Lie Detector form: the countdown window's yellow title, the mouse mini-game's notice and board, the image quiz's warning and the quiz, and the Truth Booth (its clock and the Maple Administrator's name tag together). The elevated key player's watchdog calls it 4 times a second; a form at or over its threshold raises the alarm, which stops every plan. It also reads the Truth Booth's time left and tells which forms cover the play area.",
-      "details_md": "**Forms.** Scores are each form's match as a fraction of its threshold; 1 or more means seen.\n- *countdown*: a window titled \"LIE DETECTOR\" whose title bar is see-through, so the yellow letter shapes are matched, not raw pixels (`yellow`: red over 180, green over 140, blue under 110, red over blue by more than 110), at `THRESHOLD` 0.6;\n- *`HALF_SIZE`* grey templates matched on the frame at half size: the mini-game's notice (0.9), the mini-game's board (0.8), the quiz's warning (0.7), the quiz (0.7) and the Truth Booth's clock (0.85). The notice comes 10 s before the board and the warning 30 s before the quiz, so the hunt stops and she retreats before the test begins;\n- *truth booth*: the lesser of its clock and the Administrator's name tag (`BOOTH_TAG`, 0.8), because the clock alone is any timed map's.\n\n**Frame sizes.** The templates were cut at 1920x1080. Since 2026-10-23 the game runs at its own 1366x768, where they scored only 0.32-0.64 of their thresholds, so such a frame is stretched to 1920x1080 first (`_stretched`), as the game itself used to stretch its view. A client of any other size is brought to 1920x1080 by its callers with `to_template` (shrunk by area or stretched with Lanczos: the watchdog, perception.frames).\n\n**Where to look.** Each form has always shown at one place, the same pixel on every recording (`PLACES`). `near` matches each form only within `NEAR_MARGIN` (48) px of its places (11 ms of CPU at 1366x768); `scores` matches the whole frame (151 ms). The watchdog uses `near` and every `WHOLE_EVERY` (8)th look `scores`, so a form shown anywhere else is seen within 2 s; it uses `scores` every look during a cycle, on other sizes, and when the capture anchors are off (the game drawing its picture off its client moves every form off its places).\n\n**Clock.** `clock_left` reads the booth's \"Time Left\": four digit slots (`CLOCK_SLOTS`), cream dots matched against `assets/clock_digits.png` at `CLOCK_MATCH` (0.8); a slot with under `CLOCK_INK` dots is blank. The watchdog uses it so a stay already seen isn't taken for a new one.\n\n**Over the play area.** `over_play` names the form whose window lies over the play area (the countdown's window, the mini-game's board, the quiz), as `near` matches it: localization.locate counts her place \"covered\" under it; control.lie_tracking uses 'mini-game' and control.violetta_live 'countdown' to know when their game is up.\n\n**Memory.** Each thread keeps its stretched, halved and grey scratch pictures (`_kept`): fresh ones were 8 MB a look at 1366x768 and 2,000 page faults that Windows' kernel zeroes.\n\nThe elevated key player imports this module, so it imports only gamelab.paths (tests/test_architecture.py checks what the player loads).",
-      "lines": 310,
+      "summary": "LieDetectorSpotter scores a frame against templates of each Lie Detector form: the countdown window's yellow title, the mouse mini-game's notice and board, the image quiz's warning and the quiz, and the Truth Booth (its clock and the Maple Administrator's name tag together). The elevated key player's watchdog calls it 4 times a second; a form at or over its threshold raises the alarm, which stops every plan. It also reads the Truth Booth's time left, tells which forms cover the play area, and tells the watchdog the form a cycle was first seen as (`seen_as`, the countdown's box apart from its window), whether a test is on screen (`test_on`) and which forms a look shows (`forms_on`): her retreat's window goes by them.",
+      "details_md": "**Forms.** Scores are each form's match as a fraction of its threshold; 1 or more means seen.\n- *countdown*: a window titled \"LIE DETECTOR\" whose title bar is see-through, so the yellow letter shapes are matched, not raw pixels (`yellow`: red over 180, green over 140, blue under 110, red over blue by more than 110), at `THRESHOLD` 0.6;\n- *`HALF_SIZE`* grey templates matched on the frame at half size: the mini-game's notice (0.9), the mini-game's board (0.8), the quiz's warning (0.7), the quiz (0.7) and the Truth Booth's clock (0.85). The notice comes 10 s before the board and the warning 30 s before the quiz, so the hunt stops and she retreats before the test begins;\n- *truth booth*: the lesser of its clock and the Administrator's name tag (`BOOTH_TAG`, 0.8), because the clock alone is any timed map's.\n\n**Frame sizes.** The templates were cut at 1920x1080. Since 2026-10-23 the game runs at its own 1366x768, where they scored only 0.32-0.64 of their thresholds, so such a frame is stretched to 1920x1080 first (`_stretched`), as the game itself used to stretch its view. A client of any other size is brought to 1920x1080 by its callers with `to_template` (shrunk by area or stretched with Lanczos: the watchdog, perception.frames).\n\n**Where to look.** Each form has always shown at one place, the same pixel on every recording (`PLACES`). `near` matches each form only within `NEAR_MARGIN` (48) px of its places (11 ms of CPU at 1366x768); `scores` matches the whole frame (151 ms). The watchdog uses `near` and every `WHOLE_EVERY` (8)th look `scores`, so a form shown anywhere else is seen within 2 s; it uses `scores` every look during a cycle, on other sizes, and when the capture anchors are off (the game drawing its picture off its client moves every form off its places).\n\n**Warnings and tests (from 2026-11-16).** `WARNINGS` are the forms that come before their test: the mini-game's notice (10 s before its board), the quiz's warning (30 s before the quiz) and the countdown's box (`COUNTDOWN_BOX`, 15 s before its window: the countdown's yellow title at its box's place at the right, told from its window by `countdown_at`). `seen_as` names the form a cycle is first seen as, which her retreat's window goes by (control.alarm.retreat_window_s); `test_on` the first test on screen (any form but a warning; the countdown anywhere but its box's place, and any form on a frame of another size, counts: fail safe), at which the watchdog closes her window; the board counts unless the notice outscores it off the board's place (`board_at`: the board's template is the portrait and title the notice shows too). `forms_on` gives the forms the watchdog writes into the alarm file's `forms`, the board only once it shows.\n\n**Clock.** `clock_left` reads the booth's \"Time Left\": four digit slots (`CLOCK_SLOTS`), cream dots matched against `assets/clock_digits.png` at `CLOCK_MATCH` (0.8); a slot with under `CLOCK_INK` dots is blank. The watchdog uses it so a stay already seen isn't taken for a new one.\n\n**Over the play area.** `over_play` names the form whose window lies over the play area (the countdown's window, the mini-game's board, the quiz), as `near` matches it: localization.locate counts her place \"covered\" under it; control.lie_tracking uses 'mini-game' and control.violetta_live 'countdown' to know when their game is up.\n\n**Memory.** Each thread keeps its stretched, halved and grey scratch pictures (`_kept`): fresh ones were 8 MB a look at 1366x768 and 2,000 page faults that Windows' kernel zeroes.\n\nThe elevated key player imports this module, so it imports only gamelab.paths (tests/test_architecture.py checks what the player loads).",
+      "lines": 401,
       "key_items": [
         {
           "name": "LieDetectorSpotter",
           "kind": "class",
-          "line": 163,
+          "line": 176,
           "signature": "class LieDetectorSpotter",
           "summary": "Loads every form's template, the booth tag and the clock digits; works on full-size RGB client frames."
         },
         {
           "name": "LieDetectorSpotter.scores",
           "kind": "method",
-          "line": 178,
+          "line": 191,
           "signature": "def scores(self, frame: np.ndarray) -> dict[str, float]",
           "summary": "Each form's match over the whole frame as a fraction of its threshold."
         },
         {
           "name": "LieDetectorSpotter.near",
           "kind": "method",
-          "line": 192,
+          "line": 205,
           "signature": "def near(self, frame: np.ndarray) -> dict[str, float]",
           "summary": "The same scores, each form matched only near its PLACES (whole frame at an unknown size)."
         },
         {
           "name": "LieDetectorSpotter.clock_left",
           "kind": "method",
-          "line": 218,
+          "line": 231,
           "signature": "def clock_left(self, frame: np.ndarray) -> int | None",
           "summary": "Seconds left on the game's clock (the Truth Booth's), or None."
         },
         {
           "name": "LieDetectorSpotter.over_play",
           "kind": "method",
-          "line": 250,
+          "line": 263,
           "signature": "def over_play(self, frame: np.ndarray) -> str | None",
           "summary": "The first form whose window over the play area is seen at its place."
         },
         {
           "name": "LieDetectorSpotter.seen",
           "kind": "method",
-          "line": 308,
+          "line": 399,
           "signature": "def seen(self, frame: np.ndarray) -> bool",
           "summary": "Whether any form is on screen."
         },
         {
           "name": "to_template",
           "kind": "function",
-          "line": 128,
+          "line": 141,
           "signature": "def to_template(frame: np.ndarray) -> np.ndarray",
           "summary": "A client frame of any size brought to the size the templates are matched at."
         },
         {
-          "name": "yellow",
-          "kind": "function",
-          "line": 144,
-          "signature": "def yellow(rgb: np.ndarray) -> np.ndarray",
-          "summary": "1.0 where a pixel is the title's yellow: the countdown's letters are matched as this mask."
-        },
-        {
           "name": "HALF_SIZE",
           "kind": "constant",
-          "line": 57,
+          "line": 62,
           "signature": "HALF_SIZE = {\"mini-game notice\": (..., 0.9), ...}",
           "summary": "The half-size grey templates and their thresholds."
         },
         {
           "name": "PLACES",
           "kind": "constant",
-          "line": 70,
+          "line": 75,
           "signature": "PLACES = {\"countdown\": ((910, 323), (1648, 589)), ...}",
           "summary": "Where each form has always shown, in 1920x1080 px."
         },
         {
           "name": "WHOLE_EVERY",
           "kind": "constant",
-          "line": 125,
+          "line": 138,
           "signature": "WHOLE_EVERY = 8",
           "summary": "Every this many watchdog looks is of the whole frame."
         },
         {
-          "name": "BOOTH_TAG",
-          "kind": "constant",
-          "line": 91,
-          "signature": "BOOTH_TAG = (ASSETS / \"truth_booth_admin.png\", 0.8)",
-          "summary": "The Maple Administrator's name tag: with the clock, the Truth Booth."
+          "name": "LieDetectorSpotter.seen_as",
+          "kind": "method",
+          "line": 300,
+          "signature": "def seen_as(self, frame: np.ndarray, scores: dict[str, float]) -> str | None",
+          "summary": "The form a look sees best, by its name, the countdown at its box's place alone as COUNTDOWN_BOX: the form a cycle was first seen as, which her retreat's window goes by."
         },
         {
-          "name": "THRESHOLD",
+          "name": "LieDetectorSpotter.test_on",
+          "kind": "method",
+          "line": 325,
+          "signature": "def test_on(self, frame: np.ndarray, scores: dict[str, float]) -> str | None",
+          "summary": "The first form a look sees that's a test, not a warning (the board unless the notice outscores it off its place; the countdown unless at its box's place alone; any form at another size): the watchdog closes her window at it."
+        },
+        {
+          "name": "LieDetectorSpotter.forms_on",
+          "kind": "method",
+          "line": 348,
+          "signature": "def forms_on(self, frame: np.ndarray, scores: dict[str, float]) -> list[str]",
+          "summary": "The forms a look sees, but the board where it's the notice's portrait and title: what the watchdog writes into the alarm file's `forms`."
+        },
+        {
+          "name": "LieDetectorSpotter.countdown_at",
+          "kind": "method",
+          "line": 284,
+          "signature": "def countdown_at(self, frame: np.ndarray) -> str | None",
+          "summary": "Where the countdown's yellow title shows on a frame of the game's own size: \"window\", \"box\" (the warning 15 s before it) or None."
+        },
+        {
+          "name": "WARNINGS",
           "kind": "constant",
-          "line": 39,
-          "signature": "THRESHOLD = 0.6",
-          "summary": "The countdown title's yellow-letter match."
+          "line": 133,
+          "signature": "WARNINGS = (\"mini-game notice\", \"quiz warning\", COUNTDOWN_BOX)",
+          "summary": "The forms that come before their test: the mini-game's notice, the quiz's warning and the countdown's box."
         }
       ],
       "inputs": [
@@ -1858,7 +1872,7 @@
       "gotchas": [
         "Templates were cut at 1920x1080: other frame sizes must be brought to it; `near` falls back to `scores` and `over_play` returns None at an unknown size.",
         "PLACES are fixed pixels: a game picture drawn off its client (seen 2026-10-25 and 26, 18 px left and 85 up) moves every form off them, so the watchdog looks at the whole frame when the capture anchors are off.",
-        "Its docstring says never to answer the test automatically; since 2026-11-02 and 03 the perception service moves the mini-game's cursor (control.lie_tracking) and clicks the Violetta answers (control.violetta_live) through the elevated player.",
+        "Its docstring says never to answer the test automatically; on 2026-11-02 and 03 the perception service was given the mini-game's cursor (control.lie_tracking) and the Violetta answers (control.violetta_live) through the elevated player, and since 2026-11-16 (decision 1) the player refuses those plans once the test is on screen: the pages ask whoever is at the PC to answer it.",
         "The elevated key player loads this module: keep its imports to gamelab.paths (tests/test_architecture.py)."
       ],
       "tests": [
@@ -1986,7 +2000,7 @@
         "750x500 board crops (BGR) with their capture times, from control.lie_tracking's child process (the perception service's frames) or recorded alarm clips (clip_frames)"
       ],
       "outputs": [
-        "per frame {x, y, angle, score, white} in board px -> control.lie_tracking (client and desktop coordinates, the cursor through the elevated player, lab/lie_target/*.jsonl, telemetry)",
+        "per frame {x, y, angle, score, white} in board px -> control.lie_tracking (client and desktop coordinates, the cursor's moves sent to the elevated player, which refuses them once the board shows, lab/lie_target/*.jsonl, telemetry)",
         "against_reference statistics for `python -m gamelab lie-target`"
       ],
       "uses": [],
@@ -2093,7 +2107,7 @@
       "title": "Violetta game solver",
       "tagline": "YOLO boxes plus the client's shuffle rules: where the made-up Violetta ends up.",
       "summary": "In the Lie Detector's Violetta game four Violettas are shuffled over four rounds and the player must pick the one wearing make-up. A YOLO11n model finds the Violettas (and the made-up one's face before the shuffles) in each frame; each round is solved by fitting the client's own shuffle animation, taken from its decompile, to the boxes over every start time, duration and permutation. It also spots the answer window (the buttons lit cyan) and the pass dialog's OK button.",
-      "details_md": "**Detection** (`Detector`). Loads `assets/violetta.pt` (YOLO11n through ultralytics and torch, on the GPU if there is one) on first use and runs it on the stage crop (`CROP`: x 465-905, y 285-515 of the 1366x768 client) at `IMGSZ` 448 and `CONF` 0.5. The model was trained only on frames rendered from the game's own pictures (the stage, the sprites, the spotlights blended as the game blends them). Class 0 is a Violetta, class 1 the made-up one showing its face before the shuffles. A box's `size` is its width over `SIZE_W` (75.7 px at size 1.0).\n\n**Before the shuffles.** `slots_of` measures the four slots' x (defaults `SLOTS` 526, 628, 730, 834) from frames with four boxes standing near them; `start_slot` votes the class-1 boxes, by score, into slots.\n\n**The round's model** (the client's decompile, 2026-11-03). A round's motion lasts D in `DS` (3.8-5.0 s: 5000 - (rand % 5) x 300 ms), all four together, in one hop or two (each D/2). A hop of length T is a lift over T/4 to its lane's size, a straight travel over T/2 and a settle over T/4. The lane (drawn size, %) depends on direction and distance (`lane`): one slot left goes in front (116.5), one right behind (82.5), two or more right in front (152.5), two or more left behind (56.5); one that stays lunges in front (140) or behind (70).\n\n**Solving** (`solve_round`). For each candidate start t0 and duration D, `_predict` gives every one of the 24 permutations' predicted x and log-size on every frame; `_support` sums, per prediction, its best box's Gaussian weight (`SX` 16 px, `SL` 0.14 in log-size). The best one-hop permutation is compared with the best chain of two hops, which must beat it by `TWO_MARGIN` (1.03) since two hops fit more. With the answer window's time known, t0 is pinned to window - D - `ROUND_END_S` (0.333 s) within `T0_SLACK` (0.4 s) and only frames from `LOOK_BACK_S` before are scored (round 1 had taken 218 frames and 20 s to solve). The answer is the server's: the client only animates it.\n\n**The UI.** `buttons_lit`: the button row lit cyan over `BUTTONS_LIT` (30%) of its pixels means the answer window is open. `BUTTON_AT` gives the four buttons' middles. `OkDialog`: the pass dialog's template at `OK_AT` within `OK_NEAR` px, at `OK_MATCH` (0.8) or more, returns the OK button's middle.\n\nOffline on the 9 recorded games of 2026-10-26 to 11-03: the made-up one's start slot on all of them and every answered round's slot as answered (28 of 28), though the model never trained on a real frame. control.violetta_live runs it live and clicks through the elevated player.",
+      "details_md": "**Detection** (`Detector`). Loads `assets/violetta.pt` (YOLO11n through ultralytics and torch, on the GPU if there is one) on first use and runs it on the stage crop (`CROP`: x 465-905, y 285-515 of the 1366x768 client) at `IMGSZ` 448 and `CONF` 0.5. The model was trained only on frames rendered from the game's own pictures (the stage, the sprites, the spotlights blended as the game blends them). Class 0 is a Violetta, class 1 the made-up one showing its face before the shuffles. A box's `size` is its width over `SIZE_W` (75.7 px at size 1.0).\n\n**Before the shuffles.** `slots_of` measures the four slots' x (defaults `SLOTS` 526, 628, 730, 834) from frames with four boxes standing near them; `start_slot` votes the class-1 boxes, by score, into slots.\n\n**The round's model** (the client's decompile, 2026-11-03). A round's motion lasts D in `DS` (3.8-5.0 s: 5000 - (rand % 5) x 300 ms), all four together, in one hop or two (each D/2). A hop of length T is a lift over T/4 to its lane's size, a straight travel over T/2 and a settle over T/4. The lane (drawn size, %) depends on direction and distance (`lane`): one slot left goes in front (116.5), one right behind (82.5), two or more right in front (152.5), two or more left behind (56.5); one that stays lunges in front (140) or behind (70).\n\n**Solving** (`solve_round`). For each candidate start t0 and duration D, `_predict` gives every one of the 24 permutations' predicted x and log-size on every frame; `_support` sums, per prediction, its best box's Gaussian weight (`SX` 16 px, `SL` 0.14 in log-size). The best one-hop permutation is compared with the best chain of two hops, which must beat it by `TWO_MARGIN` (1.03) since two hops fit more. With the answer window's time known, t0 is pinned to window - D - `ROUND_END_S` (0.333 s) within `T0_SLACK` (0.4 s) and only frames from `LOOK_BACK_S` before are scored (round 1 had taken 218 frames and 20 s to solve). The answer is the server's: the client only animates it.\n\n**The UI.** `buttons_lit`: the button row lit cyan over `BUTTONS_LIT` (30%) of its pixels means the answer window is open. `BUTTON_AT` gives the four buttons' middles. `OkDialog`: the pass dialog's template at `OK_AT` within `OK_NEAR` px, at `OK_MATCH` (0.8) or more, returns the OK button's middle.\n\nOffline on the 9 recorded games of 2026-10-26 to 11-03: the made-up one's start slot on all of them and every answered round's slot as answered (28 of 28), though the model never trained on a real frame. control.violetta_live runs it live and sends its clicks to the elevated player, which refuses them once the test shows (owner question 34).",
       "lines": 241,
       "key_items": [
         {
@@ -2194,7 +2208,7 @@
       ],
       "outputs": [
         "per-frame boxes {x, y, size, score, cls, w, h} in client px",
-        "the round's permutation and how ('one' or 'two' hops) -> control.violetta_live chains it from the start slot and clicks BUTTON_AT[slot] through the elevated player",
+        "the round's permutation and how ('one' or 'two' hops) -> control.violetta_live chains it from the start slot and sends a click on BUTTON_AT[slot] to the elevated player (refused once the test shows)",
         "OkDialog's OK button position -> control.violetta_live's click"
       ],
       "uses": [
@@ -2915,7 +2929,7 @@
         {
           "module": "gamelab/control/alarm.py",
           "symbol": "raise_alarm",
-          "text": "A form at 1 or more: the watchdog sets its alarm event first (keys stop within about 10 ms), then `raise_alarm` writes lab/ALARM.json and a screenshot and pages by form; the player refuses every plan but the few kinds the alarm allows.",
+          "text": "A form at 1 or more: the watchdog sets its alarm event first (keys stop within about 10 ms), then `raise_alarm` writes lab/ALARM.json and a screenshot and pages by form; her retreat's window is opened by the form seen first (`seen_as`) and closed once a look sees a test (`test_on`); the player refuses every plan but the few kinds the alarm allows, within that window.",
           "process": "key player (elevated)"
         },
         {
@@ -2933,13 +2947,13 @@
         {
           "module": "gamelab/perception/lie_target.py",
           "symbol": "TargetTracker.step",
-          "text": "The child process follows the target each frame; its client position goes to the elevated player's cursor and to lab/lie_target/*.jsonl.",
+          "text": "The child process follows the target each frame; its client position goes to lab/lie_target/*.jsonl and to the elevated player's cursor, which refuses it once the board shows (her window closed): the cursor goes off at the first refusal.",
           "process": "lie tracking child process"
         },
         {
           "module": "gamelab/control/violetta_live.py",
           "symbol": "VioletaLive._window_up",
-          "text": "For the countdown's Violetta game (`over_play` 'countdown'), each frame's boxes (violetta.Detector), the round solved at each answer window (`buttons_lit`, `solve_round`) and its button clicked through the player; the pass's OK by `OkDialog`.",
+          "text": "For the countdown's Violetta game (`over_play` 'countdown'), each frame's boxes (violetta.Detector), the round solved at each answer window (`buttons_lit`, `solve_round`) and its button's click asked of the player, which refuses it once the window shows (the answer said all the same); the pass's OK by `OkDialog`.",
           "process": "perception service"
         }
       ]

@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = Path(__file__).resolve().parent / "data"
-LAYERS = {"foundation", "perception", "localization", "motion", "attack", "control", "behavior", "sim", "ui",
+LAYERS = {"foundation", "perception", "localization", "motion", "attack", "control", "behavior", "agent", "sim", "ui",
           "analysis", "shared", "runtime", "tests"}
 KINDS = {"class", "function", "method", "constant", "dataclass", "enum", "protocol"}
 MODES = {"read", "write", "read-write"}

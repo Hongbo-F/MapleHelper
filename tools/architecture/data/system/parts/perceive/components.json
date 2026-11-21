@@ -1,98 +1,111 @@
 {
  "id": "components",
- "summary_md": "The perception service is the PC's one pair of eyes on the game: an always-on standalone process, not elevated, that the babysitter or any gamelab command that needs it starts automatically (detached, through Windows' WMI service), never the elevated player. Its main thread is the frame loop, 15 frames a second; around it run a dozen helper threads (a pipe listener, a reader and a writer per attached command, a watchdog, the telemetry, console and GC writers, the rolling recording's three threads, the Lie Detector watchers) and a few worker-thread pools for the picture matching. It starts short-lived child processes itself, never you: the mini-game tracker while a Lie Detector alarm is up, a part writer for each save of the rolling recording, and, rarely, the C compiler when its C library isn't built yet.",
+ "summary_md": "The perception service is the PC's one pair of eyes on the game: an always-on standalone process that the agent starts as its child (and restarts by policy), elevated as the agent is, or, with no agent running, any gamelab command that needs it (detached, through Windows' WMI service; not elevated then); never the elevated player. Its main thread is the frame loop, 15 frames a second; around it run a dozen helper threads (a pipe listener, a reader and a writer per attached command, a watchdog, the telemetry, console and GC writers, the rolling recording's four threads (its own Lie Detector looks among them), the Lie Detector watchers) and a few worker-thread pools for the picture matching. It starts short-lived child processes itself, never you: the mini-game tracker while a Lie Detector alarm is up, a part writer for each save of the rolling recording, and, rarely, the C compiler when its C library isn't built yet.",
  "processes": [
   {
    "process": "perceive",
    "is_os_process": true,
-   "plain_md": "**What it is.** The one process that looks at the game for everybody. It is its own Windows process (`python -m gamelab perceive`, usually `--map 10002073`), not elevated, at normal priority, and without a window when it is started automatically. Only one runs on the PC: it holds a named Windows lock (the mutex `Local\\gamelab-perceive`), and a second copy prints that one is running and exits at once. (`perceive --frames DIR`, an offline copy that plays saved pictures, has its own lock and pipe and can run beside it.)\n\n**Who starts it, and when.** Normally nobody types it. Two things start it automatically, whichever comes first:\n- the babysitter (a PowerShell loop outside the repo, below) starts one within 5 s whenever no `gamelab perceive` is in the process list: `--map 10002073`, its console appended to `D:/MapleHelper-scratch/live/perceive.log`;\n- any gamelab command that needs to see the game (hunt, tour, nav, pet (the babysitter's `pet --every` too), `nav --park`, map, watch, `hunt look`, `window --recover`, `keys --read`, `stats --read`) starts one itself when it can't reach one and no service holds the lock (`service.ensure`, at most every 10 s, on the command's own map, its console appended to `gamelab/lab/perceive.log`). So a hunt that Claude runs brings the service up by itself. The command waits up to 20 s for it; the first state comes about 2 s after the start.\n\nBoth ask Windows' WMI service to create a hidden `cmd.exe` that runs Python (a command does it through a short `powershell.exe`), so the service is not its starter's child: it keeps running after the command or the babysitter ends, and it gets none of their environment variables (hence the settings on the command line). The elevated player never starts it. You can also run it by hand in a terminal and stop it with Ctrl+C.\n\n**How long it lives.** It is meant to run all the time; with no game window it just waits and says why. It ends on Ctrl+C or `--minutes` (then it closes cleanly: lets the commands go, stops the tracker child, and writes the saves still queued, an alarm's clip cut short, 2 minutes at most), when someone kills it (Task Manager, Stop-Process: no gamelab command does), or when its watchdog ends it with exit code 3 because the frame loop hung for 10 s. It never restarts itself: the babysitter's next loop or a command's next `ensure` starts a fresh one, and the 5 minutes of rolling recording it held in memory are lost.\n\n**What it does with the game.** 15 times a second it copies the game window off the screen (Windows' desktop duplication, DXGI; it never brings the game forward), works out her place, HP, MP and EXP, every monster with its track, and the drops, and hands each result to every attached command through the named pipe `\\\\.\\pipe\\gamelab-perceive` (the pictures through shared memory). It also writes telemetry for the mini-map, keeps the last 5 minutes as a rolling recording, and during a Lie Detector alarm follows the two mini-games. It never presses a key: its few mouse moves and clicks during an alarm are plans it hands to the elevated player.\n\n**The babysitter, as found.** A PowerShell script outside the repo, `D:/MapleHelper-scratch/live/babysit3.ps1` (the README's path under `pconst/finish/` no longer exists): an endless loop every 5 s that also starts and stops the pet feeder around hunts (until S0 it also handed the recording over from the old `gamelab recorder`, gone since). Nothing starts the babysitter automatically: no task in Windows' Task Scheduler, nothing in D:/MapleHelper-scratch or C:/Users/Admin/.claude. Its header says to start it once, detached through WMI \"so it outlives Claude Code\", by you or a Claude session. At this check (2026-11-16) neither the babysitter nor a service was running, the babysitter's logs were not on disk, and the last service start on record (`gamelab/lab/perceive.log`, 2026-11-07 06:37) came from a command's `ensure`, the only thing that writes that log.",
-   "expected_start": "automatically, whichever comes first: the babysitter (within 5 s whenever none runs, while the babysitter itself runs) or the first gamelab command that needs to see the game and can't reach one (service.ensure, at most every 10 s; this includes the hunts Claude runs); or you, by hand in a terminal; never the elevated player",
+   "plain_md": "**What it is.** The one process that looks at the game for everybody. It is its own Windows process (`python -m gamelab perceive`, usually `--map 10002073`), elevated when the agent starts it (the agent's token, inherited; not when a command or a person starts it with no agent), at normal priority, and without a window when it is started automatically. Only one runs on the PC: it holds a named Windows lock (the mutex `Local\\gamelab-perceive`), and a second copy prints that one is running and exits at once. (`perceive --frames DIR`, an offline copy that plays saved pictures, has its own lock and pipe and can run beside it.)\n\n**Who starts it, and when.** Normally nobody types it. Since S1 **the agent** (`python -m gamelab run`) starts it as its first child: `python -u -X utf8 -m gamelab perceive [--map M]` in a Job object of its own (killed with the agent), with no window, its console appended to `gamelab/lab/perceive.log`, an event handle inherited for the agent to stop it with, and restarts it by policy (at once after its watchdog's exit, else after a backoff; one up 90 s whose client has been silent as long is killed and restarted). **With no agent**, any gamelab command that needs to see the game (hunt, tour, nav, map, watch, `hunt look`, `window --recover`, `keys --read`, `stats --read`) starts one itself when it can't reach one and no service holds the lock (`service.ensure`, at most every 10 s, on the command's own map): through Windows' WMI service a hidden `cmd.exe` runs Python, so the service isn't its starter's child and gets none of its environment (hence the settings on the command line). `ensure` starts none while the agent runs. The command waits up to 20 s for it; the first state comes about 2 s after the start. The elevated player never starts it. You can also run it by hand in a terminal and stop it with Ctrl+C (the agent refuses to start beside one it didn't start).\n\n**How long it lives.** It is meant to run all the time; with no game window it just waits and says why. It ends on the agent's stop event (the agent's shutdown: it closes cleanly, as on Ctrl+C), Ctrl+C or `--minutes` (then it closes cleanly: lets the commands go, stops the tracker child, and writes the saves still queued, an alarm's clip cut short, 2 minutes at most), when the agent's Keeper kills it (past 30 s at the shutdown, or hung), or when its watchdog ends it with exit code 3 because the frame loop hung for 10 s: the agent's Keeper starts a fresh one at once (with no agent, a command's next `ensure`), and the 5 minutes of rolling recording it held in memory are lost.\n\n**What it does with the game.** 15 times a second it copies the game window off the screen (Windows' desktop duplication, DXGI; it never brings the game forward), works out her place, HP, MP and EXP, every monster with its track, and the drops, and hands each result to every attached command through the named pipe `\\\\.\\pipe\\gamelab-perceive` (the pictures through shared memory). It also writes telemetry for the mini-map, keeps the last 5 minutes as a rolling recording, and during a Lie Detector alarm follows the two mini-games (its cursor moves and clicks refused by the player once the countdown has run out or a test shows: every input stops then, owner question 34). While no key player is up its recording looks for the Lie Detector itself, for the record alone. It never presses a key: its few mouse moves and clicks during an alarm are plans it hands to the elevated player.\n\n**Before S1** the babysitter (a PowerShell loop outside the repo, `D:/MapleHelper-scratch/live/babysit3.ps1`) started it within 5 s whenever none ran; it is retired, and the agent refuses to start while it runs (agent.oldstack).",
+   "expected_start": "the agent, automatically, as its first child (and again by its policy after each end); with no agent, the first gamelab command that needs to see the game and can't reach one (service.ensure, at most every 10 s); or you, by hand in a terminal; never the elevated player",
    "started_by": [
-    "babysitter",
-    "hunt",
-    "pet",
-    "park",
-    "tools",
-    "user",
-    "claude"
-   ],
+                  "agent",
+                  "hunt",
+                  "tools",
+                  "user",
+                  "claude"
+                 ],
    "evidence": [
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2615,
-     "symbol": "cmd_perceive"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2632,
-     "symbol": "only_one"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 171,
-     "symbol": "only_one"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 209,
-     "symbol": "ensure"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 241,
-     "symbol": "_start_detached"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 1212,
-     "symbol": "_ensure"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1003,
-     "symbol": "ServiceClient"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 250,
-     "symbol": "settle"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 642,
-     "symbol": "EXIT_STUCK"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 223,
-     "symbol": "log_path"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 992,
-     "symbol": "PERCEPTION_WAIT_S"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 77,
-     "symbol": "SAVED_MUTEX"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 844,
-     "symbol": "close"
-    },
-    {
-     "path": "gamelab/control/recording.py",
-     "line": 340,
-     "symbol": "close"
-    },
-    {
-     "path": "gamelab/control/rolling.py",
-     "line": 947,
-     "symbol": "close"
-    }
-   ],
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2467,
+                 "symbol": "cmd_perceive"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2487,
+                 "symbol": "only_one"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 192,
+                 "symbol": "only_one"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 213,
+                 "symbol": "ensure"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 218,
+                 "symbol": "agent_running"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 255,
+                 "symbol": "_start_detached"
+                },
+                {
+                 "path": "gamelab/agent/children.py",
+                 "line": 367,
+                 "symbol": "specs"
+                },
+                {
+                 "path": "gamelab/agent/children.py",
+                 "line": 180,
+                 "symbol": "decide_perceive"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 91,
+                 "symbol": "STOP_EVENT_ENV"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 275,
+                 "symbol": "stop_on_event"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 154,
+                 "symbol": "EXIT_STUCK"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 185,
+                 "symbol": "log_path"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1061,
+                 "symbol": "PERCEPTION_WAIT_S"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 87,
+                 "symbol": "SAVED_MUTEX"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 927,
+                 "symbol": "Service.close"
+                },
+                {
+                 "path": "gamelab/control/recording.py",
+                 "line": 371,
+                 "symbol": "Recording.close"
+                },
+                {
+                 "path": "gamelab/control/rolling.py",
+                 "line": 1256,
+                 "symbol": "Recorder.close"
+                },
+                {
+                 "path": "gamelab/agent/oldstack.py",
+                 "line": 28,
+                 "symbol": "OLD"
+                }
+               ],
    "components": [
     {
      "id": "frame-loop",
@@ -157,62 +170,62 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2683,
+       "line": 2543,
        "symbol": "svc.serve"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 587,
+       "line": 670,
        "symbol": "serve"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 606,
+       "line": 689,
        "symbol": "feed.run"
       },
       {
        "path": "gamelab/localization/feed.py",
-       "line": 188,
+       "line": 213,
        "symbol": "run"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 725,
+       "line": 808,
        "symbol": "_poll"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 796,
+       "line": 879,
        "symbol": "_emit"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 644,
+       "line": 727,
        "symbol": "_build"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 699,
+       "line": 782,
        "symbol": "_not_visible"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 821,
+       "line": 904,
        "symbol": "_say"
       },
       {
        "path": "gamelab/localization/feed.py",
-       "line": 224,
+       "line": 249,
        "symbol": ""
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 514,
+       "line": 597,
        "symbol": ""
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 537,
+       "line": 620,
        "symbol": "_follow"
       }
      ]
@@ -240,7 +253,7 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 274,
+       "line": 316,
        "symbol": "ScreenFrames"
       },
       {
@@ -293,12 +306,12 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 263,
+       "line": 305,
        "symbol": "screen_world"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 284,
+       "line": 326,
        "symbol": "WorldStep"
       },
       {
@@ -425,42 +438,47 @@
      "runs_as": "library code on the caller's thread",
      "started_by": "the frame loop, at each new run (`Service._build`)",
      "lives": "one run: a new run makes new rings and removes the old",
-     "does": "Two blocks of shared memory per run: the last 16 look frames (about 1 s) and 2 full-size frames for the commands' 'full' asks (the pet's panels, the pick-up log). The frame loop writes each frame into the next slot; a command copies the one its state names, by number, in its own process (a slot already overwritten comes back as lost). The welcome message tells each command the rings' names.",
+     "does": "Two blocks of shared memory per run, made for this user, SYSTEM and the administrators alone (winsec.create_section): the last 16 look frames (about 1 s) and 2 full-size frames for the commands' 'full' asks (the pet's panels, the pick-up log). The frame loop writes each frame into the next slot; a command copies the one its state names, by number, in its own process (a slot already overwritten comes back as lost). The welcome message tells each command the rings' names.",
      "rate": "a frame written 15 times a second",
      "talks_to": [
-      {
-       "to": "hunt",
-       "via": "shared memory opened by name (ServiceClient opens the rings from the welcome)",
-       "what": "the frame behind a state, copied out when a look needs its picture"
-      },
-      {
-       "to": "pet",
-       "via": "shared memory",
-       "what": "full-size frames for the pet's panels"
-      }
-     ],
+                  {
+                   "to": "hunt",
+                   "via": "shared memory opened by name (ServiceClient opens the rings from the welcome)",
+                   "what": "the frame behind a state, copied out when a look needs its picture"
+                  },
+                  {
+                   "to": "agent",
+                   "via": "shared memory",
+                   "what": "full-size frames for her pet's panels and the window fix's picture"
+                  }
+                 ],
      "evidence": [
-      {
-       "path": "gamelab/localization/feed.py",
-       "line": 79,
-       "symbol": "Ring"
-      },
-      {
-       "path": "gamelab/localization/service.py",
-       "line": 670,
-       "symbol": "Ring"
-      },
-      {
-       "path": "gamelab/localization/service.py",
-       "line": 671,
-       "symbol": "full_ring"
-      },
-      {
-       "path": "gamelab/localization/service.py",
-       "line": 1305,
-       "symbol": "Ring"
-      }
-     ]
+                  {
+                   "path": "gamelab/localization/feed.py",
+                   "line": 81,
+                   "symbol": "Ring"
+                  },
+                  {
+                   "path": "gamelab/localization/service.py",
+                   "line": 753,
+                   "symbol": "Ring"
+                  },
+                  {
+                   "path": "gamelab/localization/service.py",
+                   "line": 754,
+                   "symbol": "full_ring"
+                  },
+                  {
+                   "path": "gamelab/localization/service.py",
+                   "line": 1428,
+                   "symbol": "Ring"
+                  },
+                  {
+                   "path": "gamelab/localization/feed.py",
+                   "line": 136,
+                   "symbol": "_secure_shm"
+                  }
+                 ]
     },
     {
      "id": "pipe-accept",
@@ -468,42 +486,47 @@
      "runs_as": "thread",
      "started_by": "`Service.listen`, at start-up, before the frame loop's first frame",
      "lives": "as long as the process",
-     "does": "Opens the named pipe `\\\\.\\pipe\\gamelab-perceive` (Python's multiprocessing.connection, with a random key written with the service's pid to `gamelab/lab/perceive.json`, where commands find it) and accepts each command that connects, giving it a reader thread and a writer thread. Thread name `perceive-accept`.",
+     "does": "Opens the named pipe `\\\\.\\pipe\\gamelab-perceive` (Python's multiprocessing.connection on a pipe made for this user, SYSTEM and the administrators alone, remote clients rejected: winsec.SecureListener, with a random key written with the service's pid to `gamelab/lab/perceive.json`, where commands find it) and accepts each command that connects, giving it a reader thread and a writer thread. Thread name `perceive-accept`.",
      "rate": "once per command that connects",
      "talks_to": [
-      {
-       "to": "hunt",
-       "via": "named pipe \\\\.\\pipe\\gamelab-perceive; lab/perceive.json",
-       "what": "the connection (also pet, park, map, watch, window...)"
-      },
-      {
-       "to": "client-reader",
-       "via": "a new thread per client, registered in Service.clients under the RLock Service._lock",
-       "what": "the new connection"
-      }
-     ],
+                  {
+                   "to": "agent",
+                   "via": "named pipe \\\\.\\pipe\\gamelab-perceive; lab/perceive.json",
+                   "what": "the connection (the agent's hunters and its window fix's viewer; with no agent, the dev commands, map, watch, window...)"
+                  },
+                  {
+                   "to": "client-reader",
+                   "via": "a new thread per client, registered in Service.clients under the RLock Service._lock",
+                   "what": "the new connection"
+                  }
+                 ],
      "evidence": [
-      {
-       "path": "gamelab/localization/service.py",
-       "line": 451,
-       "symbol": "listen"
-      },
-      {
-       "path": "gamelab/localization/service.py",
-       "line": 455,
-       "symbol": "write_info"
-      },
-      {
-       "path": "gamelab/localization/service.py",
-       "line": 457,
-       "symbol": "_accept"
-      },
-      {
-       "path": "gamelab/localization/service.py",
-       "line": 459,
-       "symbol": "_accept"
-      }
-     ]
+                  {
+                   "path": "gamelab/localization/service.py",
+                   "line": 527,
+                   "symbol": "listen"
+                  },
+                  {
+                   "path": "gamelab/localization/service.py",
+                   "line": 535,
+                   "symbol": "write_info"
+                  },
+                  {
+                   "path": "gamelab/localization/service.py",
+                   "line": 538,
+                   "symbol": "_accept"
+                  },
+                  {
+                   "path": "gamelab/localization/service.py",
+                   "line": 540,
+                   "symbol": "_accept"
+                  },
+                  {
+                   "path": "gamelab/winsec.py",
+                   "line": 260,
+                   "symbol": "SecureListener"
+                  }
+                 ]
     },
     {
      "id": "client-reader",
@@ -533,37 +556,37 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 472,
+       "line": 553,
        "symbol": "_read"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 474,
+       "line": 555,
        "symbol": "_read"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 489,
+       "line": 571,
        "symbol": "_inbox"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 495,
+       "line": 577,
        "symbol": "_hello"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 508,
+       "line": 591,
        "symbol": ""
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 514,
+       "line": 597,
        "symbol": ""
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 537,
+       "line": 620,
        "symbol": "_follow"
       }
      ]
@@ -591,27 +614,27 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 334,
+       "line": 403,
        "symbol": "Writer"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 346,
+       "line": 415,
        "symbol": "_run"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 369,
+       "line": 438,
        "symbol": "_run"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 396,
+       "line": 465,
        "symbol": "Writer"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 816,
+       "line": 899,
        "symbol": "put"
       }
      ]
@@ -622,45 +645,93 @@
      "runs_as": "thread",
      "started_by": "`Service.serve` at start-up",
      "lives": "as long as the process",
-     "does": "Once a second it checks when the frame loop last went round. If it hasn't for 10 s (60 s while a new run's templates load), it logs why, flushes the console and telemetry and ends the whole process with exit code 3 (`os._exit`), so that the babysitter or a command's `ensure` starts a fresh service; the pipe and the mutex go with the process. A hang that holds Python's lock stops this thread too. Thread name `perceive-watchdog`.",
+     "does": "Once a second it checks when the frame loop last went round. If it hasn't for 10 s (60 s while a new run's templates load), it logs why, flushes the console and telemetry and ends the whole process with exit code 3 (`os._exit`), so that the agent's Keeper (or, with no agent, a command's `ensure`) starts a fresh service; the pipe and the mutex go with the process. A hang that holds Python's lock stops this thread too. Thread name `perceive-watchdog`.",
      "rate": "once a second",
+     "talks_to": [
+                  {
+                   "to": "frame-loop",
+                   "via": "reads the heartbeat Service._beat",
+                   "what": "when the loop last went round"
+                  },
+                  {
+                   "to": "agent",
+                   "via": "its Job's exit code (EXIT_STUCK)",
+                   "what": "restart it at once"
+                  },
+                  {
+                   "to": "hunt",
+                   "via": "the pipe breaks with the process",
+                   "what": "every attached command's client reconnects, and its `ensure` starts a new service"
+                  }
+                 ],
+     "evidence": [
+                  {
+                   "path": "gamelab/localization/service.py",
+                   "line": 677,
+                   "symbol": "_watchdog"
+                  },
+                  {
+                   "path": "gamelab/localization/service.py",
+                   "line": 710,
+                   "symbol": "_watchdog"
+                  },
+                  {
+                   "path": "gamelab/localization/service.py",
+                   "line": 725,
+                   "symbol": "EXIT_STUCK"
+                  },
+                  {
+                   "path": "gamelab/localization/service.py",
+                   "line": 152,
+                   "symbol": "STUCK_S"
+                  },
+                  {
+                   "path": "gamelab/agent/children.py",
+                   "line": 180,
+                   "symbol": "decide_perceive"
+                  }
+                 ]
+    },
+    {
+     "id": "agent-stop",
+     "name": "The agent's stop (`perceive-stop` thread)",
+     "runs_as": "thread",
+     "started_by": "`cmd_perceive`, when the agent started it (GAMELAB_STOP_EVENT names an inherited event)",
+     "lives": "as long as the process",
+     "does": "Waits on the event the agent made and set at its shutdown, then stops the service as Ctrl+C would (Service.stop): the frame loop ends, the recording's queued saves are written, the Lie Detector's tracking stops and the rings are let go of. The agent kills it past 30 s.",
+     "rate": "once",
      "talks_to": [
       {
        "to": "frame-loop",
-       "via": "reads the heartbeat Service._beat",
-       "what": "when the loop last went round"
+       "via": "Service.stop",
+       "what": "end the loop"
       },
       {
-       "to": "babysitter",
-       "via": "the process list (the service is gone)",
-       "what": "start another"
-      },
-      {
-       "to": "hunt",
-       "via": "the pipe breaks with the process",
-       "what": "every attached command's client reconnects, and its `ensure` starts a new service"
+       "to": "agent",
+       "via": "an inherited event handle",
+       "what": "the agent's stop"
       }
      ],
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 594,
-       "symbol": "_watchdog"
+       "line": 275,
+       "symbol": "stop_on_event"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 627,
-       "symbol": "_watchdog"
+       "line": 91,
+       "symbol": "STOP_EVENT_ENV"
       },
       {
-       "path": "gamelab/localization/service.py",
-       "line": 642,
-       "symbol": "EXIT_STUCK"
+       "path": "gamelab/__main__.py",
+       "line": 2480,
+       "symbol": "stop_on_event"
       },
       {
-       "path": "gamelab/localization/service.py",
-       "line": 131,
-       "symbol": "STUCK_S"
+       "path": "gamelab/agent/children.py",
+       "line": 972,
+       "symbol": "Keeper.stop_perceive"
       }
      ]
     },
@@ -682,27 +753,27 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2668,
+       "line": 2523,
        "symbol": "Publisher"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1014,
+       "line": 1097,
        "symbol": "Publisher"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1036,
+       "line": 1119,
        "symbol": "session"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1079,
+       "line": 1162,
        "symbol": "scene"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1132,
+       "line": 1215,
        "symbol": "perf"
       }
      ]
@@ -730,7 +801,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2666,
+       "line": 2521,
        "symbol": "record_to"
       },
       {
@@ -756,7 +827,7 @@
      "runs_as": "thread",
      "started_by": "`telemetry.console_in_background()` in `cmd_perceive`, at start-up",
      "lives": "as long as the process",
-     "does": "Everything the service prints (its log lines, the 10 s status line) is queued and written to stdout and stderr by this thread every 0.2 s, so a slow disk never holds up the frame loop. Where it lands depends on who started the service: `gamelab/lab/perceive.log` (a command's `ensure`), `D:/MapleHelper-scratch/live/perceive.log` (the babysitter), or your terminal. Thread name `console-writer`.",
+     "does": "Everything the service prints (its log lines, the 10 s status line) is queued and written to stdout and stderr by this thread every 0.2 s, so a slow disk never holds up the frame loop. Where it lands depends on who started the service: `gamelab/lab/perceive.log` (a command's `ensure`), the same file as the agent's child, or your terminal. Thread name `console-writer`.",
      "rate": "every 0.2 s",
      "talks_to": [
       {
@@ -768,7 +839,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2665,
+       "line": 2520,
        "symbol": "console_in_background"
       },
       {
@@ -778,17 +849,17 @@
       },
       {
        "path": "gamelab/telemetry.py",
-       "line": 425,
+       "line": 426,
        "symbol": "_run"
       },
       {
        "path": "gamelab/telemetry.py",
-       "line": 492,
+       "line": 493,
        "symbol": "console_in_background"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 223,
+       "line": 237,
        "symbol": "log_path"
       }
      ]
@@ -811,7 +882,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2667,
+       "line": 2522,
        "symbol": "report_every"
       },
       {
@@ -832,70 +903,143 @@
      "runs_as": "thread",
      "started_by": "`Recording.start`, called by `Service.serve` at start-up (not with `--no-record`)",
      "lives": "as long as the process",
-     "does": "15 times a second (the only recorder since S0: the old `gamelab recorder`, its mutex and the `waiting.json` hand-off went): if the frame loop has given no frame for 0.25 s, or fewer than 10 a second, it grabs the game window itself (mss); and it polls: `save-recent` requests in `lab/recorder/inbox`, a new Lie Detector alarm (`lab/ALARM.json`, every 0.5 s: the 5 minutes before it and its clip are queued to be saved once the cycle is over), and `lab/recorder/status.json` every 5 s (`save-recent --status` prints it). Thread name `perceive-recording`.",
+     "does": "15 times a second (the only recorder since S0: the old `gamelab recorder`, its mutex and the `waiting.json` hand-off went): if the frame loop has given no frame for 0.25 s, or fewer than 10 a second, it grabs the game window itself (mss); and it polls: `save-recent` requests in `lab/recorder/inbox`, a new Lie Detector alarm (`lab/ALARM.json`, every 0.5 s: the 5 minutes before it and its clip are queued to be saved once the cycle is over; one up as the recording started and under 3 minutes old has its clip kept from then on), a first sight of the recording's own looks (`check_sighting`: the alarm file read first, then the clip being gathered followed, or one of its own made; a Truth Booth alone: none in a stay already seen, else of unknown cause, its 5 minutes queued at once), and `lab/recorder/status.json` every 5 s (`save-recent --status` prints it). Thread name `perceive-recording`.",
      "rate": "15 ticks a second",
      "talks_to": [
+                  {
+                   "to": "recording-looks",
+                   "via": "Recorder.cycle under the RLock Recorder._lock",
+                   "what": "a cycle's first sight to take"
+                  },
+                  {
+                   "to": "tools",
+                   "via": "lab/recorder/inbox (save-recent's requests), status.json (save-recent --status)",
+                   "what": "save requests"
+                  },
+                  {
+                   "to": "player",
+                   "via": "reads lab/ALARM.json (written by the player's watchdog)",
+                   "what": "a Lie Detector alarm to save around"
+                  },
+                  {
+                   "to": "rolling-saves",
+                   "via": "the queue.Queue Recorder.jobs",
+                   "what": "a save to write"
+                  },
+                  {
+                   "to": "recording-encoder",
+                   "via": "the shared in-memory ring, under the RLock Recorder._lock",
+                   "what": "its own grabbed moments"
+                  }
+                 ],
+     "evidence": [
+                  {
+                   "path": "gamelab/control/recording.py",
+                   "line": 350,
+                   "symbol": "start"
+                  },
+                  {
+                   "path": "gamelab/control/recording.py",
+                   "line": 288,
+                   "symbol": "_ticks"
+                  },
+                  {
+                   "path": "gamelab/control/recording.py",
+                   "line": 323,
+                   "symbol": "take"
+                  },
+                  {
+                   "path": "gamelab/control/recording.py",
+                   "line": 244,
+                   "symbol": "tick"
+                  },
+                  {
+                   "path": "gamelab/control/rolling.py",
+                   "line": 740,
+                   "symbol": "poll"
+                  },
+                  {
+                   "path": "gamelab/control/rolling.py",
+                   "line": 758,
+                   "symbol": "check_alarm"
+                  },
+                  {
+                   "path": "gamelab/control/rolling.py",
+                   "line": 1030,
+                   "symbol": "read_inbox"
+                  },
+                  {
+                   "path": "gamelab/control/rolling.py",
+                   "line": 811,
+                   "symbol": "Recorder.check_sighting"
+                  },
+                  {
+                   "path": "gamelab/control/rolling.py",
+                   "line": 858,
+                   "symbol": "Recorder.stay_until"
+                  }
+                 ]
+    },
+    {
+     "id": "recording-looks",
+     "name": "The rolling recording's own Lie Detector looks",
+     "runs_as": "thread",
+     "started_by": "`Recording.start`, with the ticks and the encoder (not with `--no-record`)",
+     "lives": "as long as the recording",
+     "does": "Every 0.25 s while no key player is up (the `Local\\gamelab-player` mutex not held: winsec.mutex_held) or a cycle it follows goes on, it looks for the Lie Detector on the newest moment's picture (Recorder.newest, with perception.lie_detector's spotter: its places, and the whole frame now and then), for the recording's clips alone: a first sight goes to the ticks' poll (Recorder.check_sighting). It never writes `lab/ALARM.json`, never pages and never sends. About 0.07-0.14 cores at 1366x768 and 0.4-0.7 at another client size while it looks. Thread name `perceive-recording-looks`, below normal priority.",
+     "rate": "every LOOK_S (0.25 s) while no key player is up",
+     "talks_to": [
       {
-       "to": "babysitter",
-       "via": "lab/recorder/status.json",
-       "what": "the service is recording"
-      },
-      {
-       "to": "tools",
-       "via": "lab/recorder/inbox (save-recent's requests), status.json (save-recent --status)",
-       "what": "save requests"
+       "to": "recording-ticks",
+       "via": "Recorder.cycle under the RLock Recorder._lock",
+       "what": "a cycle's first sight, to take"
       },
       {
        "to": "player",
-       "via": "reads lab/ALARM.json (written by the player's watchdog)",
-       "what": "a Lie Detector alarm to save around"
-      },
-      {
-       "to": "rolling-saves",
-       "via": "the queue.Queue Recorder.jobs",
-       "what": "a save to write"
-      },
-      {
-       "to": "recording-encoder",
-       "via": "the shared in-memory ring, under the RLock Recorder._lock",
-       "what": "its own grabbed moments"
+       "via": "the mutex Local\\gamelab-player (OpenMutexW, SYNCHRONIZE)",
+       "what": "whether a key player is up"
       }
      ],
      "evidence": [
       {
        "path": "gamelab/control/recording.py",
-       "line": 321,
-       "symbol": "start"
+       "line": 306,
+       "symbol": "Recording._looks"
       },
       {
        "path": "gamelab/control/recording.py",
-       "line": 276,
-       "symbol": "_ticks"
+       "line": 356,
+       "symbol": "perceive-recording-looks"
       },
       {
        "path": "gamelab/control/recording.py",
-       "line": 294,
-       "symbol": "take"
-      },
-      {
-       "path": "gamelab/control/recording.py",
-       "line": 232,
-       "symbol": "tick"
+       "line": 103,
+       "symbol": "LOOKS_PRIORITY"
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 625,
-       "symbol": "poll"
+       "line": 869,
+       "symbol": "Recorder.look"
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 642,
-       "symbol": "check_alarm"
+       "line": 202,
+       "symbol": "LOOK_S"
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 732,
-       "symbol": "read_inbox"
+       "line": 290,
+       "symbol": "key_player_up"
+      },
+      {
+       "path": "gamelab/control/rolling.py",
+       "line": 297,
+       "symbol": "Cycle"
+      },
+      {
+       "path": "gamelab/control/rolling.py",
+       "line": 207,
+       "symbol": "SIGHTED"
       }
      ]
     },
@@ -922,22 +1066,22 @@
      "evidence": [
       {
        "path": "gamelab/control/recording.py",
-       "line": 136,
+       "line": 147,
        "symbol": "saw"
       },
       {
        "path": "gamelab/control/recording.py",
-       "line": 179,
+       "line": 190,
        "symbol": "encode"
       },
       {
        "path": "gamelab/control/recording.py",
-       "line": 216,
+       "line": 228,
        "symbol": "_encoder"
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 590,
+       "line": 702,
        "symbol": "add"
       }
      ]
@@ -948,7 +1092,7 @@
      "runs_as": "thread",
      "started_by": "`rolling.Recorder`, made by the ticks thread as it starts (`Recording.take`)",
      "lives": "as long as the recording",
-     "does": "Writes saves one after the other from its job queue, at the lowest thread priority: after a Lie Detector cycle, the 5 minutes before it (`before/` in the player's folder for that cycle, JPEG) and its clip (`lab/alarm_clips/`, PNG); a Truth Booth with no test seen (`lab/booth_unknown/`, PNG); `save-recent` parts (`lab/recent/`, JPEG or PNG as asked, answered in `lab/recorder/outbox`). Each part is handed to a part-writer child process; if that can't start, fails or takes over 600 s, it writes the part here on a 'rolling-writer' pool instead. Thread name `rolling-saves`.",
+     "does": "Writes saves one after the other from its job queue, at the lowest thread priority: after a Lie Detector cycle, the 5 minutes before it (`before/` in the player's folder for that cycle, JPEG) and its clip (`lab/alarm_clips/`, PNG); a Truth Booth with no test seen (`lab/booth_unknown/`, PNG; one the recording's own looks saw, no player's recording waited for); a clip of the recording's own sight and its part before (`lab/recent/`); late clips (an alarm up as it started) with no part before; `save-recent` parts (`lab/recent/`, JPEG or PNG as asked, answered in `lab/recorder/outbox`). Each part is handed to a part-writer child process; if that can't start, fails or takes over 600 s, it writes the part here on a 'rolling-writer' pool instead. Thread name `rolling-saves`.",
      "rate": "a few saves an hour at most (each alarm, each save-recent)",
      "talks_to": [
       {
@@ -963,42 +1107,47 @@
       }
      ],
      "evidence": [
-      {
-       "path": "gamelab/control/rolling.py",
-       "line": 548,
-       "symbol": "_save_loop"
-      },
-      {
-       "path": "gamelab/control/rolling.py",
-       "line": 773,
-       "symbol": "_save_loop"
-      },
-      {
-       "path": "gamelab/control/rolling.py",
-       "line": 766,
-       "symbol": "_write"
-      },
-      {
-       "path": "gamelab/control/rolling.py",
-       "line": 1095,
-       "symbol": "write_part_apart"
-      },
-      {
-       "path": "gamelab/control/rolling.py",
-       "line": 1138,
-       "symbol": "write_part"
-      },
-      {
-       "path": "gamelab/control/rolling.py",
-       "line": 845,
-       "symbol": ""
-      },
-      {
-       "path": "gamelab/control/rolling.py",
-       "line": 863,
-       "symbol": ""
-      }
-     ]
+                  {
+                   "path": "gamelab/control/rolling.py",
+                   "line": 660,
+                   "symbol": "_save_loop"
+                  },
+                  {
+                   "path": "gamelab/control/rolling.py",
+                   "line": 1071,
+                   "symbol": "_save_loop"
+                  },
+                  {
+                   "path": "gamelab/control/rolling.py",
+                   "line": 1064,
+                   "symbol": "_write"
+                  },
+                  {
+                   "path": "gamelab/control/rolling.py",
+                   "line": 1407,
+                   "symbol": "write_part_apart"
+                  },
+                  {
+                   "path": "gamelab/control/rolling.py",
+                   "line": 1450,
+                   "symbol": "write_part"
+                  },
+                  {
+                   "path": "gamelab/control/rolling.py",
+                   "line": 1148,
+                   "symbol": ""
+                  },
+                  {
+                   "path": "gamelab/control/rolling.py",
+                   "line": 1171,
+                   "symbol": ""
+                  },
+                  {
+                   "path": "gamelab/control/rolling.py",
+                   "line": 1104,
+                   "symbol": "Recorder._save_before"
+                  }
+                 ]
     },
     {
      "id": "partwriter-child",
@@ -1018,12 +1167,12 @@
      "evidence": [
       {
        "path": "gamelab/control/rolling.py",
-       "line": 1117,
+       "line": 1429,
        "symbol": "Popen"
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 1090,
+       "line": 1402,
        "symbol": "APART_TIMEOUT_S"
       },
       {
@@ -1071,7 +1220,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2675,
+       "line": 2530,
        "symbol": "Together"
       },
       {
@@ -1165,7 +1314,7 @@
      "runs_as": "thread",
      "started_by": "the reply reader, at the first answer to move to",
      "lives": "until the service closes",
-     "does": "Takes the newest target and moves the mouse pointer there through the elevated player: it writes a move-only plan (kind `lie_cursor`) into `lab/inbox` and waits for its result in `lab/outbox`; the player draws the trail. The plan is withdrawn when the board disappears or the round ends. Only the pointer moves, never a button or key; if the player fails, cursor moving stops for good while tracking goes on. Thread name `lie-target-cursor`.",
+     "does": "Takes the newest target and moves the mouse pointer there through the elevated player: it writes a move-only plan (kind `lie_cursor`) into `lab/inbox` and waits for its result in `lab/outbox`; the player draws the trail. The plan is withdrawn when the board disappears or the round ends. Only the pointer moves, never a button or key; if the player fails, cursor moving stops for good while tracking goes on. Since S1 the player refuses every such plan once the countdown has run out or a test is on screen (owner question 34: every input stops then; the mini-game's board is a test), so its first refusal turns the cursor off: the person follows the figure with the mouse themselves. Thread name `lie-target-cursor`.",
      "rate": "one move at a time, the newest target",
      "talks_to": [
       {
@@ -1175,27 +1324,32 @@
       }
      ],
      "evidence": [
-      {
-       "path": "gamelab/control/lie_tracking.py",
-       "line": 356,
-       "symbol": "_cursor_run"
-      },
-      {
-       "path": "gamelab/control/lie_tracking.py",
-       "line": 363,
-       "symbol": "_cursor_run"
-      },
-      {
-       "path": "gamelab/control/lie_tracking.py",
-       "line": 337,
-       "symbol": "_move_cursor"
-      },
-      {
-       "path": "gamelab/control/client.py",
-       "line": 114,
-       "symbol": "move_lie_cursor"
-      }
-     ]
+                  {
+                   "path": "gamelab/control/lie_tracking.py",
+                   "line": 356,
+                   "symbol": "_cursor_run"
+                  },
+                  {
+                   "path": "gamelab/control/lie_tracking.py",
+                   "line": 363,
+                   "symbol": "_cursor_run"
+                  },
+                  {
+                   "path": "gamelab/control/lie_tracking.py",
+                   "line": 337,
+                   "symbol": "_move_cursor"
+                  },
+                  {
+                   "path": "gamelab/control/client.py",
+                   "line": 277,
+                   "symbol": "move_lie_cursor"
+                  },
+                  {
+                   "path": "gamelab/control/player.py",
+                   "line": 100,
+                   "symbol": "INPUT_CLOSED"
+                  }
+                 ]
     },
     {
      "id": "lie-tracker-child",
@@ -1246,7 +1400,7 @@
      "runs_as": "thread",
      "started_by": "`Service.serve` at start-up (through `Together.start`)",
      "lives": "as long as the process (turns itself off for good if the model fails to load or it hits an error)",
-     "does": "While the alarm is up and for 90 s after, it queues the frame loop's frames (45 at most, the oldest dropped). From the Violetta game's window's first sight (looked for every 0.25 s, every 1 s during the game) it finds the Violettas on every frame with a YOLO model (on the GPU if there is one); at each answer window it works out where the made-up one went and starts an answer click. Every 0.5 s it also looks for the 'successfully passed' dialog and clicks its OK through the player (3 tries at most, 3 s apart; the click waits on this thread). Only at the game's own 1366x768. Thread name `violetta`.",
+     "does": "While the alarm is up and for 90 s after, it queues the frame loop's frames (45 at most, the oldest dropped). From the Violetta game's window's first sight (looked for every 0.25 s, every 1 s during the game) it finds the Violettas on every frame with a YOLO model (on the GPU if there is one); at each answer window it works out where the made-up one went and starts an answer click. Every 0.5 s it also looks for the 'successfully passed' dialog and sends the player a click on its OK (at most 3 a minute, 3 s apart; the click waits on this thread), which the player refuses while the cycle's alarm is up (the test closed it: owner question 34). Only at the game's own 1366x768. Thread name `violetta`.",
      "rate": "every frame while the alarm is up and 90 s after; idle otherwise",
      "talks_to": [
       {
@@ -1303,7 +1457,7 @@
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 158,
+       "line": 321,
        "symbol": "click_lie_ok"
       },
       {
@@ -1347,7 +1501,7 @@
      "runs_as": "thread",
      "started_by": "the Violetta watcher, once per round",
      "lives": "until its click is done or the answer buttons go dark",
-     "does": "Clicks the chosen answer button through the elevated player (`client.click_lie_answer`: one move and one left click, plan kind `lie_cursor`), withdrawn if the buttons go dark first. Thread name `violetta-answer`.",
+     "does": "Clicks the chosen answer button through the elevated player (`client.click_lie_answer`: one move and one left click, plan kind `lie_cursor`), withdrawn if the buttons go dark first. Since S1 the player refuses it once the countdown has run out or a test is on screen (owner question 34): a refused click is a failed plan, and nothing more is sent. Thread name `violetta-answer`.",
      "rate": "one per round (4 rounds a game)",
      "talks_to": [
       {
@@ -1357,29 +1511,34 @@
       }
      ],
      "evidence": [
-      {
-       "path": "gamelab/control/violetta_live.py",
-       "line": 251,
-       "symbol": "_answer"
-      },
-      {
-       "path": "gamelab/control/violetta_live.py",
-       "line": 265,
-       "symbol": "answering"
-      },
-      {
-       "path": "gamelab/control/client.py",
-       "line": 166,
-       "symbol": "click_lie_answer"
-      }
-     ]
+                  {
+                   "path": "gamelab/control/violetta_live.py",
+                   "line": 251,
+                   "symbol": "_answer"
+                  },
+                  {
+                   "path": "gamelab/control/violetta_live.py",
+                   "line": 265,
+                   "symbol": "answering"
+                  },
+                  {
+                   "path": "gamelab/control/client.py",
+                   "line": 329,
+                   "symbol": "click_lie_answer"
+                  },
+                  {
+                   "path": "gamelab/control/player.py",
+                   "line": 100,
+                   "symbol": "INPUT_CLOSED"
+                  }
+                 ]
     }
    ]
   },
   {
    "process": "lie-tracker",
    "is_os_process": true,
-   "plain_md": "**What it is.** A short-lived helper process of the perception service that follows the Lie Detector mouse mini-game's target: `python -m gamelab.control.lie_tracking <gamelab/lab/lie_target> 15`, its own Windows process, hidden (no window), below-normal priority, not elevated.\n\n**Who starts it, and when.** Never you or the babysitter. The service's mini-game watcher thread starts it as soon as it sees the alarm file `gamelab/lab/ALARM.json` (written by the elevated player's watchdog when it sees a Lie Detector, or by a command that sees one), and stops it 60 s after the alarm has gone (a `quit` message, then a kill if it doesn't end within 5 s). It also ends when the service closes (a `quit`) or dies (its stdin closes). So it exists only for a minute or two per Lie Detector.\n\n**Why apart.** Following the target takes about 52-64 ms a frame with OpenCV on 6 to 12 threads (it uses 6); inside the service, where OpenCV has one thread and the frame loop shares Python's lock, it took 78 ms, more than the 66 ms between frames at 15 a second.\n\n**What it does.** It never looks at the screen or touches the game: board pictures come down its stdin, one each time it says it is ready; it writes each round's answers to `gamelab/lab/lie_target/<time>.jsonl` and sends the target's position back up its stdout. The service then moves the mouse through the elevated player. Its stderr goes nowhere, so its failures show only as `error` replies in the service's log.",
+   "plain_md": "**What it is.** A short-lived helper process of the perception service that follows the Lie Detector mouse mini-game's target: `python -m gamelab.control.lie_tracking <gamelab/lab/lie_target> 15`, its own Windows process, hidden (no window), below-normal priority, elevated when the service is (its token, inherited: the agent's perceive's).\n\n**Who starts it, and when.** Never you or the agent. The service's mini-game watcher thread starts it as soon as it sees the alarm file `gamelab/lab/ALARM.json` (written by the elevated player's watchdog when it sees a Lie Detector, or by a command that sees one), and stops it 60 s after the alarm has gone (a `quit` message, then a kill if it doesn't end within 5 s). It also ends when the service closes (a `quit`) or dies (its stdin closes). So it exists only for a minute or two per Lie Detector.\n\n**Why apart.** Following the target takes about 52-64 ms a frame with OpenCV on 6 to 12 threads (it uses 6); inside the service, where OpenCV has one thread and the frame loop shares Python's lock, it took 78 ms, more than the 66 ms between frames at 15 a second.\n\n**What it does.** It never looks at the screen or touches the game: board pictures come down its stdin, one each time it says it is ready; it writes each round's answers to `gamelab/lab/lie_target/<time>.jsonl` and sends the target's position back up its stdout. The service then sends the mouse's moves to the elevated player, which refuses them once the board shows (owner question 34: the board is a test), so the person at the PC follows the figure by hand. Its stderr goes nowhere, so its failures show only as `error` replies in the service's log.",
    "expected_start": "spawned by perceive (its mini-game watcher thread) when the Lie Detector alarm goes up",
    "started_by": [
     "perceive"
@@ -1498,7 +1657,7 @@
   {
    "process": "partwriter",
    "is_os_process": true,
-   "plain_md": "**What it is.** A one-shot helper process of the perception service that writes one saved stretch of the rolling recording to disk: `python -m gamelab.control.partwriter`, its own Windows process, hidden, below-normal priority (Idle if the service runs at Idle), its threads at the lowest priority, not elevated.\n\n**Who starts it, and when.** Never you or the babysitter. The service's saver thread starts one per save, one at a time: after a Lie Detector cycle (the 5 minutes before it, then its clip), for a Truth Booth with no test seen, and for each `python -m gamelab save-recent`. It ends as soon as its part is written; the service kills it after 600 s and then writes the part itself, as it does when the child can't start or fails.\n\n**Why apart.** Encoding is heavy: a 120 s save written inside the service made the frame loop drop to 8-10 frames a second (Python's lock); written apart, the loop barely notices.\n\n**What it does.** The service pipes the compressed frames down its stdin; it reads them all, decodes them and encodes them to JPEG (PNG for an alarm's clip, a Truth Booth save and a `save-recent` asked lossless) on 4 threads (2 while a hunting command is attached), writes the folder (the frames, `index.jsonl`, `summary.json`) and prints one JSON line with the summary. It never looks at the screen or touches the game. If the service dies while still sending, it gets a broken stdin, says `error` and exits.",
+   "plain_md": "**What it is.** A one-shot helper process of the perception service that writes one saved stretch of the rolling recording to disk: `python -m gamelab.control.partwriter`, its own Windows process, hidden, below-normal priority (Idle if the service runs at Idle), its threads at the lowest priority, elevated when the service is (its token, inherited: the agent's perceive's).\n\n**Who starts it, and when.** Never you or the agent. The service's saver thread starts one per save, one at a time: after a Lie Detector cycle (the 5 minutes before it, then its clip), for a Truth Booth with no test seen, and for each `python -m gamelab save-recent`. It ends as soon as its part is written; the service kills it after 600 s and then writes the part itself, as it does when the child can't start or fails.\n\n**Why apart.** Encoding is heavy: a 120 s save written inside the service made the frame loop drop to 8-10 frames a second (Python's lock); written apart, the loop barely notices.\n\n**What it does.** The service pipes the compressed frames down its stdin; it reads them all, decodes them and encodes them to JPEG (PNG for an alarm's clip, a Truth Booth save and a `save-recent` asked lossless) on 4 threads (2 while a hunting command is attached), writes the folder (the frames, `index.jsonl`, `summary.json`) and prints one JSON line with the summary. It never looks at the screen or touches the game. If the service dies while still sending, it gets a broken stdin, says `error` and exits.",
    "expected_start": "spawned by perceive (its recording's saver thread), one per save",
    "started_by": [
     "perceive"
@@ -1506,12 +1665,12 @@
    "evidence": [
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1095,
+     "line": 1407,
      "symbol": "write_part_apart"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1117,
+     "line": 1429,
      "symbol": "Popen"
     },
     {
@@ -1531,7 +1690,7 @@
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 863,
+     "line": 1171,
      "symbol": ""
     }
    ],
@@ -1597,17 +1756,17 @@
      "evidence": [
       {
        "path": "gamelab/control/rolling.py",
-       "line": 1070,
+       "line": 1382,
        "symbol": "ThreadPoolExecutor"
       },
       {
        "path": "gamelab/control/recording.py",
-       "line": 85,
+       "line": 92,
        "symbol": "WRITERS"
       },
       {
        "path": "gamelab/control/recording.py",
-       "line": 86,
+       "line": 93,
        "symbol": "WRITERS_HUNTING"
       },
       {

@@ -3,8 +3,8 @@
  "layer": "shared",
  "title": "Shared: telemetry, the game window, screen capture, native C and her profile",
  "tagline": "What every layer may import: files, geometry, telemetry, capture, C kernels, who plays",
- "summary": "The modules outside the layer packages that any layer may import (tests/test_architecture.py's SHARED set): where files live, how the game's 1366x768 view maps to pixels, the JSON-lines telemetry every process writes and the UI reads, the game window and screen capture, the hand-written C and AVX2 kernels that make perception's pace possible, garbage-collection timing, and the character profile that says who plays. They depend on no layer, so they form the base of the stack.",
- "details_md": "**What counts as shared.** `tests/test_architecture.py` lists `capture, character, classes, directions, gcstats, native, paths, screen, telemetry, window` as SHARED and checks that every other top-level module belongs to a layer. Each layer may import these besides its allowed lower layers. Three more rules from that test shape this slice: the profiles (`character`, `classes`) import nothing of gamelab but `paths` and each other, so every layer may read them; the elevated key player must not load `native` (it would load a DLL built from the tree into an administrator process); and only `perception/frames.py` calls `capture.shared()`, because only the perception service captures the game.\n\n**Files and geometry.** `paths` names every file; most inter-process signalling is plain files in the git-ignored `gamelab/lab/` (plans in `inbox/`, results in `outbox/`, `STOP`, `ALARM.json`). `screen.Geometry` converts between screen px, look-frame px and map units for the window size in hand, since the game moved from a stretched 1920x1080 window to its own 1366x768 on 2026-10-23. `directions` gives left and right signs. `__init__` pins OpenBLAS to one thread (3 GB per process otherwise).\n\n**Telemetry.** Any code calls `telemetry.emit(topic, **data)`; a process that called `record_to` gets one JSON line per record in `lab/telemetry/<time>-<command>.jsonl`, written every 0.2 s by a background thread so disk stalls never freeze a loop. 24 topics cover what the stack sees (`scene`, `tracks`, `exp`, `drops`), plans (`route`, `chain`, `sweep`, `hunt`), does (`attack`, `moved`, `trip`) and how it runs (`perf`, `gc`, `log`, `event`). The UI follows the newest file live; analysis tools read whole runs. `gcstats` adds GC counts and pauses to the service's console and a `gc` topic.\n\n**Seeing the game.** `window` finds the game, its client rectangle, whether anything covers it, and focuses it without keys; `capture` grabs boxes of that rectangle through DXGI desktop duplication (frames handed over as shown, with their present time) or mss as a fallback.\n\n**The C pieces.** `native.py` compiles each C source with MSVC 2022 on first use into `gamelab/build/<stem>-<hash>.dll` and loads it with ctypes (which releases Python's lock). Each piece replaces a measured hot spot. Where a Python or OpenCV fallback exists it gives that fallback's answers to the bit, except the masked match, which works out OpenCV's score exactly where OpenCV rounds in float32. Two have no fallback in the frame loop: without spawns.c the spawn watch is left out, without exact.c there is no exact finder.\n\n| Source | Replaces | Gain measured |\n|---|---|---|\n| native.c | OpenCV's masked matchTemplate; per-monster re-find tasks (deleted in S0; the search's matches go in one call now); numpy peaks; Python flight | the masked match about 4x OpenCV's (a re-find window 0.45 vs 1.57 ms); with the one-call re-finds 30 fps in a crowd vs 14 |\n| search.c | the monster search's step 1 in numpy/OpenCV | a crowded whole screen 116 -> 20 ms of CPU |\n| locate.c | her plate and body cues in numpy | the body search was 7-80 ms of Python |\n| camreg.c | camera registration costs in numpy | a frame 10-20 -> 0.2-0.4 ms |\n| spawns.c | the spawn watch's blend sums | numpy 13.6 ms a frame (p99 132) |\n| exact.c | nothing (new): an exact-pixel monster finder beside the search | 3.6 ms a frame on one thread (median, offline) |\n\n**Who plays.** `character.active()` resolves the one character a process plays (`--character`/`GAMELAB_CHARACTER`, `lab/character.json`, config.toml, the thief) and builds her profile from `classes/thief.py` or `classes/magician.py`: attacks and their geometry, the `Shape` localization's trackers use, her files (`paths.of`), pet, policy and priors.",
+ "summary": "The modules outside the layer packages that any layer may import (tests/test_architecture.py's SHARED set): where files live, how the game's 1366x768 view maps to pixels, the JSON-lines telemetry every process writes and the UI reads, the game window and screen capture, the hand-written C and AVX2 kernels that make perception's pace possible, garbage-collection timing, the character profile that says who plays, the switches in lab/settings.toml, and the Windows security of the objects the agent and perceive share. They depend on no layer, so they form the base of the stack.",
+ "details_md": "**What counts as shared.** `tests/test_architecture.py` lists `capture, character, classes, directions, gcstats, native, paths, screen, settings, telemetry, window, winsec` as SHARED and checks that every other top-level module belongs to a layer. Each layer may import these besides its allowed lower layers. Three more rules from that test shape this slice: the profiles (`character`, `classes`) import nothing of gamelab but `paths`, `settings` and each other, and `settings` imports `paths` alone, so every layer may read them; the elevated key player must not load `native` (it would load a DLL built from the tree into an administrator process); and only `perception/frames.py` calls `capture.shared()`, because only the perception service captures the game.\n\n**Files and geometry.** `paths` names every file; most inter-process signalling is plain files in the git-ignored `gamelab/lab/` (plans in `inbox/`, results in `outbox/`, `STOP`, `ALARM.json`). `screen.Geometry` converts between screen px, look-frame px and map units for the window size in hand, since the game moved from a stretched 1920x1080 window to its own 1366x768 on 2026-10-23. `directions` gives left and right signs. `__init__` pins OpenBLAS to one thread (3 GB per process otherwise).\n\n**Telemetry.** Any code calls `telemetry.emit(topic, **data)`; a process that called `record_to` gets one JSON line per record in `lab/telemetry/<time>-<command>.jsonl`, written every 0.2 s by a background thread so disk stalls never freeze a loop. 24 topics cover what the stack sees (`scene`, `tracks`, `exp`, `drops`), plans (`route`, `chain`, `sweep`, `hunt`), does (`attack`, `moved`, `trip`) and how it runs (`perf`, `gc`, `log`, `event`). The UI follows the newest file live; analysis tools read whole runs. `gcstats` adds GC counts and pauses to the service's console and a `gc` topic.\n\n**Seeing the game.** `window` finds the game, its client rectangle, whether anything covers it, and focuses it without keys; `capture` grabs boxes of that rectangle through DXGI desktop duplication (frames handed over as shown, with their present time) or mss as a fallback.\n\n**The C pieces.** `native.py` compiles each C source with MSVC 2022 on first use into `gamelab/build/<stem>-<hash>.dll` and loads it with ctypes (which releases Python's lock). Each piece replaces a measured hot spot. Where a Python or OpenCV fallback exists it gives that fallback's answers to the bit, except the masked match, which works out OpenCV's score exactly where OpenCV rounds in float32. Two have no fallback in the frame loop: without spawns.c the spawn watch is left out, without exact.c there is no exact finder.\n\n| Source | Replaces | Gain measured |\n|---|---|---|\n| native.c | OpenCV's masked matchTemplate; per-monster re-find tasks (deleted in S0; the search's matches go in one call now); numpy peaks; Python flight | the masked match about 4x OpenCV's (a re-find window 0.45 vs 1.57 ms); with the one-call re-finds 30 fps in a crowd vs 14 |\n| search.c | the monster search's step 1 in numpy/OpenCV | a crowded whole screen 116 -> 20 ms of CPU |\n| locate.c | her plate and body cues in numpy | the body search was 7-80 ms of Python |\n| camreg.c | camera registration costs in numpy | a frame 10-20 -> 0.2-0.4 ms |\n| spawns.c | the spawn watch's blend sums | numpy 13.6 ms a frame (p99 132) |\n| exact.c | nothing (new): an exact-pixel monster finder beside the search | 3.6 ms a frame on one thread (median, offline) |\n\n**Who plays.** `character.active()` resolves the one character a process plays (`--character`/`GAMELAB_CHARACTER`, lab/settings.toml's [hunt] character, config.toml, the thief) and builds her profile from `classes/thief.py` or `classes/magician.py`: attacks and their geometry, the `Shape` localization's trackers use, her files (`paths.of`), pet, policy and priors.\n\n**The switches and Windows security (S1).** `settings` reads lab/settings.toml into one frozen `Features` (the hunt policy, her pet's care, the guard's mode, each alert's channels, the recording, the hunt's checks, the agent's viewer) and writes a value back at a time, the file's own lines, comments and order kept; the GAMELAB_* switches, config.toml and the secrets stay where they were. `winsec` makes the objects the agent's and perceive's processes share (perceive's pipe and rings, the mutexes, the agent's control pipe) for this user, SYSTEM and the administrators alone, and tells who holds them; it imports nothing of gamelab, so the elevated key player may load it too.",
  "groups": [
   {
    "id": "foundation",
@@ -59,6 +59,15 @@
     "gamelab/classes/thief.py",
     "gamelab/classes/magician.py"
    ]
+  },
+  {
+   "id": "switches",
+   "title": "Switches and Windows security",
+   "summary": "lab/settings.toml read and written (S1's one settings file), and the DACLs, mutexes and pipes the agent and perceive share.",
+   "modules": [
+    "gamelab/settings.py",
+    "gamelab/winsec.py"
+   ]
   }
  ],
  "modules": [
@@ -67,7 +76,7 @@
    "title": "Package init",
    "tagline": "Pins numpy's BLAS to one thread before numpy is first imported",
    "summary": "The package's only code: it sets OPENBLAS_NUM_THREADS to 1 (unless already set) as gamelab is imported, before anything imports numpy. It exists because of a memory incident, not for speed.",
-   "details_md": "OpenBLAS (numpy's BLAS, from `environment.yml`) commits a work buffer per thread when numpy loads: about **3 GB a Python process** with this PC's 24 hardware threads, against 18 MB with one. On 2026-10-24 a few such Python processes running at once ran the machine out of commit charge.\n\nNothing in gamelab needs threaded BLAS (the heavy work is OpenCV, the C pieces in `native`, or single small numpy operations), so the package sets `OPENBLAS_NUM_THREADS=1` with `os.environ.setdefault` before numpy is first imported. The conda environment's `sitecustomize.py` does the same, and the babysitter's start lines in `gamelab/README.md` set it on the command line too (`set OPENBLAS_NUM_THREADS=1&& ... -m gamelab perceive`), so it holds even for a process that imports numpy before gamelab.",
+   "details_md": "OpenBLAS (numpy's BLAS, from `environment.yml`) commits a work buffer per thread when numpy loads: about **3 GB a Python process** with this PC's 24 hardware threads, against 18 MB with one. On 2026-10-24 a few such Python processes running at once ran the machine out of commit charge.\n\nNothing in gamelab needs threaded BLAS (the heavy work is OpenCV, the C pieces in `native`, or single small numpy operations), so the package sets `OPENBLAS_NUM_THREADS=1` with `os.environ.setdefault` before numpy is first imported. The conda environment's `sitecustomize.py` does the same, and the agent's children get it in their environment (gamelab.agent.children.child_env), as the babysitter's start lines set it on the command line before S1, too (`set OPENBLAS_NUM_THREADS=1&& ... -m gamelab perceive`), so it holds even for a process that imports numpy before gamelab.",
    "lines": 11,
    "key_items": [
     {
@@ -111,8 +120,8 @@
    "title": "Paths",
    "tagline": "Where every file lives: config, assets, and the git-ignored lab folder",
    "summary": "A table of module constants naming every file and folder gamelab uses: the repo, config.toml, the assets in git, and the working files under gamelab/lab (git-ignored). It also answers 'her own files' per character (`of`, `Files`) and per window size (`calibrated`).",
-   "details_md": "`paths.py` holds no logic beyond naming. Everything a process writes for another process or for later lives under `gamelab/lab/` (`LAB`), and most inter-process signalling is plain files there:\n\n| Constant | File | What it is |\n|---|---|---|\n| `INBOX`, `OUTBOX` | `lab/inbox/`, `lab/outbox/` | key plans waiting for the elevated key player, and its results |\n| `STOP` | `lab/STOP` | create it to stop the player |\n| `ALARM` | `lab/ALARM.json` | the Lie Detector was seen; nothing runs until it's cleared |\n| `PLAYER_INFO` | `lab/player.json` | what the running player can do (`splice`, `pid`, `started`) |\n| `TELEMETRY` | `lab/telemetry/` | one JSON-lines file per run (`telemetry`) |\n| `HUNT`, `STOP_HUNT` | `lab/hunt.json`, `lab/stop_hunt.json` | the hunt running now; `gamelab stop` |\n| `RECORDINGS`, `RECENT`, `ALARM_CLIPS`, `LIE_RECORDINGS` | folders | recordings: on request, the rolling recorder's saves, each alarm's clip, each Lie Detector cycle |\n\n**Her own files.** Since the magician arrived (2026-10-27) some files belong to a character: `MINE` maps 13 lower-case names (`calibration`, `tag_template`, `tag_full`, `heading`, `heading_seed`, `heading_shots`, `shot_log`, `hit_log`, `touches`, `stats`, `pet`, `grounds`, `damage`) to the module constants. `of(character)` returns a `Files` for the character (default: `character.active()`), and `Files.__getattr__` resolves a name: for the thief (folder `\"\"`) the constant itself, exactly as before profiles existed; for another character the same file name under `lab/characters/<folder>/`, and for `heading_seed` `assets/heading_<folder>.npz`. It reads the module's globals at call time, so a test that monkeypatches a constant moves the character's file too. `Files.lab` is her own folder: `lab/` for the thief, `lab/characters/<folder>/` for another (made by whatever saves there first, normally `calibrate`, which L0 runs first: analysis.calibration).\n\n**Per window size.** `calibrated(path, suffix)` names the calibration's files for another client size than 1920x1080: `calibration_1366x768.json` etc. (`screen.Geometry.suffix`), because her name tag and her pictures are drawn at the game's size.",
-   "lines": 115,
+   "details_md": "`paths.py` holds no logic beyond naming. Everything a process writes for another process or for later lives under `gamelab/lab/` (`LAB`), and most inter-process signalling is plain files there:\n\n| Constant | File | What it is |\n|---|---|---|\n| `INBOX`, `OUTBOX` | `lab/inbox/`, `lab/outbox/` | key plans waiting for the elevated key player, and its results |\n| `STOP` | `lab/STOP` | create it to stop the player (`stop-player`; the agent writes it as it stops its player, and the player's leash as the agent goes) |\n| `ALARM` | `lab/ALARM.json` | the Lie Detector was seen; nothing runs until it's cleared |\n| `PLAYER_INFO` | `lab/player.json` | what the running player can do (`splice`, `pid`, `started`) |\n| `TELEMETRY` | `lab/telemetry/` | one JSON-lines file per run (`telemetry`) |\n| `SETTINGS` | `lab/settings.toml` | gamelab's switches (gamelab.settings) |\n| `SESSION` | `lab/session.json` | the agent's crash marker (gamelab.agent.marker) |\n| `AGENT_LOG`, `PLAYER_CONSOLE`, `VIEWER_LOG` | `lab/agent.log`, `lab/player-console.log`, `lab/viewer.log` | the agent's own log and its children's consoles |\n| `RECORDINGS`, `RECENT`, `ALARM_CLIPS`, `LIE_RECORDINGS` | folders | recordings: on request, the rolling recorder's saves, each alarm's clip, each Lie Detector cycle |\n\n**Her own files.** Since the magician arrived (2026-10-27) some files belong to a character: `MINE` maps 13 lower-case names (`calibration`, `tag_template`, `tag_full`, `heading`, `heading_seed`, `heading_shots`, `shot_log`, `hit_log`, `touches`, `stats`, `pet`, `grounds`, `damage`) to the module constants. `of(character)` returns a `Files` for the character (default: `character.active()`), and `Files.__getattr__` resolves a name: for the thief (folder `\"\"`) the constant itself, exactly as before profiles existed; for another character the same file name under `lab/characters/<folder>/`, and for `heading_seed` `assets/heading_<folder>.npz`. It reads the module's globals at call time, so a test that monkeypatches a constant moves the character's file too. `Files.lab` is her own folder: `lab/` for the thief, `lab/characters/<folder>/` for another (made by whatever saves there first, normally `calibrate`, which L0 runs first: analysis.calibration).\n\n**Per window size.** `calibrated(path, suffix)` names the calibration's files for another client size than 1920x1080: `calibration_1366x768.json` etc. (`screen.Geometry.suffix`), because her name tag and her pictures are drawn at the game's size.\n\n**Gone in S1.** The handshake files between the old processes (`VITALS`, `HUNT`, `STOP_HUNT`, `PARK_NOTE`, `PARKED`, `GUARD`, `GUARD_MODE`) and `WINDOW_TRIES` went with the pet host, `nav --park` and the window-fix mutex: what they carried is in the agent's memory now, and the guard's mode is lab/settings.toml's [guard] mode.",
+   "lines": 117,
    "key_items": [
     {
      "name": "LAB",
@@ -140,19 +149,19 @@
      "kind": "constant",
      "line": 17,
      "signature": "STOP = LAB / \"STOP\"",
-     "summary": "A file whose existence stops the player."
+     "summary": "A file whose existence stops the player: `stop-player`'s, the agent's as it stops its player, the player's leash as the agent goes; one the agent didn't write holds the player (the hard stop)."
     },
     {
      "name": "ALARM",
      "kind": "constant",
-     "line": 18,
+     "line": 19,
      "signature": "ALARM = LAB / \"ALARM.json\"",
      "summary": "Written when the Lie Detector is seen; nothing runs until it's cleared."
     },
     {
      "name": "TELEMETRY",
      "kind": "constant",
-     "line": 60,
+     "line": 63,
      "signature": "TELEMETRY = LAB / \"telemetry\"",
      "summary": "The folder of telemetry files, one per run (telemetry.FOLDER)."
     },
@@ -166,44 +175,55 @@
     {
      "name": "MINE",
      "kind": "constant",
-     "line": 70,
+     "line": 72,
      "signature": "MINE = {\"calibration\": \"CALIBRATION\", ...}",
      "summary": "The 14 per-character files: lower-case names mapped to the module constants they stand for."
     },
     {
      "name": "Files",
      "kind": "class",
-     "line": 76,
+     "line": 78,
      "signature": "class Files:  # __init__(self, folder: str = \"\")",
      "summary": "A character's own files: attribute access by MINE's names gives the thief's constant, or the same name under lab/characters/<folder>/."
     },
     {
      "name": "Files.__getattr__",
      "kind": "method",
-     "line": 83,
+     "line": 85,
      "signature": "def __getattr__(self, name: str) -> Path",
      "summary": "Resolves a MINE name at call time from the module's globals (so tests can repoint a constant)."
     },
     {
      "name": "of",
      "kind": "function",
-     "line": 103,
+     "line": 105,
      "signature": "def of(character=None) -> Files",
      "summary": "Her own files: Files(character.perception.files); with no argument the process's active character (imported lazily to avoid a cycle)."
     },
     {
-     "name": "calibrated",
-     "kind": "function",
-     "line": 111,
-     "signature": "def calibrated(path: Path, suffix: str) -> Path",
-     "summary": "A calibration file's name for another client size: stem + suffix ('_1366x768') + extension."
-    },
-    {
      "name": "CHARACTERS",
      "kind": "constant",
-     "line": 69,
+     "line": 71,
      "signature": "CHARACTERS = \"characters\"",
      "summary": "The sub-folder of lab holding the non-thief characters' files."
+    },
+    {
+     "name": "SETTINGS",
+     "kind": "constant",
+     "line": 52,
+     "summary": "lab/settings.toml: gamelab's switches (gamelab.settings)."
+    },
+    {
+     "name": "SESSION",
+     "kind": "constant",
+     "line": 54,
+     "summary": "lab/session.json: the agent's crash marker, written at each of its loop's transitions (gamelab.agent.marker)."
+    },
+    {
+     "name": "AGENT_LOG",
+     "kind": "constant",
+     "line": 56,
+     "summary": "lab/agent.log: the agent's own log, moved to .1 past 5 MB as it starts."
     }
    ],
    "inputs": [
@@ -471,7 +491,7 @@
    "tagline": "Every process's record of what it saw and did, as JSON lines the UI follows",
    "summary": "Producers anywhere call `emit(topic, **data)`; once a process installs a recorder (`record_to`), each record becomes one JSON line `{\"t\", \"topic\", ...}` appended by a background writer thread to `lab/telemetry/<time>-<name>.jsonl`. The key player writes its own file (`<time>-player.jsonl`, from 2026-11-17: `player_file`). The mini-map window and web page follow the newest run's file live (`newest`, `Follower`); analysis tools read whole files (`read`). Files roll into parts and the folder is pruned to 2 GB.",
    "details_md": "**Producing.** `emit` is a no-op until a recorder is installed, so tests and library use pay nothing (`recording()` lets callers skip building unseen records; `captured()` collects them in a list for tests). `t` is wall-clock time to the ms (the simulator's clock in a sim run), so a replay keeps the original pace. Telemetry never stops a run: a record that can't be serialised or written stops recording with one warning.\n\n**Writing off the loops.** A `Recorder` makes the line where it's emitted (compact `json.dumps`, numpy values made plain) and queues it; its `telemetry-writer` thread writes and flushes the batch every `FLUSH_S` = 0.2 s. Since 2026-10-26 a disk stall can't freeze the frame loop or a hunt (on 2026-10-25/26 both stood still 0.5-2 s now and then, plausibly synchronous SSD writes). Past `QUEUE_LINES` = 50,000 waiting (about 2 hours of the service) records are dropped and counted. `console_in_background()` does the same for the perception service's stdout/stderr.\n\n**Parts and retention.** Past `MAX_BYTES` = 64 MiB a run continues in `...-<name>-part2.jsonl`, named at least a second after the previous part and headed by the run's `session` record with `continues` and `part`. When a run or part starts, `prune` deletes the oldest files until the rest fit `KEEP_BYTES` = 2 GiB (`watch` writes about 400 MB a day), never the part being written; none goes for age alone, since old telemetry is evidence later fits use.\n\n**Following.** `newest()` finds the file written last (with no `match`, that can be the key player's own file, from 2026-11-17: `player_file` says which, and a caller that wants a run leaves it out with its `match`, as ui.sources.LiveSource does). On NTFS `os.scandir`'s time is the directory's copy, updated only when a file is opened or closed, so files it says changed within `RECENT_S` (7 days) are asked `os.stat`. Names aren't compared: they're local time and sort wrong when clocks go back. `Follower.poll()` reads from its last offset, holding back a half-written line.\n\n**The topics** (map units; producers build the records, `ui.state` folds them):\n\n| Topic | Main fields | Written by |\n|---|---|---|\n| `session` | map, command, mode; continues, part; physics | each run and part |\n| `motion` | old/new walk and climb, speed, why | behavior.hunter (from 2026-11-02) |\n| `scene` | her {x, y, platform, facing...}, hp, mp, monsters, loot, view, players | every look; `watch` 10/s |\n| `tracks` | tracks {id, kind, state, x, y, vx, bar, cause, gain...} | `watch`, perception service, 2/s |\n| `exp` | exp, level, gain, kinds, per_minute | each EXP gain |\n| `drops` | pending piles, inventory_full | every look |\n| `glance` | x, y, hp | navigator, during a chain |\n| `route` | dst, moves, from, keep_off, ways, chose | navigator, each plan |\n| `chain` | why, text, legs | navigator, each key plan |\n| `moved` | moves, planned, landed, hit, touch | navigator, after a move |\n| `monsters` | platform, x, vx, heading, reach | navigator |\n| `trip` | dst, result, on, x, walk | navigator, each trip's end |\n| `attack` | key, why, kind, hp, mp, track, side | behavior.attacks, each throw |\n| `no_cast` | why, kind, track, mp, cost | behavior.attacks |\n| `sweep` | dest, candidates, order, budget | behavior.hunt |\n| `grind` | what, loop_s, loop_exp, promised | behavior.grind |\n| `summary` | seconds, kills, exp, throws, casts, touches | behavior.hunt, at the end |\n| `stance` | act, text, aimed | behavior.fight |\n| `tour` | order, safe, grounds / stop, spot | behavior.tour |\n| `hunt` | mode, rule, objective, ground, piles | behavior.hunt |\n| `event` | kind (kill, touch, died, victim, let_go, potion, safety_stop...), text | behavior, navigator, service |\n| `log` | text | every log line |\n| `gc` | collections, pause_ms, longest_ms, frozen | gcstats, once a minute (the service, every recording command, the key player) |\n| `proc` | cores, cpu_s, seconds, rss_mb, private_mb, threads, handles | gcstats, beside each `gc` record (from 2026-11-17) |\n| `perf` | fps, cores, pass_ms, pass_hist (from 2026-11-17: the passes by the ms), look_ms, wide_ms, age_ms | perception service, every 10 s |\n| `plan` | id, name, kind, n, at_ms, lead_ms, handoff_ms, setup_ms, first_key_ms, key_overhead_ms, spliced, problems | control.client.wait, each plan the key player played (from 2026-11-17) |\n",
-   "lines": 630,
+   "lines": 631,
    "key_items": [
     {
      "name": "emit",
@@ -532,14 +552,14 @@
     {
      "name": "newest",
      "kind": "function",
-     "line": 561,
+     "line": 562,
      "signature": "def newest(folder=FOLDER, now=None, match=None, recent_s=RECENT_S) -> Path | None",
      "summary": "The file written to last, asking os.stat for recently written files to dodge NTFS's stale directory times."
     },
     {
      "name": "Follower",
      "kind": "class",
-     "line": 528,
+     "line": 529,
      "signature": "class Follower:  # poll() -> list[dict]",
      "summary": "Reads the records appended since the last poll, holding back a half-written line."
     },
@@ -553,14 +573,14 @@
     {
      "name": "console_in_background",
      "kind": "function",
-     "line": 492,
+     "line": 493,
      "signature": "def console_in_background() -> Console",
      "summary": "Swaps sys.stdout/stderr for queued wrappers (once a process; drained at exit). The perception service uses it."
     },
     {
      "name": "captured",
      "kind": "function",
-     "line": 511,
+     "line": 512,
      "signature": "@contextmanager def captured() -> Iterator[list[dict]]",
      "summary": "Tests: collect records in a list instead of a file."
     },
@@ -581,7 +601,7 @@
     {
      "name": "player_file",
      "kind": "function",
-     "line": 551,
+     "line": 552,
      "signature": "def player_file(name: str) -> bool",
      "summary": "Whether a file is the key player's own (<time>-player.jsonl or a part): no run's, so what takes the newest run or reads a map's runs leaves it out."
     }
@@ -692,8 +712,8 @@
    "path": "gamelab/gcstats.py",
    "title": "GC timing",
    "tagline": "Python's garbage collections counted and timed, said live",
-   "summary": "Hooks `gc.callbacks` to count each generation's collections and time their pauses, per reader. The perception service ends its 10 s console line with them and every recording process (and from 2026-11-17 the key player) writes a `gc` telemetry record once a minute, so a lag can be told from a collection live, with a `proc` record beside it: the process's CPU, memory, threads and handles. `freeze` moves everything into the permanent generation when a run is made, and in `tour`, `pet --every` and `nav` at warm-up.",
-   "details_md": "**Why.** On 2026-10-26 the user asked whether the hunts' lags were Python's GC and proposed a full port. Measured first: the service's frame loop replayed made 207 collections in 1,622 s (0.0037% of the time, the longest 4.2 ms), a simulated hunt 0.016-0.018%, no full collection in 40 minutes. The lag was the frame loop running out of CPU (fixed by the C pieces, `native`). This module keeps that question answerable live and would show a growing collection (a run's objects piling up).\n\n**How.** `GcStats.callback` is appended to `gc.callbacks` once (`install`). On `start` it stamps `perf_counter`; on `stop` it adds the pause to the totals and to every reader's open window (`_Window`: counts per generation, total pause, longest, since). It takes **no lock**: a collection can start in any thread at any allocation, including inside `take`, and a callback waiting for a lock its own thread holds would hang the process (the 2026-10-26 review hung it so with the collector's threshold at 1 and 50). Instead it copies the windows with `list(dict.values())` and mutates each in place. `take(reader)` swaps in a fresh window (made before taking the lock, which only guards readers from each other) and returns `{collections, pause_ms, longest_ms, seconds, frozen}`. `line()` words it for a console: \"GC 4 (gen 0, 1, 2: 3, 1, 0), 0.6 ms, the longest 0.3\".\n\n**Freeze.** `freeze()` unfreezes, collects, then `gc.freeze()`s every object: the perception service does it as each run is made, so no later collection walks the map's templates, models and modules (47,600-48,200 objects in 14-31 ms on the replay; after it 0.05-0.7 collections a second, the longest 0.99 ms, none of the oldest generation). From 2026-11-17 `tour`, `pet --every` and `nav` do it too, once, after their warm-up and before they hunt (`__main__._freeze`, the OCR's models waited for 3 s at most): their live `gc` records had all said `frozen: 0`, with pauses of up to 164 ms; `nav --park` doesn't.\n\n**Reporting.** `report_every(emit, seconds=60, reader='telemetry', when=...)` starts one daemon thread per process (`gc-report`) that emits a `gc` record every minute while `when()` is true (`telemetry.to_file`: never into a test's captured records), and beside it (`report`) a `proc` record of the same minute from `Usage`: `cores` (`cpu_s`, time.process_time, over `seconds`), `rss_mb` and `private_mb` (K32GetProcessMemoryInfo's working set and commit charge, `memory`), `threads` and `handles` (GetProcessHandleCount), through a ctypes kernel32 of its own (None off Windows). `__main__` calls it for every command that records telemetry and for `perceive`, and the key player's `_telemetry` from 2026-11-17.",
+   "summary": "Hooks `gc.callbacks` to count each generation's collections and time their pauses, per reader. The perception service ends its 10 s console line with them and every recording process (and from 2026-11-17 the key player) writes a `gc` telemetry record once a minute, so a lag can be told from a collection live, with a `proc` record beside it: the process's CPU, memory, threads and handles. `freeze` moves everything into the permanent generation when a run is made, and in `tour` and `nav` at warm-up, a hunt session's start and the agent's idle body.",
+   "details_md": "**Why.** On 2026-10-26 the user asked whether the hunts' lags were Python's GC and proposed a full port. Measured first: the service's frame loop replayed made 207 collections in 1,622 s (0.0037% of the time, the longest 4.2 ms), a simulated hunt 0.016-0.018%, no full collection in 40 minutes. The lag was the frame loop running out of CPU (fixed by the C pieces, `native`). This module keeps that question answerable live and would show a growing collection (a run's objects piling up).\n\n**How.** `GcStats.callback` is appended to `gc.callbacks` once (`install`). On `start` it stamps `perf_counter`; on `stop` it adds the pause to the totals and to every reader's open window (`_Window`: counts per generation, total pause, longest, since). It takes **no lock**: a collection can start in any thread at any allocation, including inside `take`, and a callback waiting for a lock its own thread holds would hang the process (the 2026-10-26 review hung it so with the collector's threshold at 1 and 50). Instead it copies the windows with `list(dict.values())` and mutates each in place. `take(reader)` swaps in a fresh window (made before taking the lock, which only guards readers from each other) and returns `{collections, pause_ms, longest_ms, seconds, frozen}`. `line()` words it for a console: \"GC 4 (gen 0, 1, 2: 3, 1, 0), 0.6 ms, the longest 0.3\".\n\n**Freeze.** `freeze()` unfreezes, collects, then `gc.freeze()`s every object: the perception service does it as each run is made, so no later collection walks the map's templates, models and modules (47,600-48,200 objects in 14-31 ms on the replay; after it 0.05-0.7 collections a second, the longest 0.99 ms, none of the oldest generation). From 2026-11-17 `tour` and `nav` do it too, once, after their warm-up and before they hunt (`__main__._freeze`, the OCR's models waited for 3 s at most): their live `gc` records had all said `frozen: 0`, with pauses of up to 164 ms. `pet --every` did too until S1; since, the agent freezes its idle body once, after her first idle hunter is built (`Supervisor._freeze_idle`), and each hunt session after its start and after each resume's build (`Supervisor._freeze`).\n\n**Reporting.** `report_every(emit, seconds=60, reader='telemetry', when=...)` starts one daemon thread per process (`gc-report`) that emits a `gc` record every minute while `when()` is true (`telemetry.to_file`: never into a test's captured records), and beside it (`report`) a `proc` record of the same minute from `Usage`: `cores` (`cpu_s`, time.process_time, over `seconds`), `rss_mb` and `private_mb` (K32GetProcessMemoryInfo's working set and commit charge, `memory`), `threads` and `handles` (GetProcessHandleCount), through a ctypes kernel32 of its own (None off Windows). `__main__` calls it for every command that records telemetry and for `perceive`, and the key player's `_telemetry` from 2026-11-17.",
    "lines": 215,
    "key_items": [
     {
@@ -836,100 +856,109 @@
    "path": "gamelab/window.py",
    "title": "The game window",
    "tagline": "Find the game window, its client area, what covers it; focus it; move the pointer",
-   "summary": "Win32 calls through ctypes: the game window's handle and client rectangle (the capture area), whether it is minimized, full screen, on screen or covered by another program's window, resizing its client to an allowed size, bringing it to the front without sending keys, and moving the mouse along a human-like trail. The elevated key player imports it, so it loads only the standard library and maplehelper's input helpers.",
-   "details_md": "**Where the game is.** `find_game(title)` is `FindWindowW`; `client_rect` returns the client area in screen px as an mss-style dict `{left, top, width, height}`: the box every capture takes. `window_rect` is the outer box (on 2026-10-25 23:40 the game drew its picture at that box's corner, which `perception.framecheck` checks for). `full_screen` compares the client area with its monitor's rectangle; `on_screen` checks each corner is on some monitor (after Chrome Remote Desktop resizes the desktop a window can hang off it, where `WindowFromPoint` finds nothing and `shows` would call it covered).\n\n**Is anything over it?** Captures see whatever is on top, so frames of a covered game must not be used or recorded. `shows(hwnd, area)` asks `WindowFromPoint` at the middle and four inset corners (or a grid). That misses windows between the points and click-through layered overlays, so `over` / `overs` walk the z-order upward from the game (`GetWindow(GW_HWNDPREV)`, at most `OVER_MAX` = 2000 steps) and report any visible, non-minimized, non-cloaked (`DWMWA_CLOAKED`) window of another process whose drawn box (`DWMWA_EXTENDED_FRAME_BOUNDS`) meets the client area: 0.1 ms with 39 windows above the game (2026-10-24). Windows of processes in `GAME_FAMILY` (`nexon_client.exe`) count as the game's own: on 2026-10-29 the Nexon launcher's invisible, topmost, click-through overlay made every frame of a night \"covered\". `describe` names a window by class and box, never its title (which can say what's in it). `overs` lists every covering window with its box, and `client_boxes` cuts those boxes to the client area, which the rolling recording notes with a frame instead of dropping it. `pointer_on(hwnd)` says whether the window under the mouse pointer is the game's (a click there would be its).\n\n**Focus.** `bring_to_front(title, wait)` restores a minimized game, attaches to the foreground window's input thread (Windows lets only the foreground's owner hand focus away), calls `BringWindowToTop` + `SetForegroundWindow`, then polls every `FRONT_POLL_S` = 50 ms. `SetForegroundWindow` can fail silently under the foreground lock (2026-10-21 01:01:30: the player refused a plan, \"game not in front (foreground: 'Claude')\"), so with `SWITCH_FALLBACK` it calls `SwitchToThisWindow` once half the wait has passed. It sends no keys and clicks nothing.\n\n**Size.** `resize_client` sets the client to one of `CLIENT_SIZES` (1366x768 or 1920x1080) with `AdjustWindowRectEx` + `SetWindowPos`, keeping the top-left corner. The game runs as administrator, so only the elevated player can (\"access denied\" otherwise, tried 2026-10-23).\n\n**Pointer.** `move_cursor(x, y, wait, played)` follows `maplehelper.mouse_trail.generate_trail` with one whole-pixel `send_mouse_move` per sample, sleeping until each is due, or using the player's plan-aware `wait(due)` which can return a stop or a splice; a final `SetCursorPos` removes `SendInput`'s sub-pixel rounding. `played` collects `[time, x, y]` for the review overlay of the Lie Detector's cursor (2026-11-03). `last_input_age` (GetLastInputInfo) tells behavior.guard how long the session has been idle.",
-   "lines": 400,
+   "summary": "Win32 calls through ctypes: the game window's handle and client rectangle (the capture area), whether it is minimized, full screen, on screen or covered by another program's window, resizing its client to an allowed size, bringing it to the front without sending keys (through the process's gate: the agent's, `front_refused`), and moving the mouse along a human-like trail. The elevated key player imports it, so it loads only the standard library, paths and maplehelper's input helpers.",
+   "details_md": "**Where the game is.** `find_game(title)` is `FindWindowW`; `client_rect` returns the client area in screen px as an mss-style dict `{left, top, width, height}`: the box every capture takes. `window_rect` is the outer box (on 2026-10-25 23:40 the game drew its picture at that box's corner, which `perception.framecheck` checks for). `full_screen` compares the client area with its monitor's rectangle; `on_screen` checks each corner is on some monitor (after Chrome Remote Desktop resizes the desktop a window can hang off it, where `WindowFromPoint` finds nothing and `shows` would call it covered).\n\n**Is anything over it?** Captures see whatever is on top, so frames of a covered game must not be used or recorded. `shows(hwnd, area)` asks `WindowFromPoint` at the middle and four inset corners (or a grid). That misses windows between the points and click-through layered overlays, so `over` / `overs` walk the z-order upward from the game (`GetWindow(GW_HWNDPREV)`, at most `OVER_MAX` = 2000 steps) and report any visible, non-minimized, non-cloaked (`DWMWA_CLOAKED`) window of another process whose drawn box (`DWMWA_EXTENDED_FRAME_BOUNDS`) meets the client area: 0.1 ms with 39 windows above the game (2026-10-24). Windows of processes in `GAME_FAMILY` (`nexon_client.exe`) count as the game's own: on 2026-10-29 the Nexon launcher's invisible, topmost, click-through overlay made every frame of a night \"covered\". `describe` names a window by class and box, never its title (which can say what's in it). `overs` lists every covering window with its box, and `client_boxes` cuts those boxes to the client area, which the rolling recording notes with a frame instead of dropping it. `pointer_on(hwnd)` says whether the window under the mouse pointer is the game's (a click there would be its).\n\n**Focus.** `bring_to_front(title, wait)` restores a minimized game, attaches to the foreground window's input thread (Windows lets only the foreground's owner hand focus away), calls `BringWindowToTop` + `SetForegroundWindow`, then polls every `FRONT_POLL_S` = 50 ms. `SetForegroundWindow` can fail silently under the foreground lock (2026-10-21 01:01:30: the player refused a plan, \"game not in front (foreground: 'Claude')\"), so with `SWITCH_FALLBACK` it calls `SwitchToThisWindow` once half the wait has passed. It sends no keys and clicks nothing. Nothing is done while `front_refused` says why not: the Lie Detector alarm's file up (`paths.ALARM`), then this process's gate (`set_front_gate`: the agent's loop sets `Supervisor.front_refused`, None in every other process, the key player's included): a hunt taken over, the hard stop, a held stop, no key player up, a hunt's segment with someone at the keyboard or mouse within 10 s (the owner's answer 2 of 2026-11-19). It's asked again at every look of the wait, so one that comes meanwhile ends the wait. `come_to_front(title, wait, through)` is that wait after a focus change made with none (the perception client's and the size fix's bring-forward, outside the hard stop's lock), its switch made through `through` (control.client.while_open).\n\n**Size.** `resize_client` sets the client to one of `CLIENT_SIZES` (1366x768 or 1920x1080) with `AdjustWindowRectEx` + `SetWindowPos`, keeping the top-left corner. The game runs as administrator, so only the elevated player can (\"access denied\" otherwise, tried 2026-10-23).\n\n**Pointer.** `move_cursor(x, y, wait, played)` follows `maplehelper.mouse_trail.generate_trail` with one whole-pixel `send_mouse_move` per sample, sleeping until each is due, or using the player's plan-aware `wait(due)` which can return a stop or a splice; a final `SetCursorPos` removes `SendInput`'s sub-pixel rounding. `played` collects `[time, x, y]` for the review overlay of the Lie Detector's cursor (2026-11-03). `last_input_age` (GetLastInputInfo) tells behavior.guard and the agent's gate how long the session has been idle; `desktop_locked` whether the input desktop isn't the user's (locked, Ctrl+Alt+Del, a UAC prompt); `keep_awake` keeps the PC and display awake while she hunts (SetThreadExecutionState, the calling thread's).",
+   "lines": 507,
    "key_items": [
     {
      "name": "bring_to_front",
      "kind": "function",
-     "line": 371,
+     "line": 452,
      "signature": "def bring_to_front(title: str, wait: float = 0.0) -> bool",
      "summary": "Makes the game the foreground window without keys, waiting up to `wait` s (SwitchToThisWindow from half way)."
     },
     {
      "name": "client_rect",
      "kind": "function",
-     "line": 143,
+     "line": 181,
      "signature": "def client_rect(hwnd: int) -> dict",
      "summary": "The client area in screen px as {left, top, width, height}: what captures grab."
     },
     {
      "name": "find_game",
      "kind": "function",
-     "line": 135,
+     "line": 173,
      "signature": "def find_game(title: str) -> int",
      "summary": "The game window's handle by exact title; raises if there's none."
     },
     {
      "name": "over",
      "kind": "function",
-     "line": 223,
+     "line": 261,
      "signature": "def over(hwnd: int, area: dict) -> int | None",
      "summary": "The first window of another program shown over the client area, found by walking the z-order."
     },
     {
-     "name": "_walk",
-     "kind": "function",
-     "line": 257,
-     "signature": "def _walk(hwnd: int, area: dict)",
-     "summary": "Yields each visible, uncloaked window of another (non-launcher) process whose drawn box meets the area."
-    },
-    {
      "name": "shows",
      "kind": "function",
-     "line": 201,
+     "line": 239,
      "signature": "def shows(hwnd, area, inset=8, grid=None) -> bool",
      "summary": "WindowFromPoint at the middle and corners (or a grid): is the game what's on screen there?"
     },
     {
-     "name": "GAME_FAMILY",
-     "kind": "constant",
-     "line": 84,
-     "signature": "GAME_FAMILY = (\"nexon_client.exe\",)",
-     "summary": "Executables whose windows count as the game's own (the launcher's overlay)."
-    },
-    {
      "name": "SWITCH_FALLBACK",
      "kind": "constant",
-     "line": 26,
+     "line": 35,
      "signature": "SWITCH_FALLBACK = True",
      "summary": "Whether bring_to_front also uses SwitchToThisWindow once SetForegroundWindow has visibly failed."
     },
     {
      "name": "full_screen",
      "kind": "function",
-     "line": 182,
+     "line": 220,
      "signature": "def full_screen(hwnd: int, area: dict) -> bool",
      "summary": "Whether the client area is exactly its monitor's rectangle."
     },
     {
-     "name": "on_screen",
-     "kind": "function",
-     "line": 328,
-     "signature": "def on_screen(area: dict) -> bool",
-     "summary": "Whether every corner of the client area is on a monitor."
-    },
-    {
      "name": "resize_client",
      "kind": "function",
-     "line": 338,
+     "line": 376,
      "signature": "def resize_client(hwnd: int, width: int, height: int) -> tuple[int, int]",
      "summary": "Sets the client size to one of CLIENT_SIZES (elevated only)."
     },
     {
      "name": "move_cursor",
      "kind": "function",
-     "line": 98,
+     "line": 136,
      "signature": "def move_cursor(x: int, y: int, wait=None, played: list | None = None)",
      "summary": "Moves the pointer along a generated human-like trail, no click; can be cut short by the player's wait."
     },
     {
      "name": "last_input_age",
      "kind": "function",
-     "line": 357,
+     "line": 395,
      "signature": "def last_input_age() -> float | None",
      "summary": "Seconds since the last keyboard or mouse input in the session (GetLastInputInfo)."
+    },
+    {
+     "name": "front_refused",
+     "kind": "function",
+     "line": 50,
+     "summary": "Why the game may not be brought forward now: the alarm's file up, then this process's gate (the agent's); a gate that fails refuses."
+    },
+    {
+     "name": "set_front_gate",
+     "kind": "function",
+     "line": 44,
+     "summary": "This process's gate: the agent's loop sets Supervisor.front_refused, and drops it as it ends."
+    },
+    {
+     "name": "come_to_front",
+     "kind": "function",
+     "line": 481,
+     "summary": "bring_to_front's wait after a focus change made with none, the gate asked at every look, its switch through `through`."
+    },
+    {
+     "name": "desktop_locked",
+     "kind": "function",
+     "line": 435,
+     "summary": "Whether the input desktop isn't the user's: locked, Ctrl+Alt+Del or a UAC prompt."
+    },
+    {
+     "name": "keep_awake",
+     "kind": "function",
+     "line": 427,
+     "summary": "The PC and display kept awake while she hunts (SetThreadExecutionState)."
     }
    ],
    "inputs": [
@@ -943,9 +972,10 @@
     "pointer moves for the Lie Detector answering"
    ],
    "uses": [
-    "maplehelper/win32.py",
-    "maplehelper/mouse_trail.py"
-   ],
+            "gamelab/paths.py",
+            "maplehelper/mouse_trail.py",
+            "maplehelper/win32.py"
+           ],
    "files_io": [],
    "concurrency": "No threads of its own; move_cursor sleeps between samples (or defers to the player's wait callback). The process-image cache `_images` is cleared past 512 entries.",
    "tunables": [
@@ -1004,12 +1034,15 @@
     "Minimized, the game's client area is 432x54, not 0x0: ask minimized() rather than the size."
    ],
    "tests": [
-    "tests/test_rolling.py",
-    "tests/test_framecheck.py",
-    "tests/test_mouse_trail.py",
-    "tests/test_gamelab.py",
-    "tests/test_screen_frames.py"
-   ]
+             "tests/test_rolling.py",
+             "tests/test_framecheck.py",
+             "tests/test_mouse_trail.py",
+             "tests/test_gamelab.py",
+             "tests/test_screen_frames.py",
+             "tests/test_front.py",
+             "tests/test_window_size.py",
+             "tests/test_supervisor.py"
+            ]
   },
   {
    "path": "gamelab/capture.py",
@@ -2118,124 +2151,125 @@
    "path": "gamelab/character.py",
    "title": "Her profile",
    "tagline": "Who plays in this process, and the data the stack takes of her",
-   "summary": "Resolves the one character a process plays (`active`) and defines her profile as frozen dataclasses: stats, keys, attacks with their geometry, what localization takes of her attacks (`Shape`), what perception reads of her, pet, policy and planner priors. Data only: it imports nothing of gamelab but paths, so every layer may read it.",
-   "details_md": "**Why.** Until 2026-10-27 gamelab hunted with one character, the thief (BugBaby: Lucky Seven and a claw's throwing stars). Then the user: \"I have another character magician who will use magic claw to grind on this map ... I will switch back and forth ... so the code needs to be generalized\". Magic Claw is another kind of attack (the client's stepped search for an aimed spell, from 50 ahead to 300, nothing stopping it, no flight, from the ground only), with other stats, keys, ammunition (MP) and files.\n\n**Who plays.** `active_id` takes the first that names one: `GAMELAB_CHARACTER` (set by `--character` before any command loads `motion.physics`, which works her walk and jumps out once at import; child processes inherit it), then `lab/character.json` (`gamelab character use <id>`), then config.toml's `[characters] default`, then the thief. Under `GAMELAB_FIXED_STATS` (tests, golden traces, the harness) only the env var counts and stats are the class's fixed copy, config.toml unread. `active()` resolves once and caches, so her physics, her files (`paths.of`) and what lets a command run are one character's. Commands that act in the game play another character only when the env var names her, until her bottom bar is read.\n\n**The profile.** `load(which)` takes her class module (`classes.thief` or `classes.magician`, by the `[characters.<id>]` table's class or the id), its `profile(id)`; for the thief, config.toml's flat `[character]` stats and Lucky Seven's level (`leveled`); for others, the table's stats over the class's fixed ones; then `configured(c, table)`. The main types:\n- `AttackSpec`: key, hits, damage lo/hi, MP, ammo, the timings (lock, release, damage, lands), projectile speed, cycle, miss share, `air`, and a `Geometry` (`star_search`, `search` or `melee`).\n- `Search`: the client's forward search: bands `step` = 20 wide from `start` to `range`, band k's window `row` -/+ (start + step k) // `spread` around 28 over her feet; the first band any body overlaps picks (`band`).\n- `Shape`: what localization's trackers take of her attacks: nearest and farthest a picked monster's middle can be (signed), up/down, the time windows, `order` ('line' or 'band'), the look band, and `kill` (`KillCredit`: her kill bound by the client's search, the magician's).\n- `Perception`: her files folder, bottom bar job and name, heading box, attack score/margin, hit effect size.\n- `Policy`, `Pet`, `Buff`, `Priors`, and `safety_hits` (the safety stop's reserve of the map's largest touches). Some of these are read from the profile itself (behavior.hunter takes `safety_hits`, `pet.hp_warning` and `policy`; control.navigator and attack.magic take `policy.close_quarters`), others only describe constants that live elsewhere (the thief's).\n\n`describe` prints a profile for `gamelab character`; `stats_from` says where a stat came from (the hunter's note when her stat window disagrees).",
-   "lines": 466,
+   "summary": "Resolves the one character a process plays (`active`) and defines her profile as frozen dataclasses: stats, keys, attacks with their geometry, what localization takes of her attacks (`Shape`), what perception reads of her, pet, policy and planner priors. Data only: it imports nothing of gamelab but paths and settings, so every layer may read it.",
+   "details_md": "**Why.** Until 2026-10-27 gamelab hunted with one character, the thief (BugBaby: Lucky Seven and a claw's throwing stars). Then the user: \"I have another character magician who will use magic claw to grind on this map ... I will switch back and forth ... so the code needs to be generalized\". Magic Claw is another kind of attack (the client's stepped search for an aimed spell, from 50 ahead to 300, nothing stopping it, no flight, from the ground only), with other stats, keys, ammunition (MP) and files.\n\n**Who plays.** `active_id` takes the first that names one: `GAMELAB_CHARACTER` (set by `--character` before any command loads `motion.physics`, which works her walk and jumps out once at import; child processes inherit it), then lab/settings.toml's `[hunt] character` (`gamelab character use <id>` writes it through `settings.save`; lab/character.json is imported once at the agent's first start and read no more), then config.toml's `[characters] default`, then the thief. Under `GAMELAB_FIXED_STATS` (tests, golden traces, the harness) only the env var counts and stats are the class's fixed copy, config.toml unread. `active()` resolves once and caches, so her physics, her files (`paths.of`) and what lets a command run are one character's. Commands that act in the game play another character only when the env var names her, until her bottom bar is read.\n\n**The profile.** `load(which)` takes her class module (`classes.thief` or `classes.magician`, by the `[characters.<id>]` table's class or the id), its `profile(id)`; for the thief, config.toml's flat `[character]` stats and Lucky Seven's level (`leveled`); for others, the table's stats over the class's fixed ones; then `configured(c, table)`. The main types:\n- `AttackSpec`: key, hits, damage lo/hi, MP, ammo, the timings (lock, release, damage, lands), projectile speed, cycle, miss share, `air`, and a `Geometry` (`star_search`, `search` or `melee`).\n- `Search`: the client's forward search: bands `step` = 20 wide from `start` to `range`, band k's window `row` -/+ (start + step k) // `spread` around 28 over her feet; the first band any body overlaps picks (`band`).\n- `Shape`: what localization's trackers take of her attacks: nearest and farthest a picked monster's middle can be (signed), up/down, the time windows, `order` ('line' or 'band'), the look band, and `kill` (`KillCredit`: her kill bound by the client's search, the magician's).\n- `Perception`: her files folder, bottom bar job and name, heading box, attack score/margin, hit effect size.\n- `Policy`, `Pet`, `Buff`, `Priors`, and `safety_hits` (the safety stop's reserve of the map's largest touches). Some of these are read from the profile itself (behavior.hunter takes `safety_hits`, `pet.hp_warning` and `policy`; control.navigator and attack.magic take `policy.close_quarters`), others only describe constants that live elsewhere (the thief's).\n\n`describe` prints a profile for `gamelab character`; `stats_from` says where a stat came from (the hunter's note when her stat window disagrees).",
+   "lines": 463,
    "key_items": [
     {
      "name": "Character",
      "kind": "dataclass",
-     "line": 242,
+     "line": 244,
      "signature": "@dataclass(frozen=True) class Character: id, klass, stats, fixed_stats, skills, keys, timing, ammo, stops, buffs, magic_guard, attacks, pet, policy, priors, shape, perception, placeholders=(), safety_hits=3",
      "summary": "One character as the stack takes her."
     },
     {
      "name": "active",
      "kind": "function",
-     "line": 400,
+     "line": 396,
      "signature": "def active() -> Character",
      "summary": "The character this process plays, loaded once (motion.physics.CHARACTER and paths.of read it)."
     },
     {
      "name": "load",
      "kind": "function",
-     "line": 328,
+     "line": 324,
      "signature": "def load(which: str | None = None, path=CONFIG, environ=os.environ) -> Character",
      "summary": "Builds a Character from her class and config.toml (or the class alone under FIXED_STATS)."
     },
     {
      "name": "active_id",
      "kind": "function",
-     "line": 296,
-     "signature": "def active_id(environ=os.environ, path=CONFIG, chosen: Path | None = None) -> str",
-     "summary": "GAMELAB_CHARACTER, else (unless FIXED_STATS) lab/character.json, config.toml's default, the thief."
+     "line": 299,
+     "signature": "def active_id(environ=os.environ, path=CONFIG, settings_file: Path | None = None) -> str",
+     "summary": "GAMELAB_CHARACTER, else (unless FIXED_STATS) lab/settings.toml's [hunt] character, config.toml's default, the thief."
     },
     {
      "name": "Shape",
      "kind": "dataclass",
-     "line": 163,
+     "line": 165,
      "signature": "@dataclass(frozen=True) class Shape: near, ahead, up, down, hit_after_s, window_s, hide_s, gain_after_key, pick_s, order, look_band, shows_wait_s, kill=None",
      "summary": "What localization's trackers take of her attacks."
     },
     {
      "name": "AttackSpec",
      "kind": "dataclass",
-     "line": 122,
+     "line": 124,
      "signature": "@dataclass(frozen=True) class AttackSpec: id, key, name, verb, skill_id, level, hits, lo, hi, defence, mp, ammo, lock_ms, ..., geometry",
      "summary": "One attack as data."
     },
     {
      "name": "Search",
      "kind": "dataclass",
-     "line": 53,
+     "line": 55,
      "signature": "@dataclass(frozen=True) class Search: start: int; range: int; step: int = 20; spread: int = 4; row: int = 28",
      "summary": "The client's banded forward target search."
     },
     {
      "name": "Search.band",
      "kind": "method",
-     "line": 86,
+     "line": 88,
      "signature": "def band(self, ahead: float, dy: float, half: float, top: float) -> int | None",
      "summary": "The first band a body overlaps (strictly), or None if the search doesn't pick it."
     },
     {
      "name": "Geometry",
      "kind": "dataclass",
-     "line": 104,
+     "line": 106,
      "signature": "@dataclass(frozen=True) class Geometry: kind, search=None, box=None, air=None, line=None, point_blank=None, order='band', mob_count=1",
      "summary": "What an attack picks and what stops it."
     },
     {
      "name": "KillCredit",
      "kind": "dataclass",
-     "line": 151,
+     "line": 153,
      "signature": "@dataclass(frozen=True) class KillCredit: search: Search; tie: int; lands_s: float",
      "summary": "Which monster her kill was, by the client's search (the magician's)."
     },
     {
      "name": "Perception",
      "kind": "dataclass",
-     "line": 186,
+     "line": 188,
      "signature": "@dataclass(frozen=True) class Perception: files, job, name, heading_box, attack_score, attack_margin, hit_effect",
      "summary": "What perception reads of her."
     },
     {
      "name": "stats",
      "kind": "function",
-     "line": 365,
+     "line": 361,
      "signature": "def stats(path=CONFIG, environ=os.environ) -> config.Character",
      "summary": "The stats motion.physics takes: fixed copy, the thief's [character], or another's tables over her class's."
     },
     {
      "name": "choose",
      "kind": "function",
-     "line": 424,
-     "signature": "def choose(which: str, chosen: Path | None = None, path=CONFIG) -> Path",
-     "summary": "`gamelab character use <id>`: writes lab/character.json."
+     "line": 420,
+     "signature": "def choose(which: str, settings_file: Path | None = None, path=CONFIG) -> Path",
+     "summary": "`gamelab character use <id>`: writes lab/settings.toml's [hunt] character (gamelab.settings.save)."
     },
     {
      "name": "ENV",
      "kind": "constant",
-     "line": 37,
+     "line": 39,
      "signature": "ENV = \"GAMELAB_CHARACTER\"",
      "summary": "The env var naming who plays (--character sets it)."
     }
    ],
    "inputs": [
-    "GAMELAB_CHARACTER / GAMELAB_FIXED_STATS env vars",
-    "lab/character.json",
-    "config.toml [character], [characters], [characters.<id>]",
-    "the class modules gamelab/classes/thief.py and magician.py"
-   ],
+              "GAMELAB_CHARACTER / GAMELAB_FIXED_STATS env vars",
+              "lab/settings.toml [hunt] character (gamelab.settings.current)",
+              "config.toml [character], [characters], [characters.<id>]",
+              "the class modules gamelab/classes/thief.py and magician.py"
+             ],
    "outputs": [
     "the active Character for motion.physics, localization trackers (Shape), attack.magic, behavior, control.keymap/timeline, paths.of and __main__"
    ],
    "uses": [
-    "gamelab/paths.py",
-    "gamelab/classes/thief.py",
-    "gamelab/classes/magician.py",
-    "maplehelper/config.py"
-   ],
+            "gamelab/classes/magician.py",
+            "gamelab/classes/thief.py",
+            "gamelab/paths.py",
+            "gamelab/settings.py",
+            "maplehelper/config.py"
+           ],
    "files_io": [
     {
      "path": "config.toml",
@@ -2243,9 +2277,9 @@
      "what": "[character], [characters] default and per-character tables"
     },
     {
-     "path": "gamelab/lab/character.json",
+     "path": "gamelab/lab/settings.toml",
      "mode": "read-write",
-     "what": "{\"character\": id}: who plays when nothing names one (choose writes)"
+     "what": "[hunt] character: who plays when nothing names one (choose writes it through gamelab.settings.save)"
     }
    ],
    "concurrency": "",
@@ -2653,6 +2687,293 @@
     "tests/test_kill_credit.py",
     "tests/test_magician_hunt.py"
    ]
+  },
+  {
+   "path": "gamelab/settings.py",
+   "title": "Settings (lab/settings.toml)",
+   "tagline": "gamelab's switches: one TOML file, one frozen Features, written back a value at a time.",
+   "summary": "lab/settings.toml read into one frozen `Features` and written back a value at a time, the file's own lines, comments and order kept (S1's settings). What goes in: the hunt policy ([hunt]), her pet's care ([pet]), the guard's mode ([guard]), each alert's channels ([alerts]), the rolling recording ([recording]), the hunt's checks ([checks]) and the viewer the agent starts ([agent]). It imports paths alone, so every layer may read it.",
+   "details_md": "**Reading.** `load` reads a file (none: `DEFAULT`) and `validate` checks it: unknown tables and keys, wrong types and values out of their sets are refused (`SettingsError`, naming the table and key). `current` is the readers': a file's last good Features, read again whenever its size or modification time changes; a file gone bad is said once and its last good Features kept. Nothing is read at import.\n\n**Writing.** `save(changes)` patches the file's own lines (no TOML writer is installed): each value changed where it is, its line's indent and comment kept, a missing key or table added; nothing is written unless the file and the change validate and what it would write reads back as asked, and the file is put in place whole (os.replace). `ctl guard X` and `gamelab character use` write through it.\n\n**The first start.** `ensure` (at `python -m gamelab run`'s start and before a first `save`): the file as it is, or with none the template written once with what the lab's old switch files say (lab/guard_mode.txt: off is off, alert is on and said; lab/character.json's choice is [hunt] character), and in [imported] where those came from. [hunt] map stays 0: `resolve_map` finds the map at each start ([hunt] map, else the newest live hunt's, else perceive.json's when its map was named).\n\n**What stays out.** config.toml (her keys, timing, stats, [characters]), the secrets (lab/bark.json, smtp.json), the lab's learned state, and the GAMELAB_* switches; GAMELAB_CHARACTER still names who plays ahead of [hunt] character.",
+   "lines": 804,
+   "key_items": [
+    {
+     "name": "Features",
+     "kind": "dataclass",
+     "line": 159,
+     "signature": "class Features",
+     "summary": "The file as the code takes it: version, then a frozen dataclass a table."
+    },
+    {
+     "name": "current",
+     "kind": "function",
+     "line": 360,
+     "signature": "def current(path=None, log=None) -> Features",
+     "summary": "The settings as readers take them: the last good file's, read again whenever it changes."
+    },
+    {
+     "name": "load",
+     "kind": "function",
+     "line": 325,
+     "signature": "def load(path=None) -> Features",
+     "summary": "A file's settings as it is now: DEFAULT with none, SettingsError for a bad one."
+    },
+    {
+     "name": "validate",
+     "kind": "function",
+     "line": 265,
+     "signature": "def validate(data) -> Features",
+     "summary": "What a file holds as Features: unknown tables, keys, types and values refused."
+    },
+    {
+     "name": "save",
+     "kind": "function",
+     "line": 683,
+     "signature": "def save(changes: dict, path=None, log=None) -> Features",
+     "summary": "Changes written into the file's own lines, comments and order kept; written whole or not at all."
+    },
+    {
+     "name": "ensure",
+     "kind": "function",
+     "line": 782,
+     "signature": "def ensure(path=None, lab=None, log=None) -> Features",
+     "summary": "At the agent's first start: the template written once with the lab's old switch files imported."
+    },
+    {
+     "name": "imports",
+     "kind": "function",
+     "line": 743,
+     "signature": "def imports(lab=None, log=None) -> tuple[Features, dict]",
+     "summary": "What the first start takes from the lab: guard_mode.txt and character.json, and the last hunt's map and character."
+    },
+    {
+     "name": "map_source",
+     "kind": "function",
+     "line": 412,
+     "signature": "def map_source(features: Features, lab=None) -> tuple[int | None, str]",
+     "summary": "The map a hunt takes when none is named, and where it came from."
+    },
+    {
+     "name": "resolve_map",
+     "kind": "function",
+     "line": 433,
+     "signature": "def resolve_map(features: Features, lab=None) -> int | None",
+     "summary": "The map a hunt takes when none is named (no DEFAULT_MAP fallback)."
+    },
+    {
+     "name": "HuntPolicy",
+     "kind": "dataclass",
+     "line": 73,
+     "signature": "class HuntPolicy",
+     "summary": "[hunt]: character, map, minutes, the resume and its wait, the shortest segment, attack, low HP, focus losses and their window."
+    },
+    {
+     "name": "Alerts",
+     "kind": "dataclass",
+     "line": 105,
+     "signature": "class Alerts",
+     "summary": "[alerts]: each kind of alert's channels (pc, phone, text); the Lie Detector's and the Truth Booth's never none."
+    },
+    {
+     "name": "Checks",
+     "kind": "dataclass",
+     "line": 135,
+     "signature": "class Checks",
+     "summary": "[checks]: loot, the stat window, the chat box, the key check, out of darts, and the agent's window_size_fix."
+    },
+    {
+     "name": "AgentSettings",
+     "kind": "dataclass",
+     "line": 149,
+     "signature": "class AgentSettings",
+     "summary": "[agent]: the viewer (web, minimap or off), its host and port."
+    },
+    {
+     "name": "HUNTS",
+     "kind": "constant",
+     "line": 56,
+     "summary": "The commands that hunt: tour, hunt, nav (budget and last_hunt read them)."
+    }
+   ],
+   "inputs": [
+    "lab/settings.toml",
+    "at the first start: lab/guard_mode.txt, lab/character.json, the newest hunt's telemetry, lab/perceive.json"
+   ],
+   "outputs": [
+    "Features for every reader",
+    "lab/settings.toml written by save/ensure"
+   ],
+   "uses": [
+    "gamelab/paths.py"
+   ],
+   "files_io": [
+    {
+     "path": "lab/settings.toml",
+     "mode": "read-write",
+     "what": "gamelab's switches"
+    },
+    {
+     "path": "lab/guard_mode.txt",
+     "mode": "read",
+     "what": "imported once at the first start"
+    },
+    {
+     "path": "lab/character.json",
+     "mode": "read",
+     "what": "imported once at the first start"
+    }
+   ],
+   "concurrency": "`current`'s cache and `save` are each under a lock of their own (`_LOCK`, `_SAVING`).",
+   "tunables": [
+    {
+     "name": "VERSION",
+     "value": "1",
+     "meaning": "the file's format"
+    },
+    {
+     "name": "WRITE_RETRY_S",
+     "value": "0.5",
+     "meaning": "s the file's replace is tried again while a reader holds it"
+    }
+   ],
+   "decisions": [
+    {
+     "date": "2026-11-16",
+     "what": "The guard's mode `on` by default, with no alert-only phase; lab/guard_mode.txt's alert imported as on",
+     "why": "the user's decision 5"
+    },
+    {
+     "date": "",
+     "what": "[hunt] map = 0 means the last hunt's map, with no DEFAULT_MAP fallback",
+     "why": "conflict 13 and owner question 62: refuse a hunt until a map is known"
+    },
+    {
+     "date": "2026-11-19",
+     "what": "[hunt] focus_losses and focus_loss_window_s",
+     "why": "the owner's answer 2: a hunt ends after repeated losses of focus"
+    }
+   ],
+   "gotchas": [
+    "A value written over several lines is refused by `save`: it patches lines, it isn't a TOML writer.",
+    "The simulator and tests never read the live file: tests/conftest.py and sim.fakes.patched move paths.SETTINGS."
+   ],
+   "tests": [
+    "tests/test_settings.py",
+    "tests/test_character.py",
+    "tests/test_architecture.py",
+    "tests/test_supervisor.py",
+    "tests/test_agent_care.py"
+   ]
+  },
+  {
+   "path": "gamelab/winsec.py",
+   "title": "Windows security (winsec)",
+   "tagline": "The shared pipes, rings and mutexes for this user, SYSTEM and the administrators alone.",
+   "summary": "The Windows security of the objects gamelab's processes share (S1, owner question 69): perceive's pipe, its rings of frames in shared memory and the mutexes that keep one of each running, made for this user, SYSTEM and the administrators alone, at a Medium label, remote clients rejected; and who holds them. Also the agent's own names: its mutex, its control pipe, and the variable its children carry.",
+   "details_md": "Measured offline before it was built (2026-11-16): a pipe made with default security, as multiprocessing makes one, gives Everyone and Anonymous read and takes remote clients; an unelevated process of the same user opened every object, the ones made with `for_user()` as well. What this changes is the access nobody meant to give.\n\n- `for_user()`: the SDDL of SYSTEM, the administrators and this user (GA), at a Medium label; `for_user(admins=False)`: this user alone (the agent's control pipe).\n- `SecureListener` and `create_pipe_instance`: multiprocessing's Listener on a pipe of that SDDL, remote clients rejected; clients connect as before.\n- `create_section`: a ring's shared memory with that SDDL (localization.feed.Ring).\n- `create_mutex`, `mutex_held`: one process of a kind; access denied counts as held by another, never an error.\n- `pipe_server_pid`, `pipe_client_pid`: who is at the other end, asked of Windows (a client checks the server is the one it expects before it unpickles a thing).\n- `AGENT_MUTEX` (`agent_running`), `AGENT_PIPE`, `AGENT_CHILD_ENV` (`agent_child`).\n\nIt overrides multiprocessing's private `PipeListener._new_handle`: tests/test_winsec.py says whether it still holds after a Python upgrade.",
+   "lines": 383,
+   "key_items": [
+    {
+     "name": "for_user",
+     "kind": "function",
+     "line": 177,
+     "signature": "def for_user(admins: bool = True) -> str",
+     "summary": "The SDDL of what gamelab's processes share: SYSTEM, the administrators and this user (or this user alone), at a Medium label."
+    },
+    {
+     "name": "create_pipe_instance",
+     "kind": "function",
+     "line": 233,
+     "signature": "def create_pipe_instance(address: str, sddl: str, first: bool) -> int",
+     "summary": "A pipe instance for multiprocessing's listener: that SDDL, messages, remote clients rejected."
+    },
+    {
+     "name": "create_section",
+     "kind": "function",
+     "line": 297,
+     "signature": "def create_section(name: str, size: int, sddl: str) -> int",
+     "summary": "A ring's shared memory section with that SDDL."
+    },
+    {
+     "name": "create_mutex",
+     "kind": "function",
+     "line": 315,
+     "signature": "def create_mutex(name: str, sddl: str | None = None) -> tuple[int | None, bool]",
+     "summary": "A named mutex made (with an SDDL), held until its handle closes."
+    },
+    {
+     "name": "mutex_held",
+     "kind": "function",
+     "line": 338,
+     "signature": "def mutex_held(name: str) -> bool",
+     "summary": "Whether a process holds a named mutex now; access denied counts as held."
+    },
+    {
+     "name": "pipe_server_pid",
+     "kind": "function",
+     "line": 278,
+     "signature": "def pipe_server_pid(handle) -> int | None",
+     "summary": "The pid of the process that made the pipe a client is connected to."
+    },
+    {
+     "name": "agent_running",
+     "kind": "function",
+     "line": 366,
+     "signature": "def agent_running() -> bool",
+     "summary": "Whether the agent runs (it holds AGENT_MUTEX)."
+    },
+    {
+     "name": "agent_child",
+     "kind": "function",
+     "line": 371,
+     "signature": "def agent_child(marker: str | os.PathLike | None = None) -> bool",
+     "summary": "Whether this process is one of the agent's children (AGENT_CHILD_ENV)."
+    },
+    {
+     "name": "AGENT_MUTEX",
+     "kind": "constant",
+     "line": 45,
+     "summary": "Local\\gamelab-agent: one agent at a time."
+    },
+    {
+     "name": "AGENT_PIPE",
+     "kind": "constant",
+     "line": 46,
+     "summary": "\\\\.\\pipe\\gamelab-agent: the agent's control pipe."
+    },
+    {
+     "name": "security_of",
+     "kind": "function",
+     "line": 210,
+     "signature": "def security_of(handle) -> str",
+     "summary": "An object's DACL and label as SDDL (the tests, `ctl check`)."
+    }
+   ],
+   "inputs": [
+    "this process's token (its user and elevation)"
+   ],
+   "outputs": [
+    "named pipes, sections and mutexes with their security"
+   ],
+   "uses": [],
+   "files_io": [],
+   "concurrency": "",
+   "tunables": [],
+   "decisions": [
+    {
+     "date": "2026-11-16",
+     "what": "Perceive's pipe, rings and mutex made for this user, SYSTEM and the administrators; what perceive unpickles limited to an allow-list",
+     "why": "owner question 69: hardening, and the elevated pickle path closed"
+    }
+   ],
+   "gotchas": [
+    "On this PC default security already let unelevated clients in: this is hardening, not a fix of a refusal (owner question 69)."
+   ],
+   "tests": [
+    "tests/test_winsec.py",
+    "tests/test_service.py",
+    "tests/test_feed.py",
+    "tests/test_window_size.py"
+   ]
   }
  ],
  "data_types": [
@@ -2677,7 +2998,7 @@
   {
    "name": "Files",
    "module": "gamelab/paths.py",
-   "line": 76,
+   "line": 78,
    "summary": "A character's own files: attribute names from MINE resolve to the thief's paths or to lab/characters/<folder>/.",
    "fields": [
     {
@@ -2837,7 +3158,7 @@
   {
    "name": "Character",
    "module": "gamelab/character.py",
-   "line": 242,
+   "line": 244,
    "summary": "One character as the stack takes her; character.active() gives the process's, read by physics, localization, attack, behavior, control and paths.of.",
    "fields": [
     {
@@ -2895,7 +3216,7 @@
   {
    "name": "AttackSpec",
    "module": "gamelab/character.py",
-   "line": 122,
+   "line": 124,
    "summary": "One attack as data: what it costs, how it's timed, what it picks.",
    "fields": [
     {
@@ -2938,7 +3259,7 @@
   {
    "name": "Shape",
    "module": "gamelab/character.py",
-   "line": 163,
+   "line": 165,
    "summary": "What localization's trackers (MonsterTracker, Memory, Senses, WorldStep) take of her attacks: which monsters a use went at and when its effects can show.",
    "fields": [
     {
@@ -2981,7 +3302,7 @@
   {
    "name": "Search",
    "module": "gamelab/character.py",
-   "line": 53,
+   "line": 55,
    "summary": "The client's banded forward target search (thief's star search described; Magic Claw's used).",
    "fields": [
     {
@@ -2999,7 +3320,7 @@
   {
    "name": "KillCredit",
    "module": "gamelab/character.py",
-   "line": 151,
+   "line": 153,
    "summary": "How her kill is bound to a monster when no star flies (the magician's Magic Claw).",
    "fields": [
     {
@@ -3124,7 +3445,7 @@
     {
      "module": "gamelab/character.py",
      "symbol": "active_id",
-     "text": "GAMELAB_CHARACTER, else (unless GAMELAB_FIXED_STATS) lab/character.json, else config.toml [characters] default, else the thief.",
+     "text": "GAMELAB_CHARACTER, else (unless GAMELAB_FIXED_STATS) lab/settings.toml's [hunt] character, else config.toml [characters] default, else the thief.",
      "process": "the command"
     },
     {

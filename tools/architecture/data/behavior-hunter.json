@@ -1,10 +1,10 @@
 {
  "id": "behavior-hunter",
  "layer": "behavior",
- "title": "Behavior: the Hunter agent and fighting",
- "tagline": "The agent herself: every look, every throw, every kill counted and placed",
- "summary": "The Hunter is the in-game character as an agent: it owns her senses (every look), her keys, her looter and the books kept after every look and throw. On it sit the fight loops (clear a spot, kill one monster, shoot what's in the way while travelling), each throw's attack choice, the kill ledger and drop store, and the grind's target-first planner. Higher layers pick objectives; this slice makes the second-by-second decisions and keeps the counts they read.",
- "details_md": "This slice is the agent itself. A higher layer (the hunt loop, a tour, a grind) picks an objective; the code here makes\nthe second-by-second decisions and keeps the books those layers read.\n\n### Words used here\n- **Look**: one `Scene` from `Senses.look`: where she is on the map, the monsters (each with a feed **track** id),\n  her HP/MP bars, drops, and the events the perception service saw frame by frame since the last look.\n- **The feed**: the perception service's stream of frame states (15 a second); its **tracker** follows each monster\n  frame to frame and binds each EXP gain to the monster her attack took.\n- **Lucky Seven**: the thief's skill, two stars a cast for MP; the **regular attack** is one star, no MP. Up close\n  either key swipes with her claw instead.\n- **Attack lock**: after an attack key the game ignores the next attack or jump for 730 ms (`COMBAT.attack_lock_ms`).\n- **Mark**: a monster she has thrown at, followed look by look by `Attacks`.\n\n### The Hunter is a hub of observers\n`Hunter.__init__` builds everything once per hunting command (`gamelab/__main__.py`'s `_hunter`, or the simulator's\n`Sim.hunter`): her `Senses` (every look), her `Actions` (her keys), a `Looter`, a `Report`, her pet's care, the ledger\ntrio (`Ledger`, `DropStore`, `Wounds`), her `Memory` of monsters, the map's `SpawnClock`, her `Aggro` belief, her\n`Attacks` (each throw's key), the out-of-darts watch and the key-doubt watches. It then hangs 14 listeners on\n`Senses.listeners` and 7 on `Actions.throw_listeners`. Every look goes through `Hunter.look`, and every throw through\n`Actions`, so the books stay right **whoever** looks or throws: a fight, the navigator, the looter or the hunt loop.\n\n### A kill is her EXP going up\nThe one rule everything rests on: a monster vanishing is not a kill (hit monsters flinch and hide under their damage\nnumbers, other players kill monsters too; about half the \"kills\" counted by vanishing weren't hers). A kill is her EXP\nnumber rising, and the gain's size names which kind it can be (`localization.gains`). The `Ledger` places each gain on\na monster of that kind: the one the perception service's tracker bound it to, else one in the path of a throw keyed\n0.1-0.6 s before the gain, else one in a throw's path in the last 2.5 s (one gone from view first); with none it still\ncounts, unplaced (no place, no drops). A placed kill makes an expected pile in the `DropStore`, ends her `Wounds` on\nit, and its body is taken for **dying** (no target) for its death animation.\n\n### A fight is a loop of looks\n`fight.clear` looks, checks her health (the safety stop may end the hunt from inside any look), works out what to fight\n(minus the dying, plus monsters she hit that just went hidden), asks `attack.stance` for one act (throw, jump throw,\njump back, step away, close in, wait), and carries it out with `Actions`: about one throw per attack lock (730 ms plus a\n60 ms margin). `fight.kill` shoots a single target; `FightOnTheWay` is the navigator's escort while travelling and its\nprice of each landing.\n\n### Each throw's key is chosen at the last moment\nJust before an attack key goes down, `Actions` asks `Attacks.key` (in every attack mode but 'regular', unless a key\ndoubt routes it there): which monster the attack will take (the likeliest in its path, not one likely dead), what it\nhas left (a probability distribution, `attack.choice.Left`), and her MP (the bar less casts the frame can't show yet).\nThen `attack.choice.pick`: Lucky Seven, or the regular attack when her MP is under a cast, when nothing is in the way,\nor when the regular attack finishes it about as fast. Right before that, `Hunter._still` reads the feed's newest frame\nand drops the throw if a kill came in since the look it was decided on.\n\n### Two characters\nThe thief throws stars (Lucky Seven). The magician casts Magic Claw, which only goes at a body her search picks, and\nnot again where it showed no effect until new evidence (she or it moves, its bar changes: `Attacks.picks`); her damage\nis learned from the monsters' HP bars into a `damage.Book` kept between runs.\n\n### The target-first planner\n`Targeting` (on by default since 2026-11-04) is the grind's planner: one primary target and the next, chosen by EXP\nover time-to-kill, re-asked at every look and watched frame by frame while her attack lock runs out.\n\n### Safety\nEvery key goes through the key player, whose watchdog stops everything the moment the game's anti-bot Lie Detector\nshows; `Hunter.look` raises `LieDetectorAlarm` then, so a hunt that is only looking stops too. Her HP is checked at\nevery look and glance against a reserve of her profile's `safety_hits` (3 for the thief) of the map's largest touches:\nunder it on two looks 0.6 s apart (sooner by her HP number), the safety stop ends the hunt (`HpWatch`, raised at\n`health_check` and, with `STOP_ON_LOOK`, at the very look it falls due).\n\n### Why it's built this way\nObservers keep every count independent of who drives. Most thresholds come from the live hunts' telemetry (dated in\nthe comments) or from paired simulator runs, and each switch (`LAST_LOOK`, `STOP_ON_LOOK`, `HIDDEN_WALKS`,\n`JITTER_ALL`, ...) keeps the old behaviour one flag away.\n",
+ "title": "Behavior: the Hunter and fighting",
+ "tagline": "Her in the game: every look, every throw, every kill counted and placed",
+ "summary": "The Hunter is her in the game: it owns her senses (every look), her keys, her looter and the books kept after every look and throw. On it sit the fight loops (clear a spot, kill one monster, shoot what's in the way while travelling), each throw's attack choice, the kill ledger and drop store, and the grind's target-first planner. Higher layers pick objectives; this slice makes the second-by-second decisions and keeps the counts they read.",
+ "details_md": "This slice is her in the game, the Hunter (not gamelab.agent, the process that runs her hunts since S1). A higher layer (the hunt loop, a tour, a grind) picks an objective; the code here makes\nthe second-by-second decisions and keeps the books those layers read.\n\n### Words used here\n- **Look**: one `Scene` from `Senses.look`: where she is on the map, the monsters (each with a feed **track** id),\n  her HP/MP bars, drops, and the events the perception service saw frame by frame since the last look.\n- **The feed**: the perception service's stream of frame states (15 a second); its **tracker** follows each monster\n  frame to frame and binds each EXP gain to the monster her attack took.\n- **Lucky Seven**: the thief's skill, two stars a cast for MP; the **regular attack** is one star, no MP. Up close\n  either key swipes with her claw instead.\n- **Attack lock**: after an attack key the game ignores the next attack or jump for 730 ms (`COMBAT.attack_lock_ms`).\n- **Mark**: a monster she has thrown at, followed look by look by `Attacks`.\n\n### The Hunter is a hub of observers\n`Hunter.__init__` builds everything once per hunt's stack (the agent's `agent.build.hunter_for`, afresh at a resume after a Lie Detector by `hunter_again` with her stats' run carried; a dev command's `_hunter` in `gamelab/__main__.py`; the simulator's `Sim.hunter`): her `Senses` (every look), her `Actions` (her keys), a `Looter`, a `Report`, her pet's care, the ledger\ntrio (`Ledger`, `DropStore`, `Wounds`), her `Memory` of monsters, the map's `SpawnClock`, her `Aggro` belief, her\n`Attacks` (each throw's key), the out-of-darts watch and the key-doubt watches. It then hangs 14 listeners on\n`Senses.listeners` and 7 on `Actions.throw_listeners`. Every look goes through `Hunter.look`, and every throw through\n`Actions`, so the books stay right **whoever** looks or throws: a fight, the navigator, the looter or the hunt loop.\n\n### A kill is her EXP going up\nThe one rule everything rests on: a monster vanishing is not a kill (hit monsters flinch and hide under their damage\nnumbers, other players kill monsters too; about half the \"kills\" counted by vanishing weren't hers). A kill is her EXP\nnumber rising, and the gain's size names which kind it can be (`localization.gains`). The `Ledger` places each gain on\na monster of that kind: the one the perception service's tracker bound it to, else one in the path of a throw keyed\n0.1-0.6 s before the gain, else one in a throw's path in the last 2.5 s (one gone from view first); with none it still\ncounts, unplaced (no place, no drops). A placed kill makes an expected pile in the `DropStore`, ends her `Wounds` on\nit, and its body is taken for **dying** (no target) for its death animation.\n\n### A fight is a loop of looks\n`fight.clear` looks, checks her health (the safety stop may end the hunt from inside any look), works out what to fight\n(minus the dying, plus monsters she hit that just went hidden), asks `attack.stance` for one act (throw, jump throw,\njump back, step away, close in, wait), and carries it out with `Actions`: about one throw per attack lock (730 ms plus a\n60 ms margin). `fight.kill` shoots a single target; `FightOnTheWay` is the navigator's escort while travelling and its\nprice of each landing.\n\n### Each throw's key is chosen at the last moment\nJust before an attack key goes down, `Actions` asks `Attacks.key` (in every attack mode but 'regular', unless a key\ndoubt routes it there): which monster the attack will take (the likeliest in its path, not one likely dead), what it\nhas left (a probability distribution, `attack.choice.Left`), and her MP (the bar less casts the frame can't show yet).\nThen `attack.choice.pick`: Lucky Seven, or the regular attack when her MP is under a cast, when nothing is in the way,\nor when the regular attack finishes it about as fast. Right before that, `Hunter._still` reads the feed's newest frame\nand drops the throw if a kill came in since the look it was decided on.\n\n### Two characters\nThe thief throws stars (Lucky Seven). The magician casts Magic Claw, which only goes at a body her search picks, and\nnot again where it showed no effect until new evidence (she or it moves, its bar changes: `Attacks.picks`); her damage\nis learned from the monsters' HP bars into a `damage.Book` kept between runs.\n\n### The target-first planner\n`Targeting` (on by default since 2026-11-04) is the grind's planner: one primary target and the next, chosen by EXP\nover time-to-kill, re-asked at every look and watched frame by frame while her attack lock runs out.\n\n### Safety\nEvery key goes through the key player, whose watchdog stops everything the moment the game's anti-bot Lie Detector\nshows; `Hunter.look` raises `LieDetectorAlarm` then, so a hunt that is only looking stops too. Her HP is checked at\nevery look and glance against a reserve of her profile's `safety_hits` (3 for the thief) of the map's largest touches:\nunder it on two looks 0.6 s apart (sooner by her HP number), the safety stop ends the hunt (`HpWatch`, raised at\n`health_check` and, with `STOP_ON_LOOK`, at the very look it falls due).\n\n### Why it's built this way\nObservers keep every count independent of who drives. Most thresholds come from the live hunts' telemetry (dated in\nthe comments) or from paired simulator runs, and each switch (`LAST_LOOK`, `STOP_ON_LOOK`, `HIDDEN_WALKS`,\n`JITTER_ALL`, ...) keeps the old behaviour one flag away.\n",
  "groups": [
   {
    "id": "agent",
@@ -72,31 +72,31 @@
   },
   {
    "path": "gamelab/behavior/hunter.py",
-   "title": "Hunter (the agent)",
+   "title": "Hunter",
    "tagline": "Her senses, keys and books in one object; every look and throw passes through it",
-   "summary": "The agent object that every hunting command builds once. It owns her Senses, Actions, Looter, Report and the bookkeeping (ledger, drops, wounds, memory, aggro, attack choice), and after every look it counts her EXP gains as kills, measures her HP and touches, reads her facing and checks her health. Its health_check raises the stops (safety, out of darts, key doubts) that end or interrupt a hunt.",
+   "summary": "Her in the game, built once per hunt's stack (the agent's build, afresh at a resume; a dev command's; the simulator's). It owns her Senses, Actions, Looter, Report and the bookkeeping (ledger, drops, wounds, memory, aggro, attack choice), and after every look it counts her EXP gains as kills, measures her HP and touches, reads her facing and checks her health. Its health_check raises the stops (safety, out of darts, key doubts) that end or interrupt a hunt.",
    "details_md": "### What it builds\n`Hunter.__init__` makes the whole agent: `Senses` (with the look band `LOOK_UP`..`LOOK_DOWN`, the perception `feed`\nand her profile's `Shape`), `Actions` (her keys), a `Looter`, a `Report`, `PetCare`, `DropStore` + `Ledger` + `Wounds`,\n`Memory`, `SpawnClock`, `Aggro`, `Attacks`, `DartWatch` (out of darts; the magician gets `MpWatch`, out of MP, instead), `RegularWatch` (her regular attack's key\ndoubted), a casts watch for Lucky Seven, `MoveWatch`, `HpWatch` (the safety stop), `HerStats` (max HP, level, DEF) and\n`Touches` (her measured touches). The attack mode is `attack` (`'choice'`, `'skill'`, `'regular'`); a non-thief\nprofile (the magician) gets her policy's default mode whatever was asked, and only she gets a `damage.Book`.\n\n### The listeners\nLook listeners, in order: `_vitals`, `_heading`, `_others`, `_publish`, `Ledger.on_look`, `DropStore.on_look`,\n`Looter.on_look`, `Wounds.on_look`, `Memory.on_look`, `_misses`, `Attacks.on_look`, `_chat_seen`, `_births`, `_aggro`;\nthen the check `_stop_now`. Throw listeners: `Ledger.on_throw`, `Wounds.on_throw`, `Memory.on_throw`, `Aggro.throw`,\n`Attacks.on_throw`, `_tell_feed`, `_key_pick`. The order matters: the ledger reads the gains `_vitals` just counted.\n\n### `_vitals`: EXP, HP and touches after every look\nWith the feed, a look carries the events since the last one. EXP readings (`feed_reads`) go through the `ExpMeter`;\neach `Gain` names the kinds its size fits (`kinds_of`: None, any kind, for a gain no kill explains); `_gained` counts each kill (`exp_events` for `kill()`, `told` for the ledger,\n`Report.exp_kills`) and restarts the out-of-darts stretch. HP number reads: a drop with nothing unread between is an\nexact touch (`_touched`, written to her touches file, its kind told by its size); a rise of `POTION_RISE_HP` (100) or\nmore is a potion (her pet drinks them). Touch popups (MISS or damage) go to `_touch_told`; one that took HP sets\n`knock_at`, and moves decided within `KNOCK_S` (0.45 s) wait (`fight.knocked_move`). Without a feed, an HP bar drop is a\ntouch. An HP read of 2% or less right after one of 30% or more isn't believed until the next look (`_doubt_hp`).\n\n### `health_check` and the stops\nAsked at every look of a fight, a trip and a hunt-loop pass: potions and pet food (`drink_if_low`), then it raises the\nfirst that's due: `TooStrong`, the safety stop (`HpWatch.due`: HP under her reserve, which `_reserve_check` rebuilds\nfrom the map's kinds, her level, DEF, max HP and measured touches), `OutOfMp` (the magician), `OutOfDarts` (or a\n`KeyDoubt` first with `STARS_CHECKED`), key doubts, `ChatDue`, `StatsDue`. With `STOP_ON_LOOK` the safety stop is also\nraised at whichever look or glance it falls due on (`_stop_now`, `_glanced`), once a hunt has asked and never while\nshe retreats.\n\n### `_still`: the last look before a key\nWith `LAST_LOOK`, once her attack lock has run out, the feed's newest state is read if it is of a frame after her\nkeys' effect (`Senses.fresh_after`; nothing is waited for, and with no such frame the throw goes): her MP\n(`Attacks.glance`), the tracks, MISS popups, and the EXP events not yet drained. A gain naming a kind in the throw's way\n(as a copy of her meter reads it), or the target's track marked killed, drops the throw; the caller decides again.\n\n### Facing and the feed\n`_heading` reads which way the frame shows her facing (not on a rope) and hands it to `Actions.see`. A strong frame\nthat disagrees with her keys makes `_retell` tell the feed again, the other way, the throws since her last arrow, hit or\nagreeing look (`RETELL_S` 2.5 s back at most), so the tracker binds their kills on the right side.\n",
-   "lines": 1839,
+   "lines": 1856,
    "key_items": [
     {
      "name": "Hunter",
      "kind": "class",
      "line": 205,
      "signature": "class Hunter",
-     "summary": "The agent: her senses, keys, looter, books and health; runs the fights (clear, kill) and makes her navigators."
+     "summary": "Her in the game: her senses, keys, looter, books and health; runs the fights (clear, kill) and makes her navigators. Its hunt's stop is asked of it (`stop_asked`, `stopping`: a hunt session's Stop)."
     },
     {
      "name": "Hunter.__init__",
      "kind": "method",
-     "line": 210,
-     "signature": "def __init__(self, eyes: Eyes, keys: GameKeys, model: MapModel, *, log=print, low_hp=None, potion_hp=0.5, skill=False, feed=None, her=None, attack=None)",
-     "summary": "Builds every part and wires the 14 look listeners and 7 throw listeners.",
+     "line": 220,
+     "signature": "def __init__(self, eyes: Eyes, keys: GameKeys, model: MapModel, *, log: Callable[[str], None] = print, low_hp: float | None = None, potion_hp: float = 0.5, skill: bool = False, feed=None, her: danger.Her | None = None, attack: str | None = None, run: HerStats | None = None)",
+     "summary": "Builds every part and wires the 14 look listeners and 7 throw listeners; `run`: the stats of the hunter it takes over from in the same hunt (a session's resume: hunter_again), her stats' run going on.",
      "details_md": "`low_hp`: the safety stop's threshold (None: her reserve). `potion_hp`: her own potion key's threshold. `feed`: the perception service's client live, `SyncFeed` in the simulator, None for the eyes' own frames. `her`: max HP, level and DEF given (tests). `attack`: 'choice', 'skill' or 'regular' (None: 'skill' with `skill`, else 'regular')."
     },
     {
      "name": "Hunter.look",
      "kind": "method",
-     "line": 445,
+     "line": 459,
      "signature": "def look(self, mobs: bool = True, wide: bool = False, loot: bool = False) -> Scene",
      "summary": "Every look of every part: checks the Lie Detector alarm, then Senses.look (drops limited to mesos when her item tabs are full).",
      "details_md": "Raises `client.LieDetectorAlarm` when the alarm is up, so a hunt that only looks also stops and retreats."
@@ -104,86 +104,86 @@
     {
      "name": "Hunter.health_check",
      "kind": "method",
-     "line": 674,
+     "line": 688,
      "signature": "def health_check(self, s: Scene) -> None",
      "summary": "Potions and pet food, then raises the first stop that is due: too strong, the safety stop, out of MP, out of darts (or a key check first), key doubts, the chat box or stat window put off."
     },
     {
      "name": "Hunter._vitals",
      "kind": "method",
-     "line": 1370,
+     "line": 1387,
      "signature": "def _vitals(self, s: Scene) -> None",
      "summary": "After every look: HP (doubted, exact number, touches), level, unseen kinds, the safety watch, EXP gains into kills, and her touches."
     },
     {
      "name": "Hunter._still",
      "kind": "method",
-     "line": 1297,
+     "line": 1314,
      "signature": "def _still(self, side: str) -> bool",
      "summary": "The last look before a throw's key (LAST_LOOK): False drops the throw if a kill came in or its target is dead by its track."
     },
     {
      "name": "Hunter._reserve_check",
      "kind": "method",
-     "line": 611,
+     "line": 625,
      "signature": "def _reserve_check(self, t: float | None = None) -> None",
      "summary": "Rebuilds the safety stop's reserve when its inputs change (map, kinds, level, DEF, max HP, measured touches), says what changed, and finds a map too strong for her."
     },
     {
      "name": "Hunter._touch_told",
      "kind": "method",
-     "line": 1569,
+     "line": 1586,
      "signature": "def _touch_told(self, s: Scene, touch: dict) -> None",
      "summary": "A monster touched her (MISS or damage): her last touch and knock, the key watches told, counted, logged, telemetry 'touch'."
     },
     {
      "name": "Hunter._gained",
      "kind": "method",
-     "line": 1758,
+     "line": 1775,
      "signature": "def _gained(self, g: Gain, s: Scene) -> None",
      "summary": "One EXP gain: each kill it names counted (exp_events, told, report), the out-of-darts stretch restarted; odd gains logged."
     },
     {
      "name": "Hunter._heading",
      "kind": "method",
-     "line": 1625,
+     "line": 1642,
      "signature": "def _heading(self, s: Scene) -> None",
      "summary": "Her facing off the look's frame (not on a rope) for Actions.see; where her keys leave no doubt it teaches her pictures (Eyes.learn_heading); logs and keeps crops where it contradicts her last arrow; a strong contradiction re-tells recent throws to the feed (_retell)."
     },
     {
      "name": "Hunter.navigator",
      "kind": "method",
-     "line": 461,
+     "line": 475,
      "signature": "def navigator(self, fighting: bool = False, rng=None) -> Navigator",
      "summary": "A control.navigator.Navigator for her, with FightOnTheWay as escort when `fighting`, her memory, move watch, danger and rope-top price."
     },
     {
-     "name": "Hunter.top_price",
-     "kind": "method",
-     "line": 468,
-     "signature": "def top_price(self, pid: int, kind: str) -> TopPrice | None",
-     "summary": "What her time on a platform is worth and what a touch costs, for the navigator's hang under a rope's top; None until her max HP is read."
-    },
-    {
      "name": "Hunter._doubted",
      "kind": "method",
-     "line": 902,
+     "line": 916,
      "signature": "def _doubted(self, doubt) -> None",
      "summary": "Her keys doubted (regular attack, casts, moves, pet food): logged, regular presses held; KeyDoubt in the hunt loop, else a page once a run."
     },
     {
-     "name": "feed_reads",
-     "kind": "function",
-     "line": 191,
-     "signature": "def feed_reads(events, meter: ExpMeter) -> list[tuple]",
-     "summary": "Her EXP number's readings out of a look's feed events, with the value before the first gain inserted so that gain counts."
-    },
-    {
      "name": "Hunter._stop_now",
      "kind": "method",
-     "line": 1052,
+     "line": 1069,
      "signature": "def _stop_now(self, s: Scene) -> None",
-     "summary": "The check after every look's listeners (Senses.checks): `gamelab stop` asking raises StopAsked; with STOP_ON_LOOK the safety stop (or TooStrong) is raised at the very look it falls due, once a hunt has asked after her health and never while she retreats."
+     "summary": "The check after every look's listeners (Senses.checks): her hunt's stop asked (`stop_asked`: `ctl stop`, a session's Stop) raises StopAsked; with STOP_ON_LOOK the safety stop (or TooStrong) is raised at the very look it falls due, once a hunt has asked after her health and never while she retreats."
+    },
+    {
+     "name": "Hunter.stop_asked",
+     "kind": "constant",
+     "line": 212,
+     "signature": "stop_asked: Callable[[], bool] = staticmethod(lambda: False)",
+     "summary": "Whether her hunt's stop is asked: never by default (a dev command's hunt ends by Ctrl+C); a hunt session's Stop's `asked` (`ctl stop`), set by agent.session.HuntSession."
+    },
+    {
+     "name": "Hunter.stopping",
+     "kind": "constant",
+     "line": 218,
+     "signature": "stopping: Callable[[], str | None] = staticmethod(lambda: None)",
+     "summary": "Why nothing more of the agent's own is sent for her hunt (a held or a hard stop): a hunt session's Stop's `stopping`, which ends a retreat the hunt makes for itself at her next look, glance or plan (behavior.retreat.away_till_alarm); never once she's the agent's idle hunter."
     }
    ],
    "inputs": [
@@ -192,7 +192,7 @@
     "config.toml [keys] (GameKeys) and [character] (MP, Lucky Seven level, via motion.physics.CHARACTER)",
     "Her profile (gamelab.character: safety hits, pet warning, attacks, policy, Shape)",
     "The map model (MapModel: spawn kinds, monster HP/EXP/defence, ropes, platforms)",
-    "lab/stop_hunt.json (`gamelab stop`), her stats and touches files",
+    "her hunt's stop, in memory (`stop_asked`, `stopping`: a hunt session's Stop; no lab file since S1), her stats and touches files",
     "Her stat window and chat box reads (behavior.statcheck, behavior.chatcheck)"
    ],
    "outputs": [
@@ -277,17 +277,12 @@
      "what": "frames of HP reads of 0 not believed (5 at most)"
     },
     {
-     "path": "lab/stop_hunt.json",
-     "mode": "read",
-     "what": "`gamelab stop` asking the running hunt to stop"
-    },
-    {
      "path": "lab/recent/<time>-no-hit",
      "mode": "write",
      "what": "the rolling recording around attacks that hit nothing, saved by the rolling recorder (control.rolling) when _no_hit asks through control.alarm.keep_recent_after (NO_HIT_CLIPS 30 a run)"
     }
    ],
-   "concurrency": "Runs on the hunting command's own thread and starts no thread of its own. `_no_hit` calls control.alarm.keep_recent_after, which starts a daemon thread ('keep-recent') that waits NO_HIT_PAD_S, asks the rolling recorder to save, and answers on that thread (_no_hit_kept). wait_max_hp polls the feed every 0.1 s for up to HP_WAIT_S (5 s). alarm.page's beeps run on the hunter's thread.",
+   "concurrency": "Runs on the agent's controller thread (a hunt session's, or her idle hunter's between hunts), a dev command's or the simulator's own thread, and starts no thread of its own. `_no_hit` calls control.alarm.keep_recent_after, which starts a daemon thread ('keep-recent') that waits NO_HIT_PAD_S, asks the rolling recorder to save, and answers on that thread (_no_hit_kept). wait_max_hp polls the feed every 0.1 s for up to HP_WAIT_S (5 s). alarm.page's beeps run on the hunter's thread.",
    "tunables": [
     {
      "name": "EXP_MEMORY",
@@ -337,7 +332,7 @@
     {
      "name": "STOP_WAIT_S",
      "value": "60.0",
-     "meaning": "s a hunt waits on `gamelab stop` while looks have nothing to act on"
+     "meaning": "s a hunt holds its stop asked while looks have nothing to act on (the game not in front); past it the hunt ends with no park (StopAsked(later=True)): a park wanted, the agent's guard's"
     },
     {
      "name": "KNOCK_S",
@@ -483,7 +478,9 @@
     "tests/test_sim_her.py",
     "tests/test_statcheck.py",
     "tests/test_touches.py",
-    "tests/test_window_size.py"
+    "tests/test_window_size.py",
+    "tests/test_session.py",
+    "tests/test_agent_build.py"
    ]
   },
   {
@@ -1160,7 +1157,7 @@
    "tagline": "Her attack's damage learned from monsters' HP bars and kept between runs",
    "summary": "Learns the magician's Magic Claw damage from what the monsters' HP bars show after her casts: exact damages, misses and 'at least' from kills, fitted by maximum likelihood to a uniform hit range. The fit replaces her profile's prior once 15 exact reads are in, and is kept in her damage file between runs. The thief has no book: her attacks are as measured.",
    "details_md": "The magician's Magic Claw prior (the v83 formula on her stat window: each of a cast's two hits 76-267) was far off:\nthe bars of 2026-10-29's grinds showed a cast (both hits) doing 254-298 before defence (p10-p90), so a Green Mushroom\n(303 damage to kill before its MDD of 30) came out of one cast with about a tenth left nearly every time, where the\nprior had 69% of landed casts kill it, reckoned it 50% dead after one, and held her second cast back as 'likely dead'. So her damage is learned from the monsters' HP bars as\nshe hunts and kept between runs.\n\n### What a read is\n`Attacks` adds a `Read` when it can pin one throw's effect:\n- **exact**: a bar read between empty and full after exactly one throw whose damage surely showed since the bar before\n  (and no throw that may or may not have shown): damage = bar drop × HP × (100 + defence)/100, give or take a bar\n  pixel (`BAR_PX` 46 px of fill, at least `TOL_MIN` 3);\n- **miss**: a drop under `MISS_PX` (0.5 px) after a bar was read before;\n- **at least**: a kill placed after exactly one such throw: it did at least what the monster had left.\nNothing is learned with another player near the monster (a bar shows anyone's damage).\n\n### The fit\nA hit's damage is a whole number from lo to hi, uniformly; `hits` per throw. `_cdf` treats one hit as uniform, two as\na triangle, more as a normal. `fit` maximises the likelihood over a 48 × 64 grid of (lo, hi), then a finer 21 × 21 grid\naround the best. Each exact read is an outlier with chance `OUTLIER` (0.05), each kill with `OUTLIER_KILL` (0.15); a\nkill's 'at least' more than `KILL_SLACK` (15%) over the largest exact read is dropped. The fit is used from `MIN_EXACT`\n(15) exact reads; the miss share from `MIN_MISSES` (20) judged throws. Only reads of her level and `LEVELS_BACK` (1)\nunder it count.\n\n### The Book\n`Book` keeps `{attack key: {hits, reads, fit}}` in her damage file, the newest `KEEP` (400) reads each. `add` refits at\nmost every `REFIT_S` (10 s) on a daemon thread and bumps `version` when the fit changes; `Attacks.on_look` sees the new\nversion and takes `Book.attack(prior)` (the prior with lo/hi replaced) and `Book.miss`. It saves every `SAVE_S` (60 s)\nand at exit, writing a temp file then replacing, so the file is never half written.\n",
-   "lines": 277,
+   "lines": 284,
    "key_items": [
     {
      "name": "Book",
@@ -1221,7 +1218,7 @@
     {
      "name": "Book.save",
      "kind": "method",
-     "line": 265,
+     "line": 272,
      "signature": "def save(self, force: bool = False) -> None",
      "summary": "Writes reads and fits atomically (temp file then replace) if anything changed."
     },
@@ -1231,6 +1228,13 @@
      "line": 56,
      "signature": "@dataclass(frozen=True) class Read",
      "summary": "One thing a throw showed: exact damage, at least (a kill) or a miss, with its tolerance and her level."
+    },
+    {
+     "name": "Book.close",
+     "kind": "method",
+     "line": 260,
+     "signature": "def close(self) -> None",
+     "summary": "Its reads saved now and none at the process's end (its atexit save let go): a book given up for another on the same file, at a hunt session's resume, which would otherwise overwrite that one's file then."
     }
    ],
    "inputs": [
@@ -1346,7 +1350,7 @@
    "tagline": "Every EXP gain placed on a monster; her wounds; every pile she knows of",
    "summary": "The hunt's bookkeeping, kept up from every look and throw. The Ledger turns each EXP gain into a Kill placed on the monster her attack took (the tracker's binding first, else her throws' paths) and keeps which tracks are dead. Wounds lists monsters she hurt and hasn't killed. The DropStore keeps every pile, its worth and how likely it still lies there.",
    "details_md": "Step 4 of `gamelab/docs/hunt-modes.md`. Three observers kept up from every look (`on_look`) and every throw (`on_throw`), whoever takes them. The hunt loop\nreads the drop store; the fights and the hunt loop read the wounds; almost everything reads which monsters are dead.\n\n### The ledger (`Ledger`)\nEach new EXP gain (`Hunter.exp_gains`, with when it showed and the kind it named: `gains_told`) becomes a `Kill`.\n`_place` puts it on a monster:\n1. the track the perception service's tracker bound the gain to (`_bound`: a track whose gain time is within\n   `TRACK_GAIN_S` 0.02 s), its throw (one keyed 0.1-0.6 s before, `GAIN_AFTER_KEY`) used up: one star, one kill;\n2. else a monster of the named kind in the path of a throw keyed 0.1-0.6 s before the gain;\n3. else one in a path of the last `STAR_WINDOW` (2.5 s) of throws (or that long before the previous look),\n   preferring monsters now gone from view, and with `PLAYER_KILLS` one by another player last;\n4. else unplaced: counted for its kind, no place, no drops (`KIND_ANY` False: no other kind is tried).\n\nA placed kill asks the drop store for an expected pile. For `FOLLOW_S` (3 s) a tracked kill follows its track as it\nwalks on, and moves when the tracker re-binds the gain. `_dead_of` keeps `dead` (track ids dead or dying, kept\n`DEAD_KEEP_S` 15 s), `theirs` (other players' kills) and `unsure` (bound but no death seen yet).\n\n### Who is dying (`dying`)\nA monster is no target while its track is in `dead`, or a kill of hers is bound to it (for its death animation plus\n`BOUND_LASTS_S` 1 s while seen); without tracks, while its kind's death animation (`DIE_S` 0.66 s default) runs from the\nplacing look, if it's the nearest of its kind within `DYING_DX` (40) of where the kill was placed.\n\n### What a throw can take (`in_path`)\nThe monsters an attack from the ground that way can take, likeliest first (`reach.take_chances` by bodies), without\nthose whose star terrain stops (unless the claw reaches them). Used by the ledger, wounds and `Attacks.target`.\n\n### Her wounds (`Wounds`)\nA monster in a recent throw's path whose HP bar shows up or changes by more than `WOUND_HURT` (0.02) is hers. It's\nfollowed until a kill is placed on it, its track dies, it's unseen `WOUND_LOST_S` (3 s), or `WOUND_S` (15 s) pass since\nit was first hurt. `fight.owed` finishes these.\n\n### The drop store (`DropStore`)\nEvery pile she knows of (`Pile`): expected at a placed kill (worth its kind's expected drops), confirmed or emptied by\neach look's loot and each strip of drops perception searched since the last look. Each drop seen goes to its nearest\npile within `LOOT_REACH` (60); unclaimed drops make another's pile. A pile is gone after two empty sightings\n`EMPTY_LOOKS` (1.5 s) apart, at least `SETTLE` (3 s) after its kill; one of hers seen gone that a sighting within\n`REVIVE_S` (30 s) shows again was only missed. How likely it still lies there is `survival` by its age: hers alone for\n`OWN_S` (15 s), then taken at `TAKE_RATE` 0.05 a minute, gone at the expiry pass after `EXPIRE_S` (180 s) +\n`EXPIRE_PASS_S` (60 s); others' by the live curve.\n",
-   "lines": 712,
+   "lines": 717,
    "key_items": [
     {
      "name": "Ledger",
@@ -1435,7 +1439,7 @@
     {
      "name": "DropStore._sighting",
      "kind": "method",
-     "line": 631,
+     "line": 636,
      "signature": "def _sighting(self, t, seen, in_view, ground) -> None",
      "summary": "Drops seen: each to its nearest pile within LOOT_REACH; piles emptied twice are gone; missed ones revived; the rest others' piles."
     },
@@ -1447,11 +1451,11 @@
      "summary": "The chance a pile still lies there dt from now, given it did when last seen (survival by age)."
     },
     {
-     "name": "survival",
-     "kind": "function",
-     "line": 556,
-     "signature": "def survival(age: float, hers: bool = True) -> float",
-     "summary": "The share of drops still lying at an age: hers or others' curve, straight between points."
+     "name": "DropStore.strips_since",
+     "kind": "constant",
+     "line": 578,
+     "signature": "strips_since: float = -math.inf",
+     "summary": "The drop store's floor: no strip of drops perception searched before it is taken (`on_look`): a hunter built afresh at a hunt session's resume knows of no drop seen before it; -inf, every one."
     }
    ],
    "inputs": [
@@ -2415,7 +2419,7 @@
     {
      "module": "gamelab/behavior/hunter.py",
      "symbol": "Hunter._stop_now",
-     "text": "The check after the listeners: `gamelab stop` asked, or the safety stop due, raises here (STOP_ON_LOOK).",
+     "text": "The check after the listeners: her hunt's stop asked (`ctl stop`: a session's Stop), or the safety stop due, raises here (STOP_ON_LOOK).",
      "process": ""
     }
    ]

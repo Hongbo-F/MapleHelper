@@ -1551,111 +1551,111 @@
    "title": "Senses (senses)",
    "tagline": "The one door every look goes through: the freshest perception state, placed and checked",
    "summary": "`Senses.look()` returns the newest perception state fresh enough to decide on, as a `Scene`, from the feed (the perception service in a live command, `SyncFeed` in the simulator, `InlineFeed` on saved frames). It enforces freshness, retries looks that fail their checks and raises `LookLost` after 3 s, runs listeners and checks after each look, and offers `glance()` for a per-frame dot and HP. For the world step it places observations on the map (`place`), by the scene locator or by her dot.",
-   "details_md": "**Where looks come from.** Since 2026-10-25 every look is the latest state of the continuous feed: perception runs its world step on every frame (15 a second, `rate.HZ`) and Senses picks a state. Without a feed given, an `InlineFeed` runs the world step on the eyes' own frame when a look asks (made lazily, so the world step's own Senses makes none). The old self-looking mode (`--no-feed`) and Senses' own sweep of the screen a slice a look for her memory were removed then; a look at her band now carries the monsters the feed follows off it in `Scene.swept`.\n\n**Freshness** (`fresh_after`): the newest state of a frame shown after the last look's frame, `KEY_EFFECT_S` (68 ms) after her last key (the game acts on a key 66-68 ms after it's sent; `KEYS_WAIT` \"all\"), and at most `MAX_AGE_S` (0.1 s) old. A look for monsters also waits for the frame that would show her last throw's kill (`shows`), when that is at most the character's `shows_wait_s` away (`SHOWS_WAIT_S` 0.45 for the thief), asked `SHOWS_LEAD_S` (0.05 s) before it. `after` asks for a frame shown then or later instead. Once the window fix has set the client right, no look or glance takes a frame shown before the window settled (`settled`).\n\n**When there's nothing to act on.** `feed.look` gives None (no state in time, or the state failed `perception.framecheck` or `placecheck`). Then: the `waits` run, the game is brought forward (unless `hands_off`), a window fault Alt+Enter twice can mend goes to `window_fix` (`_mend`), the failure is logged once per reason and sent as a telemetry event, and after `LOST_S` (3 s) `LookLost` is raised, unless the window fix has yet to make its first try (`_fixing`). Retries are `RETRY_GAP_S` (0.2 s) apart. `regain` stands still, looking every `PAUSE_POLL_S` (0.5 s), until a look passes.\n\n**After a look:** her newest touch is noted, the camera learns from her tag, the feed's players are adopted, `rows` filled if missing, the feed's events up to the look's frame attached (`drain_events`), then every listener (the hunter's EXP and HP bookkeeping, telemetry) and every check (which may raise out of the look: the safety stop).\n\n**Glances** (`glance`): her dot and HP from the newest frame (every frame: `FEED_GLANCE_EVERY_S` 0), the state kept in `glanced` for a running chain of keys to react to, and the `glance_checks` run on it (the hunter's HP watch). No state for `GLANCE_LOST_S` (0.3 s) raises LookLost, which cuts a running chain.\n\n**Touches.** Each state's newest touch is kept (`touch`) and its listeners told; `invulnerable_until` is that touch's popup time plus `INVULNERABLE_S` (1.45 s), ignoring `crowded` ones (a MISS that may be another player's).\n\n**Placing** (`place`, used by the world step): `Scene.of(obs)`, then `_place_her`. With the eyes' locator's answer (`located`), `_by_scene` places her by it: the feet's map place, platform, cue, mode and confidence; not found yet, her dot snapped and put on screen by the view (`how` \"dot\"). Otherwise `Localizer.where_dot`, `off_map`, `refine`, and the camera learns from her tag or puts her on screen. Then `Players.update` with the other dots, only when her own dot was read. `search` asks the eyes for monsters in her band (or the whole screen) and places them.\n\nThe locator (`_locator`) is only built for eyes at 1366x768 with a name tag and a real screen. `_rope_columns` has the eyes search for ropes only `ROPE_PAD` (40 + 12 px) about where her dot puts the map's ropes: 8.6 ms a look against 19 for the whole screen.",
-   "lines": 487,
+   "details_md": "**Where looks come from.** Since 2026-10-25 every look is the latest state of the continuous feed: perception runs its world step on every frame (15 a second, `rate.HZ`) and Senses picks a state. Without a feed given, an `InlineFeed` runs the world step on the eyes' own frame when a look asks (made lazily, so the world step's own Senses makes none). The old self-looking mode (`--no-feed`) and Senses' own sweep of the screen a slice a look for her memory were removed then; a look at her band now carries the monsters the feed follows off it in `Scene.swept`.\n\n**Freshness** (`fresh_after`): the newest state of a frame shown after the last look's frame, `KEY_EFFECT_S` (68 ms) after her last key (the game acts on a key 66-68 ms after it's sent; `KEYS_WAIT` \"all\"), and at most `MAX_AGE_S` (0.1 s) old. A look for monsters also waits for the frame that would show her last throw's kill (`shows`), when that is at most the character's `shows_wait_s` away (`SHOWS_WAIT_S` 0.45 for the thief), asked `SHOWS_LEAD_S` (0.05 s) before it. `after` asks for a frame shown then or later instead. Once the window fix has set the client right, no look or glance takes a frame shown before the window settled (`settled`).\n\n**When there's nothing to act on.** `feed.look` gives None (no state in time, or the state failed `perception.framecheck` or `placecheck`). Then: the `waits` run (the hunter's: a stop asked waits, and ends; a retreat's cancel), the game is brought forward and a window fault Alt+Enter twice can mend goes to `window_fix` (`_mend`), both unless hands are off (`hands_off`: her retreat, a stop asked, the agent's hard stop; the window fix's Alt+Enter brings the game forward too), the failure is logged once per reason and sent as a telemetry event, and after `LOST_S` (3 s) `LookLost` is raised, unless the window fix has yet to make its first try (`_fixing`; not waited for with hands off). Retries are `RETRY_GAP_S` (0.2 s) apart. `regain` stands still, looking every `PAUSE_POLL_S` (0.5 s), until a look passes.\n\n**After a look:** her newest touch is noted, the camera learns from her tag, the feed's players are adopted, `rows` filled if missing, the feed's events up to the look's frame attached (`drain_events`), then every listener (the hunter's EXP and HP bookkeeping, telemetry) and every check (which may raise out of the look: the safety stop).\n\n**Glances** (`glance`): her dot and HP from the newest frame (every frame: `FEED_GLANCE_EVERY_S` 0), the state kept in `glanced` for a running chain of keys to react to, and the `glance_checks` run on it (the hunter's HP watch). No state for `GLANCE_LOST_S` (0.3 s) raises LookLost, which cuts a running chain.\n\n**Touches.** Each state's newest touch is kept (`touch`) and its listeners told; `invulnerable_until` is that touch's popup time plus `INVULNERABLE_S` (1.45 s), ignoring `crowded` ones (a MISS that may be another player's).\n\n**Placing** (`place`, used by the world step): `Scene.of(obs)`, then `_place_her`. With the eyes' locator's answer (`located`), `_by_scene` places her by it: the feet's map place, platform, cue, mode and confidence; not found yet, her dot snapped and put on screen by the view (`how` \"dot\"). Otherwise `Localizer.where_dot`, `off_map`, `refine`, and the camera learns from her tag or puts her on screen. Then `Players.update` with the other dots, only when her own dot was read. `search` asks the eyes for monsters in her band (or the whole screen) and places them.\n\nThe locator (`_locator`) is only built for eyes at 1366x768 with a name tag and a real screen. `_rope_columns` has the eyes search for ropes only `ROPE_PAD` (40 + 12 px) about where her dot puts the map's ropes: 8.6 ms a look against 19 for the whole screen.",
+   "lines": 492,
    "key_items": [
     {
      "name": "Senses",
      "kind": "class",
-     "line": 131,
+     "line": 132,
      "signature": "class Senses",
      "summary": "Every look at the game, placed on the map: eyes, model, band, feed, localizer, camera, players, listeners, checks, glance checks and the failure state."
     },
     {
      "name": "Senses.look",
      "kind": "method",
-     "line": 202,
+     "line": 204,
      "signature": "def look(self, mobs: bool = True, wide: bool = False, loot: bool = False, mesos_only: bool = False, after: float | None = None) -> Scene",
-     "summary": "The newest fresh-enough state as a Scene; retries, mends, raises LookLost after LOST_S; then listeners and checks."
+     "summary": "The newest fresh-enough state as a Scene; retries, mends (not with hands off: her retreat, a stop asked, the hard stop), raises LookLost after LOST_S; then listeners and checks."
     },
     {
      "name": "Senses.fresh_after",
      "kind": "method",
-     "line": 249,
+     "line": 254,
      "signature": "def fresh_after(self, keys: bool | None = None) -> float",
      "summary": "When a look's frame may have been shown at the soonest: after the last look, KEY_EFFECT_S after her last key, MAX_AGE_S before now."
     },
     {
      "name": "Senses.glance",
      "kind": "method",
-     "line": 318,
+     "line": 323,
      "signature": "def glance(self) -> tuple[tuple[float, float] | None, float]",
      "summary": "Her minimap dot and HP from the feed's newest frame; LookLost after GLANCE_LOST_S without a state."
     },
     {
      "name": "Senses.place",
      "kind": "method",
-     "line": 365,
+     "line": 370,
      "signature": "def place(self, obs: Observation) -> Scene",
      "summary": "An Observation placed: her position, then the other players. A look that failed its checks isn't placed."
     },
     {
      "name": "Senses._place_her",
      "kind": "method",
-     "line": 428,
+     "line": 433,
      "signature": "def _place_her(self, s: Scene) -> None",
      "summary": "By the scene where the eyes located her; else dot -> map, off-map check, refine, and the camera learns or places her on screen."
     },
     {
      "name": "Senses._by_scene",
      "kind": "method",
-     "line": 452,
+     "line": 457,
      "signature": "def _by_scene(self, s: Scene, loc) -> None",
      "summary": "Her place from a locate.Located: where, how (tag, plate, body, carried, covered), mode, confidence; her dot until the locator has found her."
     },
     {
      "name": "Senses.search",
      "kind": "method",
-     "line": 375,
+     "line": 380,
      "signature": "def search(self, s: Scene, wide: bool = False) -> list[Monster]",
      "summary": "Monsters in her band (or the whole screen) placed on the map with their HP bars; notes the rows searched."
     },
     {
      "name": "Senses.regain",
      "kind": "method",
-     "line": 301,
+     "line": 306,
      "signature": "def regain(self, lost: LookLost, until: float) -> Scene | None",
      "summary": "After LookLost: stands still, looking every PAUSE_POLL_S, until a look passes or time is up."
     },
     {
      "name": "Senses._failed",
      "kind": "method",
-     "line": 257,
+     "line": 262,
      "signature": "def _failed(self, problem: Problem, hold: bool = False) -> None",
      "summary": "Logs a failed look once per reason, emits a telemetry event, raises LookLost after LOST_S unless held."
     },
     {
      "name": "Senses._locator",
      "kind": "method",
-     "line": 392,
+     "line": 397,
      "signature": "def _locator(eyes: Eyes, model: MapModel)",
      "summary": "The eyes' locate.Locator for this map (built by locate.build), or None for eyes of another size, the simulator's or a command's."
     },
     {
      "name": "Senses.invulnerable_until",
      "kind": "method",
-     "line": 358,
+     "line": 363,
      "signature": "def invulnerable_until(self) -> float",
      "summary": "When she can be touched again: the newest sure touch's popup + INVULNERABLE_S."
     },
     {
      "name": "Senses._rope_columns",
      "kind": "method",
-     "line": 414,
+     "line": 419,
      "signature": "def _rope_columns(self, dot: tuple[float, float] | None, tag: tuple[int, int] | None) -> list[tuple[int, int]] | None",
      "summary": "Where a look searches for ropes: ROPE_PAD about where her dot puts each map rope on screen."
     },
     {
      "name": "KEY_EFFECT_S",
      "kind": "constant",
-     "line": 99,
+     "line": 100,
      "signature": "KEY_EFFECT_S = 0.068",
      "summary": "A look's frame is shown at least this long after her last key: the game acts on a key 66-68 ms after it's sent."
     },
     {
      "name": "LOST_S",
      "kind": "constant",
-     "line": 123,
+     "line": 124,
      "signature": "LOST_S = 3.0",
      "summary": "Seconds of failed looks before LookLost; then a hunt stands still (regain)."
     }

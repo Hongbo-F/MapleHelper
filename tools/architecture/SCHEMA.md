@@ -27,7 +27,7 @@ No HTML. No headings above `###`.
 {
   "id": "perception-eyes",            // the file's name without .json
   "layer": "perception",              // foundation | perception | localization | motion | attack | control |
-                                      // behavior | sim | ui | analysis | shared | runtime | tests
+                                      // behavior | agent | sim | ui | analysis | shared | runtime | tests
   "title": "Perception: the eyes and the HUD",
   "tagline": "One line, at most ~15 words",
   "summary": "2-4 sentences: what this slice does and how it fits the whole",

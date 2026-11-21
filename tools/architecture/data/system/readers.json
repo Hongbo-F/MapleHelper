@@ -1,6 +1,6 @@
 {
  "id": "readers",
- "summary_md": "**The perception service (`perceive`) is THE reader of the game.** It alone captures the game's client area every frame, 15 a second, through DXGI desktop duplication (mss/GDI is its automatic fallback), checks the window before and after each shot, and hands what it saw to everyone else: a state per frame down each client's named pipe, the look frames and full-size frames in shared memory.\n\n**Hunts never capture the screen themselves, service or not.** A command's eyes have `NoScreen` (any shot raises); every look and glance is a service state; the few whole frames a hunt needs (the pick-up log and message bar for OCR, the key-bindings and stat windows, the pet's Character Info) are `full` asks answered by the service. The `--no-feed` mode is gone (2026-10-25); `InlineFeed` (eyes that capture on demand) only runs on saved frames, tests and benches. With the service down a hunt's looks fail, it stands still and starts a service (`ensure`); it still doesn't capture.\n\n**The one other process that grabs pixels during a hunt is the elevated key player** (the old `gamelab recorder`, which grabbed too, went in S0): its Lie Detector watchdog takes its own mss grab 4 times a second for its whole life, independent of the service (the safety net), and it records the client during a plan only when the plan asks (hunts never ask; `snap`, `calibrate`, `window`, `act`, `do`, `lock`, `combo`, `keys/stats --read --record` do). Inside the service, the rolling recording, the Lie Detector mini-game tracker and the Violetta follower reuse the frame loop's own frames; the recording grabs with mss itself only when the loop gives none for 0.25 s or fewer than 10 a second. The `lie-tracker` child only sees board crops sent down its stdin. The `partwriter` child only gets the recording's packed frames for a save. Hand-run tools (`spot`, `bench-capture`, `bench-look --live`, the repo root's `ocr_bench.py`) take their own shots.\n\n**Window state** (FindWindowW by title, client rect, minimized, foreground title, what's over it) is read by almost everyone: every frame by the service, before every key by the player, at start and on faults by hunts, at every follow by the pet and once a second by its guard, once by the mini-map to place itself, and once or so by short commands (`stop`, `spot`, `window --recover`, the ones that bring the game forward). **The game's files** are read once by hand (`python -m gamedata copy`) into `gamedata/data/copy`; every process that builds eyes or a map model reads that copy (cached as JSON), never the install. No code path reads the game's memory: every OpenProcess asks only limited query rights, for a window's process image name (window._image, the windows over the game), whether a gamelab process is alive or when it started (control.client), or a soak worker's CPU and memory (sim.soak).",
+ "summary_md": "**The perception service (`perceive`) is THE reader of the game.** It alone captures the game's client area every frame, 15 a second, through DXGI desktop duplication (mss/GDI is its automatic fallback), checks the window before and after each shot, and hands what it saw to everyone else: a state per frame down each client's named pipe, the look frames and full-size frames in shared memory.\n\n**Hunts never capture the screen themselves, service or not.** A command's eyes have `NoScreen` (any shot raises); every look and glance is a service state; the few whole frames a hunt needs (the pick-up log and message bar for OCR, the key-bindings and stat windows, the pet's Character Info) are `full` asks answered by the service. The `--no-feed` mode is gone (2026-10-25); `InlineFeed` (eyes that capture on demand) only runs on saved frames, tests and benches. With the service down a hunt's looks fail, it stands still and (with no agent) starts a service (`ensure`); it still doesn't capture.\n\n**The one other process that grabs pixels during a hunt is the elevated key player** (the old `gamelab recorder`, which grabbed too, went in S0): its Lie Detector watchdog takes its own mss grab 4 times a second for its whole life, independent of the service (the safety net), and it records the client during a plan only when the plan asks (hunts never ask; `snap`, `calibrate`, `window`, `act`, `do`, `lock`, `combo`, `keys/stats --read --record` do). Inside the service, the rolling recording, the Lie Detector mini-game tracker and the Violetta follower reuse the frame loop's own frames; the recording grabs with mss itself only when the loop gives none for 0.25 s or fewer than 10 a second. The `lie-tracker` child only sees board crops sent down its stdin. The `partwriter` child only gets the recording's packed frames for a save. Hand-run tools (`spot`, `bench-capture`, `bench-look --live`, the repo root's `ocr_bench.py`) take their own shots.\n\n**Window state** (FindWindowW by title, client rect, minimized, foreground title, what's over it) is read by almost everyone: every frame by the service, before every key by the player, at start and on faults by hunts, every tick by the agent (0.25 s: the game window there, minimized, in front; the desktop locked; Windows' last input for its guard and its gate; the foreground's changes through a read-only WinEvent hook while she hunts), once by the mini-map to place itself, and once or so by short commands (`spot`, `window --recover`, the ones that bring the game forward). **The game's files** are read once by hand (`python -m gamedata copy`) into `gamedata/data/copy`; every process that builds eyes or a map model reads that copy (cached as JSON), never the install. No code path reads the game's memory: every OpenProcess asks only limited query rights, for a window's process image name (window._image, the windows over the game), whether a gamelab process is alive or when it started (control.client), or a soak worker's CPU and memory (sim.soak).",
  "readers": [
   {
    "process": "perceive",
@@ -8,7 +8,7 @@
    "how": "DXGI desktop duplication of the monitor the game is on (capture.Grabber, the process's one grabber: capture.shared; config.toml says `[capture] method = \"dxgi\"`, also the default, and `fence = true`: each copy off the graphics card waited for on a fence's event), the whole client area copied off the card each frame and converted to RGB (perception.frames.ScreenFrames.next, called by feed.run's frame loop). A look waits up to 20 ms for a frame shown after it was due (FRESH_WAIT_S). If duplication fails (or the client spans two monitors) it falls back to mss/GDI by itself, for RETRY_S (10 s) after a failure; Eyes.recover reopens the duplication, then forces mss, when frames come out offset from the window or stale.",
    "rate": "15 frames a second (localization.rate.HZ), the same whoever is attached",
    "purpose": "THE main reader. Each frame gets one pass of the world step (her place and look, HUD numbers, every monster matched to its track, the drops asked for); the state goes to every attached command down its pipe, the look frame into a 16-slot shared-memory ring, full-size frames into a 2-slot ring for `full` asks, and telemetry for the mini-map.",
-   "when": "always, while `python -m gamelab perceive` runs (kept up by the babysitter, or started detached by any command's ServiceClient through service.ensure). Frames are only taken while the game window is fit; otherwise a state saying why goes out every 0.25 s. Not with --frames (saved PNGs, offline).",
+   "when": "always, while `python -m gamelab perceive` runs (the agent's child since S1, restarted by its Keeper; with no agent, started detached by any command's ServiceClient through service.ensure). Frames are only taken while the game window is fit; otherwise a state saying why goes out every 0.25 s. Not with --frames (saved PNGs, offline).",
    "evidence": [
     {
      "path": "gamelab/capture.py",
@@ -52,27 +52,27 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 263,
+     "line": 305,
      "symbol": "screen_world"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 274,
+     "line": 316,
      "symbol": "ScreenFrames"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 606,
+     "line": 689,
      "symbol": "feed.run"
     },
     {
      "path": "gamelab/localization/feed.py",
-     "line": 188,
+     "line": 213,
      "symbol": "run"
     },
     {
      "path": "gamelab/localization/feed.py",
-     "line": 212,
+     "line": 237,
      "symbol": "next"
     },
     {
@@ -82,12 +82,12 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 86,
+     "line": 103,
      "symbol": "RING_SLOTS"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 796,
+     "line": 879,
      "symbol": "Service._emit"
     },
     {
@@ -97,7 +97,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2657,
+     "line": 2512,
      "symbol": "screen_world"
     },
     {
@@ -157,7 +157,7 @@
     },
     {
      "path": "gamelab/perception/framecheck.py",
-     "line": 339,
+     "line": 342,
      "symbol": "window_problem"
     },
     {
@@ -167,47 +167,47 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 664,
+     "line": 747,
      "symbol": "cover_check"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 303,
+     "line": 345,
      "symbol": "window_geometry"
     },
     {
      "path": "gamelab/localization/feed.py",
-     "line": 61,
+     "line": 62,
      "symbol": "NOT_VISIBLE_S"
     },
     {
      "path": "gamelab/window.py",
-     "line": 135,
+     "line": 173,
      "symbol": "find_game"
     },
     {
      "path": "gamelab/window.py",
-     "line": 143,
+     "line": 181,
      "symbol": "client_rect"
     },
     {
      "path": "gamelab/window.py",
-     "line": 201,
+     "line": 239,
      "symbol": "shows"
     },
     {
      "path": "gamelab/window.py",
-     "line": 236,
+     "line": 274,
      "symbol": "overs"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 648,
+     "line": 731,
      "symbol": "geometry"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 714,
+     "line": 797,
      "symbol": "NOT_VISIBLE_S"
     }
    ]
@@ -217,7 +217,7 @@
    "what": "pixels",
    "how": "perception.frames.glimpse: FindWindowW, IsIconic (None while minimized), client_rect, then one unchecked shot of the client at whatever size through the same grabber (capture.shared): 1366x768 and 1920x1080 kept as they are, any other size brought to 1920x1080 (lie_detector.to_template), sent down the asking client's pipe (up to 6 MB).",
    "rate": "on demand, a few times a minute at most",
-   "purpose": "The picture the size fix looks for the Lie Detector on before each Alt+Enter (a hunt's SizeFix, `window --recover`) and the pet's wait checks the HUD on, when the regular frames can't be read.",
+   "purpose": "The picture the size fix looks for the Lie Detector on before each Alt+Enter (a hunt's SizeFix, `window --recover`) and her pet's wait and the agent's window fix check the HUD on, when the regular frames can't be read.",
    "when": "only for a `full` ask with any_size while the frames are unfit for a fault Alt+Enter mends (FIX_KINDS: another client size, the game drawing off its client)",
    "evidence": [
     {
@@ -227,27 +227,27 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 767,
+     "line": 850,
      "symbol": "Service._answer_fulls"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 787,
+     "line": 870,
      "symbol": "glimpse"
     },
     {
      "path": "gamelab/perception/framecheck.py",
-     "line": 120,
+     "line": 123,
      "symbol": "FIX_KINDS"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2664,
+     "line": 2519,
      "symbol": "glimpse"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1120,
+     "line": 1190,
      "symbol": "_lie_detector_look"
     }
    ]
@@ -262,37 +262,37 @@
    "evidence": [
     {
      "path": "gamelab/localization/service.py",
-     "line": 803,
+     "line": 886,
      "symbol": "Recording.saw"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 136,
+     "line": 147,
      "symbol": "Recording.saw"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 58,
+     "line": 65,
      "symbol": "FPS"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 294,
+     "line": 323,
      "symbol": "Recording.take"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2671,
+     "line": 2526,
      "symbol": "Recording"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 142,
+     "line": 153,
      "symbol": "GAP_KINDS"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 164,
+     "line": 175,
      "symbol": "covered"
     }
    ]
@@ -307,47 +307,47 @@
    "evidence": [
     {
      "path": "gamelab/control/recording.py",
-     "line": 232,
+     "line": 244,
      "symbol": "Recording.tick"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 74,
+     "line": 81,
      "symbol": "OWN_AFTER_S"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 80,
+     "line": 87,
      "symbol": "FLOOR_FPS"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 249,
+     "line": 261,
      "symbol": "Recording.floored"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 300,
+     "line": 329,
      "symbol": "ScreenGrab"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 432,
+     "line": 520,
      "symbol": "ScreenGrab"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 437,
+     "line": 525,
      "symbol": "Grabber"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 553,
+     "line": 665,
      "symbol": "Recorder.tick"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 400,
+     "line": 488,
      "symbol": "GameWindow.check"
     }
    ]
@@ -357,12 +357,12 @@
    "what": "pixels",
    "how": "No capture of its own: LieTracking.saw keeps the newest frame from the frame loop; its `lie-target` thread looks for the mini-game's board (LieDetectorSpotter.over_play) on frames of the game's own 1366x768 only (the board's place is known only there) and sends the 750x500 board crop to the tracker child when it is ready for one. It also re-reads the client area's corner on the screen (FindWindowW + window.client_rect) to turn answers into desktop px.",
    "rate": "up to 15 frames a second kept; the board looked for every 0.25 s before a round and every 1 s in one; the client's corner once a second",
-   "purpose": "Follow the Lie Detector mouse mini-game's target and move the cursor to it through the elevated player.",
+   "purpose": "Follow the Lie Detector mouse mini-game's target and send the cursor's moves to the elevated player, which refuses them once the board shows (owner question 34: the person follows the figure by hand).",
    "when": "only while the Lie Detector alarm file (paths.ALARM) is up, and through a round in progress",
    "evidence": [
     {
      "path": "gamelab/localization/service.py",
-     "line": 805,
+     "line": 888,
      "symbol": "LieTracking.saw"
     },
     {
@@ -397,7 +397,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2675,
+     "line": 2530,
      "symbol": "LieTracking"
     },
     {
@@ -452,7 +452,7 @@
    "what": "pixels",
    "how": "No capture of its own: VioletaLive.saw queues the frame loop's frames (45 at most, the oldest dropped) for its `violetta` thread, which takes only frames of the game's own 1366x768: before a game it looks for the game's countdown window (LieDetectorSpotter.over_play); during a game (from that window's first sight until it has been gone 3 s, 150 s at most) it runs a YOLO model (perception.violetta.Detector, on the GPU, loaded as the alarm goes up) on every frame; all along it looks for the pass dialog's OK.",
    "rate": "every frame (15 a second) through the YOLO model during a game; the countdown window looked for every 0.25 s before the game and every 1 s during it; the OK dialog every 0.5 s",
-   "purpose": "The Lie Detector's Violetta game: which slot is the made-up one each round, and its answer and OK clicked through the elevated player.",
+   "purpose": "The Lie Detector's Violetta game: which slot is the made-up one each round, its answer and OK clicks sent to the elevated player, which refuses them once the test shows (owner question 34: the person answers by hand).",
    "when": "while the alarm is up, during a game, and for 90 s after the alarm has gone (AFTER_S)",
    "evidence": [
     {
@@ -507,47 +507,47 @@
    "evidence": [
     {
      "path": "gamelab/control/player.py",
-     "line": 336,
+     "line": 515,
      "symbol": "Watchdog"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 394,
+     "line": 584,
      "symbol": "interval"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 449,
+     "line": 654,
      "symbol": "Watchdog.run"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 452,
+     "line": 657,
      "symbol": "MSS"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 470,
+     "line": 675,
      "symbol": "Watchdog.tick"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 657,
+     "line": 1009,
      "symbol": "Watchdog._grab"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 674,
+     "line": 1026,
      "symbol": "shows"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 680,
+     "line": 1032,
      "symbol": "to_template"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 1204,
+     "line": 1989,
      "symbol": "watchdog.start"
     },
     {
@@ -567,37 +567,37 @@
    "evidence": [
     {
      "path": "gamelab/control/player.py",
-     "line": 792,
+     "line": 1186,
      "symbol": "client_rect"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 973,
+     "line": 1686,
      "symbol": "MSS"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 978,
+     "line": 1691,
      "symbol": "grab"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 78,
+     "line": 228,
      "symbol": "send"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 95,
+     "line": 249,
      "symbol": "capture"
     },
     {
      "path": "gamelab/control/actions.py",
-     "line": 276,
+     "line": 277,
      "symbol": "submit"
     },
     {
      "path": "gamelab/control/navigator.py",
-     "line": 2901,
+     "line": 2902,
      "symbol": "send"
     },
     {
@@ -617,22 +617,22 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 796,
+     "line": 862,
      "symbol": "cmd_snap"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 752,
+     "line": 812,
      "symbol": "submit"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1309,
+     "line": 1390,
      "symbol": "submit"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 78,
+     "line": 87,
      "symbol": "MAX_FRAMES"
     },
     {
@@ -652,32 +652,32 @@
    "evidence": [
     {
      "path": "gamelab/control/player.py",
-     "line": 743,
+     "line": 1119,
      "symbol": "Player.run"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 777,
+     "line": 1171,
      "symbol": "find_game"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 789,
+     "line": 1183,
      "symbol": "foreground_title"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 908,
+     "line": 1501,
      "symbol": "foreground_title"
     },
     {
      "path": "gamelab/control/player.py",
-     "line": 937,
+     "line": 1533,
      "symbol": "pointer_on"
     },
     {
      "path": "gamelab/window.py",
-     "line": 215,
+     "line": 253,
      "symbol": "pointer_on"
     }
    ]
@@ -688,94 +688,94 @@
    "how": "None of its own. Its Eyes have NoScreen (every shot raises; tests/test_architecture.py fails if anything but the service builds ScreenFrames). Each look and glance (Senses.look, Senses.glance) is the newest fitting state from its ServiceClient, pickled down the service's named pipe by a writer thread per client; each look's frame is copied out of the service's shared-memory ring (Feed.look -> ServiceClient.frame_of: what her heading, the monsters' bars and her misses are read off), a glance copies none. InlineFeed, where eyes capture on demand, is only for saved frames, tests and benches; the old --no-feed self-capture was removed on 2026-10-25.",
    "rate": "every look the hunt loop takes (waiting up to 0.6 s for a frame shown after its keys), and glances at the service's 15 a second while a plan runs",
    "purpose": "Everything it decides on: her place, HP and MP, the monsters and their tracks, the drops, touches, events.",
-   "when": "always during a hunting command (`hunt kill|clear`, `tour` with its grind, `nav`; `patrol` is offline). With the service down its looks fail (LookLost after 3 s), it stands still, and its client starts a service at most every 10 s; it still never captures.",
+   "when": "always during a dev hunting command (`hunt kill|clear`, `tour`, `nav`; `patrol` is offline; the agent's hunts read the same way, below). With the service down its looks fail (LookLost after 3 s), it stands still, and with no agent its client starts a service at most every 10 s; it still never captures.",
    "evidence": [
-    {
-     "path": "gamelab/perception/eyes.py",
-     "line": 68,
-     "symbol": "NoScreen"
-    },
-    {
-     "path": "gamelab/perception/eyes.py",
-     "line": 180,
-     "symbol": "NoScreen"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 947,
-     "symbol": "_eyes"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 997,
-     "symbol": "_perception"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1036,
-     "symbol": "_hunter"
-    },
-    {
-     "path": "gamelab/localization/senses.py",
-     "line": 202,
-     "symbol": "Senses.look"
-    },
-    {
-     "path": "gamelab/localization/senses.py",
-     "line": 318,
-     "symbol": "Senses.glance"
-    },
-    {
-     "path": "gamelab/localization/senses.py",
-     "line": 195,
-     "symbol": "Senses.feed"
-    },
-    {
-     "path": "gamelab/localization/senses.py",
-     "line": 24,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/localization/feed.py",
-     "line": 363,
-     "symbol": "Feed.look"
-    },
-    {
-     "path": "gamelab/localization/feed.py",
-     "line": 518,
-     "symbol": "InlineFeed"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 1155,
-     "symbol": "ServiceClient"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 1407,
-     "symbol": "ServiceClient.frame_of"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 1206,
-     "symbol": "ServiceClient._run"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 209,
-     "symbol": "ensure"
-    },
-    {
-     "path": "gamelab/localization/feed.py",
-     "line": 371,
-     "symbol": "frame_of"
-    },
-    {
-     "path": "tests/test_architecture.py",
-     "line": 92,
-     "symbol": "test_only_the_perception_service_captures_the_game"
-    }
-   ]
+                {
+                 "path": "gamelab/perception/eyes.py",
+                 "line": 68,
+                 "symbol": "NoScreen"
+                },
+                {
+                 "path": "gamelab/perception/eyes.py",
+                 "line": 180,
+                 "symbol": "NoScreen"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1013,
+                 "symbol": "_eyes"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1066,
+                 "symbol": "_perception"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1167,
+                 "symbol": "_hunter"
+                },
+                {
+                 "path": "gamelab/localization/senses.py",
+                 "line": 204,
+                 "symbol": "Senses.look"
+                },
+                {
+                 "path": "gamelab/localization/senses.py",
+                 "line": 323,
+                 "symbol": "Senses.glance"
+                },
+                {
+                 "path": "gamelab/localization/senses.py",
+                 "line": 197,
+                 "symbol": "Senses.feed"
+                },
+                {
+                 "path": "gamelab/localization/senses.py",
+                 "line": 24,
+                 "symbol": ""
+                },
+                {
+                 "path": "gamelab/localization/feed.py",
+                 "line": 390,
+                 "symbol": "Feed.look"
+                },
+                {
+                 "path": "gamelab/localization/feed.py",
+                 "line": 545,
+                 "symbol": "InlineFeed"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 1238,
+                 "symbol": "ServiceClient"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 1552,
+                 "symbol": "ServiceClient.frame_of"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 1305,
+                 "symbol": "ServiceClient._run"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 213,
+                 "symbol": "ensure"
+                },
+                {
+                 "path": "gamelab/localization/feed.py",
+                 "line": 398,
+                 "symbol": "frame_of"
+                },
+                {
+                 "path": "tests/test_architecture.py",
+                 "line": 95,
+                 "symbol": "test_only_the_perception_service_captures_the_game"
+                }
+               ]
   },
   {
    "process": "hunt",
@@ -787,17 +787,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 963,
+     "line": 1031,
      "symbol": "full_frames"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1418,
+     "line": 1563,
      "symbol": "ServiceClient.full_frame"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 87,
+     "line": 104,
      "symbol": "FULL_SLOTS"
     },
     {
@@ -817,12 +817,12 @@
     },
     {
      "path": "gamelab/behavior/hunter.py",
-     "line": 1222,
+     "line": 1239,
      "symbol": "Hunter._messages"
     },
     {
      "path": "gamelab/behavior/hunter.py",
-     "line": 1190,
+     "line": 1207,
      "symbol": "Hunter._chat_line"
     },
     {
@@ -832,7 +832,7 @@
     },
     {
      "path": "gamelab/behavior/keycheck.py",
-     "line": 1112,
+     "line": 1121,
      "symbol": "KeyCheck._frame"
     },
     {
@@ -842,12 +842,12 @@
     },
     {
      "path": "gamelab/behavior/hunter.py",
-     "line": 694,
+     "line": 708,
      "symbol": "_hear_chat"
     },
     {
      "path": "gamelab/behavior/hunter.py",
-     "line": 696,
+     "line": 710,
      "symbol": "_messages"
     },
     {
@@ -867,168 +867,143 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 83,
+     "line": 88,
      "symbol": "_game_geometry"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1583,
+     "line": 1459,
      "symbol": "_to_game"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1143,
+     "line": 1215,
      "symbol": "_fit_start"
     },
     {
      "path": "gamelab/control/window_size.py",
-     "line": 477,
+     "line": 571,
      "symbol": "SizeFix.__call__"
     },
     {
      "path": "gamelab/control/window_size.py",
-     "line": 209,
+     "line": 231,
      "symbol": "refit"
     },
     {
      "path": "gamelab/window.py",
-     "line": 182,
+     "line": 220,
      "symbol": "full_screen"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1377,
+     "line": 1500,
      "symbol": "ServiceClient.problem"
     }
    ]
   },
   {
-   "process": "pet",
+   "process": "agent",
    "what": "pixels",
-   "how": "No capture: its PetCare reads her Character Info's pet panel by OCR (maplehelper.ocr's shared engine) on full frames from the service (Eyes._capture -> full_frame), her name off her bottom bar likewise; while the client is unfit, any-size pictures (the service's glimpse) for the HUD's buttons and for the Lie Detector before its one Alt+Enter try (PetWait).",
-   "rate": "a check is a handful of frames (before and after the double-click, after SHOW PET INFO, after Esc) when the fullness isn't known or is low and doubted; otherwise none, the fullness followed in time every --every minutes",
-   "purpose": "The pet's fullness, and that the window opened is hers and closed again.",
-   "when": "on demand in `pet --every` (and in a hunt's pet care); never with the Lie Detector alarm up",
+   "how": "No capture of its own: every hunter it builds (her idle hunter, each hunt session's) reads the service's states and frames as a hunt does, through a ServiceClient of the agent's own perceive alone (its pipe's server checked before anything is unpickled: `server_pid`). Her pet's care reads her Character Info's pet panel by OCR on full frames through her idle hunter's client (PetCare), and, while the client is unfit, any-size pictures (the service's glimpse) for the HUD's buttons and the Lie Detector before an Alt+Enter try: her pet's PetWait through her idle hunter's client, the window fix's through a client of its own that sends no keys (`agent-fit`).",
+   "rate": "a hunt's 15 a second while she hunts; between hunts the guard's newest state every 0.5 s and her pet's check a handful of frames when its fullness isn't known or is doubted",
+   "purpose": "Her hunts, parks and retreats; the guard's passes (her HP, her touches); her pet's fullness; whether the client is fit and no Lie Detector is up before an Alt+Enter.",
+   "when": "while the agent runs; nothing of her pet's with the Lie Detector alarm up",
    "evidence": [
     {
-     "path": "gamelab/behavior/pet.py",
-     "line": 223,
-     "symbol": "PetCare.tend"
+     "path": "gamelab/agent/build.py",
+     "line": 86,
+     "symbol": "hunter_for"
+    },
+    {
+     "path": "gamelab/localization/service.py",
+     "line": 1373,
+     "symbol": "ServiceClient._not_its_server"
+    },
+    {
+     "path": "gamelab/agent/care.py",
+     "line": 455,
+     "symbol": "GuardFeature.latest"
     },
     {
      "path": "gamelab/behavior/pet.py",
-     "line": 279,
+     "line": 290,
      "symbol": "PetCare.check"
     },
     {
      "path": "gamelab/behavior/pet.py",
-     "line": 393,
-     "symbol": "PetCare._read"
-    },
-    {
-     "path": "gamelab/behavior/pet.py",
-     "line": 397,
-     "symbol": "PetCare._open"
-    },
-    {
-     "path": "gamelab/behavior/pet.py",
-     "line": 203,
-     "symbol": "ocr"
-    },
-    {
-     "path": "gamelab/behavior/pet.py",
-     "line": 463,
+     "line": 474,
      "symbol": "PetWait"
     },
     {
-     "path": "gamelab/__main__.py",
-     "line": 1365,
-     "symbol": "cmd_pet"
+     "path": "gamelab/agent/care.py",
+     "line": 936,
+     "symbol": "WindowFeature._picture"
     },
     {
-     "path": "gamelab/__main__.py",
-     "line": 1384,
-     "symbol": "full_frame"
+     "path": "gamelab/agent/host.py",
+     "line": 44,
+     "symbol": "FIT_NAME"
     }
    ]
   },
   {
-   "process": "pet",
+   "process": "agent",
    "what": "window state",
-   "how": "Each follow: FindWindowW and IsIconic (the pet is out only while the game is there and not minimized); _pet_unfit and _pet_resized: client_rect, full_screen, whether the size is calibrated, and the service's 'drawn' Problem; with no game at its start, FindWindowW every 5 s until it comes; a minimized game at its start waited on (IsIconic every 0.5 s: _game_geometry, never restored). The guard's pass: the service's newest state (no frame), GetForegroundWindow's title and GetLastInputInfo (window.last_input_age) to tell someone playing her from the player's keys.",
-   "rate": "a follow every --every minutes; every 5 s while waiting for the game or a fit client; the guard once a second",
-   "purpose": "Count only the time her pet is out, wait out an unfit client, and park her on danger (the guard).",
-   "when": "always while `pet --every` runs",
+   "how": "Its ports every tick: FindWindowW and IsIconic (the game there, minimized), GetForegroundWindow's title (in front), the input desktop's name (locked: window.desktop_locked), GetLastInputInfo (window.last_input_age: the guard's check that someone plays her, and the gate's quiet rule); her pet's care and the window fix: client_rect, full_screen and whether the size is calibrated (client_fit, resized); and each change of the foreground window by its title, through a read-only WinEvent hook on its desktop thread (EVENT_SYSTEM_FOREGROUND, out of context), which counts the game's losses of the front while she hunts.",
+   "rate": "every tick (0.25 s); the client every WAIT_POLL_S while it's unfit; the hook at each foreground change",
+   "purpose": "WAITING or IDLE by the game window and the desktop; whether someone plays her by hand; the window fix's and her pet's Alt+Enter tries (the FixGate: nobody playing her, the game in front already) and a hunt segment's bring-back (its quiet rule: nobody's input for 10 s) never over someone's typing; a hunt taken over after repeated losses of the front.",
+   "when": "always while the agent runs",
    "evidence": [
     {
-     "path": "gamelab/__main__.py",
-     "line": 1417,
-     "symbol": "minimized"
+     "path": "gamelab/agent/ports.py",
+     "line": 202,
+     "symbol": "_GameWindow.present"
     },
     {
-     "path": "gamelab/__main__.py",
-     "line": 1509,
-     "symbol": "_pet_unfit"
+     "path": "gamelab/agent/ports.py",
+     "line": 211,
+     "symbol": "_GameWindow.minimized"
     },
     {
-     "path": "gamelab/__main__.py",
-     "line": 1537,
-     "symbol": "_pet_resized"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1567,
-     "symbol": "_wait_for_game"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1447,
-     "symbol": "_guard_pass"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 236,
-     "symbol": "Pass._hands"
+     "path": "gamelab/agent/ports.py",
+     "line": 217,
+     "symbol": "_GameWindow.in_front"
     },
     {
      "path": "gamelab/window.py",
-     "line": 357,
+     "line": 435,
+     "symbol": "desktop_locked"
+    },
+    {
+     "path": "gamelab/window.py",
+     "line": 395,
      "symbol": "last_input_age"
     },
     {
-     "path": "gamelab/__main__.py",
-     "line": 97,
-     "symbol": "minimized"
-    }
-   ]
-  },
-  {
-   "process": "park",
-   "what": "window state",
-   "how": "GetForegroundWindow's title at its start (nothing sent if the game isn't in front, a note for the guard instead) and IsIconic before its eyes are made (an error if minimized); its looks after are a hunt's, from the service.",
-   "rate": "at its start",
-   "purpose": "Never take the focus or drive her blind.",
-   "when": "each `nav --park` run: started detached by the pet's guard (`nav --park --tell`), or run and waited for by `gamelab stop` with no hunt running, or by hand",
-   "evidence": [
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1823,
-     "symbol": "_nav_park"
+     "path": "gamelab/agent/care.py",
+     "line": 425,
+     "symbol": "GuardFeature._look"
     },
     {
-     "path": "gamelab/__main__.py",
-     "line": 1834,
-     "symbol": "foreground_title"
+     "path": "gamelab/agent/care.py",
+     "line": 157,
+     "symbol": "client_fit"
     },
     {
-     "path": "gamelab/__main__.py",
-     "line": 1814,
-     "symbol": "_not_minimized"
+     "path": "gamelab/agent/care.py",
+     "line": 185,
+     "symbol": "resized"
     },
     {
-     "path": "gamelab/behavior/guard.py",
-     "line": 427,
-     "symbol": "_park_now"
+     "path": "gamelab/agent/desktop.py",
+     "line": 185,
+     "symbol": "SessionWatch._event"
+    },
+    {
+     "path": "gamelab/agent/supervisor.py",
+     "line": 1945,
+     "symbol": "Supervisor._why_waiting"
     }
    ]
   },
@@ -1042,32 +1017,32 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 676,
+     "line": 736,
      "symbol": "cmd_spot"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 685,
+     "line": 745,
      "symbol": "grab"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2379,
+     "line": 2231,
      "symbol": "cmd_bench_capture"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2394,
+     "line": 2246,
      "symbol": "Grabber"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2218,
+     "line": 2070,
      "symbol": "cmd_bench_look"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2240,
+     "line": 2092,
      "symbol": "Grabber"
     },
     {
@@ -1092,37 +1067,37 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 2508,
+     "line": 2360,
      "symbol": "cmd_watch"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2572,
+     "line": 2424,
      "symbol": "full_frame"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1689,
+     "line": 1569,
      "symbol": "_hunt_look"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 759,
+     "line": 819,
      "symbol": "_window_recover"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1172,
+     "line": 1253,
      "symbol": "cmd_keys"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1281,
+     "line": 1362,
      "symbol": "_keys_recorded"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1778,
+     "line": 1658,
      "symbol": "_perception"
     }
    ]
@@ -1137,17 +1112,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 2033,
+     "line": 1885,
      "symbol": "_beside_game"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2040,
+     "line": 1892,
      "symbol": "client_rect"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2047,
+     "line": 1899,
      "symbol": "monitors"
     }
    ]
@@ -1217,17 +1192,17 @@
    "evidence": [
     {
      "path": "gamelab/localization/service.py",
-     "line": 273,
+     "line": 315,
      "symbol": "mapdata.load"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 276,
+     "line": 318,
      "symbol": "load_minimap_picture"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 281,
+     "line": 323,
      "symbol": "detector_for"
     },
     {
@@ -1255,82 +1230,77 @@
   {
    "process": "hunt",
    "what": "game files",
-   "how": "The same copy at its start: mapdata.load(--map) for its map model and monster stats (EXP, HP, touch damage, speed), the minimap picture (tried 3 times; it stops if the map has one that won't load), and detector_for for its eyes' templates. The pet feeder, the parker, `keys`/`stats --read` and `hunt look` build theirs the same way (_hunter -> _eyes); `watch` and `map` load only the map model (`watch --heading` adds eyes without monster templates).",
+   "how": "The same copy at its start: mapdata.load(--map) for its map model and monster stats (EXP, HP, touch damage, speed), the minimap picture (tried 3 times; it stops if the map has one that won't load), and detector_for for its eyes' templates. The agent's hunters, `keys`/`stats --read` and `hunt look` build theirs the same way (agent.build.hunter_for -> _eyes); `watch` and `map` load only the map model (`watch --heading` adds eyes without monster templates).",
    "rate": "once at its start",
    "purpose": "Planning moves and fights on the map, and reading the service's states against it.",
    "when": "at every hunting command's start",
    "evidence": [
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1061,
-     "symbol": "mapdata.load"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 967,
-     "symbol": "_minimap_picture"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 960,
-     "symbol": "detector_for"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2600,
-     "symbol": "_heading_eyes"
-    }
-   ]
+                {
+                 "path": "gamelab/agent/build.py",
+                 "line": 126,
+                 "symbol": "mapdata.load"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1035,
+                 "symbol": "_minimap_picture"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1028,
+                 "symbol": "detector_for"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2452,
+                 "symbol": "_heading_eyes"
+                }
+               ]
   },
   {
    "process": "tools",
    "what": "window state",
-   "how": "Short commands read the window, never its pixels unless listed above: `stop` reads GetForegroundWindow's title (no hunt running and the game not in front: a note for the guard instead of a park); `spot` and `bench-capture` FindWindowW + client_rect before their shots; `window --recover` FindWindowW, client_rect and full_screen (MonitorFromWindow) before and after its Alt+Enter try; `bench-look --live` refuses unless the game's title is in front and reads its client size; `watch --heading` the client size for its eyes; and `calibrate`, `snap`, `act`, `do`, `lock`, `combo` bring the game forward before their plan (window.bring_to_front polls GetForegroundWindow's title until it's the game's).",
+   "how": "Short commands read the window, never its pixels unless listed above: `spot` and `bench-capture` FindWindowW + client_rect before their shots; `window --recover` FindWindowW, client_rect and full_screen (MonitorFromWindow) before and after its Alt+Enter try; `bench-look --live` refuses unless the game's title is in front and reads its client size; `watch --heading` the client size for its eyes; and `calibrate`, `snap`, `act`, `do`, `lock`, `combo` bring the game forward before their plan (window.bring_to_front polls GetForegroundWindow's title until it's the game's).",
    "rate": "once or a few times per run",
    "purpose": "Not to act blind or steal the focus, and to know the client's size and place for a shot or a fix.",
    "when": "on demand, each such command's run",
    "evidence": [
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 399,
-     "symbol": "foreground_title"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 683,
-     "symbol": "find_game"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2386,
-     "symbol": "client_rect"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 772,
-     "symbol": "full_screen"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2230,
-     "symbol": "foreground_title"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2600,
-     "symbol": "_heading_eyes"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 797,
-     "symbol": "bring_to_front"
-    },
-    {
-     "path": "gamelab/window.py",
-     "line": 371,
-     "symbol": "bring_to_front"
-    }
-   ]
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 743,
+                 "symbol": "find_game"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2238,
+                 "symbol": "client_rect"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 838,
+                 "symbol": "full_screen"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2082,
+                 "symbol": "foreground_title"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2452,
+                 "symbol": "_heading_eyes"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 863,
+                 "symbol": "bring_to_front"
+                },
+                {
+                 "path": "gamelab/window.py",
+                 "line": 452,
+                 "symbol": "bring_to_front"
+                }
+               ]
   },
   {
    "process": "tools",
@@ -1377,12 +1347,12 @@
    "evidence": [
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1095,
+     "line": 1407,
      "symbol": "write_part_apart"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1117,
+     "line": 1429,
      "symbol": "Popen"
     },
     {

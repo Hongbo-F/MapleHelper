@@ -1,177 +1,153 @@
 {
  "id": "entrypoints",
- "summary_md": "Everything in the repo starts as `python -m <package>`: **`gamelab`** (one command line: 45 subcommands, 52 counting their modes as runtime.json lists them, grouped below by the part their process plays), `maplehelper` (a library now: only `python -m maplehelper.mouse_trail` runs, offline; its combo app, key viewer and OCR tryout were retired in S0), **`gamedata`**, and a few `python -m gamelab.<module>` entries that only ever run as children or offline.\n\n**With the game up, these run at the same time:**\n- the **perception service** (`perceive`): the one process that captures the game for everyone, one per PC (a named mutex);\n- the **key player** (`player`): the only elevated process (a UAC click) and the only gamelab process that calls `SendInput`;\n- the **pet feeder and its guard** (`pet --every 1`) between hunts, or a **hunting command** (`tour --loop`, `hunt`, `nav`) while one runs;\n- the **mini-map / web page** when someone watches.\n\n**Who starts whom.** A person starts the player (`player --elevate` asks Windows for the UAC prompt) and the hunting commands. An external PowerShell **babysitter** (outside the repo, a loop every 5 s) starts the service and the pet feeder detached through WMI, and stops the pet feeder while a hunting command runs. Any command that needs the service and can't reach it starts one the same way (`service.ensure`). The service starts two kinds of child (the Lie Detector mini-game tracker, a part writer per recording save); the guard inside the pet feeder starts `nav --park`; `gamelab stop` runs `nav --park` as its child; whatever raises the Lie Detector alarm or pages fires a hidden PowerShell toast.\n\n**Who reads the game:** the service (DXGI desktop duplication, 15 frames a second), the player (mss: its Lie Detector watch 4 times a second, and the frames a plan asks for), `spot` and the live benches (their own grabs), and, through the service's frames, the hunts, the pet feeder, the parker, the viewers and the tracker child; `gamedata copy` reads the game's files.\n\n**Who sends input to the game:** in gamelab only the elevated player (`SendInput` keys and mouse, `SetCursorPos`, bringing the game forward, resizing it); every other gamelab process hands it JSON plans through `lab/inbox` (the retired combo app, `python -m maplehelper`, called `SendInput` itself until S0).\n\nHere `reads_game` means the process looks at the game: its own capture, frames another process took of it and handed over for it to read (not the part writer's, which only encodes them to disk), or the game's files; checking only which window is in front doesn't count. `sends_input` means it calls `SendInput` itself. Ids added to the fixed list: `offline` (commands that never touch the live game), `toast`, `native-build`, `gamedata`, `grind-loop` (outside actors' and children's own entries).",
+ "summary_md": "Everything in the repo starts as `python -m <package>`: **`gamelab`** (one command line, grouped below by the part its process plays), `maplehelper` (a library now: only `python -m maplehelper.mouse_trail` runs, offline; its combo app, key viewer and OCR tryout were retired in S0), **`gamedata`**, and a few `python -m gamelab.<module>` entries that only ever run as children or offline.\n\n**With the game up, these run at the same time (since S1):**\n- the **agent** (`python -m gamelab run`): one elevated process (one UAC prompt, or its logon task with none) that runs her hunts, parks and care between hunts, and keeps the others running as its children, each in a Job object of its own;\n- the **perception service** (`perceive`): the one process that captures the game for everyone, one per PC (a named mutex), elevated as the agent's child;\n- the **key player** (`player`): the only gamelab process that calls `SendInput` for her plans, elevated as the agent's child;\n- the **viewer** (`web`, or the mini-map window) when [agent] viewer asks for it, elevated as the agent's child too.\n\n**Who starts whom.** A person (or the logon task, 30 s after logon) starts the agent; the agent's Keeper starts perceive, the player and the viewer, and restarts them by policy. `ctl` steers the agent over its control pipe; `tour --loop` asks it for a hunt. The babysitter, the pet feeder, `nav --park` and the grind loops went in S1. With no agent running, a dev command that needs the service and can't reach it starts one through WMI (`service.ensure`), as before. The service starts two kinds of child (the Lie Detector mini-game tracker, a part writer per recording save); whatever pages fires a hidden PowerShell toast.\n\n**Who reads the game:** the service (DXGI desktop duplication, 15 frames a second), the player (mss: its Lie Detector watch 4 times a second, and the frames a plan asks for), `spot` and the live benches (their own grabs), and, through the service's frames, the agent's hunters, the dev commands, the viewers and the tracker child; `gamedata copy` reads the game's files.\n\n**Who sends input to the game:** in gamelab the elevated player (`SendInput` keys and mouse, `SetCursorPos`, bringing the game forward, resizing it); every other gamelab process hands it JSON plans through `lab/inbox`. The agent's process calls `SendInput` itself only to let go of keys after its player ended uncleanly (`agent.keys`).\n\nHere `reads_game` means the process looks at the game: its own capture, frames another process took of it and handed over for it to read (not the part writer's, which only encodes them to disk), or the game's files; checking only which window is in front doesn't count. `sends_input` means it calls `SendInput` itself. Ids added to the fixed list: `agent`, `offline` (commands that never touch the live game), `toast`, `native-build`, `gamedata`.",
  "processes": [
   {
    "id": "player",
    "name": "The key player (elevated)",
    "kind": "service",
-   "command": "python -X utf8 -m gamelab player   (started by: python -m gamelab player --elevate)",
+   "command": "python -X utf8 -m gamelab player   (the agent's child; without an agent: python -m gamelab player --elevate)",
    "started_by": [
-    "user",
-    "tools"
-   ],
-   "how_started": "A person runs `python -m gamelab player --elevate` (an ordinary short process, filed under `tools`). It calls `ShellExecuteW(None, 'runas', python, '-X utf8 -m gamelab player', <repo>, SW_SHOWMINNOACTIVE)`: Windows shows the UAC prompt and, on the person's click, starts the elevated copy in a minimized console that doesn't take focus; the launcher prints the log's path and exits (error 5: the prompt was declined). From a terminal that is already elevated, `python -m gamelab player` runs `control.player.serve()` directly. Both refuse while lab/ALARM.json is up.",
+                  "agent",
+                  "tools",
+                  "user"
+                 ],
+   "how_started": "Since S1 the agent's Keeper starts it as a child (agent.jobs.spawn: `python -u -X utf8 -m gamelab player`, no window, in a Job of its own that isn't killed on close), elevated with no prompt of its own since the agent is, its stdout in lab/player-console.log and the agent's own process handle inherited (its leash, `GAMELAB_AGENT_HANDLE`). With no agent, a person runs `python -m gamelab player --elevate` (an ordinary short process, filed under `tools`): ShellExecuteW runas, the UAC prompt, the elevated copy in a minimized console that doesn't take focus; refused while the agent runs (it drives the game). From an elevated terminal `python -m gamelab player` runs `control.player.serve()` directly. All refuse while lab/ALARM.json is up.",
    "elevated": true,
    "single_instance": "One at a time: a named mutex, Local\\gamelab-player (player.only_one), taken as it starts and let go as it ends; a second one says so in the log and exits before it touches the inbox. `player --elevate` asks for no UAC click while one holds it (player.running asks the mutex, which Windows lets go however a player ended; lab/player.json can outlive one closed or killed). Each plan is claimed by renaming inbox/<id>.json to <id>.running, so a plan plays once.",
-   "lifetime": "From the UAC click for the whole session, idle between plans.",
-   "stops": "lab/STOP appears (`gamelab stop-player` touches it and waits 10 s for 'player stopped' in lab/player.log); 24 hours without a plan (IDLE_LIMIT_S; not while a Lie Detector is being recorded); its Lie Detector watch thread dies (mss refused: nothing would see one); after a Lie Detector whose alarm a person cleared (`clear-alarm`) once the game has shown none since (Watchdog.cleared); or the process is killed. It won't start while the alarm is up. An answered Lie Detector with no Truth Booth clears its own alarm and the player carries on (AUTO_RESUME).",
+   "lifetime": "As the agent's child, as long as the agent, restarted by its policy (held while the alarm is up and after a stop by hand); without one, from the UAC click for the whole session, idle between plans.",
+   "stops": "lab/STOP appears: `stop-player` with no agent, the agent's shutdown (Keeper.stop_player), the hard stop (Keeper.hold_player: the player then held until `ctl resume`), `ctl stop --now`'s or `stop-player`'s fallback with the agent not answering (agent.ctl.stop_here), or its leash (the `player-leash` thread: the agent's process gone, however it went, every plan cut and STOP touched); 24 hours without a plan (IDLE_LIMIT_S); its Lie Detector watch thread dies; after a Lie Detector whose alarm a person cleared (`clear-alarm`) once the game has shown none since; or the process is killed (the agent's Job terminated after PLAYER_STOP_S, its keys let go of then). An answered Lie Detector with no Truth Booth clears its own alarm and the player carries on (AUTO_RESUME).",
    "reads_game": true,
    "sends_input": true,
-   "summary": "The only gamelab process with administrator rights, and the only one that calls SendInput: MapleStory runs elevated, and Windows blocks input from normal programs into it. It plays JSON plans from lab/inbox one at a time (keys by scan code, mouse moves and clicks inside the game window, a window resize), only with the game in front, records the client area when a plan asks, and answers in lab/outbox. A watchdog thread looks at the game 4 times a second and stops all input within about 10 ms of a Lie Detector.",
-   "details_md": "**Its start.** `serve()` deletes leftover inbox files, writes `lab/player.json`, starts the `lie-detector-watch` thread and takes no plan before that thread's first look. Its log is `lab/player.log`; from 2026-11-17 it records its own telemetry too (`lab/telemetry/<time>-player.jsonl`: its session, `gc` and `proc` once a minute; `_telemetry`) and hands each plan's clock back in its result (`taken`, `t0`, `first_key`).\n\n**Its loop.** The inbox is looked at every 10 ms; the first plan by name is claimed (`<id>.json` renamed to `<id>.running`), played by `Player.run` (a `key-player` thread presses while the main thread grabs frames with mss if the plan asks for them), and answered as `outbox/<id>.json` (written as `.tmp`, then renamed). A `<id>.splice` file beside a running plan takes over from it; a `.cancel` file cuts it.\n\n**The input it makes** (`maplehelper.win32` and `gamelab.window`): `send_key` (SendInput, KEYEVENTF_SCANCODE, tagged), `send_mouse_button`, `window.move_cursor` (SendInput absolute moves along a generated trail, then SetCursorPos), `window.bring_to_front` for a plan with `focus` (SetForegroundWindow, SwitchToThisWindow as a fallback; never with the alarm up), `window.resize_client` (SetWindowPos) for a `window_client` plan.\n\n**What it reads of the game.** Its watchdog's mss grab of the client area every 0.25 s; frames during a plan at its `fps`; the foreground window's title and the client rectangle before each plan.\n\n**With the Lie Detector up** it refuses every plan but four kinds (her pet's food, her retreat's moves for 12 s, the mini-game cursor or a Violetta answer click, the pass's OK click), writes `lab/ALARM.json` and a screenshot, beeps, fires the toast (child `toast`) and pushes to the phone (threads, not processes).",
+   "summary": "The only gamelab process that plays her plans, elevated as the agent's child (or by `player --elevate`): MapleStory runs elevated, and Windows blocks input from normal programs into it. The agent is elevated too, and calls SendInput itself only for key-ups after its player ended uncleanly (agent.keys). It plays JSON plans from lab/inbox one at a time (keys by scan code, mouse moves and clicks inside the game window, a window resize), only with the game in front, records the client area when a plan asks, and answers in lab/outbox. A watchdog thread looks at the game 4 times a second and stops all input within about 10 ms of a Lie Detector. Since S1 the agent starts and keeps it; a lab/STOP the agent didn't write holds it (the hard stop, HALTED(STOPPED)) until `ctl resume`.",
+   "details_md": "**Its start.** `serve()` deletes leftover inbox files, writes `lab/player.json`, starts the `lie-detector-watch` thread and takes no plan before that thread's first look. Its log is `lab/player.log`; from 2026-11-17 it records its own telemetry too (`lab/telemetry/<time>-player.jsonl`: its session, `gc` and `proc` once a minute; `_telemetry`) and hands each plan's clock back in its result (`taken`, `t0`, `first_key`).\n\n**Its loop.** The inbox is looked at every 10 ms; the first plan by name is claimed (`<id>.json` renamed to `<id>.running`), played by `Player.run` (a `key-player` thread presses while the main thread grabs frames with mss if the plan asks for them), and answered as `outbox/<id>.json` (written as `.tmp`, then renamed). A `<id>.splice` file beside a running plan takes over from it; a `.cancel` file cuts it.\n\n**The input it makes** (`maplehelper.win32` and `gamelab.window`): `send_key` (SendInput, KEYEVENTF_SCANCODE, tagged), `send_mouse_button`, `window.move_cursor` (SendInput absolute moves along a generated trail, then SetCursorPos), `window.bring_to_front` for a plan with `focus` (SetForegroundWindow, SwitchToThisWindow as a fallback; never with the alarm up), `window.resize_client` (SetWindowPos) for a `window_client` plan.\n\n**What it reads of the game.** Its watchdog's mss grab of the client area every 0.25 s; frames during a plan at its `fps`; the foreground window's title and the client rectangle before each plan.\n\n**With the Lie Detector up** it refuses every plan but three kinds (her retreat's moves, the mini-game cursor or a Violetta answer click, the pass's OK click), those only within her window by the form seen first (9 s after the mini-game's notice, 14 after the countdown's box, 27 after the quiz's warning; none after a test seen first) and until a test is on screen, then nothing at all, no pet food either (decision 1, 2026-11-16); writes `lab/ALARM.json` and a screenshot, beeps, fires the toast (child `toast`) and pushes to the phone (threads, not processes).\n\n**Under the agent (S1).** Its leash (`_leash`, the `player-leash` thread) waits on the agent's process handle and, once the agent is gone, cuts every plan and touches STOP, so it stops as at `stop-player` and logs \"player stopped\"; its Job is never killed with the agent (its `finally` lets go of what it held). A player the agent starts keeps a STOP it finds as it starts (`_serve_held`) and deletes what was left in its inbox. Each plan has a key releaser thread that lets go of every key held as the plan stops; a `focus` or `window_client` plan cut before it began is answered with nothing done (`_cut_already`). The Keeper reads its log since it started: a clean end (\"player stopped\") leaves the keys alone, an unclean one has the agent let go of them.",
    "evidence": [
-    {
-     "path": "gamelab/__main__.py",
-     "line": 105,
-     "symbol": "cmd_player"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 116,
-     "symbol": "ShellExecuteW"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 65,
-     "symbol": "SW_SHOWMINNOACTIVE"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 109,
-     "symbol": "serve"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 1161,
-     "symbol": "serve"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 1187,
-     "symbol": "alarm_up"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 1219,
-     "symbol": "PLAYER_INFO"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 1256,
-     "symbol": "IDLE_LIMIT_S"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 1260,
-     "symbol": "watchdog.is_alive"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 75,
-     "symbol": "IDLE_LIMIT_S"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 87,
-     "symbol": "AUTO_RESUME"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 554,
-     "symbol": "cleared"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 449,
-     "symbol": "Watchdog.run"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 394,
-     "symbol": "interval"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 657,
-     "symbol": "_grab"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 779,
-     "symbol": "resize_client"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 785,
-     "symbol": "bring_to_front"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 789,
-     "symbol": "foreground_title"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 919,
-     "symbol": "move_cursor"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 973,
-     "symbol": "mss.MSS"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 1049,
-     "symbol": "_press"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 1054,
-     "symbol": "send_key"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 3,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 143,
-     "symbol": "cmd_stop_player"
-    },
-    {
-     "path": "maplehelper/win32.py",
-     "line": 74,
-     "symbol": "SendInput"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 1062,
-     "symbol": "only_one"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 1172,
-     "symbol": "only_one"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 112,
-     "symbol": "running"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 1085,
-     "symbol": "running"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 1233,
-     "symbol": "_telemetry"
-    }
-   ]
+                {
+                 "path": "gamelab/agent/children.py",
+                 "line": 367,
+                 "symbol": "specs"
+                },
+                {
+                 "path": "gamelab/agent/children.py",
+                 "line": 85,
+                 "symbol": "PLAYER_BACKOFF_S"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 103,
+                 "symbol": "AGENT_ENV"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 2027,
+                 "symbol": "_leash"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 1966,
+                 "symbol": "_serve_held"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 1895,
+                 "symbol": "_cut_already"
+                },
+                {
+                 "path": "gamelab/agent/children.py",
+                 "line": 439,
+                 "symbol": "Keeper.hold_player"
+                },
+                {
+                 "path": "gamelab/agent/children.py",
+                 "line": 929,
+                 "symbol": "Keeper.stop_player"
+                },
+                {
+                 "path": "gamelab/agent/ctl.py",
+                 "line": 198,
+                 "symbol": "stop_here"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 122,
+                 "symbol": "cmd_player"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 133,
+                 "symbol": "ShellExecuteW"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 66,
+                 "symbol": "SW_SHOWMINNOACTIVE"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 1942,
+                 "symbol": "serve"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 77,
+                 "symbol": "PLAYER_INFO"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 84,
+                 "symbol": "IDLE_LIMIT_S"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 110,
+                 "symbol": "AUTO_RESUME"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 654,
+                 "symbol": "Watchdog.run"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 551,
+                 "symbol": "cleared"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 1808,
+                 "symbol": "only_one"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 1831,
+                 "symbol": "running"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 2070,
+                 "symbol": "_telemetry"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 180,
+                 "symbol": "cmd_stop_player"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2958,
+                 "symbol": "_agent_refusal"
+                },
+                {
+                 "path": "maplehelper/win32.py",
+                 "line": 19,
+                 "symbol": "SendInput"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 1795,
+                 "symbol": "_press"
+                }
+               ]
   },
   {
    "id": "perceive",
@@ -179,493 +155,400 @@
    "kind": "service",
    "command": "python -m gamelab perceive [--map ID]   (offline variant: perceive --frames DIR)",
    "started_by": [
-    "babysitter",
-    "hunt",
-    "pet",
-    "park",
-    "tools",
-    "user"
-   ],
-   "how_started": "Detached and hidden, two ways. The babysitter, when its 5 s loop sees no `gamelab perceive` process (other than `--frames`), starts `cmd.exe /c set PYTHONUNBUFFERED=1&& set OPENBLAS_NUM_THREADS=1&& python -u -m gamelab perceive --map $map >> ...perceive.log 2>&1` through WMI. Any command's ServiceClient that can't reach a service, with no service holding the mutex, calls `service.ensure` (at most every 10 s): a short `powershell.exe` child runs `Invoke-CimMethod Win32_Process Create` (ShowWindow 0, the repo as its folder) on `cmd.exe /c [set GAMELAB_CHARACTER=...&&] set PYTHONUNBUFFERED=1&& set OPENBLAS_NUM_THREADS=1&& python -u -X utf8 -m gamelab perceive [--map N] >> lab/perceive.log 2>&1`. Either way the service is WMI's process, not its starter's child: it outlives it and gets none of its environment (hence the variables on the command line). A person can also run it in a terminal.",
-   "elevated": false,
-   "single_instance": "Named mutex `Local\\gamelab-perceive` (service.only_one, held for the process's life: a second prints that one runs and exits 0); `perceive --frames` has its own, `Local\\gamelab-perceive-saved`. lab/perceive.json (pid, pipe, authkey, map, character) tells clients how to reach it; it isn't the lock, and stays behind when the service ends.",
+                  "agent",
+                  "hunt",
+                  "tools",
+                  "user"
+                 ],
+   "how_started": "Since S1 the agent's Keeper starts it as a child (agent.jobs.spawn: `python -u -X utf8 -m gamelab perceive [--map M] [--no-record]`, no window, in a Job of its own killed on close, its console in lab/perceive.log), with an event it inherits to stop it (`GAMELAB_STOP_EVENT`: `stop_on_event`, the `perceive-stop` thread), restarted by policy. With no agent, any command's ServiceClient that can't reach a service, with no service holding the mutex, calls `service.ensure` (at most every 10 s): a short `powershell.exe` child runs `Invoke-CimMethod Win32_Process Create` (hidden, the repo as its folder) on `cmd.exe /c [set GAMELAB_CHARACTER=...&&] set PYTHONUNBUFFERED=1&& set OPENBLAS_NUM_THREADS=1&& python -u -X utf8 -m gamelab perceive [--map N] >> lab/perceive.log 2>&1`: WMI's process, not its starter's child. `ensure` starts none while the agent runs, nor from one of its children. A person can also run it in a terminal (refused beside the agent's: the mutex). As the agent's child it runs elevated (the agent's token, inherited); started by `ensure` or by hand with no agent, it isn't.",
+   "elevated": true,
+   "single_instance": "Named mutex `Local\\gamelab-perceive` (service.only_one, made for this user, SYSTEM and the administrators: winsec), held for the process's life: a second prints that one runs and exits 0; `perceive --frames` has its own, `Local\\gamelab-perceive-saved`. lab/perceive.json (pid, pipe, authkey, map, map_named, character) tells clients how to reach it; it isn't the lock, and stays behind when the service ends.",
    "lifetime": "Meant to run at all times on the game's PC; with no game window it waits, saying why.",
-   "stops": "Ctrl+C; `--minutes`; its own watchdog thread ends the process (os._exit(3)) when the frame loop hasn't gone round for 10 s (60 s while it builds a run), so that the babysitter or a client's ensure starts another; or a person kills it (its pid is in lab/perceive.json), e.g. after `character use`, for the babysitter to start it again.",
+   "stops": "The agent's stop event (its shutdown: the recording's queued saves written; killed past 30 s), its Job killed with the agent's handle; Ctrl+C; `--minutes`; its own watchdog ending the process (os._exit(3)) when the frame loop hasn't gone round for 10 s (60 s while it builds a run): the agent's Keeper restarts it at once (EXIT_STUCK), and kills one up 90 s whose client has been silent as long; with no agent, a client's ensure starts another.",
    "reads_game": true,
    "sends_input": false,
-   "summary": "Looks at the game 15 times a second (DXGI desktop duplication through the process's one grabber) and hands the newest world state to every attached command over a named pipe, the frames through shared-memory rings; no other command captures the game for its looks. It also writes the telemetry the mini-map follows, keeps the rolling 5-minute recording, and while the Lie Detector alarm is up follows the mini-game and the Violetta game, moving the cursor and clicking through the player. It never calls SendInput and never brings the game forward.",
-   "details_md": "**Its clients.** Each command's `ServiceClient` connects to `\\\\.\\pipe\\gamelab-perceive` (multiprocessing.connection, the authkey from `lab/perceive.json`), says `hello` (name, pid, whether it acts, throws, its map), then `ask`, `throw`, `full`, `status`, `bye`; states come down pickled from a writer thread per client (the newest 64 kept), frames are read out of shared-memory rings (16 look frames, 2 full size). A command that hunts holds the map; a second one on another map is refused.\n\n**What else runs in it** (threads): the publisher of `lab/telemetry/<time>-perceive.jsonl`, the rolling recording (`control.recording`, unless `--no-record`: the only recorder since S0), `LieTracking` and `VioletaLive` (a YOLO model) while the alarm is up, and the `perceive-watchdog`.\n\n**Its children:** `lie-tracker` (while the alarm is up), `partwriter` (one per recording save), and `native-build` if the native DLL isn't built yet.\n\n**`perceive --frames DIR`**: the same loop on saved PNGs, offline, at `\\\\.\\pipe\\gamelab-perceive-saved` with `lab/perceive-saved.json`; a command reaches it with `GAMELAB_PERCEIVE=saved`, and `ensure` never starts it.",
+   "summary": "Looks at the game 15 times a second (DXGI desktop duplication through the process's one grabber) and hands the newest world state to every attached command over a named pipe, the frames through shared-memory rings; no other command captures the game for its looks. It also writes the telemetry the mini-map follows, keeps the rolling 5-minute recording, and while the Lie Detector alarm is up follows the mini-game and the Violetta game, sending the player the cursor's moves and the answers' and the pass's OK clicks, which it refuses once the countdown has run out or a test shows (every input stops, owner question 34: the person at the PC answers by hand). Its recording looks for the Lie Detector itself while no key player is up, for the record alone. It never calls SendInput and never brings the game forward.",
+   "details_md": "**Its clients.** Each command's `ServiceClient` (the agent's hunters and its window fix's viewer among them, each checking the pipe's server is the agent's perceive before it unpickles a thing: `server_pid`) connects to `\\\\.\\pipe\\gamelab-perceive` (multiprocessing.connection, the authkey from `lab/perceive.json`), says `hello` (name, pid, whether it acts, throws, its map), then `ask`, `throw`, `full`, `status`, `bye`; states come down pickled from a writer thread per client (the newest 64 kept), frames are read out of shared-memory rings (16 look frames, 2 full size). A command that hunts holds the map; a second one on another map is refused.\n\n**What else runs in it** (threads): the publisher of `lab/telemetry/<time>-perceive.jsonl`, the rolling recording (`control.recording`, unless `--no-record`: the only recorder since S0; since S1 its own Lie Detector looks every 0.25 s while no key player is up, `perceive-recording-looks`, which write no alarm and send nothing), `LieTracking` and `VioletaLive` (a YOLO model) while the alarm is up, and the `perceive-watchdog`.\n\n**Its children:** `lie-tracker` (while the alarm is up), `partwriter` (one per recording save), and `native-build` if the native DLL isn't built yet.\n\n**`perceive --frames DIR`**: the same loop on saved PNGs, offline, at `\\\\.\\pipe\\gamelab-perceive-saved` with `lab/perceive-saved.json`; a command reaches it with `GAMELAB_PERCEIVE=saved`, and `ensure` never starts it.\n\n**Hardening (S1, owner question 69).** Its pipe, rings and mutex are made for this user, SYSTEM and the administrators alone, remote clients rejected (gamelab.winsec), and what it unpickles from a client is a request of 64 KB at most with no class but an ask's (`inbound`).",
+   "evidence": [
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2467,
+                 "symbol": "cmd_perceive"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2487,
+                 "symbol": "only_one"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2525,
+                 "symbol": "Recording"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2527,
+                 "symbol": "LieTracking"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 81,
+                 "symbol": "ADDRESS"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 82,
+                 "symbol": "MUTEX"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 86,
+                 "symbol": "SAVED_ADDRESS"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 87,
+                 "symbol": "SAVED_MUTEX"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 120,
+                 "symbol": "HZ"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 103,
+                 "symbol": "RING_SLOTS"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 138,
+                 "symbol": "ENSURE_EVERY_S"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 152,
+                 "symbol": "STUCK_S"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 192,
+                 "symbol": "only_one"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 213,
+                 "symbol": "ensure"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 218,
+                 "symbol": "agent_running"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 255,
+                 "symbol": "_start_detached"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 91,
+                 "symbol": "STOP_EVENT_ENV"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 275,
+                 "symbol": "stop_on_event"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 374,
+                 "symbol": "inbound"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 94,
+                 "symbol": "MAX_INBOUND"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 952,
+                 "symbol": "write_info"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 154,
+                 "symbol": "EXIT_STUCK"
+                },
+                {
+                 "path": "gamelab/agent/children.py",
+                 "line": 367,
+                 "symbol": "specs"
+                },
+                {
+                 "path": "gamelab/agent/children.py",
+                 "line": 180,
+                 "symbol": "decide_perceive"
+                },
+                {
+                 "path": "gamelab/agent/children.py",
+                 "line": 89,
+                 "symbol": "PERCEIVE_HUNG_S"
+                },
+                {
+                 "path": "gamelab/control/rolling.py",
+                 "line": 869,
+                 "symbol": "Recorder.look"
+                },
+                {
+                 "path": "gamelab/perception/frames.py",
+                 "line": 124,
+                 "symbol": "capture.shared"
+                }
+               ]
+  },
+  {
+   "id": "agent",
+   "name": "The agent",
+   "kind": "service",
+   "command": "pythonw -X utf8 -m gamelab --character ID run --foreground [--map M] [--hunt MINUTES] [--guard MODE] [--no-controller]   (started by: python -m gamelab run, ctl start, or the logon task \\gamelab\\agent)",
+   "started_by": [
+    "user",
+    "tools",
+    "windows"
+   ],
+   "how_started": "From an unelevated shell `python -m gamelab run` starts it through the logon task when there is one and no flag or character asks for anything the task's fixed arguments don't (`schtasks /Run`: no prompt), else relaunches itself through one UAC prompt (ShellExecuteW \"runas\" on pythonw.exe beside the interpreter, minimized and not activated), then waits up to 30 s for it to answer `ctl status`. The logon task, `\\gamelab\\agent` (`run --install-task`), runs `python -m gamelab run --foreground` under pythonw 30 s after the user logs on, elevated with no prompt. From an elevated shell, `run --foreground` runs it in that process.",
+   "elevated": true,
+   "single_instance": "Named mutex `Local\\gamelab-agent` (winsec.AGENT_MUTEX), taken first at its start: a second agent says one runs and ends 0; `run` with one up says how it is (`ctl status`).",
+   "lifetime": "From its start (by hand, or the logon task) until `ctl stop --quit`, Ctrl+C in its console, the console's close, a logoff or shutdown, or its death.",
+   "stops": "`ctl stop --quit` (she parks first; `--now --quit`: no park), `run --restart` (that, then a new agent), Ctrl+C or Ctrl+Break in its console, its console closed, Windows' session end (WM_ENDSESSION: the fast shutdown, about 4 s), a start that fails (another agent, the stack before it, a bad settings file), or a kill. Its shutdown: the controller's end, the player stopped (lab/STOP), the viewer killed, perceive stopped on its event, every Job closed, the crash marker clean, the mutex let go of. No restart on failure in S1: a dead agent's next start adopts or stops what it left.",
+   "reads_game": true,
+   "sends_input": true,
+   "summary": "Runs her hunts, parks, retreats and care between hunts in one process (the Supervisor's loop on its agent-controller thread, the only thread that sends plans, through the key player), and keeps perceive, the key player and the viewer running as its children, each in a Job object of its own. `ctl` steers it over its control pipe, verbs only. It calls SendInput itself only to let go of keys after its player ended uncleanly.",
+   "details_md": "**Its threads:** MainThread (its start, the Keeper's tick every second, its shutdown), `agent-controller` (the Supervisor's loop), `agent-ctl` (the control pipe, an `agent-ctl-<n>` thread a connection), `agent-desktop` (a hidden window: the session's end, the lock, the display, and a read-only WinEvent hook on the foreground's changes), its perception clients' receiver threads, and its notifier's.\n\n**Its children** (agent.children: `python -u -X utf8 -m gamelab <argv>`, no window, each in a Job): `perceive [--map M] [--no-record]` (stopped on an inherited event), `player` (its leash: the agent's process handle, inherited), and the viewer by [agent] viewer (`web --host 127.0.0.1 --port 8765`, or `minimap`). Restarted by policy; a lab/STOP the agent didn't write holds the player until `ctl resume` (the hard stop).\n\n**The hard stop** (`ctl stop --now`, `stop-player`, a lab/STOP by hand): the process's gate shut (control.client.stop_all), every plan cut at once, the alarm up too, what runs cancelled, she goes nowhere, the player held, HALTED(STOPPED) until `ctl resume`; it lasts while the agent runs.\n\n**Its reads of the game:** the service's states and frames through its hunters' clients (one that acts, her idle hunter `agent`; a session's; the window fix's viewer `agent-fit`, which doesn't), the game window directly (present, minimized, in front), the alarm file, and Windows' last input.\n\n**Refused beside it:** at its start the stack before it (a key player or perceive started by hand, a dev command that drives the game, the babysitter, a grind loop, a pet feeder: agent.oldstack); while it runs, any dev command that drives the game (`_agent_refusal`, owner question 46).",
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 2615,
-     "symbol": "cmd_perceive"
+     "line": 143,
+     "symbol": "cmd_run"
     },
     {
-     "path": "gamelab/__main__.py",
-     "line": 2632,
-     "symbol": "only_one"
+     "path": "gamelab/agent/main.py",
+     "line": 133,
+     "symbol": "cmd_run"
     },
     {
-     "path": "gamelab/__main__.py",
-     "line": 2671,
-     "symbol": "Recording"
+     "path": "gamelab/agent/main.py",
+     "line": 176,
+     "symbol": "relaunch_elevated"
     },
     {
-     "path": "gamelab/__main__.py",
-     "line": 2675,
-     "symbol": "LieTracking"
+     "path": "gamelab/agent/elevate.py",
+     "line": 44,
+     "symbol": "relaunch_elevated"
     },
     {
-     "path": "gamelab/__main__.py",
-     "line": 2683,
-     "symbol": "svc.serve"
+     "path": "gamelab/agent/task.py",
+     "line": 27,
+     "symbol": "task_xml"
     },
     {
-     "path": "gamelab/__main__.py",
-     "line": 2684,
-     "symbol": "KeyboardInterrupt"
+     "path": "gamelab/agent/task.py",
+     "line": 22,
+     "symbol": "DELAY"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 71,
-     "symbol": "ADDRESS"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 72,
-     "symbol": "MUTEX"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 76,
-     "symbol": "SAVED_ADDRESS"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 77,
-     "symbol": "SAVED_MUTEX"
-    },
-    {
-     "path": "gamelab/localization/service.py",
+     "path": "gamelab/agent/task.py",
      "line": 103,
-     "symbol": "HZ"
+     "symbol": "start"
     },
     {
-     "path": "gamelab/localization/rate.py",
-     "line": 20,
-     "symbol": "HZ"
+     "path": "gamelab/winsec.py",
+     "line": 45,
+     "symbol": "AGENT_MUTEX"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 86,
-     "symbol": "RING_SLOTS"
+     "path": "gamelab/agent/main.py",
+     "line": 358,
+     "symbol": "Agent.startup"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 121,
-     "symbol": "ENSURE_EVERY_S"
+     "path": "gamelab/agent/main.py",
+     "line": 334,
+     "symbol": "Agent.run"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 131,
-     "symbol": "STUCK_S"
+     "path": "gamelab/agent/main.py",
+     "line": 666,
+     "symbol": "Agent.shutdown"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 171,
-     "symbol": "only_one"
+     "path": "gamelab/agent/main.py",
+     "line": 426,
+     "symbol": "agent-controller"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 209,
-     "symbol": "ensure"
+     "path": "gamelab/agent/main.py",
+     "line": 429,
+     "symbol": "agent-desktop"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 222,
-     "symbol": "command"
+     "path": "gamelab/agent/main.py",
+     "line": 499,
+     "symbol": "Agent._serve_ctl"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 241,
-     "symbol": "_start_detached"
+     "path": "gamelab/agent/main.py",
+     "line": 546,
+     "symbol": "Agent._stop_now"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 246,
-     "symbol": "subprocess.run"
+     "path": "gamelab/agent/children.py",
+     "line": 367,
+     "symbol": "specs"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 455,
-     "symbol": "write_info"
+     "path": "gamelab/agent/children.py",
+     "line": 396,
+     "symbol": "Keeper"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 495,
-     "symbol": "_hello"
+     "path": "gamelab/agent/jobs.py",
+     "line": 177,
+     "symbol": "spawn"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 627,
-     "symbol": "_watchdog"
+     "path": "gamelab/agent/oldstack.py",
+     "line": 258,
+     "symbol": "foreign_stack"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 642,
-     "symbol": "EXIT_STUCK"
+     "path": "gamelab/__main__.py",
+     "line": 2958,
+     "symbol": "_agent_refusal"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 1212,
-     "symbol": "_ensure"
+     "path": "gamelab/agent/host.py",
+     "line": 188,
+     "symbol": "build_controller"
     },
     {
-     "path": "gamelab/perception/frames.py",
-     "line": 131,
-     "symbol": "capture.shared"
+     "path": "gamelab/agent/supervisor.py",
+     "line": 1265,
+     "symbol": "Supervisor.loop"
     },
     {
-     "path": "gamelab/sim/live_config.py",
-     "line": 132,
-     "symbol": ""
+     "path": "gamelab/agent/keys.py",
+     "line": 28,
+     "symbol": "release_held"
     },
     {
-     "path": "gamelab/README.md",
-     "line": 6083,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 6084,
-     "symbol": ""
+     "path": "gamelab/agent/desktop.py",
+     "line": 100,
+     "symbol": "SessionWatch"
     }
    ]
   },
   {
    "id": "hunt",
-   "name": "A hunting command",
+   "name": "A dev command that hunts",
    "kind": "command",
-   "command": "python -m gamelab tour --loop --minutes 20 --map ID   (or: hunt kill|clear, tour, nav PLATFORM, nav --walk M)",
+   "command": "python -m gamelab hunt kill|clear, tour, nav PLATFORM, nav --walk M   (with no agent running; `tour --loop` asks the agent: ctl hunt --wait)",
    "started_by": [
-    "user",
-    "claude",
-    "grind-loop"
-   ],
-   "how_started": "Typed in a terminal by a person (or run by Claude, or by an external grind loop one grind after another): an ordinary, non-elevated process in the foreground.",
+                  "user",
+                  "claude"
+                 ],
+   "how_started": "Typed in a terminal by a person (or run by Claude): an ordinary, non-elevated process in the foreground. Refused while the agent runs (`_agent_refusal`: it alone sends plans), unless it's one of the agent's own children.",
    "elevated": false,
-   "single_instance": "Not enforced. lab/hunt.json ({pid, started, command}, guard.claim) names the command hunting: one already running keeps it, a park's entry is taken over. The service refuses a second command that hunts on another map than the one held (Service._hello). The Alt+Enter size fix holds the mutex `Local\\gamelab-window-fix` for a try.",
+   "single_instance": "Not enforced. The service refuses a second command that hunts on another map than the one held (Service._hello). While the agent runs none starts at all (owner question 46). The Alt+Enter size fix's tries are counted per process in memory (control.window_size.FIXER) since the window-fix mutex went in S1.",
    "lifetime": "One run: its objective, its time (`--minutes`, `--seconds`) or a stop.",
-   "stops": "Done (`tour --loop` parks her when its minutes are up); `gamelab stop` (lab/stop_hunt.json read at each look: StopAsked, exit 9 once she has parked; with the game behind, after 60 s of nothing to act on); the Lie Detector (her retreat, then exit 3); a hunt stop (exit 4 the safety stop, HP not read or a map too strong, 5 out of darts, 6 the key check, 7 the stat window, 8 out of MP); an error (1); refused at its start with the alarm up (3). A finished run removes lab/hunt.json; an error, Ctrl+C or a kill leaves it, and the guard's next pass parks her.",
+   "stops": "Done; Ctrl+C in its console (where she is: with no agent nothing else stops a dev command's hunt); the Lie Detector (her retreat, then exit 3); a hunt stop (exit 4 the safety stop, HP not read or a map too strong, 5 out of darts, 6 the key check, 7 the stat window, 8 out of MP); an error (1); refused at its start with the alarm up (3) or with the agent running. `tour --loop` exits as its hunt in the agent ended (`ctl hunt --wait`), 2 with no agent.",
    "reads_game": true,
    "sends_input": false,
-   "summary": "The agent itself: an ordinary process attached to the perception service as a client that acts and tells her throws, deciding on its newest states and frames and handing key plans to the elevated player through lab/inbox (sent, spliced and cancelled through files). It brings the game forward before its first look and whenever a look finds it behind (SetForegroundWindow, no keys), claims lab/hunt.json, and runs inside the Lie Detector retreat.",
-   "details_md": "**Commands:** `hunt kill`, `hunt clear`, `tour`, `tour --loop` (grinding by default, `--camp`), `nav PLATFORM` (`--fight`, `--avoid`, `--ways`), `nav --walk MINUTES` (the QA walk). (SYSTEM.md lists `patrol` here, but `cmd_patrol` is offline: no game, no keys.)\n\n**Its start** (`_record`, then `_hunter`): its telemetry file (its `gc` and `proc` a minute), `guard.claim`, a `ServiceClient` (which starts the service if none runs), the client set right with Alt+Enter twice if it's the wrong size, the OCR models warmed, her max HP waited for, the stat window and chat checked; then `_to_game` brings the game forward or the command stops, and `tour` and `nav` freeze what they built for the garbage collector (`_freeze`, from 2026-11-17).\n\n**Its reads of the game:** the service's states and ring frames, full frames when asked; `find_game`, `client_rect` and the foreground title directly.\n\n**Its children:** the `toast` when it pages (a key doubt, a stop, a Lie Detector seen by the size fix); it may start the service (`perceive`, WMI). The babysitter sees it in the process list (`gamelab (tour|hunt|nav|probe|combo|act|do) `) and stops the pet feeder while it runs: the hunt feeds the pet itself.",
+   "summary": "A dev command that hunts, with no agent running: an ordinary process attached to the perception service as a client that acts and tells her throws, deciding on its newest states and frames and handing key plans to the elevated player through lab/inbox. It runs inside the Supervisor's `run_once`, whose one end handler retreats her on the Lie Detector and on a stop. Since S1 the hunts the agent runs (`ctl hunt`, and `tour --loop`, which asks it) are the agent's process's, not these.",
+   "details_md": "**Commands:** `hunt kill`, `hunt clear`, `tour`, `nav PLATFORM` (`--fight`, `--avoid`, `--ways`), `nav --walk MINUTES` (the QA walk); `tour --loop` forwards to `ctl hunt --wait` (it sends nothing of its own: its hunt is the agent's, held by the command: Ctrl+C, Ctrl+Break, its console's close, no reply in time or an error asks a held stop, she stays where she is; a kill asks none: the hunt runs on to its minutes until `ctl stop` or `stop-player`). (SYSTEM.md lists `patrol` here, but `cmd_patrol` is offline: no game, no keys.)\n\n**Its start** (`_record`, then `_hunter`: agent.build.hunter_for with gamelab.__main__'s parts): its telemetry file, a `ServiceClient` (which starts the service if none runs), the client set right with Alt+Enter twice if it's the wrong size, the OCR models warmed, her max HP waited for, the stat window and chat checked; then `_to_game` brings the game forward or the command stops, and `tour` and `nav` freeze what they built for the garbage collector (`_freeze`).\n\n**Its end:** the Supervisor's `run_once` (in place of `on_alarm`): on the Lie Detector her retreat within her window, on a stop its page first, then her retreat, then the stop raised again for the exit code.\n\n**Its children:** the `toast` when it pages; it may start the service (`perceive`, WMI) with no agent.",
    "evidence": [
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1631,
-     "symbol": "cmd_hunt"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1926,
-     "symbol": "cmd_tour"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1864,
-     "symbol": "cmd_nav"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1036,
-     "symbol": "_hunter"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1003,
-     "symbol": "ServiceClient"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1583,
-     "symbol": "_to_game"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1602,
-     "symbol": "_record"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1612,
-     "symbol": "claim"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 3437,
-     "symbol": "_hunt_over"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 3470,
-     "symbol": "LieDetectorAlarm"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 3486,
-     "symbol": "exit_code"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 325,
-     "symbol": "claim"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 75,
-     "symbol": "HUNTS"
-    },
-    {
-     "path": "gamelab/behavior/hunter.py",
-     "line": 1047,
-     "symbol": "_stop_asked"
-    },
-    {
-     "path": "gamelab/behavior/hunter.py",
-     "line": 110,
-     "symbol": "STOP_WAIT_S"
-    },
-    {
-     "path": "gamelab/behavior/safety.py",
-     "line": 450,
-     "symbol": "exit_code"
-    },
-    {
-     "path": "gamelab/behavior/safety.py",
-     "line": 115,
-     "symbol": "EXIT"
-    },
-    {
-     "path": "gamelab/behavior/retreat.py",
-     "line": 242,
-     "symbol": "on_alarm"
-    },
-    {
-     "path": "gamelab/control/client.py",
-     "line": 78,
-     "symbol": "send"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 1392,
-     "symbol": "bring_forward"
-    },
-    {
-     "path": "gamelab/control/window_size.py",
-     "line": 100,
-     "symbol": "LOCK"
-    },
-    {
-     "path": "gamelab/behavior/hunter.py",
-     "line": 4,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 6088,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1619,
-     "symbol": "_freeze"
-    }
-   ]
-  },
-  {
-   "id": "pet",
-   "name": "The pet feeder and its guard",
-   "kind": "service",
-   "command": "python -m gamelab pet --every 1 --map ID   (once: pet, pet --read)",
-   "started_by": [
-    "babysitter",
-    "user"
-   ],
-   "how_started": "The babysitter starts `cmd.exe /c set PYTHONUNBUFFERED=1&& set OPENBLAS_NUM_THREADS=1&& python -u -m gamelab pet --every 1 --map $map >> ...pet.log 2>&1` detached through WMI when no hunting command's process and no `gamelab pet` process runs. A person can run `pet` (once) or `pet --read` in a terminal.",
-   "elevated": false,
-   "single_instance": "None in the code; the babysitter starts one only when its process list shows none.",
-   "lifetime": "Between hunts, for as long as the babysitter keeps it; with no game it waits for one (every 5 s) instead of ending.",
-   "stops": "The babysitter's Stop-Process -Force as soon as a hunting command's process appears (in the README's snippet `act`, `do` and `combo` count too); it ends by itself (exit 0) when the client changed to another calibrated size, for the babysitter to start it again with eyes for that size; Ctrl+C; `pet` without `--every` after one follow. The Lie Detector doesn't stop it (it isn't one of the GAME_COMMANDS): it goes on with pet_food plans alone.",
-   "reads_game": true,
-   "sends_input": false,
-   "summary": "Keeps her pet fed between hunts (a pet_food plan through the player when the fullness it follows in time is low) and runs the guard: once a second it reads the perception service's newest state and starts a detached `nav --park --tell` when she's touched twice in 30 s, her HP stays under the stop rule, or a stop or a hunt that died left a note. A client of the service that acts but doesn't hunt, so it never holds the service's map.",
-   "details_md": "**Commands:** `pet --every N` (the babysitter's, N = 1), `pet` (one follow), `pet --read` (her Character Info read now: a double-click, the game brought forward).\n\n**The guard** (`behavior.guard`, in this process): its switch is `lab/guard_mode.txt` (`gamelab guard off|alert|on`), its state survives restarts in `lab/guard.json`; it reads `lab/hunt.json`, `lab/park_note.json`, `lab/parked.json`, the player's log (whose input is the player's) and pushes to the phone. It parks her only with the game in front and the player up, at most every 120 s and 3 times an episode.\n\n**Its reads of the game:** the service's newest states and full frames (the pet's panels); the window's size and state directly. A full frame it asks for with the game behind another window brings it forward (its client acts). While the client is the wrong size it sends nothing, with one Alt+Enter-twice try (through the player) at most every 30 minutes.\n\n**Its children:** `park` (WMI, detached), the `toast` when a food is doubted; it may start the service (`perceive`).",
-   "evidence": [
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1365,
-     "symbol": "cmd_pet"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1391,
-     "symbol": "_hunter"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1392,
-     "symbol": "_guard_pass"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1409,
-     "symbol": "_pet_resized"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1447,
-     "symbol": "_guard_pass"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1466,
-     "symbol": "_start_detached"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1567,
-     "symbol": "_wait_for_game"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 45,
-     "symbol": "GAME_COMMANDS"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 17,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 65,
-     "symbol": "GUARD_S"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 167,
-     "symbol": "act"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 78,
-     "symbol": "PARK_AGAIN_S"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 1431,
-     "symbol": "bring_forward"
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 6091,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 6093,
-     "symbol": ""
-    }
-   ]
-  },
-  {
-   "id": "park",
-   "name": "The parker (nav --park)",
-   "kind": "command",
-   "command": "python -m gamelab nav --park --tell   (from gamelab stop: nav --park)",
-   "started_by": [
-    "pet",
-    "tools",
-    "user"
-   ],
-   "how_started": "By the guard in `pet --every`: `service._start_detached` (WMI Win32_Process.Create through a short powershell.exe, hidden, the repo as its folder) on `cmd.exe /c set PYTHONUNBUFFERED=1&& python -u -X utf8 -m gamelab nav --park --tell >> lab/park.log 2>&1`: not the pet feeder's child. By `gamelab stop` with no hunt running and the game in front: `subprocess.run([python, -X, utf8, -m, gamelab, nav, --park], cwd=<repo>)`, a real child it waits for, in its console. Or by hand.",
-   "elevated": false,
-   "single_instance": "No mutex, but lab/hunt.json does it: `_record('nav-park')` claims it (guard.claim: 'nav' is one of guard.HUNTS), so a second park, or the guard's next pass, sees a running entry and sends nothing (exit 1) / starts none; a hunt takes the entry over. The guard also starts one at most every 120 s, 3 times an episode.",
-   "lifetime": "One trip, seconds.",
-   "stops": "She's on the safe place (exit 0); at once, sending nothing (exit 1), if a hunt runs, the game isn't the foreground window, no service left lab/perceive.json, or the game is minimized; a hunting command claiming lab/hunt.json takes over (retreat._taken_over); the Lie Detector (exit 3); Ctrl+C or a kill.",
-   "reads_game": true,
-   "sends_input": false,
-   "summary": "Moves her, her moves alone (retreat plans through the player), to the safe place of the map the perception service looks at (read from lab/perceive.json), again when she's knocked back; it never brings the game forward. It is its own process so that the babysitter's hunting pattern (`nav`) holds the pet feeder while it runs. The outcome goes to lab/parked.json (or a note in lab/park_note.json), and with `--tell` to the phone.",
-   "evidence": [
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1823,
-     "symbol": "_nav_park"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1830,
-     "symbol": "running_hunt"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1834,
-     "symbol": "foreground_title"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1803,
-     "symbol": "_park_map"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1843,
-     "symbol": "_not_minimized"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1466,
-     "symbol": "_start_detached"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 429,
-     "symbol": "subprocess.run"
-    },
-    {
-     "path": "gamelab/behavior/retreat.py",
-     "line": 395,
-     "symbol": "park"
-    },
-    {
-     "path": "gamelab/behavior/retreat.py",
-     "line": 403,
-     "symbol": "_taken_over"
-    },
-    {
-     "path": "gamelab/control/client.py",
-     "line": 99,
-     "symbol": "RETREAT"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1841,
-     "symbol": "_record"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 330,
-     "symbol": "running_hunt"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 296,
-     "symbol": "running_hunt"
-    }
-   ]
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1504,
+                 "symbol": "cmd_hunt"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1756,
+                 "symbol": "cmd_tour"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1683,
+                 "symbol": "cmd_nav"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1778,
+                 "symbol": "_tour_loop"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1167,
+                 "symbol": "_hunter"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1459,
+                 "symbol": "_to_game"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1478,
+                 "symbol": "_record"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1492,
+                 "symbol": "_freeze"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2958,
+                 "symbol": "_agent_refusal"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2930,
+                 "symbol": "_drives_game"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 3456,
+                 "symbol": "LieDetectorAlarm"
+                },
+                {
+                 "path": "gamelab/agent/supervisor.py",
+                 "line": 582,
+                 "symbol": "Supervisor.run_once"
+                },
+                {
+                 "path": "gamelab/behavior/safety.py",
+                 "line": 384,
+                 "symbol": "HuntStop.exit_code"
+                },
+                {
+                 "path": "gamelab/control/client.py",
+                 "line": 228,
+                 "symbol": "send"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 1515,
+                 "symbol": "ServiceClient.bring_forward"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 69,
+                 "symbol": "TOUR_LOOP_NO_AGENT"
+                }
+               ]
   },
   {
    "id": "minimap",
@@ -673,89 +556,105 @@
    "kind": "service",
    "command": "python -m gamelab minimap   (web page only: python -m gamelab web)",
    "started_by": [
-    "user"
-   ],
-   "how_started": "Typed in a terminal. `web.start` runs a ThreadingHTTPServer on a thread (0.0.0.0:8765 by default; `--host 127.0.0.1` for this PC only) and the tkinter window runs on the main thread; `web` serves the page alone. A Cloudflare tunnel (outside gamelab) can put the server on the internet.",
-   "elevated": false,
+                  "agent",
+                  "user"
+                 ],
+   "how_started": "The agent's Keeper starts it as a child by [agent] viewer (`web --host 127.0.0.1 --port 8765` by default, or `minimap` beside the game window; `off`: none), in a Job killed on close, never while its port is taken (a `web` of the user's own: owner question 67). Or typed in a terminal: `web.start` runs a ThreadingHTTPServer on a thread (0.0.0.0:8765 by default; `--host 127.0.0.1` for this PC only) and the tkinter window runs on the main thread; `web` serves the page alone. A Cloudflare tunnel (outside gamelab) can put the server on the internet. As the agent's child it runs elevated (the agent's token, inherited), its server on [agent] viewer_host (127.0.0.1 by default; 0.0.0.0 puts that elevated server on the network); typed in a terminal, it isn't elevated.",
+   "elevated": true,
    "single_instance": "None; a second can't take port 8765 (`minimap` goes on with its window only, `web` exits 1).",
-   "lifetime": "Until its window is closed (`minimap`) or Ctrl+C (`web`).",
+   "lifetime": "As the agent's child, as long as the agent (closed by hand: not restarted until its next start); by hand, until its window is closed (`minimap`) or Ctrl+C (`web`).",
    "stops": "Closing the window; Ctrl+C for `web`; a port already taken ends `web` at once.",
    "reads_game": false,
    "sends_input": false,
    "summary": "Reads telemetry (lab/telemetry/*.jsonl) and never touches the game: a tkinter window placed beside the game's client (never over it, and never activated) and a standard-library HTTP server that pushes the run's records to a phone as Server-Sent Events. The same server serves the review pages, /tls/ and /architecture/, which need a Cloudflare Access token for requests that came through the tunnel. It reads the game window's position once, to place its window.",
    "details_md": "**Commands:** `minimap` (window and page; `--window-only`, `--web-only`, `--replay FILE`, `--plan SRC DST`), `web` (= `minimap --web-only`). Its threads: the tkinter loop, `web` (the server, a thread per request or stream), `telemetry` (the Feed reading the run's records every 25 ms).\n\n**What else the server reads:** /tls/ lists and decrypts (on a `tls-decrypt` thread, with their key logs) the network captures (.pcap) under `.analysis/captures` (GAMELAB_TLS_ROOT): files another tool captured of the game's and launcher's traffic, not the live game; /review/ serves the overlaid recordings' frame sets (GAMELAB_REVIEW_ROOT, else the scratch folder's golden-tree).\n\n**Focus:** its window is shown without being activated (WS_EX_NOACTIVATE); if creating it took the focus all the same, it hands it back to the window that had it (SetForegroundWindow). It sends no input.",
    "evidence": [
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1994,
-     "symbol": "cmd_minimap"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2006,
-     "symbol": "web.start"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2026,
-     "symbol": "MapWindow"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2033,
-     "symbol": "_beside_game"
-    },
-    {
-     "path": "gamelab/ui/web.py",
-     "line": 550,
-     "symbol": "start"
-    },
-    {
-     "path": "gamelab/ui/web.py",
-     "line": 379,
-     "symbol": "WebServer"
-    },
-    {
-     "path": "gamelab/ui/app.py",
-     "line": 103,
-     "symbol": "_no_activate"
-    },
-    {
-     "path": "gamelab/ui/tls/access.py",
-     "line": 39,
-     "symbol": "through_cloudflare"
-    },
-    {
-     "path": "gamelab/ui/tls/__init__.py",
-     "line": 34,
-     "symbol": "ROOT"
-    },
-    {
-     "path": "gamelab/ui/tls/view.py",
-     "line": 887,
-     "symbol": "tls-decrypt"
-    },
-    {
-     "path": "gamelab/ui/review.py",
-     "line": 35,
-     "symbol": "ROOT"
-    },
-    {
-     "path": "gamelab/ui/web.py",
-     "line": 496,
-     "symbol": "review.handle"
-    },
-    {
-     "path": "gamelab/ui/app.py",
-     "line": 58,
-     "symbol": "_hand_focus_back"
-    },
-    {
-     "path": "gamelab/ui/app.py",
-     "line": 126,
-     "symbol": "SetForegroundWindow"
-    }
-   ]
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1846,
+                 "symbol": "cmd_minimap"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1858,
+                 "symbol": "web.start"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1878,
+                 "symbol": "MapWindow"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1885,
+                 "symbol": "_beside_game"
+                },
+                {
+                 "path": "gamelab/ui/web.py",
+                 "line": 550,
+                 "symbol": "start"
+                },
+                {
+                 "path": "gamelab/ui/web.py",
+                 "line": 379,
+                 "symbol": "WebServer"
+                },
+                {
+                 "path": "gamelab/ui/app.py",
+                 "line": 103,
+                 "symbol": "_no_activate"
+                },
+                {
+                 "path": "gamelab/ui/tls/access.py",
+                 "line": 39,
+                 "symbol": "through_cloudflare"
+                },
+                {
+                 "path": "gamelab/ui/tls/__init__.py",
+                 "line": 34,
+                 "symbol": "ROOT"
+                },
+                {
+                 "path": "gamelab/ui/tls/view.py",
+                 "line": 887,
+                 "symbol": "tls-decrypt"
+                },
+                {
+                 "path": "gamelab/ui/review.py",
+                 "line": 35,
+                 "symbol": "ROOT"
+                },
+                {
+                 "path": "gamelab/ui/web.py",
+                 "line": 496,
+                 "symbol": "review.handle"
+                },
+                {
+                 "path": "gamelab/ui/app.py",
+                 "line": 58,
+                 "symbol": "_hand_focus_back"
+                },
+                {
+                 "path": "gamelab/ui/app.py",
+                 "line": 126,
+                 "symbol": "SetForegroundWindow"
+                },
+                {
+                 "path": "gamelab/agent/children.py",
+                 "line": 367,
+                 "symbol": "specs"
+                },
+                {
+                 "path": "gamelab/agent/children.py",
+                 "line": 218,
+                 "symbol": "decide_viewer"
+                },
+                {
+                 "path": "gamelab/agent/children.py",
+                 "line": 276,
+                 "symbol": "port_free"
+                }
+               ]
   },
   {
    "id": "lie-tracker",
@@ -765,14 +664,14 @@
    "started_by": [
     "perceive"
    ],
-   "how_started": "subprocess.Popen from the service's LieTracking thread, with CREATE_NO_WINDOW and BELOW_NORMAL_PRIORITY_CLASS, stdin and stdout pipes (pickled messages), stderr to DEVNULL, the repo as its folder; OpenCV on 6 threads in it.",
-   "elevated": false,
+   "how_started": "subprocess.Popen from the service's LieTracking thread, with CREATE_NO_WINDOW and BELOW_NORMAL_PRIORITY_CLASS, stdin and stdout pipes (pickled messages), stderr to DEVNULL, the repo as its folder; OpenCV on 6 threads in it. It runs with the service's token: elevated under the agent's perceive.",
+   "elevated": true,
    "single_instance": "One per service (LieTracking.child).",
    "lifetime": "From the alarm going up until 60 s after it has gone (CHILD_IDLE_S) with no round going.",
    "stops": "('quit',) down its stdin, stdin closed, 5 s to end, else killed: 60 s after the alarm has gone, at the service's close, or when its pipe breaks (then started again at the next turn with the alarm up). End of its stdin ends its loop too.",
    "reads_game": true,
    "sends_input": false,
-   "summary": "Follows the Lie Detector mini-game's target on the board crops of the service's frames, sent down its stdin, in a process of its own so it shares neither the frame loop's Python lock nor its one OpenCV thread. It writes each round to lab/lie_target/<time>.jsonl and replies with each answer; the service, not this child, moves the cursor, through the player.",
+   "summary": "Follows the Lie Detector mini-game's target on the board crops of the service's frames, sent down its stdin, in a process of its own so it shares neither the frame loop's Python lock nor its one OpenCV thread. It writes each round to lab/lie_target/<time>.jsonl and replies with each answer; the service, not this child, sends the cursor's moves to the player, which refuses them once the board shows (owner question 34).",
    "evidence": [
     {
      "path": "gamelab/control/lie_tracking.py",
@@ -824,8 +723,8 @@
    "started_by": [
     "perceive"
    ],
-   "how_started": "subprocess.Popen from the service's recording (rolling.write_part_apart) with CREATE_NO_WINDOW and below-normal priority (Idle if the service runs at Idle): a pickled header and the moments down its stdin, one JSON line back on its stdout; its threads at THREAD_PRIORITY_LOWEST.",
-   "elevated": false,
+   "how_started": "subprocess.Popen from the service's recording (rolling.write_part_apart) with CREATE_NO_WINDOW and below-normal priority (Idle if the service runs at Idle): a pickled header and the moments down its stdin, one JSON line back on its stdout; its threads at THREAD_PRIORITY_LOWEST. It runs with the service's token: elevated under the agent's perceive.",
+   "elevated": true,
    "single_instance": "One at a time per service: saves are written one after the other.",
    "lifetime": "One save (an alarm's before/ part or clip, a save-recent).",
    "stops": "Exits once the part is written ({\"summary\"}) or failed ({\"error\"}, exit 1); killed after 600 s (APART_TIMEOUT_S). When it fails the service writes the part itself.",
@@ -835,27 +734,27 @@
    "evidence": [
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1095,
+     "line": 1407,
      "symbol": "write_part_apart"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1117,
+     "line": 1429,
      "symbol": "subprocess.Popen"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1090,
+     "line": 1402,
      "symbol": "APART_TIMEOUT_S"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 768,
+     "line": 1066,
      "symbol": "apart"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 108,
+     "line": 119,
      "symbol": "apart"
     },
     {
@@ -871,12 +770,12 @@
    "kind": "child",
    "command": "powershell -NoProfile -NonInteractive -Command <a ToastNotificationManager script>",
    "started_by": [
-    "player",
-    "hunt",
-    "pet",
-    "tools"
-   ],
-   "how_started": "subprocess.Popen with CREATE_NO_WINDOW from control.alarm.page, not waited for (after the PC's beeps, winsound.MessageBeep). page() runs from raise_alarm (the player's watchdog on a Lie Detector, `watch --lie-detector`, the Alt+Enter size fix's Lie Detector look) and from the pages of a hunt's stops and key doubts, the key-binding check (`keys --read`, a hunt's start), the stat-window check (`stats --read`, a hunt's start), the pet's food doubts and the pet's Alt+Enter try seeing a Lie Detector (window_size._alarm). It runs with its parent's rights: elevated when the player starts it.",
+                  "player",
+                  "agent",
+                  "hunt",
+                  "tools"
+                 ],
+   "how_started": "subprocess.Popen with CREATE_NO_WINDOW from control.alarm.page, not waited for (after the PC's beeps, winsound.MessageBeep). page() runs from raise_alarm (the player's watchdog on a Lie Detector, `watch --lie-detector`, the Alt+Enter size fix's Lie Detector look) and from the pages of a hunt's stops and key doubts, the key-binding check (`keys --read`, a hunt's start), the stat-window check (`stats --read`, a hunt's start), the agent's own pages whose kind's [alerts] channels include \"pc\" (through its notifier: a hunt's stop, a hunt failed, taken over or its Lie Detector unanswered) and, whatever [alerts] says, its pet's food doubts (PetCare._food_doubt calls page directly; the window fix's and her pet's Alt+Enter tries page a Lie Detector they see through raise_alarm, window_size._alarm). It runs with its parent's rights: elevated when the player starts it.",
    "elevated": false,
    "single_instance": "",
    "lifetime": "Seconds.",
@@ -885,77 +784,57 @@
    "sends_input": false,
    "summary": "A short hidden PowerShell that shows a Windows notification without taking focus from the game: how the PC itself is paged (the phone's pushes are threads, not processes).",
    "evidence": [
-    {
-     "path": "gamelab/control/alarm.py",
-     "line": 232,
-     "symbol": "page"
-    },
-    {
-     "path": "gamelab/control/alarm.py",
-     "line": 254,
-     "symbol": "subprocess.Popen"
-    },
-    {
-     "path": "gamelab/control/alarm.py",
-     "line": 211,
-     "symbol": "page"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 411,
-     "symbol": "raise_alarm"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2610,
-     "symbol": "raise_alarm"
-    },
-    {
-     "path": "gamelab/control/window_size.py",
-     "line": 173,
-     "symbol": "raise_alarm"
-    },
-    {
-     "path": "gamelab/behavior/hunter.py",
-     "line": 929,
-     "symbol": "page"
-    },
-    {
-     "path": "gamelab/behavior/keycheck.py",
-     "line": 1109,
-     "symbol": "page"
-    },
-    {
-     "path": "gamelab/behavior/pet.py",
-     "line": 386,
-     "symbol": "page"
-    },
-    {
-     "path": "gamelab/behavior/retreat.py",
-     "line": 274,
-     "symbol": "page"
-    },
-    {
-     "path": "gamelab/behavior/statcheck.py",
-     "line": 381,
-     "symbol": "page"
-    },
-    {
-     "path": "gamelab/behavior/statcheck.py",
-     "line": 589,
-     "symbol": "page"
-    },
-    {
-     "path": "gamelab/behavior/keycheck.py",
-     "line": 1241,
-     "symbol": "page"
-    },
-    {
-     "path": "gamelab/behavior/pet.py",
-     "line": 536,
-     "symbol": "refit"
-    }
-   ]
+                {
+                 "path": "gamelab/control/alarm.py",
+                 "line": 303,
+                 "symbol": "page"
+                },
+                {
+                 "path": "gamelab/control/alarm.py",
+                 "line": 325,
+                 "symbol": "subprocess.Popen"
+                },
+                {
+                 "path": "gamelab/control/alarm.py",
+                 "line": 231,
+                 "symbol": "raise_alarm"
+                },
+                {
+                 "path": "gamelab/control/player.py",
+                 "line": 362,
+                 "symbol": "raise_alarm"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2462,
+                 "symbol": "raise_alarm"
+                },
+                {
+                 "path": "gamelab/control/window_size.py",
+                 "line": 186,
+                 "symbol": "raise_alarm"
+                },
+                {
+                 "path": "gamelab/agent/ports.py",
+                 "line": 162,
+                 "symbol": "routed"
+                },
+                {
+                 "path": "gamelab/behavior/keycheck.py",
+                 "line": 484,
+                 "symbol": "page"
+                },
+                {
+                 "path": "gamelab/behavior/statcheck.py",
+                 "line": 124,
+                 "symbol": "page"
+                },
+                {
+                 "path": "gamelab/behavior/pet.py",
+                 "line": 397,
+                 "symbol": "page"
+                }
+               ]
   },
   {
    "id": "native-build",
@@ -967,7 +846,7 @@
     "hunt",
     "offline"
    ],
-   "how_started": "subprocess.run from gamelab.native.build (and localization.camreg's), waited for (300 s at most), the first time a process needs the native pieces and their DLL isn't built yet (the service's frame loop; a hunt's move planning, whose flight is in C: motion.physics._native_flight calls native.lib); `python -m gamelab.native` builds it by hand.",
+   "how_started": "subprocess.run from gamelab.native.build (and localization.camreg's), waited for (300 s at most), the first time a process needs the native pieces and their DLL isn't built yet (the service's frame loop; a hunt's move planning, whose flight is in C: motion.physics._native_flight calls native.lib); `python -m gamelab.native` builds it by hand. It runs with its parent's token: elevated in the agent's process or its perceive.",
    "elevated": false,
    "single_instance": "",
    "lifetime": "One compile.",
@@ -1017,7 +896,7 @@
    "id": "tools",
    "name": "Short commands and viewers",
    "kind": "command",
-   "command": "python -m gamelab stop | stop-player | clear-alarm | guard | player --elevate | snap | spot | keys --read | act | watch | ...",
+   "command": "python -m gamelab run | ctl ... | stop | guard | stop-player | clear-alarm | player --elevate | snap | spot | keys --read | act | watch | ...",
    "started_by": [
     "user",
     "claude"
@@ -1025,189 +904,179 @@
    "how_started": "Typed in a terminal by a person (or run by Claude): ordinary, non-elevated foreground processes.",
    "elevated": false,
    "single_instance": "",
-   "lifetime": "Each runs once and ends (seconds; `stop` waits up to 300 s to say where she parked), except `watch`, until Ctrl+C or `--minutes`.",
-   "stops": "When done (exit 0/1/2); 3 when the Lie Detector alarm is up for a command that sends input or brings the game forward (GAME_COMMANDS: refused before it starts) and for `clear-alarm` while the recording goes; Ctrl+C.",
+   "lifetime": "Each runs once and ends (seconds; `ctl stop` waits up to 300 s for her park, `ctl hunt --wait` and `tour --loop` follow their hunt to its end), except `watch`, until Ctrl+C or `--minutes`.",
+   "stops": "When done (exit 0/1/2; `ctl` 4 with no agent); 3 when the Lie Detector alarm is up for a command that sends input or brings the game forward (GAME_COMMANDS: refused before it starts) and for `clear-alarm` while the recording goes; refused while the agent runs for a command that drives the game (`_agent_refusal`); Ctrl+C.",
    "reads_game": true,
    "sends_input": false,
-   "summary": "The commands a person types to steer the long-lived processes or touch the game once: steering through files (lab/STOP, lab/stop_hunt.json, lab/guard_mode.txt, the recording's inbox, the alarm file removed), starting the player (UAC) and a park; one-shot plans through the player (screenshots, calibration, a resize, the key bindings or stat window read, explore steps, the thief's lock and combo measurements); and read-only viewers, of the service or with a capture of their own. None calls SendInput.",
-   "details_md": "**Steering (no game, files only):**\n- `player --elevate`: the UAC launcher of `player` (ShellExecuteW runas), then it exits.\n- `stop`: touches the grind loop's STOP (if its folder exists), writes `lab/stop_hunt.json`, cuts what the player plays or has yet to take with `.cancel` files (not with the alarm up), waits up to 300 s for the hunt's process to end and then says what `lab/parked.json` tells; with no hunt, no alarm and the game in front it runs `nav --park` as its child (`park`), with the game behind it leaves `lab/park_note.json` for the guard.\n- `stop-player` (touches `lab/STOP`), `clear-alarm` (removes `lab/ALARM.json`), `guard off|alert|on` (`lab/guard_mode.txt`), `notify` (`lab/bark.json`, `lab/smtp.json`, test pushes), `character` (`lab/character.json`), `save-recent` (the perception service's recording's file inbox, `lab/recorder/`; `--status` reads its status file), `lab-usage`.\n\n**One-shot in the game through the player** (the game brought forward, no keys of their own):\n- `snap`, `calibrate` (a capture plan), `window WxH` (a resize plan), `window --recover` (Alt+Enter twice, a viewer of the service for the Lie Detector look).\n- `keys --read`, `stats --read` (acting clients of the service: a few keys to open, read and close a window; each pages through the `toast` when the window may be left open or her keys moved).\n- `act` (explore steps), `do` (one maplehelper move), `lock`, `combo` (the thief's measurements): key timelines with a recording, straight to the player, no service. The babysitter's hunting pattern matches `act`, `do` and `combo`, so it stops the pet feeder while they run.\n\n**Viewers (read only, never bring the game forward):**\n- `watch`, `hunt look [--every S]`, `map`: clients of the service that send nothing (they start it if none runs); `watch --lie-detector` checks a full frame twice a second and raises the alarm (file and toast) on a sighting.\n- `spot` (one mss screenshot of the client), `bench-look --live`, `bench-capture` (their own DXGI and mss grabbers, timed).\n\nWith `--frame` or `--calibrate`, `keys` and `stats` work on saved frames (`offline`).",
+   "summary": "The commands a person types: steering the agent over its control pipe (`run`, `ctl`, and `stop`/`guard`, its aliases), the hard stop (`stop-player`), the alarm (`clear-alarm`), the recording's inbox; one-shot plans through the player when no agent runs (screenshots, calibration, a resize, the key bindings or stat window read, explore steps, the thief's lock and combo measurements); and read-only viewers, of the service or with a capture of their own. None calls SendInput.",
+   "details_md": "**Steering the agent (no game, its control pipe):**\n- `run`: the agent started elevated (the logon task, else one UAC prompt), or how it is; `--restart`, `--install-task`, `--remove-task`.\n- `ctl status|hunt|stop|park|guard|resume|start|check`: JSON over `\\\\.\\pipe\\gamelab-agent` (verbs, never keys); `stop` and `guard` are `ctl stop`'s and `ctl guard`'s two-line aliases (owner question 50); `tour --loop` is `ctl hunt --wait` holding its hunt.\n- `stop-player`: with the agent running, the hard stop (`ctl stop --now`, its answer waited for 2 s, else lab/STOP and every plan cut here: agent.ctl.stop_here); with none, lab/STOP touched and 'player stopped' waited for.\n- `clear-alarm` (removes `lab/ALARM.json`; the player then restarted by the agent's Keeper, or with no agent by `player --elevate`), `notify` (`lab/bark.json`, `lab/smtp.json`, test pushes), `character` (lab/settings.toml's [hunt] character), `save-recent` (the recording's file inbox, `lab/recorder/`; `--status` reads its status file), `lab-usage`.\n\n**One-shot in the game through the player** (refused while the agent runs: owner question 46):\n- `player --elevate` (the UAC launcher of `player`), `snap`, `calibrate`, `window WxH`, `window --recover`.\n- `keys --read`, `stats --read` (acting clients of the service: a few keys to open, read and close a window; each pages through the `toast` when the window may be left open or her keys moved).\n- `act`, `do`, `lock`, `combo` (the thief's measurements): key timelines with a recording, straight to the player, no service.\n\n**Viewers (read only, never bring the game forward):**\n- `watch`, `hunt look [--every S]`, `map`: clients of the service that send nothing (they start it if none runs and no agent does); `watch --lie-detector` checks a full frame twice a second and raises the alarm (file and toast) on a sighting.\n- `spot` (one mss screenshot of the client), `bench-look --live`, `bench-capture` (their own DXGI and mss grabbers, timed).\n\nWith `--frame` or `--calibrate`, `keys` and `stats` work on saved frames (`offline`).",
    "evidence": [
-    {
-     "path": "gamelab/__main__.py",
-     "line": 105,
-     "symbol": "cmd_player"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 126,
-     "symbol": "cmd_stop"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 389,
-     "symbol": "stop"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 393,
-     "symbol": "LOOP_STOP"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 427,
-     "symbol": "_park_now"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 143,
-     "symbol": "cmd_stop_player"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 204,
-     "symbol": "cmd_clear_alarm"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 132,
-     "symbol": "cmd_guard"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 156,
-     "symbol": "cmd_notify"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 564,
-     "symbol": "cmd_character"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2692,
-     "symbol": "cmd_save_recent"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2719,
-     "symbol": "cmd_lab_usage"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 796,
-     "symbol": "cmd_snap"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 725,
-     "symbol": "cmd_calibrate"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 742,
-     "symbol": "cmd_window"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 775,
-     "symbol": "ServiceClient"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1172,
-     "symbol": "cmd_keys"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 299,
-     "symbol": "_stats_live"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 859,
-     "symbol": "cmd_act"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 882,
-     "symbol": "cmd_do"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2083,
-     "symbol": "cmd_lock"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2102,
-     "symbol": "cmd_combo"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2508,
-     "symbol": "cmd_watch"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2525,
-     "symbol": "_perception"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1638,
-     "symbol": "_hunter"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1779,
-     "symbol": "_perception"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 676,
-     "symbol": "cmd_spot"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2218,
-     "symbol": "cmd_bench_look"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2394,
-     "symbol": "Grabber"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 45,
-     "symbol": "GAME_COMMANDS"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 3466,
-     "symbol": "check_alarm"
-    },
-    {
-     "path": "gamelab/analysis/recordings.py",
-     "line": 41,
-     "symbol": "client.submit"
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 6088,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/control/client.py",
-     "line": 416,
-     "symbol": "cut_running"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 399,
-     "symbol": "foreground_title"
-    }
-   ]
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 143,
+                 "symbol": "cmd_run"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 151,
+                 "symbol": "cmd_ctl"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 158,
+                 "symbol": "cmd_stop"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 170,
+                 "symbol": "cmd_guard"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 180,
+                 "symbol": "cmd_stop_player"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 68,
+                 "symbol": "STOP_PLAYER_ASK_S"
+                },
+                {
+                 "path": "gamelab/agent/ctl.py",
+                 "line": 373,
+                 "symbol": "cmd_ctl"
+                },
+                {
+                 "path": "gamelab/agent/ctl.py",
+                 "line": 184,
+                 "symbol": "hard_stop"
+                },
+                {
+                 "path": "gamelab/agent/ctl.py",
+                 "line": 198,
+                 "symbol": "stop_here"
+                },
+                {
+                 "path": "gamelab/agent/control.py",
+                 "line": 61,
+                 "symbol": "VERBS"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 261,
+                 "symbol": "cmd_clear_alarm"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 213,
+                 "symbol": "cmd_notify"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 622,
+                 "symbol": "cmd_character"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2552,
+                 "symbol": "cmd_save_recent"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2579,
+                 "symbol": "cmd_lab_usage"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 122,
+                 "symbol": "cmd_player"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 862,
+                 "symbol": "cmd_snap"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 785,
+                 "symbol": "cmd_calibrate"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 802,
+                 "symbol": "cmd_window"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1253,
+                 "symbol": "cmd_keys"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 357,
+                 "symbol": "_stats_live"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 925,
+                 "symbol": "cmd_act"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 948,
+                 "symbol": "cmd_do"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1935,
+                 "symbol": "cmd_lock"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1954,
+                 "symbol": "cmd_combo"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2360,
+                 "symbol": "cmd_watch"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1069,
+                 "symbol": "_perception"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 736,
+                 "symbol": "cmd_spot"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2070,
+                 "symbol": "cmd_bench_look"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 44,
+                 "symbol": "GAME_COMMANDS"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2958,
+                 "symbol": "_agent_refusal"
+                },
+                {
+                 "path": "gamelab/control/client.py",
+                 "line": 172,
+                 "symbol": "check_alarm"
+                },
+                {
+                 "path": "gamelab/control/client.py",
+                 "line": 646,
+                 "symbol": "cut_running"
+                }
+               ]
   },
   {
    "id": "offline",
@@ -1230,37 +1099,37 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 2060,
+     "line": 1912,
      "symbol": "cmd_sim"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2899,
+     "line": 2759,
      "symbol": "cmd_patrol"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2731,
+     "line": 2591,
      "symbol": "cmd_coverage"
     },
     {
      "path": "gamelab/sim/fakes.py",
-     "line": 1256,
+     "line": 1635,
      "symbol": "refuse"
     },
     {
      "path": "gamelab/sim/harness.py",
-     "line": 1773,
+     "line": 1774,
      "symbol": "subprocess.call"
     },
     {
      "path": "gamelab/sim/harness.py",
-     "line": 1402,
+     "line": 1403,
      "symbol": "ProcessPoolExecutor"
     },
     {
      "path": "gamelab/sim/golden.py",
-     "line": 300,
+     "line": 305,
      "symbol": "subprocess.call"
     },
     {
@@ -1275,7 +1144,7 @@
     },
     {
      "path": "gamelab/sim/replay.py",
-     "line": 357,
+     "line": 363,
      "symbol": "subprocess.Popen"
     },
     {
@@ -1285,7 +1154,7 @@
     },
     {
      "path": "gamelab/sim/harness.py",
-     "line": 2062,
+     "line": 2063,
      "symbol": "subprocess.run"
     },
     {
@@ -1300,7 +1169,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2171,
+     "line": 2023,
      "symbol": "folder_video"
     },
     {
@@ -1315,12 +1184,12 @@
     },
     {
      "path": "gamelab/sim/live_config.py",
-     "line": 589,
+     "line": 595,
      "symbol": "main"
     },
     {
      "path": "gamelab/sim/golden.py",
-     "line": 183,
+     "line": 188,
      "symbol": "subprocess.Popen"
     }
    ]
@@ -1360,138 +1229,6 @@
    ]
   },
   {
-   "id": "babysitter",
-   "name": "The babysitter (external)",
-   "kind": "external",
-   "command": "powershell -File D:/MapleHelper-scratch/live/babysit3.ps1 (not in this repo)",
-   "started_by": [
-    "user"
-   ],
-   "how_started": "Its owner starts it (detached through WMI, by the README's steps); its code isn't in the repo, so this is only what gamelab's code and README say of it.",
-   "single_instance": "Not known from the repo.",
-   "lifetime": "Runs all the time on the game's PC, a loop every 5 s.",
-   "stops": "Its owner's to stop.",
-   "reads_game": false,
-   "sends_input": false,
-   "summary": "A PowerShell loop outside the repo that keeps the always-on processes up by their command lines: it starts the perception service when no `gamelab perceive` (but `--frames`) runs, stops the pet feeder while a hunting command's process (`gamelab (tour|hunt|nav|probe|combo|act|do) `) runs and starts it again after. It starts programs detached through WMI, so they get none of its environment.",
-   "details_md": "Why commands take `--character` after their name too: so the babysitter's pattern sees the command it is. Why the guard parks through a separate `nav` process: so the pattern holds the pet feeder meanwhile. Whether it runs as administrator isn't recorded in the repo. The README's snippet (written for its predecessor, babysit.ps1) shows the starts and the Stop-Process. Two more things the README records of it: babysit3.ps1's idle guard puts any python whose command line has `spawn_main(parent_pid` (a multiprocessing child, such as soak's service or a pool's worker) at Idle priority within 5 s; and it reads the process list through WMI queries every loop (0.083 cores; `babysit-new.ps1`, without them, 0.005).",
-   "evidence": [
-    {
-     "path": "gamelab/README.md",
-     "line": 6083,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 6084,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 6088,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 6091,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 6093,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 9983,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 38,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 211,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/sim/live_config.py",
-     "line": 132,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 12,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 17,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1569,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 3428,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 10276,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 9825,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 10291,
-     "symbol": ""
-    }
-   ]
-  },
-  {
-   "id": "grind-loop",
-   "name": "The grind loop (external)",
-   "kind": "external",
-   "command": "grind_loop.py / grind_loop_thief.py (D:/MapleHelper-scratch/mageq: not in this repo)",
-   "started_by": [
-    "user"
-   ],
-   "how_started": "Outside the repo; the code only names its STOP file.",
-   "single_instance": "Not known from the repo.",
-   "lifetime": "Grind after grind until its STOP file appears.",
-   "stops": "Its STOP file (read between grinds), which `gamelab stop` touches.",
-   "reads_game": false,
-   "sends_input": false,
-   "summary": "An external loop that starts hunting commands one grind after another; `gamelab stop` touches its STOP file so it starts no other, and a park in progress ends when its next grind claims lab/hunt.json.",
-   "evidence": [
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 84,
-     "symbol": "LOOP_STOP"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 393,
-     "symbol": "LOOP_STOP"
-    },
-    {
-     "path": "gamelab/behavior/retreat.py",
-     "line": 404,
-     "symbol": ""
-    }
-   ]
-  },
-  {
    "id": "game",
    "name": "MapleStory",
    "kind": "external",
@@ -1511,12 +1248,12 @@
     },
     {
      "path": "gamelab/window.py",
-     "line": 84,
+     "line": 122,
      "symbol": "GAME_FAMILY"
     },
     {
      "path": "gamelab/window.py",
-     "line": 93,
+     "line": 131,
      "symbol": ""
     }
    ]
@@ -1528,21 +1265,26 @@
    "command": "a person at the PC (also through Chrome Remote Desktop)",
    "started_by": [],
    "how_started": "Not started.",
-   "summary": "Starts the game, the player (the UAC click is theirs alone), the hunting commands and the tools; answers the Lie Detector themselves and then runs `clear-alarm`; may play her by hand, which the guard tells from the player's keys.",
+   "summary": "Starts the game and the agent (`python -m gamelab run`: one UAC prompt, or its logon task with none), steers it with `ctl` and runs the tools (with no agent, the player by hand: the UAC click is theirs alone); answers the Lie Detector themselves (the pages ask them to), and runs `clear-alarm` after the Truth Booth's; may play her by hand, which the guard tells from the player's keys.",
    "evidence": [
     {
+     "path": "gamelab/agent/elevate.py",
+     "line": 44,
+     "symbol": "relaunch_elevated"
+    },
+    {
      "path": "gamelab/__main__.py",
-     "line": 116,
+     "line": 133,
      "symbol": "ShellExecuteW"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3474,
+     "line": 3460,
      "symbol": ""
     },
     {
      "path": "gamelab/behavior/guard.py",
-     "line": 45,
+     "line": 57,
      "symbol": ""
     }
    ]
@@ -1551,37 +1293,52 @@
    "id": "windows",
    "name": "Windows",
    "kind": "external",
-   "command": "UAC, WMI (Win32_Process.Create), named mutexes, DXGI desktop duplication, the input queue",
+   "command": "UAC, Task Scheduler, Job objects, WMI (Win32_Process.Create), named mutexes and pipes, DXGI desktop duplication, the input queue",
    "started_by": [],
    "how_started": "Not started.",
-   "summary": "Shows the UAC prompt and starts the elevated player; creates the detached processes asked through WMI (the service, the pet feeder, the parker); holds the named mutexes that keep the service and the recorders to one; hands out screen captures; delivers SendInput's events to the foreground window, blocking a normal process's input into the elevated game.",
+   "summary": "Shows the UAC prompt and starts the elevated agent (or runs its logon task, `\\gamelab\\agent`, with none); holds the agent's children in their Job objects; creates the detached service a dev command asks through WMI with no agent; holds the named mutexes that keep the agent, the service and the player to one; hands out screen captures; tells the agent the session's end, the lock and the foreground's changes; delivers SendInput's events to the foreground window, blocking a normal process's input into the elevated game.",
    "evidence": [
-    {
-     "path": "gamelab/__main__.py",
-     "line": 116,
-     "symbol": "ShellExecuteW"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 243,
-     "symbol": "Win32_ProcessStartup"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 171,
-     "symbol": "only_one"
-    },
-    {
-     "path": "maplehelper/win32.py",
-     "line": 74,
-     "symbol": "SendInput"
-    },
-    {
-     "path": "gamelab/control/player.py",
-     "line": 3,
-     "symbol": ""
-    }
-   ]
+                {
+                 "path": "gamelab/agent/elevate.py",
+                 "line": 44,
+                 "symbol": "relaunch_elevated"
+                },
+                {
+                 "path": "gamelab/agent/task.py",
+                 "line": 73,
+                 "symbol": "schtasks"
+                },
+                {
+                 "path": "gamelab/agent/jobs.py",
+                 "line": 115,
+                 "symbol": "Job"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 255,
+                 "symbol": "_start_detached"
+                },
+                {
+                 "path": "gamelab/winsec.py",
+                 "line": 315,
+                 "symbol": "create_mutex"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 192,
+                 "symbol": "only_one"
+                },
+                {
+                 "path": "maplehelper/win32.py",
+                 "line": 19,
+                 "symbol": "SendInput"
+                },
+                {
+                 "path": "gamelab/agent/desktop.py",
+                 "line": 117,
+                 "symbol": "SessionWatch.run"
+                }
+               ]
   },
   {
    "id": "phone",
@@ -1590,7 +1347,7 @@
    "command": "the iPhone's Bark app (critical alerts over HTTPS) and a carrier's email-to-text address (SMTP)",
    "started_by": [],
    "how_started": "Not started; pushed to.",
-   "summary": "Where the Lie Detector, the guard's parks, her death and potions and a full backpack are pushed: a Bark request (urllib, lab/bark.json) and a mail through the user's own account (smtplib, lab/smtp.json), each on a thread of the process that pushes (the player, the pet feeder and guard, a hunt, the parker with `--tell`, and `notify --test-bark|--test-sms`).",
+   "summary": "Where the Lie Detector, the guard's parks, her death and potions and a full backpack are pushed: a Bark request (urllib, lab/bark.json) and a mail through the user's own account (smtplib, lab/smtp.json), each on a thread of the process that pushes (the player, the agent by each alert's [alerts] channels: its guard, its parks, her vitals, a stop's page; a dev command's hunt; and `notify --test-bark|--test-sms`).",
    "evidence": [
     {
      "path": "gamelab/control/notify.py",
@@ -1608,13 +1365,18 @@
      "symbol": "phone"
     },
     {
-     "path": "gamelab/__main__.py",
-     "line": 1081,
+     "path": "gamelab/agent/ports.py",
+     "line": 162,
+     "symbol": "routed"
+    },
+    {
+     "path": "gamelab/agent/build.py",
+     "line": 164,
      "symbol": "Vitals"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 156,
+     "line": 213,
      "symbol": "cmd_notify"
     }
    ]
@@ -1656,7 +1418,7 @@
     },
     {
      "path": "gamelab/control/alarm.py",
-     "line": 234,
+     "line": 305,
      "symbol": ""
     }
    ]
@@ -1667,45 +1429,159 @@
    "parent": "tools",
    "child": "player",
    "how": "`player --elevate`: ShellExecuteW(None, 'runas', python, '-X utf8 -m gamelab player', <repo>, SW_SHOWMINNOACTIVE); Windows shows the UAC prompt and starts the elevated copy minimized; the launcher exits",
-   "when": "a person starts the player for a session; refused while lab/ALARM.json is up",
+   "when": "a person starts the player with no agent running (the agent starts its own); refused while lab/ALARM.json is up, while the agent runs (`_agent_refusal`), or while a player holds its mutex",
+   "evidence": [
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 133,
+                 "symbol": "ShellExecuteW"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 123,
+                 "symbol": "check_alarm"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 129,
+                 "symbol": "running"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2958,
+                 "symbol": "_agent_refusal"
+                }
+               ]
+  },
+  {
+   "parent": "agent",
+   "child": "perceive",
+   "how": "the Keeper's start: agent.jobs.spawn of `python -u -X utf8 -m gamelab perceive [--map M] [--no-record]` in the repo, created suspended with no window at normal priority, put in a Job of its own (killed on close), then let run; its console appended to lab/perceive.log; the stop event's handle inherited (GAMELAB_STOP_EVENT)",
+   "when": "at the agent's start (first of its children), and again by its policy after each end: its stuck exit at once, any other after 1-60 s, a hung one (up 90 s, its client silent as long) killed and restarted",
    "evidence": [
     {
-     "path": "gamelab/__main__.py",
-     "line": 116,
-     "symbol": "ShellExecuteW"
+     "path": "gamelab/agent/children.py",
+     "line": 367,
+     "symbol": "specs"
     },
     {
-     "path": "gamelab/__main__.py",
-     "line": 106,
-     "symbol": "check_alarm"
+     "path": "gamelab/agent/children.py",
+     "line": 505,
+     "symbol": "Keeper.start"
+    },
+    {
+     "path": "gamelab/agent/jobs.py",
+     "line": 177,
+     "symbol": "spawn"
+    },
+    {
+     "path": "gamelab/agent/jobs.py",
+     "line": 211,
+     "symbol": "inheritable_event"
+    },
+    {
+     "path": "gamelab/agent/children.py",
+     "line": 180,
+     "symbol": "decide_perceive"
+    },
+    {
+     "path": "gamelab/localization/service.py",
+     "line": 91,
+     "symbol": "STOP_EVENT_ENV"
     }
    ]
   },
   {
-   "parent": "babysitter",
-   "child": "perceive",
-   "how": "WMI (Start-Detached) on `cmd.exe /c set PYTHONUNBUFFERED=1&& set OPENBLAS_NUM_THREADS=1&& python -u -m gamelab perceive --map $map >> ...perceive.log 2>&1`, hidden, D:\\MapleHelper as its folder",
-   "when": "its 5 s loop sees no `gamelab perceive` process other than `--frames`",
+   "parent": "agent",
+   "child": "player",
+   "how": "the Keeper's start: agent.jobs.spawn of `python -u -X utf8 -m gamelab player`, created suspended with no window, in a Job of its own that isn't killed on close, its stdout in lab/player-console.log; the agent's own process handle inherited for SYNCHRONIZE alone (GAMELAB_AGENT_HANDLE: its leash); elevated with no prompt since the agent is",
+   "when": "at the agent's start, and again by its policy after each end (0-60 s); held while the Lie Detector's alarm is up, while a player outside the agent holds its mutex, and after a stop by hand until `ctl resume`",
    "evidence": [
     {
-     "path": "gamelab/README.md",
-     "line": 6083,
-     "symbol": ""
+     "path": "gamelab/agent/children.py",
+     "line": 367,
+     "symbol": "specs"
     },
     {
-     "path": "gamelab/README.md",
-     "line": 6084,
-     "symbol": ""
+     "path": "gamelab/agent/jobs.py",
+     "line": 177,
+     "symbol": "spawn"
     },
     {
-     "path": "gamelab/localization/service.py",
-     "line": 211,
-     "symbol": ""
+     "path": "gamelab/agent/jobs.py",
+     "line": 221,
+     "symbol": "inheritable_self"
     },
     {
-     "path": "gamelab/sim/live_config.py",
-     "line": 132,
-     "symbol": ""
+     "path": "gamelab/agent/children.py",
+     "line": 200,
+     "symbol": "decide_player"
+    },
+    {
+     "path": "gamelab/control/player.py",
+     "line": 103,
+     "symbol": "AGENT_ENV"
+    },
+    {
+     "path": "gamelab/agent/children.py",
+     "line": 456,
+     "symbol": "Keeper.unhold"
+    }
+   ]
+  },
+  {
+   "parent": "agent",
+   "child": "minimap",
+   "how": "the Keeper's start: agent.jobs.spawn of `python -u -X utf8 -m gamelab web --host 127.0.0.1 --port 8765` (or `minimap ...` by [agent] viewer), in a Job killed on close, its console in lab/viewer.log",
+   "when": "at the agent's start unless [agent] viewer is off; never while its port is taken (looked at again every 60 s), nor a mini-map window with no game window to put it beside; restarted 3 times at most, then given up; closed by hand, not restarted until the agent's next start",
+   "evidence": [
+    {
+     "path": "gamelab/agent/children.py",
+     "line": 367,
+     "symbol": "specs"
+    },
+    {
+     "path": "gamelab/agent/children.py",
+     "line": 218,
+     "symbol": "decide_viewer"
+    },
+    {
+     "path": "gamelab/agent/children.py",
+     "line": 276,
+     "symbol": "port_free"
+    },
+    {
+     "path": "gamelab/agent/children.py",
+     "line": 87,
+     "symbol": "VIEWER_MOST"
+    }
+   ]
+  },
+  {
+   "parent": "tools",
+   "child": "agent",
+   "how": "`python -m gamelab run` from an unelevated shell: the logon task run (`schtasks /Run /TN \\gamelab\\agent`: no prompt), else ShellExecuteW(None, 'runas', pythonw.exe, '-X utf8 -m gamelab --character <id> run --foreground ...', <repo>, SW_SHOWMINNOACTIVE): one UAC prompt; then it waits for the agent to answer `ctl status`",
+   "when": "a person starts the agent (or `ctl start`, which runs the logon task); with one up already, `run` says how it is instead (`--restart`: it stops it first)",
+   "evidence": [
+    {
+     "path": "gamelab/agent/main.py",
+     "line": 133,
+     "symbol": "cmd_run"
+    },
+    {
+     "path": "gamelab/agent/task.py",
+     "line": 103,
+     "symbol": "start"
+    },
+    {
+     "path": "gamelab/agent/elevate.py",
+     "line": 44,
+     "symbol": "relaunch_elevated"
+    },
+    {
+     "path": "gamelab/agent/elevate.py",
+     "line": 72,
+     "symbol": "wait_until_up"
     }
    ]
   },
@@ -1713,245 +1589,82 @@
    "parent": "hunt",
    "child": "perceive",
    "how": "service.ensure from the command's `perceive-client` thread: a short powershell.exe child (waited for, 60 s at most) runs Invoke-CimMethod Win32_Process Create, hidden, the repo as its folder, on `cmd.exe /c ... python -u -X utf8 -m gamelab perceive --map <its map> >> lab/perceive.log 2>&1`; the service is WMI's process, not the command's child, and outlives it",
-   "when": "its client can't reach a service (no lab/perceive.json, or the pipe refuses) and no service holds `Local\\gamelab-perceive`; at most every 10 s; never with GAMELAB_PERCEIVE=saved",
+   "when": "its client can't reach a service (no lab/perceive.json, or the pipe refuses) and no service holds `Local\\gamelab-perceive`; at most every 10 s; never with GAMELAB_PERCEIVE=saved, nor while the agent runs (its perceive is the agent's child)",
    "evidence": [
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 1212,
-     "symbol": "_ensure"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 209,
-     "symbol": "ensure"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 241,
-     "symbol": "_start_detached"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 246,
-     "symbol": "subprocess.run"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1003,
-     "symbol": "ServiceClient"
-    }
-   ]
-  },
-  {
-   "parent": "pet",
-   "child": "perceive",
-   "how": "service.ensure from the command's `perceive-client` thread: a short powershell.exe child (waited for, 60 s at most) runs Invoke-CimMethod Win32_Process Create, hidden, the repo as its folder, on `cmd.exe /c ... python -u -X utf8 -m gamelab perceive --map <its map> >> lab/perceive.log 2>&1`; the service is WMI's process, not the command's child, and outlives it",
-   "when": "its client can't reach a service (no lab/perceive.json, or the pipe refuses) and no service holds `Local\\gamelab-perceive`; at most every 10 s; never with GAMELAB_PERCEIVE=saved",
-   "evidence": [
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 1212,
-     "symbol": "_ensure"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 209,
-     "symbol": "ensure"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 241,
-     "symbol": "_start_detached"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 246,
-     "symbol": "subprocess.run"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1391,
-     "symbol": "_hunter"
-    }
-   ]
-  },
-  {
-   "parent": "park",
-   "child": "perceive",
-   "how": "service.ensure from the command's `perceive-client` thread: a short powershell.exe child (waited for, 60 s at most) runs Invoke-CimMethod Win32_Process Create, hidden, the repo as its folder, on `cmd.exe /c ... python -u -X utf8 -m gamelab perceive --map <its map> >> lab/perceive.log 2>&1`; the service is WMI's process, not the command's child, and outlives it",
-   "when": "its client can't reach a service (no lab/perceive.json, or the pipe refuses) and no service holds `Local\\gamelab-perceive`; at most every 10 s; never with GAMELAB_PERCEIVE=saved (a park first needs lab/perceive.json, so only when the service went down after writing it)",
-   "evidence": [
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 1212,
-     "symbol": "_ensure"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 209,
-     "symbol": "ensure"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 241,
-     "symbol": "_start_detached"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 246,
-     "symbol": "subprocess.run"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1843,
-     "symbol": "_hunter"
-    }
-   ]
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 1311,
+                 "symbol": "_ensure"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 213,
+                 "symbol": "ensure"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 255,
+                 "symbol": "_start_detached"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 260,
+                 "symbol": "subprocess.run"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 1081,
+                 "symbol": "ServiceClient"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 218,
+                 "symbol": "agent_running"
+                }
+               ]
   },
   {
    "parent": "tools",
    "child": "perceive",
    "how": "service.ensure from the command's `perceive-client` thread: a short powershell.exe child (waited for, 60 s at most) runs Invoke-CimMethod Win32_Process Create, hidden, the repo as its folder, on `cmd.exe /c ... python -u -X utf8 -m gamelab perceive --map <its map> >> lab/perceive.log 2>&1`; the service is WMI's process, not the command's child, and outlives it",
-   "when": "its client can't reach a service (no lab/perceive.json, or the pipe refuses) and no service holds `Local\\gamelab-perceive`; at most every 10 s; never with GAMELAB_PERCEIVE=saved; from `watch`, `hunt look`, `map`, `keys --read`, `stats --read`, `window --recover`",
+   "when": "its client can't reach a service (no lab/perceive.json, or the pipe refuses) and no service holds `Local\\gamelab-perceive`; at most every 10 s; never with GAMELAB_PERCEIVE=saved, nor while the agent runs (its perceive is the agent's child); from `watch`, `hunt look`, `map`, `keys --read`, `stats --read`, `window --recover`",
    "evidence": [
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 1212,
-     "symbol": "_ensure"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 209,
-     "symbol": "ensure"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 241,
-     "symbol": "_start_detached"
-    },
-    {
-     "path": "gamelab/localization/service.py",
-     "line": 246,
-     "symbol": "subprocess.run"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 2525,
-     "symbol": "_perception"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 775,
-     "symbol": "ServiceClient"
-    }
-   ]
-  },
-  {
-   "parent": "babysitter",
-   "child": "pet",
-   "how": "WMI (Start-Detached) on `cmd.exe /c ... python -u -m gamelab pet --every 1 --map $map >> ...pet.log 2>&1`",
-   "when": "no hunting command's process (`gamelab (tour|hunt|nav|probe|combo|act|do) `) and no `gamelab pet` runs; it stops the pet feeder (Stop-Process -Force) as soon as one appears",
-   "evidence": [
-    {
-     "path": "gamelab/README.md",
-     "line": 6088,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 6091,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/README.md",
-     "line": 6093,
-     "symbol": ""
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 17,
-     "symbol": ""
-    }
-   ]
-  },
-  {
-   "parent": "grind-loop",
-   "child": "hunt",
-   "how": "outside the repo; it starts one grind after another",
-   "when": "until its STOP file appears (`gamelab stop` touches it)",
-   "evidence": [
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 84,
-     "symbol": "LOOP_STOP"
-    },
-    {
-     "path": "gamelab/behavior/retreat.py",
-     "line": 404,
-     "symbol": ""
-    }
-   ]
-  },
-  {
-   "parent": "pet",
-   "child": "park",
-   "how": "the guard's start_park: service._start_detached (WMI through a short powershell.exe, hidden, the repo as its folder) on `cmd.exe /c set PYTHONUNBUFFERED=1&& python -u -X utf8 -m gamelab nav --park --tell >> lab/park.log 2>&1`; not its child",
-   "when": "a guard pass (once a second) with the guard `on` finds her touched twice in 30 s, her HP under the stop rule two passes running, or a note (a stop's, a dead hunt's), and no hunt or park running (lab/hunt.json); then only with no Lie Detector alarm, the game in front (not just back: 10 s), the player up, nobody playing her by hand, and she isn't dead; at most every 120 s, 3 an episode",
-   "evidence": [
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1464,
-     "symbol": "start_park"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1466,
-     "symbol": "_start_detached"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 216,
-     "symbol": "start_park"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 78,
-     "symbol": "PARK_AGAIN_S"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 296,
-     "symbol": "running_hunt"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 167,
-     "symbol": "act"
-    }
-   ]
-  },
-  {
-   "parent": "tools",
-   "child": "park",
-   "how": "`gamelab stop`: subprocess.run([python, -X, utf8, -m, gamelab, nav, --park], cwd=<repo>): a child in its console, waited for",
-   "when": "no hunt runs, no Lie Detector alarm, and the game is in front",
-   "evidence": [
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 389,
-     "symbol": "stop"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 427,
-     "symbol": "_park_now"
-    },
-    {
-     "path": "gamelab/behavior/guard.py",
-     "line": 429,
-     "symbol": "subprocess.run"
-    }
-   ]
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 1311,
+                 "symbol": "_ensure"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 213,
+                 "symbol": "ensure"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 255,
+                 "symbol": "_start_detached"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 260,
+                 "symbol": "subprocess.run"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 2377,
+                 "symbol": "_perception"
+                },
+                {
+                 "path": "gamelab/__main__.py",
+                 "line": 841,
+                 "symbol": "ServiceClient"
+                },
+                {
+                 "path": "gamelab/localization/service.py",
+                 "line": 218,
+                 "symbol": "agent_running"
+                }
+               ]
   },
   {
    "parent": "perceive",
@@ -1981,7 +1694,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2675,
+     "line": 2530,
      "symbol": "LieTracking"
     }
    ]
@@ -1994,17 +1707,17 @@
    "evidence": [
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1117,
+     "line": 1429,
      "symbol": "subprocess.Popen"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 768,
+     "line": 1066,
      "symbol": "apart"
     },
     {
      "path": "gamelab/control/recording.py",
-     "line": 108,
+     "line": 119,
      "symbol": "apart"
     }
    ]
@@ -2017,17 +1730,17 @@
    "evidence": [
     {
      "path": "gamelab/control/player.py",
-     "line": 411,
+     "line": 612,
      "symbol": "raise_alarm"
     },
     {
      "path": "gamelab/control/alarm.py",
-     "line": 211,
+     "line": 267,
      "symbol": "page"
     },
     {
      "path": "gamelab/control/alarm.py",
-     "line": 254,
+     "line": 325,
      "symbol": "subprocess.Popen"
     }
    ]
@@ -2035,32 +1748,32 @@
   {
    "parent": "hunt",
    "child": "toast",
-   "how": "control.alarm.page: subprocess.Popen(powershell ...), CREATE_NO_WINDOW, not waited for",
-   "when": "a stop after her retreat, a doubt about her keys, the key-binding check moving her attack key, the stat window maybe left open, or a Lie Detector seen by the Alt+Enter size fix's look",
+   "how": "control.alarm.page through the Supervisor's ports (run_once: LivePorts' notifier, its own thread) or the hunt's own pages: subprocess.Popen(powershell ...), CREATE_NO_WINDOW, not waited for",
+   "when": "a stop, paged before her retreat (the Supervisor's end handler), a doubt about her keys, the key-binding check moving her attack key, the stat window maybe left open, or a Lie Detector seen by the Alt+Enter size fix's look",
    "evidence": [
     {
-     "path": "gamelab/behavior/retreat.py",
-     "line": 274,
-     "symbol": "page"
+     "path": "gamelab/agent/supervisor.py",
+     "line": 606,
+     "symbol": "notifier.page"
     },
     {
      "path": "gamelab/behavior/hunter.py",
-     "line": 929,
+     "line": 943,
      "symbol": "page"
     },
     {
      "path": "gamelab/control/window_size.py",
-     "line": 173,
+     "line": 194,
      "symbol": "raise_alarm"
     },
     {
      "path": "gamelab/control/alarm.py",
-     "line": 254,
+     "line": 325,
      "symbol": "subprocess.Popen"
     },
     {
      "path": "gamelab/behavior/keycheck.py",
-     "line": 1241,
+     "line": 1250,
      "symbol": "page"
     },
     {
@@ -2071,29 +1784,29 @@
    ]
   },
   {
-   "parent": "pet",
+   "parent": "agent",
    "child": "toast",
-   "how": "control.alarm.page: subprocess.Popen(powershell ...), CREATE_NO_WINDOW, not waited for",
-   "when": "her pet food is doubted; or its Alt+Enter try (PetWait) sees a Lie Detector and raises the alarm",
+   "how": "control.alarm.page, through the agent's notifier (its own thread) for a page of the agent's own whose kind's [alerts] channels include \"pc\" (a hunt's stop by its kind; a hunt failed, taken over or its Lie Detector unanswered), or called directly on the controller thread whatever [alerts] says (her pet food in doubt: PetCare._food_doubt; a Lie Detector the window fix's or her pet's Alt+Enter try sees: window_size._alarm, control.alarm.raise_alarm, which writes lab/ALARM.json too): subprocess.Popen(powershell ...), CREATE_NO_WINDOW, not waited for; it runs elevated, as its parent",
+   "when": "a page of the agent's routed to the PC (a stop's, a hunt's end), her pet food doubted, or the window fix's or her pet's Alt+Enter try seeing a Lie Detector",
    "evidence": [
     {
-     "path": "gamelab/behavior/pet.py",
-     "line": 386,
-     "symbol": "page"
+     "path": "gamelab/agent/ports.py",
+     "line": 162,
+     "symbol": "routed"
     },
     {
      "path": "gamelab/control/alarm.py",
-     "line": 254,
-     "symbol": "subprocess.Popen"
+     "line": 303,
+     "symbol": "page"
     },
     {
      "path": "gamelab/behavior/pet.py",
-     "line": 536,
-     "symbol": "refit"
+     "line": 397,
+     "symbol": "page"
     },
     {
      "path": "gamelab/control/window_size.py",
-     "line": 173,
+     "line": 186,
      "symbol": "raise_alarm"
     }
    ]
@@ -2106,17 +1819,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 2610,
+     "line": 2462,
      "symbol": "raise_alarm"
     },
     {
      "path": "gamelab/control/window_size.py",
-     "line": 173,
+     "line": 194,
      "symbol": "raise_alarm"
     },
     {
      "path": "gamelab/behavior/keycheck.py",
-     "line": 1109,
+     "line": 1118,
      "symbol": "page"
     },
     {
@@ -2126,7 +1839,7 @@
     },
     {
      "path": "gamelab/control/alarm.py",
-     "line": 254,
+     "line": 325,
      "symbol": "subprocess.Popen"
     }
    ]
@@ -2191,6 +1904,24 @@
    ]
   },
   {
+   "parent": "agent",
+   "child": "native-build",
+   "how": "gamelab.native.build from native.lib(), which a hunt's move planning calls (motion.physics._native_flight), as a hunting command's: waited for, 300 s at most",
+   "when": "the first time the agent's process loads the native pieces and their DLL isn't built yet (normally its perceive built it first)",
+   "evidence": [
+    {
+     "path": "gamelab/motion/physics.py",
+     "line": 299,
+     "symbol": "native.lib"
+    },
+    {
+     "path": "gamelab/native.py",
+     "line": 85,
+     "symbol": "build"
+    }
+   ]
+  },
+  {
    "parent": "offline",
    "child": "offline",
    "how": "the harness, golden, latency and soak run themselves again (subprocess.call) with PYTHONHASHSEED=0 (golden: `--hashseed`'s; `golden sweep` a check under each seed, Popen) and fixed stats, and fan out to ProcessPoolExecutor workers; soak starts a saved-frames service (multiprocessing spawn, service.serve_saved); replay starts replay_run.py children (Popen); the harness's `--fill` runs a filler script (subprocess.run); git runs from the baseline, replay and the architecture page's builder",
@@ -2198,12 +1929,12 @@
    "evidence": [
     {
      "path": "gamelab/sim/harness.py",
-     "line": 1773,
+     "line": 1774,
      "symbol": "subprocess.call"
     },
     {
      "path": "gamelab/sim/harness.py",
-     "line": 1402,
+     "line": 1403,
      "symbol": "ProcessPoolExecutor"
     },
     {
@@ -2213,17 +1944,17 @@
     },
     {
      "path": "gamelab/sim/replay.py",
-     "line": 357,
+     "line": 363,
      "symbol": "subprocess.Popen"
     },
     {
      "path": "gamelab/sim/harness.py",
-     "line": 2062,
+     "line": 2063,
      "symbol": "subprocess.run"
     },
     {
      "path": "gamelab/sim/golden.py",
-     "line": 300,
+     "line": 305,
      "symbol": "subprocess.call"
     },
     {

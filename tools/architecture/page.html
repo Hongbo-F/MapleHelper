@@ -11,7 +11,7 @@
   --line: #D4DBE3; --accent: #C2501B; --accent-ink: #FFFFFF; --focus: #2D6CB4; --mark: #FFE7A3;
   --l-runtime: #8A5A3B; --l-behavior: #7454C2; --l-attack: #C23C38; --l-control: #A86E12; --l-motion: #2C8A57;
   --l-localization: #2D6CB4; --l-perception: #17868A; --l-sim: #AE4A84; --l-analysis: #6F7522; --l-ui: #5464A6;
-  --l-tests: #5B7B56; --l-shared: #66717C; --l-foundation: #446878;
+  --l-tests: #5B7B56; --l-shared: #66717C; --l-foundation: #446878; --l-agent: #2E7C8F;
   --font-display: "Space Grotesk", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
   --font-text: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, "Courier New", monospace;
@@ -22,13 +22,13 @@
   --line: #27323C; --accent: #F0844A; --accent-ink: #1A0E06; --focus: #6EA6EA; --mark: #5A4710;
   --l-runtime: #CC9873; --l-behavior: #A68AEB; --l-attack: #EE7B73; --l-control: #E0AA52; --l-motion: #5CC48A;
   --l-localization: #6EA6EA; --l-perception: #4CC2C0; --l-sim: #E087BC; --l-analysis: #B9BF59; --l-ui: #929FE2;
-  --l-tests: #9CC296; --l-shared: #A3ADB7; --l-foundation: #8DB2C4; color-scheme: dark; } }
+  --l-tests: #9CC296; --l-shared: #A3ADB7; --l-foundation: #8DB2C4; --l-agent: #66BFD3; color-scheme: dark; } }
 :root[data-theme="dark"] {
   --bg: #0E1318; --surface: #151C23; --sunk: #1B242D; --ink: #E3E9EF; --muted: #9AA8B5; --faint: #6D7B88;
   --line: #27323C; --accent: #F0844A; --accent-ink: #1A0E06; --focus: #6EA6EA; --mark: #5A4710;
   --l-runtime: #CC9873; --l-behavior: #A68AEB; --l-attack: #EE7B73; --l-control: #E0AA52; --l-motion: #5CC48A;
   --l-localization: #6EA6EA; --l-perception: #4CC2C0; --l-sim: #E087BC; --l-analysis: #B9BF59; --l-ui: #929FE2;
-  --l-tests: #9CC296; --l-shared: #A3ADB7; --l-foundation: #8DB2C4; color-scheme: dark; }
+  --l-tests: #9CC296; --l-shared: #A3ADB7; --l-foundation: #8DB2C4; --l-agent: #66BFD3; color-scheme: dark; }
 
 * { box-sizing: border-box; }
 html { scroll-padding-top: calc(var(--bar) + 16px); }
@@ -448,20 +448,21 @@ function moduleSummaryRow(p) {
 
 /* ---------- the layer stack ---------- */
 const STACK = {
-  W: 960, H: 528, boxes: {
+  W: 960, H: 592, boxes: {
     runtime: [0, 0, 960, 56],
-    behavior: [0, 72, 624, 56], attack: [0, 136, 304, 56], control: [320, 136, 304, 56],
-    motion: [0, 200, 624, 56], localization: [0, 264, 624, 56], perception: [0, 328, 624, 56],
-    sim: [656, 72, 304, 120], analysis: [656, 200, 304, 56], ui: [656, 264, 304, 56], tests: [656, 328, 304, 56],
-    shared: [0, 400, 960, 56], foundation: [0, 472, 960, 56],
+    agent: [0, 72, 624, 56],
+    behavior: [0, 136, 624, 56], attack: [0, 200, 304, 56], control: [320, 200, 304, 56],
+    motion: [0, 264, 624, 56], localization: [0, 328, 624, 56], perception: [0, 392, 624, 56],
+    sim: [656, 72, 304, 184], analysis: [656, 264, 304, 56], ui: [656, 328, 304, 56], tests: [656, 392, 304, 56],
+    shared: [0, 464, 960, 56], foundation: [0, 536, 960, 56],
   }
 };
 const STACK_NARROW = {
-  W: 420, H: 556, boxes: {
-    runtime: [0, 0, 420, 46], behavior: [0, 62, 420, 46], attack: [0, 116, 206, 46], control: [214, 116, 206, 46],
-    motion: [0, 170, 420, 46], localization: [0, 224, 420, 46], perception: [0, 278, 420, 46],
-    sim: [0, 340, 206, 46], analysis: [214, 340, 206, 46], ui: [0, 394, 206, 46], tests: [214, 394, 206, 46],
-    shared: [0, 456, 420, 46], foundation: [0, 510, 420, 46],
+  W: 420, H: 610, boxes: {
+    runtime: [0, 0, 420, 46], agent: [0, 62, 420, 46], behavior: [0, 116, 420, 46], attack: [0, 170, 206, 46],
+    control: [214, 170, 206, 46], motion: [0, 224, 420, 46], localization: [0, 278, 420, 46],
+    perception: [0, 332, 420, 46], sim: [0, 394, 206, 46], analysis: [214, 394, 206, 46], ui: [0, 448, 206, 46],
+    tests: [214, 448, 206, 46], shared: [0, 510, 420, 46], foundation: [0, 564, 420, 46],
   }
 };
 function stackSvg({ mini = false, current = "" } = {}) {
@@ -781,7 +782,7 @@ function notFound() { return `<div class="head"><h1>Not found</h1><p><a href="#o
 const SYS = D.system || {};
 const SP = ((SYS.entrypoints || {}).processes || []);
 const SPROC = Object.fromEntries(SP.map(p => [p.id, p]));
-const OUTSIDE = { game: "MapleStory client", user: "You", windows: "Windows", babysitter: "The babysitter", phone: "Your phone", cloudflare: "Cloudflare tunnel", claude: "Claude" };
+const OUTSIDE = { game: "MapleStory client", user: "You", windows: "Windows", phone: "Your phone", cloudflare: "Cloudflare tunnel", claude: "Claude" };
 const sysName = id => SPROC[id] ? SPROC[id].name : (OUTSIDE[id] || id);
 const CATS = {
   input: { label: "Input to the game", color: "var(--l-attack)" },
@@ -800,18 +801,20 @@ function tcat(c) {
   if (/mutex|process list|wmi|pid|spawn|shellexecute|popen/.test(t)) return "life";
   return "files";
 }
-// Where each process sits: launchers on the left, the game on top, the elevated player on the right, watchers below.
+// Where each process sits: you and Claude on the left, the game on top, the perception service under it on the left
+// and the elevated key player on the right, the agent below between them (it reads the one and hands plans to the
+// other), a dev command's hunt beside it, the service's children under the service, the viewer and the outside
+// services along the bottom.
 const POS = {
   game: [300, 14, 400, 58],
-  user: [14, 150, 150, 50], claude: [14, 220, 150, 50], "grind-loop": [14, 290, 150, 50], babysitter: [14, 360, 150, 50],
-  perceive: [210, 150, 200, 64], hunt: [450, 150, 200, 64], player: [700, 150, 220, 64],
-  "lie-tracker": [190, 290, 120, 50], partwriter: [320, 290, 120, 50],
-  pet: [470, 290, 180, 54], park: [690, 290, 150, 54],
-  minimap: [470, 420, 180, 54],
-  windows: [690, 420, 120, 50], phone: [830, 420, 120, 50], cloudflare: [830, 330, 140, 50],
+  claude: [14, 140, 140, 50], user: [14, 220, 140, 50],
+  perceive: [190, 110, 190, 64], player: [690, 160, 210, 64],
+  agent: [360, 290, 190, 64], hunt: [640, 270, 170, 56], cloudflare: [850, 280, 140, 50],
+  "lie-tracker": [24, 360, 120, 50], partwriter: [184, 360, 120, 50],
+  minimap: [420, 420, 180, 54], windows: [630, 420, 120, 50], phone: [810, 390, 120, 50],
 };
 const SYS_W = 1000, SYS_H = 490;
-const CORE = ["babysitter", "perceive", "pet", "player", "hunt", "grind-loop", "park", "lie-tracker", "partwriter", "minimap"];
+const CORE = ["agent", "perceive", "player", "minimap", "hunt", "lie-tracker", "partwriter"];
 const SHOWN = new Set([...CORE, "game", "user", "claude", "phone", "cloudflare", "windows"]);
 function sysNodes() {
   const ids = new Set(Object.keys(SPROC).filter(i => SHOWN.has(i)));
@@ -876,7 +879,7 @@ function sysDiagram(mode, focus) {
     const p = SPROC[id], outside = !p, adm = p && p.elevated, isGame = id === "game";
     const stroke = adm || isGame ? "var(--l-attack)" : outside ? "var(--faint)" : "var(--focus)";
     const fill = isGame ? "color-mix(in srgb, var(--l-attack) 10%, var(--surface))" : outside ? "var(--sunk)" : "var(--surface)";
-    const sub = isGame ? "runs as administrator" : p ? (adm ? "elevated (UAC)" : (p.kind || "")) : "outside the code";
+    const sub = isGame ? "runs as administrator" : p ? (adm ? "elevated" : (p.kind || "")) : "outside the code";
     const badges = [p && p.reads_game ? "reads" : "", p && p.sends_input ? "presses" : ""].filter(Boolean).join(" · ");
     return `<g class="sys-node${focus && focus !== id ? " dim" : ""}${focus === id ? " on" : ""}" data-id="${esc(id)}" tabindex="0" role="button" aria-label="${esc(sysName(id))}">
       <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="9" style="fill:${fill};stroke:${stroke};stroke-width:${adm || isGame || focus === id ? 2.2 : 1.3}px${outside && !isGame ? ";stroke-dasharray:4 3" : ""}"/>
@@ -943,11 +946,11 @@ const runsLabel = r => RUNS[String(r || "").toLowerCase()] || (/library/.test(St
 function laneOf(id) {
   const p = SPROC[id]; const first = [].concat((p && p.started_by) || [])[0];
   if (!p) return "outside";
-  if (first === "babysitter") return "babysitter";
+  if (first === "agent") return "agent";
   if (first === "user" || first === "claude" || !first) return "hand";
   return "child";
 }
-const NOT_IN_REPO = new Set(["babysitter", "grind-loop"]);
+const NOT_IN_REPO = new Set();  // (none since S1: the babysitter and the grind loops were outside the repo)
 const NOCAP = /^(none|no capture|second-hand|viewers|whole frames on demand)/i;
 function gameBadges(id) {
   const rd = ((SYS.readers || {}).readers || []).filter(r => r.process === id);
@@ -961,8 +964,8 @@ function gameBadges(id) {
   return b.join("");
 }
 const LANES = [
-  ["babysitter", "Kept running automatically", "The babysitter starts these and starts them again when they stop."],
-  ["hand", "Started by hand", "You (or Claude, when it drives gamelab) start these from a terminal."],
+  ["hand", "Started by hand", "You start these from a terminal (the agent also by its logon task when you log on); Claude does too, when it drives gamelab."],
+  ["agent", "Kept running by the agent", "The agent starts these as its children, each in a Job object, and starts them again by its policy when they end."],
   ["child", "Started by another process", "Their parent starts them when it needs them; they don't run on their own."],
 ];
 function sentence(c, id) {
@@ -1106,9 +1109,9 @@ function wireSystem(main, sub) {
 }
 
 /* ---------- scenarios as sequence diagrams: each step's arrow and its words on one row ---------- */
-const SHORT = { perceive: "Perception service", hunt: "Hunt", player: "Key player", pet: "Pet feeder", park: "Parker", babysitter: "Babysitter",
+const SHORT = { agent: "Agent", perceive: "Perception service", hunt: "Hunt", player: "Key player",
   game: "MapleStory", windows: "Windows", user: "You", claude: "Claude", phone: "Phone", cloudflare: "Cloudflare", minimap: "Mini-map / web",
-  "lie-tracker": "Mini-game tracker", partwriter: "Part writer", "grind-loop": "Grind loop", toast: "Windows toast",
+  "lie-tracker": "Mini-game tracker", partwriter: "Part writer", toast: "Windows toast",
   tools: "Short command" };
 const shortOf = id => SHORT[id] || sysName(id).replace(/^The /, "");
 function laneWidth(n) {

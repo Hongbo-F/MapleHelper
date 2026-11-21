@@ -1,0 +1,2522 @@
+{
+ "id": "agent",
+ "layer": "agent",
+ "title": "Agent: one process for her hunts, parks and care (S1)",
+ "tagline": "`python -m gamelab run`: the Supervisor, its hunt sessions, her care, its children, `ctl`.",
+ "summary": "S1's agent: one elevated process, `python -m gamelab run`, in place of the babysitter, the pet host, `nav --park` and the grind loops. Its Supervisor runs every hunt session, park and retreat and handles how each ends in one place; its care features keep her guarded, her vitals told and her pet fed between hunts; it keeps perceive, the key player and the viewer running as its children; and `ctl` steers it over a control pipe that carries verbs, never keys.",
+ "details_md": "### What runs\n\nOne agent at a time (`winsec.AGENT_MUTEX`), elevated once (a UAC prompt, or its logon task with none). Its main thread starts it and ticks the Keeper (`agent.children`) every second: perceive, the key player and the viewer, each in a Job object of its own (`agent.jobs`), restarted by policy. The controller (`agent.host`: the Supervisor's `loop`) runs on the `agent-controller` thread and is the only thread that sends plans; the control pipe (`agent.control`) and the desktop watch (`agent.desktop`) have threads of their own. `ctl` (`agent.ctl`) is the other end of the pipe, from any of this user's processes, unelevated.\n\n### The Supervisor\n\nOne class runs an activity and handles its end (`_after`), in place of `behavior.retreat`'s `on_alarm`, by the user's decisions of 2026-11-16: on the Lie Detector she retreats while its countdown runs and nothing past it; a stop pages first, then finds her safety, then stops; a safety stop has no resume. It runs a dev command's body (`run_once`), a hunt session (`run_session`) and the agent (`loop`). The agent's states are WAITING, IDLE, HUNTING, PARKING, RETREATING and HALTED; each transition is logged, sent as a telemetry event and written to the crash marker, lab/session.json.\n\n### A hunt session\n\n`ctl hunt` makes a `HuntSession`: its stack (hunter, fighting navigator, tour) built at its start (`agent.build.hunt_stack`), then segments (a Grind for the time left), each ended by what escaped it, typed. After an answered Lie Detector it resumes `RESUME_SETTLE_S` after the clear (with no test seen in the cycle, not before its warning's lead and `UNSEEN_TEST_S` more from its sighting) with its stack built afresh on the same perception client and eyes (the owner's answer 5 of 2026-11-19), once the game is in front, or, with it behind, once Windows tells the foreground's changes, a key player is up and nobody has used the keyboard or mouse for 10 s. The game sent behind 3 times within 60 s while a segment runs takes the hunt over (the owner's answer 2): no retreat, no park, a page, and nothing of the agent's brings the game forward until the next `ctl hunt`.\n\n### Her care between hunts\n\n`agent.care`: the one Vitals fed every usable state, the guard (a pass every 0.5 s on her idle hunter, mode `on` by default, its park the Supervisor's, in-process), her pet (the one PetCare, every minute) and the window fix (the client set to a calibrated size with Alt+Enter twice while her idle hunter can't be built; the owner's answer 4), the two Alt+Enter tries by one gate: only with the game in front already and nobody playing her. None of them ticks with the alarm up or halted.\n\n### The hard stop\n\n`ctl stop --now`, `stop-player`, and a lab/STOP the agent didn't write: the process's gate shut (`control.client.stop_all`), every plan cut at once (the alarm up too), what runs cancelled, she goes nowhere, the key player held (`Keeper.hold_player`: lab/STOP touched at once), HALTED(STOPPED) until `ctl resume`. It lasts while the agent runs; a new agent's start is a fresh one.\n\n### What replaced what\n\n| Before S1 | Since S1 |\n|---|---|\n| the babysitter's 5 s loop starting perceive and the pet feeder | the agent's Keeper, its children in Jobs |\n| `pet --every 1` and its guard | `agent.care`'s features on the controller thread |\n| `nav --park --tell` started by the guard | the Supervisor's park, in-process |\n| `gamelab stop` and lab/stop_hunt.json | `ctl stop` (`stop` its alias), the session's Stop in memory |\n| the grind loops and `tour --loop`'s own loop | `ctl hunt`; `tour --loop` asks it and follows it |\n| lab/hunt.json, park_note.json, parked.json, guard.json, vitals.json, guard_mode.txt | memory, and lab/settings.toml's [guard] mode |\n| the window-fix mutex and lab/window_tries.json | one window fixer in the agent's process (`control.window_size.FIXER`) |",
+ "groups": [
+  {
+   "id": "supervisor",
+   "title": "The Supervisor and its hunt sessions",
+   "summary": "What runs her hunts, parks and retreats and handles how each ends; the states; the builds.",
+   "modules": [
+    "gamelab/agent/supervisor.py",
+    "gamelab/agent/session.py",
+    "gamelab/agent/states.py",
+    "gamelab/agent/build.py",
+    "gamelab/agent/__init__.py"
+   ]
+  },
+  {
+   "id": "care",
+   "title": "Her care between hunts",
+   "summary": "The one Vitals, the guard, her pet and the window fix, ticked by the Supervisor.",
+   "modules": [
+    "gamelab/agent/care.py"
+   ]
+  },
+  {
+   "id": "process",
+   "title": "The agent's process",
+   "summary": "`run`: its start and shutdown, its children in Jobs, the controller's interface and ports, the crash marker, the stack before it, the desktop.",
+   "modules": [
+    "gamelab/agent/main.py",
+    "gamelab/agent/host.py",
+    "gamelab/agent/ports.py",
+    "gamelab/agent/children.py",
+    "gamelab/agent/jobs.py",
+    "gamelab/agent/elevate.py",
+    "gamelab/agent/task.py",
+    "gamelab/agent/marker.py",
+    "gamelab/agent/keys.py",
+    "gamelab/agent/oldstack.py",
+    "gamelab/agent/desktop.py"
+   ]
+  },
+  {
+   "id": "control-pipe",
+   "title": "The control pipe and `ctl`",
+   "summary": "How this user's unelevated processes ask the agent for a thing, and what it answers.",
+   "modules": [
+    "gamelab/agent/control.py",
+    "gamelab/agent/ctl.py"
+   ]
+  }
+ ],
+ "modules": [
+  {
+   "path": "gamelab/agent/supervisor.py",
+   "title": "The Supervisor",
+   "tagline": "Runs an activity and its end, a hunt session, or the agent itself: one end handler.",
+   "summary": "One class runs everything that moves her and handles how it ends, in one place (`_after`), in place of `behavior.retreat`'s `on_alarm`: `run_once` (a dev command's body, a simulator scenario), `run_session` (a hunt session from its start to its end, segment by segment, resumed after an answered Lie Detector) and `loop` (the agent: its states, `ctl`'s commands, her parks, her retreat from the Lie Detector between hunts, the hard stop). It knows the world outside the hunt only through its ports.",
+   "details_md": "**The end handler (`_after`)**, by the user's decisions of 2026-11-16 (1: on the Lie Detector she retreats while its countdown runs and nothing past it; 4: a stop sends its alert, then finds her safety, then stops):\n- the Lie Detector first: on `client.LieDetectorAlarm`, or with the alarm up whatever ended the activity, her retreat is the Lie Detector's (`behavior.retreat.retreat_to_safety` by `lie_detector_terms`: her window as the player has it, from the refusal's payload, else the alarm file's, `lie_detector_window`); with no window known, none left, its test on screen, or a test seen in its cycle after its warning (`_lie_detector_next`), she stays and nothing is sent;\n- on a stop (`behavior.safety.HuntStop`): the stop in capitals and its telemetry event, then whoever is at the PC paged at once, on the notifier's own thread (\"she's going to a safe place\"; none for a stop asked for), then her retreat by its terms, and for a stop that keeps it, the rolling recording's last minutes;\n- how her retreat came out (`behavior.retreat.Outcome`) is `last_outcome`; a park is wanted (`wanted_park`, a `WantedPark` for the guard) if she isn't there. No lab file is written (lab/parked.json and the guard's note went in S1). The pages are flushed (`FLUSH_S`) and the alarm or the stop goes on raised, so `gamelab.__main__`'s exit codes stay as they were.\n\n**A hunt session (`run_session`)**: its stack built (`HuntSession.start`), a gc freeze, then segments, each ended through `_after`. Its time up parks her (`PARK`) and ends it; a stop ends it (a safety stop never resumes); the Lie Detector halts it (`_halted`: the alarm looked at every `TICK_S` until it clears, the Truth Booth seen, `alarm_wait_s` unanswered, or a stop). Cleared with the session resumable, it resumes `RESUME_SETTLE_S` later (decision 2) and, with no test seen in the cycle, not before its warning's lead and `UNSEEN_TEST_S` more from its sighting (`_unseen_until`, owner question 36), with its stack built afresh on the same perception client and eyes (`_resume`, the owner's answer 5 of 2026-11-19), once the game is in front, or Windows tells the foreground, a key player is up and nobody has touched the keyboard or mouse for `FRONT_QUIET_S` (`_resume_waits`, answer 2). A failure, a hard stop (`Over.STOPPED`) and a hunt taken over (`Over.TAKEN_OVER`: the game sent behind its policy's `focus_losses` times within `focus_loss_window_s`) skip the end handler. A session over on the Truth Booth, or on its alarm still up `alarm_wait_s` into the wait, wants no park after it (`_no_park`: she may be on another map; she may not be where she was, `UNANSWERED_NO_PARK`), nor does one taken over (`TAKEN_NO_PARK`: she's the person's); after the last two, at the clear of an alarm up as the session ended, the loop says that reason (`_no_park_after`) where it would otherwise want the guard's park (`_cleared`). Its HALTED says why meanwhile: `HALTED_WHY` on the Lie Detector, `RESUME_WAITS` and the reason while its resume waits for the game.\n\n**The agent (`loop`)**, on its controller thread, ticking every `TICK_S`: the alarm read first, then the features drained (the one Vitals, the guard's look at her input), then one command (`post`/`submit`: Hunt, Stop, Park, Guard, Status, Resume, and the process's HardStop), then the care features' tick (IDLE or WAITING only, never with the alarm up, never halted), then a park asked for. Its states (`agent.states.State`): WAITING, IDLE, HUNTING, PARKING, RETREATING and HALTED (the Lie Detector, the Truth Booth, an error, or stopped by hand). Her idle hunter (`build(map)`) serves her parks and an idle retreat; a session's hunter takes its place after it. Each transition is said in the log, a telemetry event (`agent`) and the crash marker (`agent.marker`).\n\n**Its own decisions over the specs**: no park of its own after a Lie Detector (a park wanted for the guard, which checks nobody plays her); `ctl stop` in every state (hunting: the session's stop and a park; parking or retreating: stopped where she is at her next look; halted: nothing moves her); `tour --loop`'s end (Ctrl+C, Ctrl+Break, its console's close; a kill asks none) asks a held stop, which ends the hunt it names with nothing of the agent's own sent for it; the game sent behind too often takes the hunt over (paged: `TAKEN_TITLE`) and holds the front (`front_refused`, its words `FRONT_HELD`) until the next `ctl hunt` the loop takes: one queued in WAITING lifts the hold, so the window fix may set the client right for it, and puts it back if that hunt never starts (`_put_back`, `_released`: withdrawn by a `ctl stop`, a `ctl park` or its held stop, dropped at a halt, refused at its start); and the hard stop (`Stop(now=True)`, `HardStop`) shuts the process's gate (`control.client.stop_all`), cuts every plan, the alarm up or not, cancels what runs and leaves HALTED(STOPPED) until `ctl resume`.\n\n**The process's gate.** While the loop runs it is the process's `window.front_refused` (`window.set_front_gate(self.front_refused)`): the front held after a takeover, the hard stop, the session's stop that sends nothing more (`Stop.stopping`), a segment's quiet rule, and no key player up, in that order.",
+   "lines": 2832,
+   "key_items": [
+    {
+     "name": "Supervisor",
+     "kind": "class",
+     "line": 484,
+     "signature": "class Supervisor",
+     "summary": "Runs an activity and handles its end, a hunt session, or the agent; its ports, settings, builds, features and crash marker given."
+    },
+    {
+     "name": "Supervisor.run_once",
+     "kind": "method",
+     "line": 582,
+     "signature": "def run_once(self, activity: Activity) -> Done",
+     "summary": "One activity and its end (`_after`): what came of it is `done`; the Lie Detector alarm or a stop is raised again once handled."
+    },
+    {
+     "name": "Supervisor._after",
+     "kind": "method",
+     "line": 599,
+     "signature": "def _after(self, end: BaseException | TimeUp, activity: Activity, cancel: Cancel | None = None) -> None",
+     "summary": "The one end handler: the Lie Detector's retreat first, else a stop's page, then her retreat by its terms; her outcome kept, a park wanted if she isn't there."
+    },
+    {
+     "name": "Supervisor.run_session",
+     "kind": "method",
+     "line": 836,
+     "signature": "def run_session(self, session: HuntSession, between: Callable[[], None] | None = None, started: Callable[[], None] | None = None, on_build: Callable | None = None) -> Over",
+     "summary": "A hunt session from its start to its end on this thread: its build, a gc freeze, its segments, the wait on the Lie Detector, the resume with its stack built afresh."
+    },
+    {
+     "name": "Supervisor._halted",
+     "kind": "method",
+     "line": 1092,
+     "signature": "def _halted(self, session: HuntSession, between: Callable[[], None] | None) -> bool",
+     "summary": "The wait after a segment ended on the Lie Detector (HALTED, nothing sent): ended by the Truth Booth, the alarm unanswered, a stop, or no resume; else a resume."
+    },
+    {
+     "name": "Supervisor._resume_waits",
+     "kind": "method",
+     "line": 1179,
+     "signature": "def _resume_waits(self) -> str | None",
+     "summary": "Why a resume doesn't go to HUNTING yet: the game behind with Windows not telling the foreground, no key player up, or someone's input within FRONT_QUIET_S."
+    },
+    {
+     "name": "Supervisor._resume",
+     "kind": "method",
+     "line": 1208,
+     "signature": "def _resume(self, session: HuntSession) -> None",
+     "summary": "The session's stack built afresh on its perception client and eyes (HuntSession.rebuild): nothing sent, no window touched; none once a held or hard stop is asked."
+    },
+    {
+     "name": "Supervisor.loop",
+     "kind": "method",
+     "line": 1265,
+     "signature": "def loop(self) -> None",
+     "summary": "The agent on its controller thread until `shutdown`: the crash marker read, then a tick every TICK_S; the process's bring-forward gate its own while it runs."
+    },
+    {
+     "name": "Supervisor.submit",
+     "kind": "method",
+     "line": 1342,
+     "signature": "def submit(self, cmd) -> Ticket",
+     "summary": "A command posted from any thread; a hard stop done at once (the session's stop `now`, cancels, the gate shut, every plan cut), the rest waiting for the loop."
+    },
+    {
+     "name": "Supervisor._hard_posted",
+     "kind": "method",
+     "line": 1443,
+     "signature": "def _hard_posted(self, ticket: Ticket, by: str) -> str | None",
+     "summary": "The hard stop: the session's stop asked `now`, what runs cancelled, the commands waiting answered as overtaken, the gate shut (control.client.stop_all)."
+    },
+    {
+     "name": "Supervisor.front_refused",
+     "kind": "method",
+     "line": 760,
+     "signature": "def front_refused(self, plan: bool = False, own: float | None = None) -> str | None",
+     "summary": "The agent's process's gate on bringing the game forward (window.front_refused): the front held, the hard stop, the session's stop, a segment's quiet rule, no key player."
+    },
+    {
+     "name": "Supervisor._front_taken",
+     "kind": "method",
+     "line": 746,
+     "signature": "def _front_taken(self, why: str) -> None",
+     "summary": "The hunt taken over (FrontWatch's on_taken): the front held until the next `ctl hunt`, the session's stop asked, every plan cut."
+    },
+    {
+     "name": "Supervisor.snapshot",
+     "kind": "method",
+     "line": 1407,
+     "signature": "def snapshot(self) -> Snapshot",
+     "summary": "The agent now (agent.states.Snapshot) for `ctl status`: state, halt, session, last outcome, wanted park, guard mode, alarm, map, each feature's status."
+    },
+    {
+     "name": "hunt_exit",
+     "kind": "function",
+     "line": 271,
+     "signature": "def hunt_exit(session: HuntSession, error: BaseException | None = None) -> int",
+     "summary": "The exit code `tour --loop` had for how a session ended (0, 3 after a Lie Detector, a stop's own, 9 for a stop asked or a takeover, 1 for a failure)."
+    },
+    {
+     "name": "telemetry_activity",
+     "kind": "function",
+     "line": 468,
+     "signature": "def telemetry_activity(name: str, map_id: int | None, log: Callable[[str], None] = print)",
+     "summary": "An agent activity's own telemetry file (`lab/telemetry/<stamp>-<name>.jsonl`): `tour` a segment, `nav-park` a park, `pet` an idle stretch."
+    }
+   ],
+   "inputs": [
+    "its ports (agent.ports): the game window, the Lie Detector alarm's record, the key player, the clock, the desktop",
+    "commands from the control pipe through agent.host (Hunt, Stop, Park, Guard, Status, Resume, HardStop)",
+    "lab/settings.toml as gamelab.settings.current reads it",
+    "the crash marker of the agent before (agent.marker)",
+    "the foreground's changes from the agent's desktop thread (`foreground`)"
+   ],
+   "outputs": [
+    "plans to the key player through her hunters (and every plan cut on a stop or a hard stop)",
+    "pages through the ports' notifier",
+    "the crash marker lab/session.json at each transition",
+    "telemetry events and each activity's own telemetry file",
+    "replies to ctl's commands",
+    "the process's bring-forward gate (window.set_front_gate)"
+   ],
+   "uses": [
+    "gamelab/agent/marker.py",
+    "gamelab/agent/session.py",
+    "gamelab/agent/states.py",
+    "gamelab/attack/stance.py",
+    "gamelab/behavior/retreat.py",
+    "gamelab/behavior/safety.py",
+    "gamelab/control/alarm.py",
+    "gamelab/control/client.py",
+    "gamelab/control/lie_recorder.py",
+    "gamelab/control/player.py",
+    "gamelab/gcstats.py",
+    "gamelab/motion/physics.py",
+    "gamelab/settings.py",
+    "gamelab/telemetry.py",
+    "gamelab/window.py"
+   ],
+   "files_io": [
+    {
+     "path": "lab/session.json",
+     "mode": "write",
+     "what": "the crash marker, at each of the loop's transitions (agent.marker)"
+    },
+    {
+     "path": "lab/telemetry/<stamp>-<activity>.jsonl",
+     "mode": "write",
+     "what": "each idle stretch, park and segment's own telemetry (telemetry_activity)"
+    },
+    {
+     "path": "lab/settings.toml",
+     "mode": "read-write",
+     "what": "read at each tick through gamelab.settings.current; [guard] mode written by `ctl guard` (gamelab.settings.save)"
+    }
+   ],
+   "concurrency": "`loop` runs on the agent's controller thread (agent-controller) and is the only thread that sends plans; `submit`, `post`, `snapshot`, `foreground` and `front_refused` are asked from other threads (the control pipe's, the desktop's, any looker's) under one lock for the transitions. `run_once` and `run_session` run on the caller's thread (a dev command's, the simulator's).",
+   "tunables": [
+    {
+     "name": "TICK_S",
+     "value": "0.25",
+     "meaning": "s between the agent's ticks, and between looks at the alarm while a session waits on it"
+    },
+    {
+     "name": "RESUME_SETTLE_S",
+     "value": "2.0",
+     "meaning": "s from an alarm's clear to a session's resume (the grind loop's 2 s)"
+    },
+    {
+     "name": "UNSEEN_TEST_S",
+     "value": "10.0",
+     "meaning": "a cycle whose test wasn't seen resumes no sooner than its warning's lead and this much more (owner question 36)"
+    },
+    {
+     "name": "FLUSH_S",
+     "value": "10.0",
+     "meaning": "s an activity's end waits for its pages to go"
+    },
+    {
+     "name": "REPLY_S",
+     "value": "60.0",
+     "meaning": "s a command's reply is waited for at most (a hunt's stack takes about 6 s)"
+    },
+    {
+     "name": "STOP_SAY_S",
+     "value": "300.0",
+     "meaning": "s a stop's or a park's reply waits for her park to end"
+    },
+    {
+     "name": "BUILD_AGAIN_S",
+     "value": "30.0",
+     "meaning": "s between tries at building her idle hunter after a failure"
+    },
+    {
+     "name": "OWN_KEYS_SLACK_S",
+     "value": "0.05",
+     "meaning": "an input this close after a size fix's own Alt+Enter is taken for its keys"
+    }
+   ],
+   "decisions": [
+    {
+     "date": "2026-11-16",
+     "what": "On the Lie Detector she retreats while its countdown runs and nothing past it; a stop pages first, then her retreat, then it stops; a safety stop has no resume",
+     "why": "the user's decisions 1 and 4"
+    },
+    {
+     "date": "",
+     "what": "No park of its own after a Lie Detector: a park wanted, the guard's",
+     "why": "the person has just answered the test at the keyboard (owner question 74)"
+    },
+    {
+     "date": "2026-11-19",
+     "what": "A resume builds the hunt's stack afresh, nothing perceived before kept",
+     "why": "the owner's answer 5: \"after lie detector, the perception should re-run from scratch\""
+    },
+    {
+     "date": "2026-11-19",
+     "what": "The game sent behind is brought back only after 10 s of nobody's input; 3 losses in 60 s end the hunt as taken over",
+     "why": "the owner's answer 2"
+    }
+   ],
+   "gotchas": [
+    "`run_once` and `run_session` say nothing of their own: their lines go through the activity's hunter's log or the session's; only `loop` says its own.",
+    "A hard stop lasts until `ctl resume` or the agent's end: a failure of the loop's own lifts none of it, and a `ctl resume` posted before the hard stop is answered as overtaken.",
+    "Three session ends skip the end handler: a failure (raised again as it came), a hard stop (nothing more sent) and a hunt taken over (no retreat, no park, none wanted).",
+    "Nothing that sends input runs HALTED; the features' drain (the one Vitals, the guard's look at her input) does, since it sends nothing."
+   ],
+   "tests": [
+    "tests/test_supervisor.py",
+    "tests/test_session.py",
+    "tests/test_agent_care.py",
+    "tests/test_hunt.py",
+    "tests/test_retreat.py",
+    "tests/test_guard.py",
+    "tests/test_safety.py",
+    "tests/test_darts.py",
+    "tests/test_window_size.py",
+    "tests/test_agent_control.py",
+    "tests/test_front.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/session.py",
+   "title": "HuntSession",
+   "tagline": "A hunt in segments: built at its start, resumed after a Lie Detector with its stack afresh.",
+   "summary": "A hunt as the agent runs it (`ctl hunt`'s, the simulator's): its stack built at its start, then hunted in segments (each a Grind for the time left), each ended by what escaped it, typed (SegmentEnd), and resumed after an answered Lie Detector with its hunter, navigator and tour built afresh on the same perception client and eyes, until its minutes are over or something ends it for good (Over). Its stop is in memory (Stop), in place of lab/stop_hunt.json and the grind loops' STOP file.",
+   "details_md": "**Segments.** `Segment.run` is a `behavior.grind.Grind` for the session's time left (a `Hunt` with `grind` off: `--camp`), its own telemetry file first (`tour`, as `tour --loop` recorded). `Segment.end_of` types what escaped it: `LieDetected` (the alarm, with the refusal's payload), `Stopped` (a stop asked), `HuntStopped` (a stop for whoever is at the PC), `TakenOver`, `Failed` (where: the game, the player, perception...), or `TimeUp`. No log is ever grepped for how it ended, as the grind loops did.\n\n**Built afresh at a resume** (the owner's answer 5 of 2026-11-19): `rebuild` closes the hunter's damage book, lets the segments' ends go of their frames, drops the events its client holds undrained, then calls `again(policy, hunter)` (live: `agent.build.hunt_stack`'s `on`). Nothing she perceived before reaches the new stack: her monster memory, drops, ledger, meter, senses and the navigator's chains are new, and the new drop store takes no strip searched before it (`DropStore.strips_since`). What goes on is what isn't perception: the session's policy, budget, stop and cancel, her keys, her window fix and her stats' run. With no `again` there is no resume (it fails closed: never the start's whole build, which sends).\n\n**Its stop (`Stop`).** `ask(by)` from any thread; the hunter reads it as its `stop_asked`. `ask(now=True)` is the hard stop: no park, no resume, and the session's `cancel` ends a retreat or park at her next look. `ask(park=False)` is the held stop of `tour --loop`'s end: no park of the agent's own. `stopping()` says why nothing more of the agent's own is sent: the build asks it at each step, `Frames` refuses every whole frame her eyes would read after it, and the agent's gate refuses every bring-forward.\n\n**The game away.** With the game minimized or behind she stands still (`Senses.regain`); `GameWatch` ends the segment after `GAME_GONE_S` with no game window (`GameGone`: no park). `FrontWatch` (the owner's answer 2 of 2026-11-19) counts each loss of the front while a segment runs, told by the agent's desktop thread: `focus_losses` within `focus_loss_window_s` take the hunt over (`FrontTaken`), and until then her looks bring the game back only after `FRONT_QUIET_S` of nobody's input.",
+   "lines": 650,
+   "key_items": [
+    {
+     "name": "HuntSession",
+     "kind": "class",
+     "line": 479,
+     "signature": "class HuntSession",
+     "summary": "One hunt by its policy: `build` at its start, `again` at each resume, its clock, log, rng and telemetry."
+    },
+    {
+     "name": "HuntSession.start",
+     "kind": "method",
+     "line": 513,
+     "signature": "def start(self) -> None",
+     "summary": "Its stack built once, its budget counted from now, its hunter's stop this session's."
+    },
+    {
+     "name": "HuntSession.rebuild",
+     "kind": "method",
+     "line": 537,
+     "signature": "def rebuild(self) -> tuple",
+     "summary": "Its stack built afresh for a resume on the same client and eyes: the book closed, frames and undrained events dropped, no patrol; RuntimeError with no `again`."
+    },
+    {
+     "name": "HuntSession.can_resume",
+     "kind": "method",
+     "line": 575,
+     "signature": "def can_resume(self, now: float) -> bool",
+     "summary": "Whether it resumes: resume on, not over, the shortest segment's time left at least."
+    },
+    {
+     "name": "HuntPolicy",
+     "kind": "dataclass",
+     "line": 71,
+     "signature": "class HuntPolicy",
+     "summary": "How a session hunts: map, minutes, resume, shortest segment, alarm wait, grind, attack, low HP, potion HP, seed, ways, ground tie, kinds, focus losses and their window."
+    },
+    {
+     "name": "Over",
+     "kind": "enum",
+     "line": 98,
+     "signature": "class Over(enum.Enum)",
+     "summary": "Why a session is over, once: time up, stopped, stop, safety stop, lie detector, truth booth, unanswered, error, game gone, build failed, taken over."
+    },
+    {
+     "name": "Segment",
+     "kind": "class",
+     "line": 595,
+     "signature": "class Segment",
+     "summary": "A session's next stretch of hunting as an Activity: a Grind for the time left, its own telemetry first; it parks her at its time up."
+    },
+    {
+     "name": "Segment.end_of",
+     "kind": "method",
+     "line": 634,
+     "signature": "def end_of(exc: BaseException) -> SegmentEnd",
+     "summary": "What escaped a segment's run, typed (SegmentEnd): the Lie Detector, a stop asked, another stop, the game gone, taken over, the player's error, anything else."
+    },
+    {
+     "name": "Stop",
+     "kind": "class",
+     "line": 375,
+     "signature": "class Stop",
+     "summary": "A hunt's stop in memory: `ask(by, now, park)` from any thread; `now` the hard stop, `park` False the held stop; its `cancel` set with either."
+    },
+    {
+     "name": "Stop.stopping",
+     "kind": "method",
+     "line": 409,
+     "signature": "def stopping(self) -> str | None",
+     "summary": "Why nothing more of the agent's own is sent for the hunt (a hard or a held stop; never a plain `ctl stop`)."
+    },
+    {
+     "name": "Frames",
+     "kind": "class",
+     "line": 430,
+     "signature": "class Frames",
+     "summary": "Her eyes' whole frames refused once the session's stop sends nothing more (StopAsked before the read)."
+    },
+    {
+     "name": "FrontWatch",
+     "kind": "class",
+     "line": 168,
+     "signature": "class FrontWatch",
+     "summary": "The game's place in front while she hunts: each loss counted while a segment runs, the takeover told once, the front held until `ctl hunt`."
+    },
+    {
+     "name": "GameWatch",
+     "kind": "class",
+     "line": 118,
+     "signature": "class GameWatch",
+     "summary": "The game window gone for GAME_GONE_S while a segment runs: GameGone, the segment and the session over with no park."
+    }
+   ],
+   "inputs": [
+    "its build and again callables (agent.build.hunt_stack live, the simulator's stack in a scenario)",
+    "the foreground's changes (FrontWatch.told, from the agent's desktop thread)",
+    "its hunter's looks (GameWatch, FrontWatch as Senses hooks)"
+   ],
+   "outputs": [
+    "segments run as Activities of the Supervisor's",
+    "SegmentEnd for each segment's end",
+    "its report (SessionReport) and its Over"
+   ],
+   "uses": [
+    "gamelab/behavior/grind.py",
+    "gamelab/behavior/hunt.py",
+    "gamelab/behavior/retreat.py",
+    "gamelab/behavior/safety.py",
+    "gamelab/control/client.py"
+   ],
+   "files_io": [],
+   "concurrency": "Runs on the Supervisor's thread; `Stop.ask` and `FrontWatch.told` are asked from other threads (the control pipe's, the desktop's).",
+   "tunables": [
+    {
+     "name": "GAME_GONE_S",
+     "value": "60.0",
+     "meaning": "s with no game window while she hunts before the segment ends (no park)"
+    },
+    {
+     "name": "FOCUS_LOSSES",
+     "value": "3",
+     "meaning": "the game sent behind this many times within FOCUS_LOSS_WINDOW_S ends the hunt ([hunt] focus_losses)"
+    },
+    {
+     "name": "FOCUS_LOSS_WINDOW_S",
+     "value": "60.0",
+     "meaning": "the window those losses are counted in ([hunt] focus_loss_window_s)"
+    },
+    {
+     "name": "FRONT_QUIET_S",
+     "value": "10.0",
+     "meaning": "nobody's keyboard or mouse input for this long before her looks bring the game back"
+    }
+   ],
+   "decisions": [
+    {
+     "date": "2026-11-16",
+     "what": "A hunt resumes after the user answered a Lie Detector; a safety stop has no resume",
+     "why": "the user's decisions 2 and 4"
+    },
+    {
+     "date": "2026-11-19",
+     "what": "Each resume hunts with a hunter, navigator and tour of its own, built on the perception client and eyes before",
+     "why": "the owner's answer 5"
+    },
+    {
+     "date": "2026-11-19",
+     "what": "The game sent behind 3 times within 60 s ends the hunt as taken over",
+     "why": "the owner's answer 2: abort only after repeated losses of focus"
+    }
+   ],
+   "gotchas": [
+    "The budget is wall clock: the time halted on a Lie Detector counts.",
+    "A resume with no `again` fails closed (RuntimeError): the start's whole build would make a new client, set the client's size with Alt+Enter and send her start's reads seconds after the person answered the test.",
+    "GameWatch counts nothing for a fault that says nothing of the window (the perception service not reached)."
+   ],
+   "tests": [
+    "tests/test_session.py",
+    "tests/test_supervisor.py",
+    "tests/test_front.py",
+    "tests/test_agent_build.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/states.py",
+   "title": "The agent's states",
+   "tagline": "State, Halt, WantedPark, Snapshot and Reply: what the agent is doing, as data.",
+   "summary": "The agent's states as plain data: what it is doing (`State`), why it's halted (`Halt`), the park it wants (`WantedPark`, in place of lab/park_note.json), a snapshot for whoever asks (`Snapshot`, `ctl status`), and a command's answer (`Reply`). Nothing here does anything; `ctl` and `stop-player` load it without the stack.",
+   "details_md": "`State`: WAITING (the game window gone or minimized, the desktop locked, her idle hunter not built), IDLE, HUNTING, PARKING, RETREATING, HALTED. `Halt`: the Lie Detector (until its alarm clears), the Truth Booth (until it's cleared and her map confirmed), an error it can't go on from (until it's told to), or stopped by hand (the hard stop: `ctl stop --now`, `stop-player`, a lab/STOP the agent didn't write; until `ctl resume`).\n\n`Reply` lives here rather than in `agent.supervisor` so that the control pipe's clients load none of the stack. Its `hunt` (not compared) is the number of the session a hunt's reply leaves standing, which `ctl hunt --wait` and `tour --loop` follow.",
+   "lines": 89,
+   "key_items": [
+    {
+     "name": "State",
+     "kind": "enum",
+     "line": 10,
+     "signature": "class State(enum.Enum)",
+     "summary": "What the agent is doing: waiting, idle, hunting, parking, retreating, halted."
+    },
+    {
+     "name": "Halt",
+     "kind": "enum",
+     "line": 22,
+     "signature": "class Halt(enum.Enum)",
+     "summary": "Why it's halted: the Lie Detector, the Truth Booth, an error, stopped by hand."
+    },
+    {
+     "name": "WantedPark",
+     "kind": "dataclass",
+     "line": 33,
+     "signature": "class WantedPark",
+     "summary": "A park wanted and not made: why, urgent, when, and for whom (the guard's to make)."
+    },
+    {
+     "name": "Snapshot",
+     "kind": "dataclass",
+     "line": 46,
+     "signature": "class Snapshot",
+     "summary": "The agent at a moment: state, halt, session, last outcome, wanted park, guard mode, alarm, map, why, activity, care, last hunt."
+    },
+    {
+     "name": "Reply",
+     "kind": "dataclass",
+     "line": 79,
+     "signature": "class Reply",
+     "summary": "A command's answer: ok, said, status, and a hunt's session number."
+    }
+   ],
+   "inputs": [],
+   "outputs": [
+    "the data the Supervisor, the control pipe and ctl pass around"
+   ],
+   "uses": [],
+   "files_io": [],
+   "concurrency": "",
+   "tunables": [],
+   "decisions": [],
+   "gotchas": [],
+   "tests": [
+    "tests/test_supervisor.py",
+    "tests/test_agent_control.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/build.py",
+   "title": "Building her hunter and a hunt's stack",
+   "tagline": "hunter_for, hunt_stack and hunter_again, from gamelab.__main__'s parts handed in.",
+   "summary": "Builds her hunter (`hunter_for`: what `_hunter` built, her keys, the perception client, the client set to a size the eyes know, her eyes, the hunter, what a hunting command waits for at its start) and a session's stack (`hunt_stack`: the hunter, a fighting navigator and the tour, as `tour --loop` made them), for the agent and for the dev commands alike. At a resume after a Lie Detector the stack is built afresh on the hunter before's client and eyes, nothing sent (`hunter_again`).",
+   "details_md": "The live parts are `gamelab.__main__`'s helpers (her_setup, _log, _perception, _size_fix, _fit_start, _eyes), which stay there: this layer may not import `gamelab.__main__`, so they come in as a `Parts` object (`__main__._MainParts`, looked up at call time, handed in by `python -m gamelab run` from the top). The simulator builds its own stack (`sim.scenarios.Sim.tour_stack`, `Sim.session`).\n\nA session's build is given its stop's `stopping` (`stopped`): `refuse` before each step and `stoppable_start` through her start's steps (her max HP waited for, her chat box's check, her stat window's read) make it send nothing once a held or a hard stop says why. A build that fails once its perception client is made closes that client, so the agent's retries don't leave clients open.\n\n`hunter_again` makes a new Hunter on `before`'s client and eyes with `before`'s keys, its key checks' conclusions, its window fix and her stats' run (`HerStats.run`: her max HP and level as last read); nothing is made, fitted, restored, sent or waited for. `FixPassed` tells the window fix of the new Senses' first passing look.",
+   "lines": 330,
+   "key_items": [
+    {
+     "name": "hunter_for",
+     "kind": "function",
+     "line": 86,
+     "signature": "def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws: bool = True, fit=None, restore: bool = True, loop: bool = False, perception_kw: dict | None = None, stopped: Callable[[], str | None] | None = None, **kw)",
+     "summary": "Her hunter on a map, built from the parts: client, size fix, eyes, OCR warm-up, her max HP waited for; `stopped` asked at each step of a session's start."
+    },
+    {
+     "name": "hunt_stack",
+     "kind": "function",
+     "line": 307,
+     "signature": "def hunt_stack(policy, parts: Parts, log=None, *, perception_kw: dict | None = None, stopped: Callable[[], str | None] | None = None, on=None) -> tuple",
+     "summary": "A session's stack (hunter, fighting navigator, tour) as `tour --loop` made it; with `on` (a resume) built afresh on that hunter's client and eyes."
+    },
+    {
+     "name": "hunter_again",
+     "kind": "function",
+     "line": 256,
+     "signature": "def hunter_again(before, policy: BuildArgs, parts: Parts, **kw)",
+     "summary": "Her hunter afresh on the hunter before's client and eyes, its keys, window fix and stats' run kept: nothing sent, no window touched."
+    },
+    {
+     "name": "Parts",
+     "kind": "protocol",
+     "line": 32,
+     "signature": "class Parts(Protocol)",
+     "summary": "What a hunter is built with, live: setup, log, perception, size_fix, fit_start, eyes."
+    },
+    {
+     "name": "BuildArgs",
+     "kind": "dataclass",
+     "line": 56,
+     "signature": "class BuildArgs",
+     "summary": "What a hunter is built for (map, command, mode, low HP), from a command's args or a session's policy."
+    },
+    {
+     "name": "refuse",
+     "kind": "function",
+     "line": 212,
+     "signature": "def refuse(stopped: Callable[[], str | None] | None) -> None",
+     "summary": "StopAsked once a session's stop sends nothing more (a held or a hard stop)."
+    },
+    {
+     "name": "stoppable_start",
+     "kind": "function",
+     "line": 223,
+     "signature": "def stoppable_start(hunter, eyes, stopped: Callable[[], str | None] | None)",
+     "summary": "Her start's steps stoppable on the session's stop, her eyes' whole frames refused meanwhile."
+    },
+    {
+     "name": "FixPassed",
+     "kind": "class",
+     "line": 288,
+     "signature": "class FixPassed",
+     "summary": "Tells a resume's window fix of the new Senses' first passing look, once."
+    }
+   ],
+   "inputs": [
+    "gamelab.__main__'s parts (_MainParts)",
+    "a command's args or a session's policy"
+   ],
+   "outputs": [
+    "a Hunter; a (hunter, navigator, tour) stack"
+   ],
+   "uses": [
+    "gamelab/behavior/hunt.py",
+    "gamelab/behavior/hunter.py",
+    "gamelab/behavior/safety.py",
+    "gamelab/behavior/tour.py",
+    "gamelab/behavior/vitals.py",
+    "gamelab/control/keymap.py",
+    "gamelab/control/notify.py",
+    "gamelab/localization/mapdata.py",
+    "gamelab/motion/route.py",
+    "gamelab/perception/messages.py",
+    "gamelab/screen.py"
+   ],
+   "files_io": [],
+   "concurrency": "Runs on the caller's thread; her OCR models load on a thread of their own (perception.messages.warm).",
+   "tunables": [],
+   "decisions": [
+    {
+     "date": "2026-11-18",
+     "what": "`_hunter`'s helpers stay in gamelab.__main__, handed in as a Parts object",
+     "why": "the agent layer may not import gamelab.__main__, and tests patch the helpers there (conflict 40)"
+    }
+   ],
+   "gotchas": [
+    "A dev command's build and her idle hunter's are given no `stopped`: nothing is asked of them."
+   ],
+   "tests": [
+    "tests/test_agent_build.py",
+    "tests/test_session.py",
+    "tests/test_supervisor.py",
+    "tests/test_window_size.py",
+    "tests/test_keymap.py",
+    "tests/test_agent_care.py",
+    "tests/test_agent_lifecycle.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/care.py",
+   "title": "Her care between hunts",
+   "tagline": "One Vitals, the guard, her pet and the window fix, ticked by the Supervisor.",
+   "summary": "Her care between hunts as the agent's features, in place of the pet host (`pet --every 1`, deleted) and the guard it ran: the one Vitals fed every usable state (VitalsTap), the guard (GuardFeature), her pet (PetFeature, the one PetCare and so pet.json's one writer) and the window fix (WindowFeature: the client set to a calibrated size with Alt+Enter twice while her idle hunter can't be built), the two Alt+Enter tries of the agent's own by one gate (FixGate). The Supervisor ticks them on its controller thread, IDLE or WAITING only, never with the alarm up, never halted.",
+   "details_md": "**Hooks.** The Supervisor calls `drain()` at every tick in every state (halted too: it sends nothing) and at every look at the alarm while a hunt waits on it, `tick(now)` between hunts, `adopt(hunter)` for each hunter it builds or takes (a session's at each stack), `parked(outcome, by)`, `hunt_began()`, `on_start(marker)`, `on_stood_down(by)` and `status()` for `ctl status`.\n\n**VitalsTap.** The one `behavior.vitals.Vitals` (her potions running out and her death, on the phone, its state in memory): a perception client's receiver thread only queues each usable state of her map; the controller thread drains them in order, at every tick and at each of her looks while a hunter looks. The agent's hunters have no Vitals of their own.\n\n**GuardFeature.** `behavior.guard`'s Guard and Pass, their decisions as they were, their state in memory and fresh at every hunt's start: a pass every `guard.GUARD_S` (0.5 s) on the Supervisor's idle hunter, its mode lab/settings.toml's [guard] mode as it is now, its note the Supervisor's wanted park, and its park the Supervisor's (`request_park`, made after the tick, in-process: under a second, where `nav --park --tell` took about 6 s to start). Its page is the critical push \"Parking her\" (owner question 53). No pass with no game window (owner question 60) or with the client unfit to read. Her input (the game in front, Windows' last input, the player's keys) is looked at every tick, so `by_hand` answers for the Supervisor's retreat from the Lie Detector too; where it can't tell it says so (None), and no retreat of the agent's own is made.\n\n**PetFeature.** Every `PET_EVERY_S` her keys followed, then her pet tended as [pet] has it (its plans ask the player for focus, so the game is brought forward for them whoever is at the keyboard, unless [pet] only_when_in_front); while the client is unfit to read, its PetWait instead (one bounded Alt+Enter-twice try by the FixGate, never bringing the game forward, but for a game sent behind just before one of its pictures, which that read, her idle hunter's acting client's, brings forward once, with no key), and at another calibrated size her idle hunter built again (`Supervisor.rebuild`). After a hunt taken over, nothing is tended until `ctl hunt`.\n\n**FixGate and WindowFeature** (the owner's answer 4 of 2026-11-19). A try may start only with the front not held after a takeover, no hard stop, end, `ctl stop` or `ctl park` waiting, [checks] window_size_fix on, the game in front already (never brought forward), the player up, and nobody playing her by the guard's check; through a try, `stopped()` is asked before each Alt+Enter. The window fix runs while the agent waits on her failed idle build at an uncalibrated size: `control.window_size.SizeFix` on a perception client of its own that sends no keys (`viewer`, agent.host's FIT_NAME), her idle hunter built at once once it's set right (`Supervisor.build_soon`), paged once and the person waited for once it gives up.\n\n`follow_keys`, `client_fit` and `resized` are the pet host's helpers moved here from `gamelab.__main__`, with what they took of it as parameters (`log`, `calibrated`).",
+   "lines": 971,
+   "key_items": [
+    {
+     "name": "install",
+     "kind": "function",
+     "line": 951,
+     "signature": "def install(supervisor, title: str, *, calibrated: Callable[[tuple[int, int]], bool] | None = None, log: Callable[[str], None] | None = None, care: PetCare | None = None, viewer: Callable[[], object] | None = None) -> tuple",
+     "summary": "The care features made for a Supervisor: the Vitals and its tap, the guard, her pet, the window fix, and the one FixGate for both Alt+Enter tries."
+    },
+    {
+     "name": "VitalsTap",
+     "kind": "class",
+     "line": 217,
+     "signature": "class VitalsTap",
+     "summary": "The one Vitals fed every usable state: queued on a client's receiver thread, drained on the controller thread at every tick and look."
+    },
+    {
+     "name": "GuardFeature",
+     "kind": "class",
+     "line": 286,
+     "signature": "class GuardFeature",
+     "summary": "The guard in the agent: behavior.guard's Guard and Pass, state in memory, a pass every GUARD_S on her idle hunter, its park the Supervisor's."
+    },
+    {
+     "name": "GuardFeature.by_hand",
+     "kind": "method",
+     "line": 383,
+     "signature": "def by_hand(self) -> bool | None",
+     "summary": "Whether someone plays her now by the guard's check (None: not known, so no retreat or Alt+Enter of the agent's own)."
+    },
+    {
+     "name": "PetFeature",
+     "kind": "class",
+     "line": 524,
+     "signature": "class PetFeature",
+     "summary": "Her pet between hunts: the one PetCare shared by every hunter, a tend every PET_EVERY_S, its PetWait while the client is unfit; nothing after a takeover."
+    },
+    {
+     "name": "FixGate",
+     "kind": "class",
+     "line": 701,
+     "signature": "class FixGate",
+     "summary": "When the agent may send an Alt+Enter-twice try of its own between hunts: `why_not` before a try, `stopped` through it."
+    },
+    {
+     "name": "FixGate.why_not",
+     "kind": "method",
+     "line": 712,
+     "signature": "def why_not(self) -> str | None",
+     "summary": "The first reason no try may start: the front held, a stop or command waiting, the switch off, the game not in front, no player, someone playing her, the game just back."
+    },
+    {
+     "name": "WindowFeature",
+     "kind": "class",
+     "line": 799,
+     "signature": "class WindowFeature",
+     "summary": "The window fix: the client set to a calibrated size while her idle hunter can't be built, on a viewer client that sends no keys; paged once if it gives up."
+    },
+    {
+     "name": "follow_keys",
+     "kind": "function",
+     "line": 138,
+     "signature": "def follow_keys(hunter, *, log: Callable[[str], None] = print, why: str = \"her care between hunts: the remembered key bindings changed\") -> None",
+     "summary": "Her keys as the binding last read has them (control.keymap.at_start), before each tend."
+    },
+    {
+     "name": "client_fit",
+     "kind": "function",
+     "line": 157,
+     "signature": "def client_fit(title: str, perception, want: tuple[int, int] | None = None, *, calibrated: Callable[[tuple[int, int]], bool])",
+     "summary": "What keeps her pet's care from going on (a PetWait) while the client is full screen or at an uncalibrated size, or None."
+    },
+    {
+     "name": "share_pet",
+     "kind": "function",
+     "line": 204,
+     "signature": "def share_pet(hunter, care: PetCare) -> PetCare",
+     "summary": "The one PetCare made a hunter's own (its keys, eyes and log)."
+    },
+    {
+     "name": "NOT_IN_FRONT",
+     "kind": "constant",
+     "line": 698,
+     "summary": "Why no Alt+Enter try starts with the game behind: the window fix's and her pet's tries never bring it forward between hunts."
+    }
+   ],
+   "inputs": [
+    "each perception client's states (VitalsTap.on_state)",
+    "her idle hunter's looks and picture",
+    "lab/settings.toml's [guard], [pet] and [checks] (gamelab.settings.current)",
+    "the Supervisor's wanted park, last outcome, state and `stopping`",
+    "Windows' last input and the foreground (window.last_input_age, foreground_title), the player's log"
+   ],
+   "outputs": [
+    "pet food plans and her keys' follows through her idle hunter",
+    "Alt+Enter-twice tries through the key player (no focus)",
+    "park requests to the Supervisor",
+    "pushes through the Supervisor's notifier (guard, park, vitals alerts)",
+    "pages to the PC alone, whatever [alerts] says: her pet food in doubt (behavior.pet's control.alarm.page), and a Lie Detector an Alt+Enter try sees (control.window_size._alarm: raise_alarm, lab/ALARM.json too)",
+    "lab/pet.json (PetCare, its one writer)"
+   ],
+   "uses": [
+    "gamelab/agent/marker.py",
+    "gamelab/agent/states.py",
+    "gamelab/agent/supervisor.py",
+    "gamelab/behavior/guard.py",
+    "gamelab/behavior/pet.py",
+    "gamelab/behavior/vitals.py",
+    "gamelab/control/client.py",
+    "gamelab/control/keymap.py",
+    "gamelab/control/window_size.py",
+    "gamelab/localization/worldstate.py",
+    "gamelab/perception/framecheck.py",
+    "gamelab/screen.py",
+    "gamelab/settings.py",
+    "gamelab/telemetry.py",
+    "gamelab/window.py"
+   ],
+   "files_io": [
+    {
+     "path": "lab/pet.json",
+     "mode": "read-write",
+     "what": "her pet's fullness followed and when she was last fed (behavior.pet.PetCare, its one writer)"
+    },
+    {
+     "path": "lab/player.log",
+     "mode": "read",
+     "what": "the player's last key, for the guard's check that someone plays her (behavior.guard.player_last_key)"
+    }
+   ],
+   "concurrency": "Ticked and drained on the Supervisor's controller thread; VitalsTap.on_state runs on each perception client's receiver thread and only queues.",
+   "tunables": [
+    {
+     "name": "PET_EVERY_S",
+     "value": "60.0",
+     "meaning": "s between her pet's tends between hunts (`pet --every 1`'s minute)"
+    },
+    {
+     "name": "STATES_KEPT",
+     "value": "300",
+     "meaning": "states the VitalsTap holds between two drains at most (20 s at 15 a second)"
+    },
+    {
+     "name": "HANDS_FRESH_S",
+     "value": "1.0",
+     "meaning": "each look at her input within this of the one before, or the looks start afresh"
+    },
+    {
+     "name": "HANDS_KNOWN_S",
+     "value": "guard.BACK_S (5.0)",
+     "meaning": "looks at her input needed from the agent's start before it may say nobody plays her"
+    },
+    {
+     "name": "HIDDEN_S",
+     "value": "guard.HAND_S + guard.KEY_SLACK_S (61.5)",
+     "meaning": "after an activity of the agent's own, its plans hide the person's keys for this long"
+    }
+   ],
+   "decisions": [
+    {
+     "date": "2026-11-16",
+     "what": "The guard parks by itself, mode on by default, with a page",
+     "why": "the user's decisions 3 and 5"
+    },
+    {
+     "date": "2026-11-19",
+     "what": "The agent sets a wrong window size right itself, Alt+Enter twice, only with the game in front and nobody playing her",
+     "why": "the owner's answer 4"
+    }
+   ],
+   "gotchas": [
+    "No pass, tend or PetWait without her idle hunter: with the client at an uncalibrated size at the agent's start, the window fix sets it right first.",
+    "Every plan and Alt+Enter of the features asks the Supervisor's `stopping` first; a hard stop come between that ask and the plan's write has it refused by the gate (control.client.stop_all) or cut once written.",
+    "Where the guard can't tell whether someone plays her (her input not looked at lately, hidden among the agent's own plans, or Windows not telling), it says so and nothing of the agent's own is sent."
+   ],
+   "tests": [
+    "tests/test_agent_care.py",
+    "tests/test_pet.py",
+    "tests/test_window_size.py",
+    "tests/test_agent_control.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/main.py",
+   "title": "The agent's process (`run`)",
+   "tagline": "`python -m gamelab run`: one elevated agent, its children in Jobs, its threads, start and shutdown.",
+   "summary": "The agent's process, in place of the babysitter: one at a time (`winsec.AGENT_MUTEX`), elevated once, with perceive, the key player and the viewer as its children in Job objects (agent.children: kept running by policy), and the controller (agent.host: the Supervisor's loop, the only thread that sends plans) on a thread of its own. `cmd_run` starts it (through the logon task with no prompt, else one UAC prompt) or says how the running one is.",
+   "details_md": "**Its threads.** MainThread (`Agent.run`: its start, then the Keeper's tick every `KEEP_S`, then its shutdown: the only thread that changes the children), `agent-controller` (the controller's `run`), `agent-ctl` (agent.control.ControlServer, each connection on an `agent-ctl-<n>` thread, its command routed by `Agent._post`), `agent-desktop` (agent.desktop.SessionWatch: the session's end, the screen's lock, the display, and the foreground's changes, told to the controller: `_foreground`), and the controller's perception clients.\n\n**Its start (`Agent.startup`).** Its mutex (another agent's: it ends, 0); lab/STOP's time read (a STOP there then is the agent before's; one touched since is by hand: its player's first start holds it); its log (lab/agent.log); lab/settings.toml (`gamelab.settings.ensure`: a bad file and it doesn't start); normal priority if a task left it below; the stack before it refused (agent.oldstack: it pages what runs and ends, 1); after an agent that died, its orphan player adopted or the keys let go of (`_keys_after_a_death`, owner question 75); the crash marker's process fields; then the controller, the children (perceive first), the controller's thread, the control pipe's and the desktop's.\n\n**Its commands (`Agent._post`).** A status is its own; while it stops, only the hard stop is taken; the hard stop (`_stop_now`: `ctl stop --now`, `stop-player`) goes to the controller first (the process's gate shut, every plan cut, HALTED(STOPPED)), then the key player is held (Keeper.hold_player: lab/STOP touched there and then) until `ctl resume` (`_resume`: the controller's Resume, then Keeper.unhold). Each hard stop is counted with its post and hold, and a resume's look at that count with its post, under one lock (`_routes`), so a hard stop asked during a resume wins. A lab/STOP the agent didn't write is a hard stop too (`_hard_stop_told`, from the Keeper).\n\n**Its shutdown (`Agent.shutdown`)**, once: the controller's end, its thread joined; the player stopped (lab/STOP, its plans cut unless the alarm is up, a wait, else its Job killed and its keys let go of); the viewer killed; perceive stopped on its event (its recording's saves written), killed past `PERCEIVE_STOP_S`; the threads ended; every Job handle closed; the marker clean; the mutex let go of. `fast` (Windows' session end) fits `END_SESSION_S`.",
+   "lines": 842,
+   "key_items": [
+    {
+     "name": "cmd_run",
+     "kind": "function",
+     "line": 133,
+     "signature": "def cmd_run(args, parts) -> int",
+     "summary": "`python -m gamelab run`: refused off Windows; with an agent up, how it is; `--foreground` runs it here; else the logon task or one UAC prompt, then waits for it to answer."
+    },
+    {
+     "name": "Agent",
+     "kind": "class",
+     "line": 281,
+     "signature": "class Agent",
+     "summary": "The agent's process for `run`'s args and gamelab.__main__'s parts; the controller's AgentPort too."
+    },
+    {
+     "name": "Agent.run",
+     "kind": "method",
+     "line": 334,
+     "signature": "def run(self) -> int",
+     "summary": "Its start, then the console handler and the Keeper's tick every KEEP_S until its end is asked, then its shutdown."
+    },
+    {
+     "name": "Agent.startup",
+     "kind": "method",
+     "line": 358,
+     "signature": "def startup(self) -> int | None",
+     "summary": "Its start in order: mutex, lab/STOP's time, log, settings, the stack before refused, a dead agent's player adopted or keys released, marker, controller, children, threads."
+    },
+    {
+     "name": "Agent._post",
+     "kind": "method",
+     "line": 519,
+     "signature": "def _post(self, cmd, flags: dict)",
+     "summary": "A command from the control pipe and its reply: status, hard stop, resume, the rest the controller's; `quit` ends the agent once its reply is in."
+    },
+    {
+     "name": "Agent._stop_now",
+     "kind": "method",
+     "line": 546,
+     "signature": "def _stop_now(self, cmd, quitting: bool = False)",
+     "summary": "The hard stop: the controller's first (gate shut, every plan cut, HALTED(STOPPED)), then the key player held until `ctl resume`."
+    },
+    {
+     "name": "Agent._resume",
+     "kind": "method",
+     "line": 588,
+     "signature": "def _resume(self, cmd)",
+     "summary": "`ctl resume`: lab/STOP's time read, the controller's Resume, then the player started again; a STOP by hand since is a hard stop of its own."
+    },
+    {
+     "name": "Agent.shutdown",
+     "kind": "method",
+     "line": 666,
+     "signature": "def shutdown(self, why: str, fast: bool = False) -> None",
+     "summary": "Its shutdown, once: controller, player, viewer, perceive, threads, Jobs, marker clean, mutex let go of."
+    },
+    {
+     "name": "Agent._keys_after_a_death",
+     "kind": "method",
+     "line": 432,
+     "signature": "def _keys_after_a_death(self) -> None",
+     "summary": "After an agent that died with no player left: the keys let go of, unless its player's log says it stopped cleanly and none served since."
+    }
+   ],
+   "inputs": [
+    "`run`'s flags (--foreground, --no-controller, --map, --hunt, --guard, --restart, --install-task)",
+    "lab/settings.toml (gamelab.settings.ensure)",
+    "the crash marker before (lab/session.json)",
+    "the control pipe's requests",
+    "the desktop's notifications"
+   ],
+   "outputs": [
+    "perceive, the key player and the viewer as children in Jobs",
+    "lab/agent.log",
+    "lab/session.json's process fields",
+    "lab/STOP (the hard stop, the shutdown)",
+    "pages through the controller"
+   ],
+   "uses": [
+    "gamelab/agent/children.py",
+    "gamelab/agent/control.py",
+    "gamelab/agent/ctl.py",
+    "gamelab/agent/desktop.py",
+    "gamelab/agent/elevate.py",
+    "gamelab/agent/host.py",
+    "gamelab/agent/keys.py",
+    "gamelab/agent/marker.py",
+    "gamelab/agent/oldstack.py",
+    "gamelab/agent/states.py",
+    "gamelab/agent/supervisor.py",
+    "gamelab/agent/task.py",
+    "gamelab/character.py",
+    "gamelab/control/client.py",
+    "gamelab/control/notify.py",
+    "gamelab/localization/service.py",
+    "gamelab/paths.py",
+    "gamelab/settings.py",
+    "gamelab/winsec.py"
+   ],
+   "files_io": [
+    {
+     "path": "lab/agent.log",
+     "mode": "write",
+     "what": "its own log (moved to agent.log.1 past 5 MB; under pythonw the stack's prints too)"
+    },
+    {
+     "path": "lab/session.json",
+     "mode": "read-write",
+     "what": "the crash marker: read before its own is written, then its process fields (agent.marker)"
+    },
+    {
+     "path": "lab/STOP",
+     "mode": "read-write",
+     "what": "its time read at the start; touched by the hard stop (Keeper.hold_player) and the shutdown"
+    },
+    {
+     "path": "lab/settings.toml",
+     "mode": "read-write",
+     "what": "made at the first start if missing (gamelab.settings.ensure)"
+    }
+   ],
+   "concurrency": "MainThread (start, the Keeper's tick every KEEP_S, shutdown), agent-controller, agent-ctl (and an agent-ctl-<n> thread a connection), agent-desktop; children in Job objects (agent.jobs).",
+   "tunables": [
+    {
+     "name": "KEEP_S",
+     "value": "1.0",
+     "meaning": "s between the Keeper's ticks"
+    },
+    {
+     "name": "CONTROLLER_STOP_S",
+     "value": "15.0",
+     "meaning": "s the shutdown waits for the controller's thread"
+    },
+    {
+     "name": "PLAYER_STOP_S",
+     "value": "35.0",
+     "meaning": "s the shutdown waits for the player to stop before its Job is killed"
+    },
+    {
+     "name": "PERCEIVE_STOP_S",
+     "value": "30.0",
+     "meaning": "s the shutdown waits for perceive's own stop before it's killed"
+    },
+    {
+     "name": "END_SESSION_S",
+     "value": "4.0",
+     "meaning": "the fast shutdown's budget (Windows gives WM_ENDSESSION about 5 s)"
+    },
+    {
+     "name": "AGENT_UP_WAIT_S",
+     "value": "30.0",
+     "meaning": "s `run` waits for a started agent to answer `ctl status`"
+    },
+    {
+     "name": "RESTART_WAIT_S",
+     "value": "420.0",
+     "meaning": "s `run --restart` waits for the agent before to be gone"
+    },
+    {
+     "name": "LOG_MAX_BYTES",
+     "value": "5 MB",
+     "meaning": "lab/agent.log is moved to agent.log.1 past this as it starts"
+    }
+   ],
+   "decisions": [
+    {
+     "date": "",
+     "what": "`stop-player` and `ctl stop --now` are a hard stop that holds the player until `ctl resume` or the agent's end; a new agent start is a fresh one",
+     "why": "owner question 73"
+    },
+    {
+     "date": "",
+     "what": "Keys are let go of only after an unclean player end",
+     "why": "owner question 75: after a clean one a key still down is the person's"
+    }
+   ],
+   "gotchas": [
+    "The player goes before perceive at the shutdown: the controller needs perception until its end, the player doesn't; perceive goes last for its recording's queued saves.",
+    "With the control pipe not served (its start, or a failure), `ctl` can't reach the agent and `stop-player` stops the player itself (lab/STOP, then every plan cut)."
+   ],
+   "tests": [
+    "tests/test_agent_lifecycle.py",
+    "tests/test_agent_control.py",
+    "tests/test_agent_keeper.py",
+    "tests/test_hunt.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/host.py",
+   "title": "The controller interface",
+   "tagline": "What runs on the agent-controller thread, behind an interface: the live SupervisorController.",
+   "summary": "The controller as the agent's process sees it: `Controller` (run, post, submit/answer, hard_stop, snapshot, notice, foreground, perception_heard_at, map_id, page, shutdown) and `AgentPort` (what the controller may ask of the process). `build_controller` makes the live one: a Supervisor on LivePorts with her idle hunter's build, its sessions' builds, telemetry, the crash marker before, and the care features. `NullController` is `run --no-controller`'s.",
+   "details_md": "Every hunter it builds, and the window fix's viewer (`FIT_NAME`, `agent-fit`: a client that doesn't act), reaches the agent's own perceive alone: its client starts no perceive (`ensure` None: one started by WMI would be outside the agent's Jobs) and checks the pipe's server is the Keeper's perceive before it unpickles a thing (`server_pid`). Her idle hunter (`IDLE_NAME`, `agent`) sends keys but doesn't hunt, and a minimized game is neither brought back nor waited for (`unminimized`: the build raises Supervisor.GameAway). A session's stack is `agent.build.hunt_stack` with its stop's `stopping`, and at a resume `hunt_stack`'s `on` (the session's `again`). The parts are `gamelab.__main__`'s `_MainParts`, handed in from the top; their window fixer is the agent's (`control.window_size.FIXER`: the hour's Alt+Enter tries counted in memory). `policy_of` makes a hunt's policy from lab/settings.toml's [hunt] (its resume, alarm wait, shortest segment, attack, low HP, focus losses and their window).",
+   "lines": 334,
+   "key_items": [
+    {
+     "name": "build_controller",
+     "kind": "function",
+     "line": 188,
+     "signature": "def build_controller(port: AgentPort, settings: Callable, args, parts, *, previous=None, log: Callable[[str], None] = print) -> SupervisorController",
+     "summary": "The live controller: a Supervisor on LivePorts with her idle hunter's build, its sessions' builds, telemetry, the marker before and the care features."
+    },
+    {
+     "name": "Controller",
+     "kind": "protocol",
+     "line": 48,
+     "signature": "class Controller(Protocol)",
+     "summary": "What the agent's process asks of its controller: run, post, submit, answer, hard_stop, snapshot, notice, foreground, map_id, page, shutdown."
+    },
+    {
+     "name": "SupervisorController",
+     "kind": "class",
+     "line": 104,
+     "signature": "class SupervisorController",
+     "summary": "A Controller over a Supervisor; `ctl hunt`'s flags made a Hunt by lab/settings.toml's [hunt]."
+    },
+    {
+     "name": "AgentPort",
+     "kind": "protocol",
+     "line": 74,
+     "signature": "class AgentPort(Protocol)",
+     "summary": "What the controller may ask of the process: restart, quit, children, pid."
+    },
+    {
+     "name": "policy_of",
+     "kind": "function",
+     "line": 84,
+     "signature": "def policy_of(features, map_id: int | None, minutes: float | None)",
+     "summary": "A hunt session's policy by lab/settings.toml's [hunt] (focus_losses and focus_loss_window_s among them)."
+    },
+    {
+     "name": "unminimized",
+     "kind": "function",
+     "line": 237,
+     "signature": "def unminimized(title: str) -> Callable",
+     "summary": "Her idle hunter's `fit`: a minimized game fails the build (GameAway), never brought back."
+    },
+    {
+     "name": "NullController",
+     "kind": "class",
+     "line": 277,
+     "signature": "class NullController",
+     "summary": "No controller (`run --no-controller`, tests): nothing sends a plan; every command but a status refused."
+    },
+    {
+     "name": "FIT_NAME",
+     "kind": "constant",
+     "line": 44,
+     "summary": "The window fix's viewer client's name (`agent-fit`): it sends no keys and never brings the game forward."
+    }
+   ],
+   "inputs": [
+    "the process's AgentPort",
+    "lab/settings.toml",
+    "run's args",
+    "gamelab.__main__'s parts"
+   ],
+   "outputs": [
+    "a Controller the process runs on its agent-controller thread"
+   ],
+   "uses": [
+    "gamelab/agent/build.py",
+    "gamelab/agent/care.py",
+    "gamelab/agent/control.py",
+    "gamelab/agent/desktop.py",
+    "gamelab/agent/ports.py",
+    "gamelab/agent/session.py",
+    "gamelab/agent/supervisor.py",
+    "gamelab/control/notify.py",
+    "gamelab/control/window_size.py",
+    "gamelab/localization/service.py",
+    "gamelab/settings.py",
+    "gamelab/window.py"
+   ],
+   "files_io": [],
+   "concurrency": "The controller's `run` is the agent-controller thread's body; the rest is asked from other threads.",
+   "tunables": [],
+   "decisions": [],
+   "gotchas": [
+    "The window fix's viewer and every hunter reach the Keeper's perceive alone; a perceive started by hand isn't attached to."
+   ],
+   "tests": [
+    "tests/test_agent_lifecycle.py",
+    "tests/test_agent_control.py",
+    "tests/test_agent_care.py",
+    "tests/test_supervisor.py",
+    "tests/test_hunt.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/ports.py",
+   "title": "The agent's ports",
+   "tagline": "The game window, the alarm, the key player, the clock, the pages and the desktop, as ports.",
+   "summary": "What the agent knows of the world outside a hunt, as ports: the game's window, the Lie Detector alarm's record, the key player (up, and `cut_running`), the clock, whoever is paged (a Notifier on a thread of its own) and the desktop (locked, keep_awake, input_age). LivePorts are the live ones; the simulator's are `sim.fakes.SimPorts`. Each kind of alert goes to the channels lab/settings.toml's [alerts] gives it.",
+   "details_md": "A page goes on the Notifier's thread, so it never delays her moves (`control.alarm.page` beeps for about 1.2 s before its toast); `flush` waits for the pages so far and says whether each was handed to its channels with none failing. `routed` sends each kind to its channels as [alerts] has it at each page (read through `gamelab.settings.current`): \"pc\" the PC's beeps and toast, \"phone\" a Bark push, \"text\" a mail to the user's text address; a kind [alerts] doesn't know goes where a hunt's stop does (`HUNT_STOP`). The senders are bound as the live ports are made, so a page after a test's end reaches that test's fake, never the PC. The input's `cut_running` and the desktop are the agent's loop's alone.",
+   "lines": 273,
+   "key_items": [
+    {
+     "name": "Ports",
+     "kind": "dataclass",
+     "line": 95,
+     "signature": "class Ports(Protocol)",
+     "summary": "window, alarm, input, clock, notifier, desktop."
+    },
+    {
+     "name": "LivePorts",
+     "kind": "class",
+     "line": 260,
+     "signature": "class LivePorts",
+     "summary": "The live ports for the game window's title."
+    },
+    {
+     "name": "Notifier",
+     "kind": "class",
+     "line": 105,
+     "signature": "class Notifier",
+     "summary": "Pages on a thread of its own, in turn; `flush` says whether any failed since the last."
+    },
+    {
+     "name": "routed",
+     "kind": "function",
+     "line": 162,
+     "signature": "def routed(log: Callable[[str], None] = print) -> Callable[[str, str, bool, str], bool]",
+     "summary": "A Notifier's send that pages each alert kind by its [alerts] channels (pc, phone, text)."
+    },
+    {
+     "name": "channels",
+     "kind": "function",
+     "line": 155,
+     "signature": "def channels(kind: str) -> tuple[str, ...]",
+     "summary": "The channels an alert kind goes to, by [alerts] as it is now."
+    },
+    {
+     "name": "DesktopPort",
+     "kind": "protocol",
+     "line": 82,
+     "signature": "class DesktopPort(Protocol)",
+     "summary": "locked, keep_awake and input_age (Windows' last input, anyone's)."
+    }
+   ],
+   "inputs": [
+    "the game window (window), lab/ALARM.json (control.alarm.alarm_info), the player (control.client)",
+    "[alerts] in lab/settings.toml"
+   ],
+   "outputs": [
+    "pages to the PC, the phone and the text address"
+   ],
+   "uses": [
+    "gamelab/control/alarm.py",
+    "gamelab/control/client.py",
+    "gamelab/control/notify.py",
+    "gamelab/settings.py",
+    "gamelab/window.py"
+   ],
+   "files_io": [],
+   "concurrency": "The Notifier sends on a daemon thread of its own.",
+   "tunables": [],
+   "decisions": [],
+   "gotchas": [
+    "A phone push or a text goes on a thread of control.notify's own, which says its own failure: neither counts in `flush`."
+   ],
+   "tests": [
+    "tests/test_supervisor.py",
+    "tests/test_guard.py",
+    "tests/test_retreat.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/children.py",
+   "title": "The agent's children and their Keeper",
+   "tagline": "perceive, the key player and the viewer, each in a Job, kept running by policy.",
+   "summary": "The agent's children, each made by `agent.jobs.spawn` in a Job of its own with the agent's interpreter, and kept running by the Keeper, which the main thread ticks every second. What each one's end leads to is a pure function of it (`decide_perceive`, `decide_player`, `decide_viewer`), so the tests drive them with a fake clock. lab/STOP's time alone tells whose STOP it is: one the Keeper didn't write is a stop by hand, which holds the player until `ctl resume`.",
+   "details_md": "**Each child's environment** (`child_env`): the agent's, unbuffered, one BLAS thread, GAMELAB_CHARACTER always, GAMELAB_AGENT_CHILD the agent's pid, no GAMELAB_PERCEIVE; and the handles it inherits: perceive an event the agent sets to stop it (`localization.service.STOP_EVENT_ENV`), the player the agent's own process handle (`control.player.AGENT_ENV`: its leash).\n\n**Policies.** perceive: its stuck exit restarted at once, any other after `PERCEIVE_BACKOFF_S`, its fifth restart within `STABLE_S` paging once (\"Perception keeps failing\"); up `PERCEIVE_HUNG_S` with its client silent as long, killed and restarted. The player: stopped by hand (a lab/STOP the Keeper didn't write) held until `ctl resume` or the agent's end, and the controller told (HardStop); held while the Lie Detector's alarm is up and while a player outside the agent holds its mutex; else restarted after `PLAYER_BACKOFF_S`; its keys let go of after an unclean end alone (`unclean_end`). The viewer: closed by hand not restarted, else after `VIEWER_BACKOFF_S`, `VIEWER_MOST` times, then given up; never started while its port is taken.\n\n**From any thread**: `restart`, `hold_player` (the hard stop's: lab/STOP touched at once on the asking thread, so the player stops within its step) and `unhold` (`ctl resume`) are queued for the next tick; `snapshot`, `pid` and `stopped_by_hand` only read. `stop_player` is the shutdown's: lab/STOP, its plans cut unless the alarm is up, a wait, else its Job killed and its keys let go of.",
+   "lines": 1015,
+   "key_items": [
+    {
+     "name": "Keeper",
+     "kind": "class",
+     "line": 396,
+     "signature": "class Keeper",
+     "summary": "The children kept running: specs by name, its pages, the controller told of a STOP by hand; changed on the main thread alone."
+    },
+    {
+     "name": "Keeper.tick",
+     "kind": "method",
+     "line": 511,
+     "signature": "def tick(self, now: float | None = None) -> bool",
+     "summary": "One look at the children every KEEP_S: restarts, holds and unholds asked meanwhile, ends and their policies."
+    },
+    {
+     "name": "Keeper.hold_player",
+     "kind": "method",
+     "line": 439,
+     "signature": "def hold_player(self, why: str) -> None",
+     "summary": "The hard stop's: lab/STOP touched at once, the player stopped and held until `unhold`."
+    },
+    {
+     "name": "Keeper.unhold",
+     "kind": "method",
+     "line": 456,
+     "signature": "def unhold(self, name: str, why: str, seen=AS_ASKED) -> None",
+     "summary": "`ctl resume`: a held or given-up child started again at the next tick, the STOP there as asked lifted."
+    },
+    {
+     "name": "Keeper.stop_player",
+     "kind": "method",
+     "line": 929,
+     "signature": "def stop_player(self, wait_s: float = PLAYER_STOP_S) -> bool",
+     "summary": "The shutdown's stop of the player: lab/STOP, its plans cut unless the alarm is up, a wait, else its Job killed and its keys let go of."
+    },
+    {
+     "name": "decide_player",
+     "kind": "function",
+     "line": 200,
+     "signature": "def decide_player(code: int | None, child: Child, now: float, alarm_up: bool, console_tail: str, stop_by_hand: bool, served: bool = False) -> Decision",
+     "summary": "The player's end or start: held by hand, held for the alarm or another player's mutex, else a restart after its backoff."
+    },
+    {
+     "name": "decide_perceive",
+     "kind": "function",
+     "line": 180,
+     "signature": "def decide_perceive(code: int | None, child: Child, now: float, heard_at: float | None) -> Decision | None",
+     "summary": "perceive's end or silence: restarted at once when stuck, else after its backoff, paged at its fifth restart."
+    },
+    {
+     "name": "unclean_end",
+     "kind": "function",
+     "line": 255,
+     "signature": "def unclean_end(code: int | None, killed: bool, log_tail: str, served: bool = True) -> bool",
+     "summary": "Whether a player's end may have left keys down: killed, a non-zero exit, or no \"player stopped\" since its \"player started\"."
+    },
+    {
+     "name": "specs",
+     "kind": "function",
+     "line": 367,
+     "signature": "def specs(features, map_id: Callable[[], int | None], title: str = \"MapleStory\") -> dict[str, ChildSpec]",
+     "summary": "The children by lab/settings.toml: perceive on the controller's map, the player, and the viewer by [agent] viewer."
+    },
+    {
+     "name": "child_env",
+     "kind": "function",
+     "line": 267,
+     "signature": "def child_env(base: Mapping[str, str], character_id: str, pid: int | None = None) -> dict",
+     "summary": "A child's environment: the agent's, its character and pid named."
+    }
+   ],
+   "inputs": [
+    "lab/STOP's time",
+    "the children's logs (lab/player.log, player-console.log, perceive.log, viewer.log)",
+    "the Lie Detector alarm",
+    "the player's mutex",
+    "the controller's perception client's last word"
+   ],
+   "outputs": [
+    "child processes in Jobs",
+    "lab/STOP (holds, the shutdown)",
+    "pages (\"Perception keeps failing\")",
+    "HardStop told to the controller",
+    "keys let go of after an unclean player end (agent.keys)"
+   ],
+   "uses": [
+    "gamelab/agent/elevate.py",
+    "gamelab/agent/jobs.py",
+    "gamelab/agent/keys.py",
+    "gamelab/character.py",
+    "gamelab/control/client.py",
+    "gamelab/control/player.py",
+    "gamelab/localization/service.py",
+    "gamelab/paths.py",
+    "gamelab/window.py",
+    "gamelab/winsec.py"
+   ],
+   "files_io": [
+    {
+     "path": "lab/STOP",
+     "mode": "read-write",
+     "what": "touched to stop and hold the player, deleted before it starts unless by hand; its time tells whose it is"
+    },
+    {
+     "path": "lab/player.log",
+     "mode": "read",
+     "what": "the player's end read since it started (clean or not)"
+    },
+    {
+     "path": "lab/perceive.log",
+     "mode": "write",
+     "what": "perceive's console, rotated past 20 MB as it starts"
+    },
+    {
+     "path": "lab/player-console.log",
+     "mode": "write",
+     "what": "the player's stdout and stderr (its own log is lab/player.log)"
+    },
+    {
+     "path": "lab/viewer.log",
+     "mode": "write",
+     "what": "the viewer's console"
+    }
+   ],
+   "concurrency": "Changed on the agent's main thread alone (its tick); requests from other threads queued under a lock; lab/STOP's touches, moves and deletes under `_stop_lock`.",
+   "tunables": [
+    {
+     "name": "STABLE_S",
+     "value": "600.0",
+     "meaning": "a child up this long has its backoff and episode reset"
+    },
+    {
+     "name": "PERCEIVE_BACKOFF_S",
+     "value": "(1, 2, 5, 10, 30, 60)",
+     "meaning": "s before perceive's restarts"
+    },
+    {
+     "name": "PLAYER_BACKOFF_S",
+     "value": "(0, 2, 5, 10, 30, 60)",
+     "meaning": "s before the player's restarts"
+    },
+    {
+     "name": "VIEWER_BACKOFF_S",
+     "value": "(2, 10, 30)",
+     "meaning": "s before the viewer's restarts, VIEWER_MOST (3) at most"
+    },
+    {
+     "name": "PERCEIVE_HUNG_S",
+     "value": "90.0",
+     "meaning": "perceive up this long with its client silent as long is killed"
+    },
+    {
+     "name": "PAGE_AT",
+     "value": "5",
+     "meaning": "perceive's restarts within STABLE_S that page once"
+    },
+    {
+     "name": "LOG_ROTATE_BYTES",
+     "value": "20 MB",
+     "meaning": "a child's log moved to .1 past this as it starts"
+    }
+   ],
+   "decisions": [
+    {
+     "date": "",
+     "what": "A STOP by hand holds the player until `ctl resume` or the agent's end",
+     "why": "owner question 73: the hard stop lasts while the agent runs"
+    }
+   ],
+   "gotchas": [
+    "The Keeper deletes a STOP that isn't by hand before it starts the player, deciding on the very file it deletes (moved aside first): one touched by hand since it looked is put back and the player held.",
+    "The player's end is read from its log since it started, from the log's size then or from the start of a new one the player moved the old aside for (told apart by the file's id)."
+   ],
+   "tests": [
+    "tests/test_agent_keeper.py",
+    "tests/test_agent_lifecycle.py",
+    "tests/test_agent_control.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/jobs.py",
+   "title": "Job objects for the children",
+   "tagline": "Each child and everything it starts in a Job of its own, created suspended.",
+   "summary": "How the agent makes its children: `spawn` creates each in an unnamed Job object of its own, suspended, with no window, at normal priority, its output appended to its log and only the handles it's to inherit listed, then lets it run (NtResumeProcess). A Job dies on an unhandled exception, and is killed when its last handle closes only when asked (perceive's and the viewer's; never the player's, whose leash stops it cleanly).",
+   "details_md": "Created suspended, the child and every descendant (perceive's lie tracker and part writer, cl.exe, the player's toast powershell) are in the Job from their first instruction; no gamelab process breaks away from a Job. The helpers make what children inherit: an event the agent sets to stop one (`inheritable_event`: perceive's) and the agent's own process handle for SYNCHRONIZE alone (`inheritable_self`: the player's leash). NtResumeProcess and Popen's `_handle` are private: tests/test_agent_jobs.py checks offline that both still hold.",
+   "lines": 239,
+   "key_items": [
+    {
+     "name": "spawn",
+     "kind": "function",
+     "line": 177,
+     "signature": "def spawn(argv: list[str], env: Mapping[str, str], log_path: Path, kill_on_close: bool, inherit: Mapping[str, int] | None = None) -> tuple[subprocess.Popen, Job]",
+     "summary": "A child of the agent's, in a Job of its own: created suspended, put in the Job, then let run."
+    },
+    {
+     "name": "Job",
+     "kind": "class",
+     "line": 115,
+     "signature": "class Job",
+     "summary": "An unnamed Job object: dies on an unhandled exception, kill-on-close when asked; assign, terminate, pids, active, close."
+    },
+    {
+     "name": "inheritable_event",
+     "kind": "function",
+     "line": 211,
+     "signature": "def inheritable_event() -> int",
+     "summary": "A manual-reset event a child may inherit (perceive's stop)."
+    },
+    {
+     "name": "inheritable_self",
+     "kind": "function",
+     "line": 221,
+     "signature": "def inheritable_self() -> int",
+     "summary": "This process's handle for SYNCHRONIZE alone, inheritable (the player's leash)."
+    }
+   ],
+   "inputs": [],
+   "outputs": [
+    "child processes in Job objects"
+   ],
+   "uses": [
+    "gamelab/paths.py"
+   ],
+   "files_io": [],
+   "concurrency": "",
+   "tunables": [],
+   "decisions": [],
+   "gotchas": [
+    "A Job killed on close takes everything in it: never the player's, whose `finally` must let go of its keys."
+   ],
+   "tests": [
+    "tests/test_agent_jobs.py",
+    "tests/test_agent_keeper.py",
+    "tests/test_agent_lifecycle.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/elevate.py",
+   "title": "Elevation once",
+   "tagline": "One UAC prompt, or the logon task: every child elevated with no prompt of its own.",
+   "summary": "The agent runs elevated, so every child it starts is elevated with no prompt of its own. From an unelevated shell `run` starts it through the logon task when there is one, else relaunches itself through one UAC prompt (ShellExecuteW \"runas\" on pythonw.exe, minimized and not activated). The prompt doesn't carry the environment: the character goes as `--character`, other GAMELAB_* switches are said as not carried.",
+   "details_md": "`wait_until_up` waits for the agent's control pipe to answer `ctl status`, every `POLL_S`; `status_now` is the crash marker's word while the pipe doesn't answer.",
+   "lines": 92,
+   "key_items": [
+    {
+     "name": "relaunch_elevated",
+     "kind": "function",
+     "line": 44,
+     "signature": "def relaunch_elevated(argv: list[str]) -> int",
+     "summary": "`python -m gamelab <argv>` started elevated under pythonw through one UAC prompt."
+    },
+    {
+     "name": "wait_until_up",
+     "kind": "function",
+     "line": 72,
+     "signature": "def wait_until_up(timeout: float, *, status: Callable[[], dict | None] | None = None, clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) \\ -> dict | None",
+     "summary": "The agent's status once it answers `ctl status`, polled."
+    },
+    {
+     "name": "uncarried_env",
+     "kind": "function",
+     "line": 52,
+     "signature": "def uncarried_env(environ: Mapping[str, str]) -> list[str]",
+     "summary": "The GAMELAB_* switches set here that the prompt won't carry."
+    },
+    {
+     "name": "status_now",
+     "kind": "function",
+     "line": 59,
+     "signature": "def status_now() -> dict | None",
+     "summary": "The agent as its crash marker says it is now (its mutex held, the marker naming a live process)."
+    }
+   ],
+   "inputs": [],
+   "outputs": [
+    "an elevated agent process"
+   ],
+   "uses": [
+    "gamelab/agent/ctl.py",
+    "gamelab/agent/marker.py",
+    "gamelab/paths.py",
+    "gamelab/winsec.py"
+   ],
+   "files_io": [],
+   "concurrency": "",
+   "tunables": [
+    {
+     "name": "POLL_S",
+     "value": "0.5",
+     "meaning": "s between looks for the agent while it comes up"
+    }
+   ],
+   "decisions": [],
+   "gotchas": [],
+   "tests": [
+    "tests/test_agent_lifecycle.py",
+    "tests/test_agent_control.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/task.py",
+   "title": "The logon task",
+   "tagline": "\\gamelab\\agent: the agent started elevated with no prompt, 30 s after logon.",
+   "summary": "The agent's logon task, `\\gamelab\\agent`, starts `python -m gamelab run --foreground` under pythonw 30 s after the user logs on, elevated with no prompt (Highest available, on the user's own desktop), and `ctl start` or a plain `run` runs it at once (`schtasks /Run`). No restart on failure in S1 (owner question 70).",
+   "details_md": "`install` (`run --install-task`, elevated) writes the task's XML to lab/agent-task.xml, registers it with `schtasks /Create /XML ... /F` and deletes the file; `remove`, `start`, `installed`. `schtasks` is the module's only call outside the process: the tests refuse it and fake it where needed.",
+   "lines": 113,
+   "key_items": [
+    {
+     "name": "task_xml",
+     "kind": "function",
+     "line": 27,
+     "signature": "def task_xml(user: str, command: str, arguments: str, folder: str) -> str",
+     "summary": "The task's definition: at the user's logon, DELAY later, elevated, on the user's desktop."
+    },
+    {
+     "name": "install",
+     "kind": "function",
+     "line": 83,
+     "signature": "def install(folder: Path | None = None, command: str | None = None) -> int",
+     "summary": "The task registered (or replaced) from its XML."
+    },
+    {
+     "name": "start",
+     "kind": "function",
+     "line": 103,
+     "signature": "def start() -> int",
+     "summary": "The task run now: the agent started elevated with no prompt."
+    },
+    {
+     "name": "TASK",
+     "kind": "constant",
+     "line": 20,
+     "summary": "The task's name: \\gamelab\\agent."
+    }
+   ],
+   "inputs": [],
+   "outputs": [
+    "the Windows scheduled task \\gamelab\\agent"
+   ],
+   "uses": [
+    "gamelab/agent/elevate.py",
+    "gamelab/paths.py"
+   ],
+   "files_io": [
+    {
+     "path": "lab/agent-task.xml",
+     "mode": "write",
+     "what": "the task's XML, deleted once registered"
+    }
+   ],
+   "concurrency": "",
+   "tunables": [
+    {
+     "name": "DELAY",
+     "value": "PT30S",
+     "meaning": "the task's start after logon"
+    }
+   ],
+   "decisions": [
+    {
+     "date": "",
+     "what": "A 30 s delay after logon and no restart-on-failure in S1",
+     "why": "owner question 70 (decision 6 is S3's)"
+    }
+   ],
+   "gotchas": [],
+   "tests": [
+    "tests/test_agent_lifecycle.py",
+    "tests/test_agent_control.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/marker.py",
+   "title": "The crash marker (lab/session.json)",
+   "tagline": "What the agent is doing, written whole at each transition, so a crash is seen at the next start.",
+   "summary": "lab/session.json: what the agent is doing, written whole at each of its loop's transitions (never by run_once or run_session alone), so its next start can tell an agent that died while she hunted, parked or retreated, and want her parked (`left_behind`: an urgent WantedPark, which the guard makes with its mode on, nobody playing her, the game in front and the key player up; as the pet host's guard made an urgent note of a dead hunt's lab/hunt.json before S1).",
+   "details_md": "Its fields: `pid` and `created` (a pid given again later isn't it), `started`, `state` and `halt`, `activity` and `command`, `map`, `t`; and the process's own: `elevated`, `clean` (false from its start, true once its shutdown is over), `children` and `character`. `update` merges fields and puts the file in place whole (os.replace). An agent whose marker isn't clean and whose process is gone died (`died`).",
+   "lines": 98,
+   "key_items": [
+    {
+     "name": "update",
+     "kind": "function",
+     "line": 45,
+     "signature": "def update(**fields) -> dict",
+     "summary": "Fields merged into the marker, written whole or not at all."
+    },
+    {
+     "name": "read",
+     "kind": "function",
+     "line": 36,
+     "signature": "def read() -> dict | None",
+     "summary": "The marker as it is (None: none, or not readable whole)."
+    },
+    {
+     "name": "died",
+     "kind": "function",
+     "line": 79,
+     "signature": "def died(record: dict | None) -> bool",
+     "summary": "Whether the agent a marker names died: unclean and its process gone."
+    },
+    {
+     "name": "left_behind",
+     "kind": "function",
+     "line": 86,
+     "signature": "def left_behind(record: dict | None = None, now: float | None = None) -> WantedPark | None",
+     "summary": "An urgent park wanted (by \"crash\") when the agent before died hunting, parking or retreating."
+    }
+   ],
+   "inputs": [],
+   "outputs": [
+    "lab/session.json"
+   ],
+   "uses": [
+    "gamelab/agent/states.py",
+    "gamelab/control/client.py",
+    "gamelab/paths.py"
+   ],
+   "files_io": [
+    {
+     "path": "lab/session.json",
+     "mode": "read-write",
+     "what": "the crash marker"
+    }
+   ],
+   "concurrency": "Writes under one lock (`_LOCK`).",
+   "tunables": [],
+   "decisions": [
+    {
+     "date": "",
+     "what": "The crash marker comes in S1",
+     "why": "owner question 54: it keeps today's urgent park after a killed hunt"
+    }
+   ],
+   "gotchas": [],
+   "tests": [
+    "tests/test_supervisor.py",
+    "tests/test_agent_lifecycle.py",
+    "tests/test_agent_care.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/keys.py",
+   "title": "Keys let go of by the agent",
+   "tagline": "A key-up for each of the player's keys Windows says is down, after an unclean end alone.",
+   "summary": "The only input the agent's process sends itself, and only releases: after its key player ended uncleanly, or at its start after an agent that died, `release_held` sends a key-up for each of the player's keys and buttons Windows says is down. Never after a clean end: the player's own `finally` let go of what it held, so a key still down then is the person's (owner question 75).",
+   "details_md": "Each sender is looked up as `release_held` is called (`async_down`, maplehelper.win32's `send_key` and `send_mouse_button`), never bound at import: a test imports the module before tests/conftest.py's `offline` puts its refusals in place.",
+   "lines": 59,
+   "key_items": [
+    {
+     "name": "release_held",
+     "kind": "function",
+     "line": 28,
+     "signature": "def release_held(log: Callable[[str], None] = print, *, keys: Mapping | None = None, down=None, send_key=None, send_button=None) -> list[str]",
+     "summary": "A key-up for each key and button of the player's allowance that Windows says is down."
+    },
+    {
+     "name": "async_down",
+     "kind": "function",
+     "line": 23,
+     "signature": "def async_down(vk: int) -> bool",
+     "summary": "Whether Windows says a virtual key is down (GetAsyncKeyState)."
+    }
+   ],
+   "inputs": [
+    "GetAsyncKeyState"
+   ],
+   "outputs": [
+    "key-ups and button-ups through SendInput (maplehelper.win32)"
+   ],
+   "uses": [
+    "gamelab/control/player.py",
+    "maplehelper/win32.py"
+   ],
+   "files_io": [],
+   "concurrency": "",
+   "tunables": [],
+   "decisions": [],
+   "gotchas": [],
+   "tests": [
+    "tests/test_agent_lifecycle.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/oldstack.py",
+   "title": "The stack before the agent, refused",
+   "tagline": "At its start: a hand-started player, a perceive, a driving dev command or the babysitter refused.",
+   "summary": "Looked for once at the agent's start, before any child of its own exists: a key player started by hand, a perception service, a dev command that drives the game (by its command line: `driving`), and the babysitter, a grind loop or a pet feeder (`OLD`). The agent says each and how to stop it, pages, and doesn't start (`foreign_stack`). An agent that died leaves its player running: that one is adopted (`adopt_orphan_player`): stopped as the agent stops its own, its keys let go of after an unclean end alone.",
+   "details_md": "Command lines are read with NtQueryInformationProcess (no WMI) and split as the C runtime splits them (`argv`), so a quoted or abbreviated `-m gamelab` is still seen. This is the one place a pattern still sees processes, and only to refuse.",
+   "lines": 368,
+   "key_items": [
+    {
+     "name": "foreign_stack",
+     "kind": "function",
+     "line": 258,
+     "signature": "def foreign_stack(previous: dict | None, *, player_running: Callable[[], bool] | None = None, service_running: Callable[[], bool] | None = None, lines: Callable[[], list[tuple[int, str]]] | None = None, log: Callable[[str], None] = print) -> list[Found]",
+     "summary": "What of the stack before the agent runs now, each with how to stop it."
+    },
+    {
+     "name": "adopt_orphan_player",
+     "kind": "function",
+     "line": 325,
+     "signature": "def adopt_orphan_player(previous: dict | None, *, log: Callable[[str], None] = print, wait_s: float = PLAYER_STOP_S, clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep, kill: Callable[[int, int | None], bool] | None = None, release=None, touch: Callable[[], None] | None = None) -> bool",
+     "summary": "A dead agent's player stopped as the agent stops its own, killed as a last resort, its keys let go of after an unclean end."
+    },
+    {
+     "name": "driving",
+     "kind": "function",
+     "line": 202,
+     "signature": "def driving(line: str) -> str | None",
+     "summary": "The gamelab command a command line runs, if it drives the game."
+    },
+    {
+     "name": "OLD",
+     "kind": "constant",
+     "line": 28,
+     "summary": "The old stack's command lines: babysit*.ps1, idle_sims*.ps1, the grind loops, chain_loop.sh, and `-m gamelab pet` or `recorder`."
+    }
+   ],
+   "inputs": [
+    "running processes' command lines",
+    "lab/player.json, lab/perceive.json",
+    "the crash marker before"
+   ],
+   "outputs": [
+    "a refusal with what to stop, paged",
+    "an orphan player stopped"
+   ],
+   "uses": [
+    "gamelab/agent/children.py",
+    "gamelab/agent/keys.py",
+    "gamelab/agent/marker.py",
+    "gamelab/control/client.py",
+    "gamelab/control/player.py",
+    "gamelab/localization/service.py",
+    "gamelab/paths.py"
+   ],
+   "files_io": [
+    {
+     "path": "lab/STOP",
+     "mode": "write",
+     "what": "an orphan player's stop (Agent._touch_stop knows its time: not by hand)"
+    }
+   ],
+   "concurrency": "",
+   "tunables": [],
+   "decisions": [],
+   "gotchas": [],
+   "tests": [
+    "tests/test_agent_lifecycle.py",
+    "tests/test_agent_control.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/desktop.py",
+   "title": "What the desktop tells the agent",
+   "tagline": "A hidden window: the session's end, the lock, the display, and the foreground's changes.",
+   "summary": "A hidden window of its own on the agent-desktop thread that Windows sends the session's end to (WM_QUERYENDSESSION answered yes; WM_ENDSESSION, in which the agent's fast shutdown runs), the screen locked and unlocked (WTS notifications) and the display going off and on. With a `foreground` to tell, each change of the foreground window too, by its title, through a read-only WinEvent hook (EVENT_SYSTEM_FOREGROUND, out of context: nothing injected, nothing sent), for FrontWatch.",
+   "details_md": "The window is never shown; WM_CLOSE (`close`, from the agent's shutdown) ends the thread's loop.",
+   "lines": 240,
+   "key_items": [
+    {
+     "name": "SessionWatch",
+     "kind": "class",
+     "line": 100,
+     "signature": "class SessionWatch",
+     "summary": "The agent's hidden window: notice(event), end(), and the foreground's title told."
+    },
+    {
+     "name": "SessionWatch.run",
+     "kind": "method",
+     "line": 117,
+     "signature": "def run(self) -> None",
+     "summary": "The window made, the notifications and the hook asked for, messages handled until WM_CLOSE."
+    },
+    {
+     "name": "SessionWatch._event",
+     "kind": "method",
+     "line": 185,
+     "signature": "def _event(self, hook, event, hwnd, obj, child, thread, ms) -> None",
+     "summary": "Windows' EVENT_SYSTEM_FOREGROUND: the window now in front, told by its title."
+    },
+    {
+     "name": "SessionEvent",
+     "kind": "dataclass",
+     "line": 55,
+     "signature": "class SessionEvent",
+     "summary": "locked, unlocked, display off, on or dimmed."
+    }
+   ],
+   "inputs": [
+    "Windows' messages and its foreground WinEvent"
+   ],
+   "outputs": [
+    "the agent's controller told"
+   ],
+   "uses": [],
+   "files_io": [],
+   "concurrency": "Its own thread, agent-desktop.",
+   "tunables": [],
+   "decisions": [
+    {
+     "date": "2026-11-19",
+     "what": "The foreground's changes followed through a read-only WinEvent hook",
+     "why": "the owner's answer 2: the game sent behind while she hunts"
+    }
+   ],
+   "gotchas": [
+    "tests/conftest.py refuses `_user32` (a real window or WinEvent hook) unless a test gives its own."
+   ],
+   "tests": [
+    "tests/test_agent_lifecycle.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/control.py",
+   "title": "The control pipe",
+   "tagline": "\\\\.\\pipe\\gamelab-agent: JSON verbs from this user's processes, never keys.",
+   "summary": "How `ctl` (any of this user's unelevated processes) asks the elevated agent for a thing: one UTF-8 JSON object a message, a request at most `MAX_REQUEST` bytes, no pickle either way. Its verbs are high-level alone (hunt, stop, park, guard, status, resume), never keys, events or plans, so an unelevated process can't steer the elevated one's input around UIPI with anything finer.",
+   "details_md": "`ControlServer` serves the pipe on the agent's agent-ctl thread at `winsec.AGENT_PIPE`, for this user alone (`winsec.for_user(admins=False)`: a Medium label, remote clients rejected), each connection on a thread of its own: its request read within `READ_S`, `post(cmd, flags)` asked (agent.main.Agent._post), its reply sent. `MAX_CONNECTIONS` are answered at once; past them a request is told it's busy, but the hard stop and `tour --loop`'s held stop are taken whatever waits (`_taken_busy`). A client gone before its reply doesn't take its command back. Each request is logged with the caller's pid and image.\n\nEach verb's args: hunt, `tour --loop`'s policy flags (HUNT_ARGS) and `held`; stop, `now`, `quit` and `held`; park and status, nothing; guard, `mode`; resume, `map`. Anything else is a bad request. It imports nothing of the stack at its top, so `ctl` and `stop-player` load little.",
+   "lines": 483,
+   "key_items": [
+    {
+     "name": "ControlServer",
+     "kind": "class",
+     "line": 293,
+     "signature": "class ControlServer",
+     "summary": "The pipe served for this user alone, a thread a connection, MAX_CONNECTIONS answered at once."
+    },
+    {
+     "name": "parse_request",
+     "kind": "function",
+     "line": 203,
+     "signature": "def parse_request(data: bytes) -> tuple[object, dict]",
+     "summary": "A request's bytes as (the command, the flags kept here), every field checked first."
+    },
+    {
+     "name": "HuntAsk",
+     "kind": "dataclass",
+     "line": 88,
+     "signature": "class HuntAsk",
+     "summary": "`ctl hunt`'s flags as asked, checked; made a HuntPolicy by lab/settings.toml."
+    },
+    {
+     "name": "VERBS",
+     "kind": "constant",
+     "line": 61,
+     "summary": "hunt, stop, park, guard, status, resume."
+    },
+    {
+     "name": "encode_reply",
+     "kind": "function",
+     "line": 254,
+     "signature": "def encode_reply(reply: Reply) -> bytes",
+     "summary": "A reply's bytes: ok, said, status, hunt."
+    }
+   ],
+   "inputs": [
+    "requests on \\\\.\\pipe\\gamelab-agent"
+   ],
+   "outputs": [
+    "replies; commands to the agent's _post"
+   ],
+   "uses": [
+    "gamelab/agent/host.py",
+    "gamelab/agent/states.py",
+    "gamelab/agent/supervisor.py",
+    "gamelab/settings.py",
+    "gamelab/window.py",
+    "gamelab/winsec.py"
+   ],
+   "files_io": [],
+   "concurrency": "agent-ctl serves; each connection on an agent-ctl-<n> thread.",
+   "tunables": [
+    {
+     "name": "MAX_REQUEST",
+     "value": "4096",
+     "meaning": "bytes a request may have"
+    },
+    {
+     "name": "READ_S",
+     "value": "2.0",
+     "meaning": "s a connection has to send its request"
+    },
+    {
+     "name": "MAX_CONNECTIONS",
+     "value": "8",
+     "meaning": "connections answered at once"
+    },
+    {
+     "name": "STOP_REPLY_S",
+     "value": "370.0",
+     "meaning": "s a stop's reply may take (her park)"
+    }
+   ],
+   "decisions": [
+    {
+     "date": "",
+     "what": "Verbs only, no hold/release and no pet-read",
+     "why": "owner questions 45, 46 and 51"
+    }
+   ],
+   "gotchas": [],
+   "tests": [
+    "tests/test_agent_control.py",
+    "tests/test_agent_lifecycle.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/ctl.py",
+   "title": "`ctl`: the agent's commands",
+   "tagline": "`python -m gamelab ctl status|hunt|stop|park|guard|resume|start|check`, unelevated.",
+   "summary": "The agent's commands over its control pipe from any of this user's processes, unelevated; it plays no character and loads nothing of the stack. `ctl hunt --wait` follows its own session to its end and exits as `tour --loop` did; `ctl stop --now` is the hard stop, done here as `stop-player` does (`stop_here`) when the agent doesn't answer in `HARD_STOP_ASK_S`; `tour --loop` is `ctl hunt --wait` whose hunt ends with the command (`hunt_held`).",
+   "details_md": "- `ctl status [--json]`; `ctl hunt [policy flags] [--no-resume] [--wait]`; `ctl stop [--now] [--quit] [--no-wait]` (0 she's there or no park is made now, 1 a park short of a safe place or stopped where she is); `ctl park`; `ctl guard [off|alert|on]`; `ctl resume [--map M]`; `ctl start` (the logon task); `ctl check` (what an unelevated process may open of the agent's and perceive's).\n- With no agent: NOT_RUNNING (4), but `ctl start`, and `ctl guard X`, which writes the mode for the agent's next start. With its mutex held but its pipe not served: 1, but `ctl stop --now`, done here.\n- `tour --loop`'s end (Ctrl+C, Ctrl+Break, its console's close) asks a held stop naming its hunt, its reply not waited for: she stays where she is, no park of the agent's own (`_stop_held`, `console_ends`). A kill of it asks none: the hunt runs on to its minutes, until `ctl stop` or `stop-player`; a logoff or shutdown asks none either, but ends the agent, and its hunt, with the session.",
+   "lines": 775,
+   "key_items": [
+    {
+     "name": "cmd_ctl",
+     "kind": "function",
+     "line": 373,
+     "signature": "def cmd_ctl(args) -> int",
+     "summary": "`python -m gamelab ctl <verb>`: its exit code."
+    },
+    {
+     "name": "request",
+     "kind": "function",
+     "line": 143,
+     "signature": "def request(verb: str, args: dict | None = None, timeout: float = control.REPLY_S, *, address: str | None = None, wait: bool = True, seen: Callable[[object], None] | None = None) -> Reply | None",
+     "summary": "One request over the pipe and its reply, its connection, send and reply each by one deadline."
+    },
+    {
+     "name": "hard_stop",
+     "kind": "function",
+     "line": 184,
+     "signature": "def hard_stop(timeout: float) -> Reply | None",
+     "summary": "`ctl stop --now` asked of the agent (`stop-player`'s), its reply waited for."
+    },
+    {
+     "name": "stop_here",
+     "kind": "function",
+     "line": 198,
+     "signature": "def stop_here() -> None",
+     "summary": "The hard stop done here: lab/STOP (a stop by hand for the Keeper), then every plan cut."
+    },
+    {
+     "name": "hunt_held",
+     "kind": "function",
+     "line": 465,
+     "signature": "def hunt_held(args, character: str | None = None) -> int",
+     "summary": "`tour --loop`: `ctl hunt --wait` whose hunt ends with the command."
+    },
+    {
+     "name": "say_status",
+     "kind": "function",
+     "line": 225,
+     "signature": "def say_status(status: dict | None) -> list[str]",
+     "summary": "The agent's status in lines."
+    },
+    {
+     "name": "NOT_RUNNING",
+     "kind": "constant",
+     "line": 62,
+     "summary": "Exit 4: no agent runs."
+    },
+    {
+     "name": "HARD_STOP_ASK_S",
+     "kind": "constant",
+     "line": 67,
+     "summary": "s `ctl stop --now` waits for the agent's answer before it stops the player itself."
+    }
+   ],
+   "inputs": [
+    "the command line"
+   ],
+   "outputs": [
+    "requests on the control pipe; lab/STOP and .cancel files for the hard stop done here"
+   ],
+   "uses": [
+    "gamelab/agent/control.py",
+    "gamelab/agent/elevate.py",
+    "gamelab/agent/main.py",
+    "gamelab/agent/states.py",
+    "gamelab/agent/task.py",
+    "gamelab/control/client.py",
+    "gamelab/localization/service.py",
+    "gamelab/localization/worldstate.py",
+    "gamelab/paths.py",
+    "gamelab/settings.py",
+    "gamelab/winsec.py"
+   ],
+   "files_io": [
+    {
+     "path": "lab/STOP",
+     "mode": "write",
+     "what": "the hard stop done here (stop_here)"
+    },
+    {
+     "path": "lab/settings.toml",
+     "mode": "write",
+     "what": "`ctl guard X` with no agent (gamelab.settings.save)"
+    }
+   ],
+   "concurrency": "",
+   "tunables": [
+    {
+     "name": "WAIT_POLL_S",
+     "value": "2.0",
+     "meaning": "s between `ctl status` asks while `--wait` follows a hunt"
+    }
+   ],
+   "decisions": [],
+   "gotchas": [
+    "A kill of `tour --loop` ends nothing: the hunt runs to its minutes, or till `ctl stop`."
+   ],
+   "tests": [
+    "tests/test_agent_control.py",
+    "tests/test_hunt.py"
+   ]
+  },
+  {
+   "path": "gamelab/agent/__init__.py",
+   "title": "The agent package",
+   "tagline": "What each agent module is; importing the package loads none of it.",
+   "summary": "The package's map: the Supervisor and its hunt sessions, ports, states, crash marker, builds and care features; and the agent's process (main), its elevation, logon task, Jobs, children, controller interface, control pipe and `ctl`, desktop watch, the stack before it refused, and the keys it lets go of. `import gamelab.agent` loads nothing.",
+   "details_md": "May import every layer below it (perception, localization, motion, attack, control, behavior) and the shared modules (`tests/test_architecture.py`'s ALLOWED); only `sim` imports it.",
+   "lines": 19,
+   "key_items": [],
+   "inputs": [],
+   "outputs": [],
+   "uses": [],
+   "files_io": [],
+   "concurrency": "",
+   "tunables": [],
+   "decisions": [],
+   "gotchas": [],
+   "tests": [
+    "tests/test_architecture.py"
+   ]
+  }
+ ],
+ "data_types": [
+  {
+   "name": "WantedPark",
+   "module": "gamelab/agent/states.py",
+   "line": 33,
+   "summary": "A park wanted and not made (in place of lab/park_note.json): the Supervisor's wanted_park, which the guard makes or not by its mode and its check that nobody plays her.",
+   "fields": [
+    {
+     "name": "why",
+     "type": "str",
+     "meaning": "why, in words (how her retreat came out)"
+    },
+    {
+     "name": "urgent",
+     "type": "bool",
+     "meaning": "nobody's asking: a hunt that died (\"crash\")"
+    },
+    {
+     "name": "t",
+     "type": "float",
+     "meaning": "when it was wanted (wall time)"
+    },
+    {
+     "name": "by",
+     "type": "str",
+     "meaning": "for whom: the stop, the guard, \"lie detector\", \"crash\""
+    }
+   ]
+  },
+  {
+   "name": "Snapshot",
+   "module": "gamelab/agent/states.py",
+   "line": 46,
+   "summary": "The agent at a moment, for `ctl status` and `ctl hunt --wait`.",
+   "fields": [
+    {
+     "name": "state",
+     "type": "State",
+     "meaning": "what it's doing"
+    },
+    {
+     "name": "halt",
+     "type": "Halt | None",
+     "meaning": "why it's halted"
+    },
+    {
+     "name": "session",
+     "type": "dict | None",
+     "meaning": "its hunt's summary"
+    },
+    {
+     "name": "last_outcome",
+     "type": "dict | None",
+     "meaning": "how her last park or retreat came out"
+    },
+    {
+     "name": "wanted_park",
+     "type": "dict | None",
+     "meaning": "the park it wants"
+    },
+    {
+     "name": "guard_mode",
+     "type": "str | None",
+     "meaning": "[guard] mode"
+    },
+    {
+     "name": "alarm",
+     "type": "dict | None",
+     "meaning": "the Lie Detector alarm's record"
+    },
+    {
+     "name": "map",
+     "type": "int | None",
+     "meaning": "its map"
+    },
+    {
+     "name": "why",
+     "type": "str | None",
+     "meaning": "why it waits, is halted or its hunt stands still"
+    },
+    {
+     "name": "care",
+     "type": "dict | None",
+     "meaning": "each care feature's status by name"
+    },
+    {
+     "name": "last_hunt",
+     "type": "dict | None",
+     "meaning": "its last session: its number n, why it's over, its exit code"
+    }
+   ]
+  },
+  {
+   "name": "Reply",
+   "module": "gamelab/agent/states.py",
+   "line": 79,
+   "summary": "A command's answer, as the control pipe carries it.",
+   "fields": [
+    {
+     "name": "ok",
+     "type": "bool",
+     "meaning": "whether it did what was asked (`ctl` exits 0 or 1 by it)"
+    },
+    {
+     "name": "said",
+     "type": "str",
+     "meaning": "in words"
+    },
+    {
+     "name": "status",
+     "type": "dict | None",
+     "meaning": "a status's"
+    },
+    {
+     "name": "hunt",
+     "type": "int | None",
+     "meaning": "the session a hunt's reply leaves standing (not compared)"
+    }
+   ]
+  },
+  {
+   "name": "HuntPolicy",
+   "module": "gamelab/agent/session.py",
+   "line": 71,
+   "summary": "How a session hunts, from `ctl hunt`'s flags over lab/settings.toml's [hunt] (agent.host.policy_of).",
+   "fields": [
+    {
+     "name": "map_id",
+     "type": "int",
+     "meaning": "its map"
+    },
+    {
+     "name": "minutes",
+     "type": "float | None",
+     "meaning": "wall clock, the time halted counted"
+    },
+    {
+     "name": "resume",
+     "type": "bool",
+     "meaning": "resume after an answered Lie Detector"
+    },
+    {
+     "name": "shortest_segment_s",
+     "type": "float",
+     "meaning": "time left needed to resume (60)"
+    },
+    {
+     "name": "alarm_wait_s",
+     "type": "float",
+     "meaning": "how long the answer is waited for (600)"
+    },
+    {
+     "name": "grind",
+     "type": "bool",
+     "meaning": "False: --camp"
+    },
+    {
+     "name": "attack",
+     "type": "str",
+     "meaning": "her attack mix"
+    },
+    {
+     "name": "focus_losses",
+     "type": "int",
+     "meaning": "losses of the front that take it over (3; 0 never)"
+    },
+    {
+     "name": "focus_loss_window_s",
+     "type": "float",
+     "meaning": "the window they're counted in (60)"
+    }
+   ]
+  },
+  {
+   "name": "SegmentEnd",
+   "module": "gamelab/agent/session.py",
+   "line": 270,
+   "summary": "How a segment ended, typed (Segment.end_of): TimeUp, LieDetected, Stopped, HuntStopped, TakenOver, Failed.",
+   "fields": [
+    {
+     "name": "raised",
+     "type": "BaseException | None",
+     "meaning": "what it raised, given back to the end handler"
+    },
+    {
+     "name": "what",
+     "type": "str",
+     "meaning": "in words"
+    }
+   ]
+  },
+  {
+   "name": "HuntAsk",
+   "module": "gamelab/agent/control.py",
+   "line": 88,
+   "summary": "`ctl hunt`'s flags as the control pipe checked them; the controller makes them a Hunt.",
+   "fields": [
+    {
+     "name": "minutes",
+     "type": "float | None",
+     "meaning": "over 0, 1440 at most"
+    },
+    {
+     "name": "map",
+     "type": "int | None",
+     "meaning": "its map"
+    },
+    {
+     "name": "no_resume",
+     "type": "bool",
+     "meaning": "no resume after a Lie Detector"
+    },
+    {
+     "name": "held",
+     "type": "str | None",
+     "meaning": "the name `tour --loop` gives the hunt it holds"
+    }
+   ]
+  },
+  {
+   "name": "Decision",
+   "module": "gamelab/agent/children.py",
+   "line": 158,
+   "summary": "What a child's end (or perceive's silence) leads to.",
+   "fields": [
+    {
+     "name": "wait_s",
+     "type": "float | None",
+     "meaning": "s before its restart; None: held or given up"
+    },
+    {
+     "name": "why",
+     "type": "str",
+     "meaning": "in words"
+    },
+    {
+     "name": "page",
+     "type": "bool",
+     "meaning": "page once"
+    },
+    {
+     "name": "hold",
+     "type": "str | None",
+     "meaning": "what holds it"
+    }
+   ]
+  }
+ ],
+ "flows": [
+  {
+   "id": "ctl-hunt",
+   "title": "`ctl hunt`, from the command to her hunt's end",
+   "summary": "A hunt asked over the control pipe becomes a session the Supervisor drives segment by segment.",
+   "trigger": "`python -m gamelab ctl hunt --minutes 20 --wait` (or `tour --loop`, which asks it)",
+   "steps": [
+    {
+     "module": "gamelab/agent/ctl.py",
+     "symbol": "cmd_ctl",
+     "text": "`ctl` sends `hunt` with the given flags as JSON over \\\\.\\pipe\\gamelab-agent.",
+     "process": "tools"
+    },
+    {
+     "module": "gamelab/agent/control.py",
+     "symbol": "ControlServer",
+     "text": "The agent's agent-ctl thread takes the connection on a thread of its own and parses the request into a HuntAsk.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/main.py",
+     "symbol": "Agent._post",
+     "text": "The command goes to the controller.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/host.py",
+     "symbol": "SupervisorController.post",
+     "text": "The flags become a Hunt by lab/settings.toml's [hunt].",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/supervisor.py",
+     "symbol": "Supervisor._start_hunt",
+     "text": "From IDLE the loop makes a HuntSession (session_for) and drives it.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/build.py",
+     "symbol": "hunt_stack",
+     "text": "Its stack is built: her hunter on the agent's perceive, a fighting navigator, the tour; the reply goes out once it's built.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/supervisor.py",
+     "symbol": "Supervisor.run_session",
+     "text": "Segment after segment, each a Grind for the time left, each end through `_after`.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/session.py",
+     "symbol": "Segment.end_of",
+     "text": "What ended the segment, typed: time up, the Lie Detector, a stop, taken over, a failure.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/supervisor.py",
+     "symbol": "hunt_exit",
+     "text": "Its end as the exit code `tour --loop` had; `ctl hunt --wait` exits with it.",
+     "process": "agent"
+    }
+   ]
+  },
+  {
+   "id": "agent-lie-detector",
+   "title": "A Lie Detector while she hunts, and the resume",
+   "summary": "Her retreat within her window, the wait while the alarm is up, then the hunt resumed with its stack built afresh.",
+   "trigger": "the key player's watchdog sees a Lie Detector warning",
+   "steps": [
+    {
+     "module": "gamelab/control/player.py",
+     "symbol": "Watchdog.run",
+     "text": "The player raises the alarm (lab/ALARM.json) and refuses every plan of hers but her retreat's moves within her window.",
+     "process": "player"
+    },
+    {
+     "module": "gamelab/agent/session.py",
+     "symbol": "Segment.end_of",
+     "text": "The refusal escapes the segment as LieDetected, with its payload.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/supervisor.py",
+     "symbol": "Supervisor._after",
+     "text": "Her retreat within her window (behavior.retreat.retreat_to_safety by lie_detector_terms); none once a test shows.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/supervisor.py",
+     "symbol": "Supervisor._halted",
+     "text": "HALTED: the alarm looked at every TICK_S; the Truth Booth, an alarm left unanswered or a stop end the session.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/supervisor.py",
+     "symbol": "Supervisor._resume_waits",
+     "text": "Cleared: RESUME_SETTLE_S (and, with no test seen, UNSEEN_TEST_S past its warning's lead), then the game in front, or with it behind Windows telling the foreground's changes, a key player up and 10 s of nobody's input.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/supervisor.py",
+     "symbol": "Supervisor._resume",
+     "text": "The stack built afresh on the same client and eyes (HuntSession.rebuild): nothing perceived before kept.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/build.py",
+     "symbol": "hunter_again",
+     "text": "A new Hunter with her keys, window fix and stats' run kept; nothing sent.",
+     "process": "agent"
+    }
+   ]
+  },
+  {
+   "id": "hard-stop",
+   "title": "The hard stop and `ctl resume`",
+   "summary": "Every input stopped at once, the player held, until `ctl resume` or the agent's end (a new start is a fresh one).",
+   "trigger": "`ctl stop --now`, `python -m gamelab stop-player`, or a lab/STOP touched by hand",
+   "steps": [
+    {
+     "module": "gamelab/agent/ctl.py",
+     "symbol": "hard_stop",
+     "text": "`stop-player` (or `ctl stop --now`) asks the agent, its answer waited for 2 s; with none, the hard stop is done here (stop_here).",
+     "process": "tools"
+    },
+    {
+     "module": "gamelab/agent/main.py",
+     "symbol": "Agent._stop_now",
+     "text": "The controller first, then the player held; counted under one lock with any resume.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/supervisor.py",
+     "symbol": "Supervisor._hard_posted",
+     "text": "The session's stop asked `now`, what runs cancelled, commands waiting answered as overtaken, the process's gate shut.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/control/client.py",
+     "symbol": "stop_all",
+     "text": "Every send, submit and splice of the process refused from now; then every plan cut.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/children.py",
+     "symbol": "Keeper.hold_player",
+     "text": "lab/STOP touched at once: the player stops within its step and is held.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/supervisor.py",
+     "symbol": "Supervisor._halt_stopped",
+     "text": "HALTED(STOPPED): nothing sent, hunts and parks refused.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/main.py",
+     "symbol": "Agent._resume",
+     "text": "`ctl resume`: the controller resumes, then the player is started again (Keeper.unhold).",
+     "process": "agent"
+    }
+   ]
+  },
+  {
+   "id": "agent-start",
+   "title": "The agent's start",
+   "summary": "From `python -m gamelab run` to the agent watching the game.",
+   "trigger": "`python -m gamelab run`, `ctl start`, or the logon task",
+   "steps": [
+    {
+     "module": "gamelab/agent/main.py",
+     "symbol": "cmd_run",
+     "text": "Unelevated: the logon task run (no prompt), else one UAC prompt; then it waits for the agent to answer `ctl status`.",
+     "process": "tools"
+    },
+    {
+     "module": "gamelab/agent/main.py",
+     "symbol": "Agent.startup",
+     "text": "Its mutex, lab/STOP's time, its log, lab/settings.toml, priority.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/oldstack.py",
+     "symbol": "foreign_stack",
+     "text": "The stack before it refused (a hand-started player or perceive, a driving dev command, the babysitter): it pages and ends.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/marker.py",
+     "symbol": "died",
+     "text": "An agent that died before: its orphan player adopted, or the keys let go of; an urgent park wanted if it died hunting.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/host.py",
+     "symbol": "build_controller",
+     "text": "The controller: a Supervisor on LivePorts with its builds and care features.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/children.py",
+     "symbol": "Keeper.start",
+     "text": "The children started, perceive first.",
+     "process": "agent"
+    },
+    {
+     "module": "gamelab/agent/supervisor.py",
+     "symbol": "Supervisor.loop",
+     "text": "WAITING until the game is there, then her idle hunter built and IDLE.",
+     "process": "agent"
+    }
+   ]
+  }
+ ],
+ "not_done": [
+  "Nothing of the agent has run live yet: its start, the logon task, the leash, the hard stop, the guard on, the Lie Detector's resume and the window fix are offline only (the plan's live checks after S1).",
+  "No restart on failure of the agent itself in S1 (decision 6 is S3's): an agent that died leaves lab/session.json unclean for its next start.",
+  "AgentPort.restart: nothing asks it yet ([AGT] 5.3's restart of a player whose plans keep timing out isn't wired).",
+  "A `ctl hunt` queued while her idle hunter can't be built waits for the person or the window fix; whether its try should bring the game forward is open for the owner (default no).",
+  "[alerts] lie_detector_gone and pet_food are read by no code yet (her pet food in doubt is paged to the PC directly: PetCare._food_doubt); the player's own pages at a Lie Detector, and those of the Alt+Enter tries' look (window_size._alarm), read no setting."
+ ]
+}

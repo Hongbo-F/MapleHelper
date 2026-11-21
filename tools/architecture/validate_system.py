@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import validate  # noqa: E402  (its file and line checks)
 
 DIR = Path(__file__).resolve().parent / "data" / "system"
-OUTSIDE = {"game", "user", "windows", "babysitter", "phone", "cloudflare", "claude"}
+OUTSIDE = {"game", "user", "windows", "phone", "cloudflare", "claude"}
 LISTS = {
     "entrypoints": {"processes": ["id", "name", "kind", "command", "started_by", "how_started", "summary"],
                     "spawns": ["parent", "child", "how", "when"]},
