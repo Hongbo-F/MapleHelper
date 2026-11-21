@@ -1517,14 +1517,16 @@ class ServiceClient(Feed):
         at most, waiting BRING_WAIT_S for it (Windows' Alt+Tab-like switch from half way: window.SWITCH_FALLBACK); never
         while the window is unfit in a way only the user sets right (framecheck.WAIT_KINDS), but for a minimized game
         with `restores` (the agent's hunt, while a segment runs), which is restored; nor while the agent's hard stop
-        holds every input (`while_open`: the hard stop's check and the bring-forward one step, so none comes after the
-        hard stop has shut its gate): a whole frame's read under way at its cut (`full_frame`: the pet's panel, a hunt's
-        start reads, a key check's) had pulled the game in front of the console it was typed in, where Senses.look's no
-        longer did, its hands off (the review of S1S-stop); and asked first, then done, a hard stop shut between the two
-        had it pulled forward after `ctl stop --now` had returned (the review of S1S-ld). None held by the hard stop
-        starts its once-a-second wait. The wait is outside that step (window.come_to_front: a hard stop never waits on
-        it), its switch through `while_open` again. Whether it may at all is window.bring_to_front's to say
-        (window.front_refused: the Lie Detector alarm's file, the agent's gate, asked at every look of the wait)."""
+        holds every input (`while_open`: the hard stop's check and the bring-forward one step, so none begins once the
+        hard stop has shut its gate, and one already under way is waited for, control.client.ACT_WAIT_S at most; one
+        still under way past that, a window not answering, is said in the agent's log): a whole frame's read under way
+        at its cut (`full_frame`: the pet's panel, a hunt's start reads, a key check's) had pulled the game in front of
+        the console it was typed in, where Senses.look's no longer did, its hands off (the review of S1S-stop); and
+        asked first, then done, a hard stop shut between the two had it pulled forward after `ctl stop --now` had
+        returned (the review of S1S-ld). None held by the hard stop starts its once-a-second wait. The wait is outside
+        that step (window.come_to_front: a hard stop never waits on it), its switch through `while_open` again. Whether
+        it may at all is window.bring_to_front's to say (window.front_refused: the Lie Detector alarm's file, the
+        agent's gate, asked at every look of the wait)."""
         kinds = ("window", "minimized") if self.restores else ("window",)
         if not self.hello.acts or problem is None or problem.kind not in kinds or not self.title:
             return

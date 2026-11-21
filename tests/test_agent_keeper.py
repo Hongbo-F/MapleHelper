@@ -303,8 +303,9 @@ def test_another_players_refusal_beside_one_that_served_doesnt_hold_it(kit):
     keeper.tick()
     assert child.hold is None and child.state == children.UP and kit.spawns.count("player") == 2  # (at once)
     assert len(kit.released) == 1
-    _player_log("player started; ...", refusal, "stopping after the Lie Detector, its alarm cleared: start the player "
-                "again to take plans (python -m gamelab player --elevate)", "player stopped")
+    _player_log("player started; ...", refusal, "stopping after the Lie Detector, its alarm cleared: it takes plans "
+                "again once it's started again (the agent's Keeper starts it, or with no agent `python -m gamelab "
+                "player --elevate`)", "player stopped")
     kit.spawns.last("player").proc.code = 0
     kit.clock.t += 1.0
     keeper.tick()
@@ -342,8 +343,9 @@ def test_keys_are_released_only_after_an_unclean_end(kit):
     assert ended(0, "player started; ...", "ran plan_2: ok")  # (no "player stopped" in its log since it started)
     assert not ended(0, "player started; ...", "player stopped", stop=True)  # (a clean STOP, the Keeper's)
     paths.STOP.unlink(missing_ok=True)  # (the clear-alarm end below with no STOP there: its own, not one by hand)
-    assert not ended(0, "player started; ...", "stopping after the Lie Detector, its alarm cleared: start the player "
-                        "again to take plans (python -m gamelab player --elevate)", "player stopped")  # (clear-alarm)
+    assert not ended(0, "player started; ...", "stopping after the Lie Detector, its alarm cleared: it takes plans "
+                        "again once it's started again (the agent's Keeper starts it, or with no agent `python -m "
+                        "gamelab player --elevate`)", "player stopped")  # (clear-alarm)
     assert kit.stops == [] and keeper.children["player"].hold is None  # (that end's path: not a stop by hand)
     kit.alarm["up"] = True
     assert not ended(3)  # (the alarm up as it started: it refused, `player`'s exit 3, and never served)
@@ -374,7 +376,7 @@ def test_a_clean_end_is_told_by_its_player_stopped_whatever_lines_come_after_it(
     after = ["couldn't remove player.json: [WinError 32] The process cannot access the file because it is being used "
              "by another process: 'D:\\lab\\player.json'",
              "the Lie Detector has been off the screen for 30 s: its cycle is over", "the agent has gone: stopping"]
-    cleared = "stopping after the Lie Detector, its alarm cleared: start the player again to take plans (...)"
+    cleared = "stopping after the Lie Detector, its alarm cleared: it takes plans again once it's started again (...)"
     for end in (["player stopped", *after], [cleared, "player stopped", after[0]]):
         _player_log("player started; ...", "ran plan_1: ok", *end)
         if end[0] == "player stopped":

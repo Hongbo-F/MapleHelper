@@ -761,19 +761,21 @@ class Supervisor:
         """(the agent's process's gate: window.front_refused, set by `loop`) Why nothing of the agent's process may
         bring the game to the front now, itself (window.bring_to_front: her looks' Feed.bring_forward and full frames,
         the size fix, a start's restore) or, `plan`, by a plan's `focus` (control.client.send); None: it may. In turn:
-        the front held after a takeover (FrontWatch.held); the hard stop (client.stopped); the running session's stop,
+        the front held after a takeover (FrontWatch.held); the hard stop (client.stopped); the agent's end asked, or a
+        hard stop whose gate isn't shut yet (`stopping`: `shutdown`'s, which shuts no gate, in any state, IDLE and
+        WAITING too, where no session's stop carries it: her pet's panel read under way as Ctrl+C came had the game
+        brought in front of the console it was pressed in, the review of S1U-agent's fixes); the running session's stop,
         once it has nothing more of the agent's own sent for its hunt (agent.session.Stop.stopping: a held stop, `tour
-        --loop`'s end, or one asked `now`, the agent's end's too, which shuts no gate; the session the loop made known
-        as running, from before its build, or the one run_session drives), so a whole frame's read under way as it came
-        (agent.session.Frames asks it before a read alone), a start's restore wait or a size fix's press brings nothing
-        forward after it, at its switch or at any look of its wait (the review of S1U-agent: a read's bring-forward
-        had gone after a held stop); a hunt's segment running (FrontWatch.armed): never by a plan (her looks bring it
-        back), and otherwise only with Windows telling the foreground's changes (`heard`), where it is known (`front`
-        not None) and nobody at the keyboard or mouse for FRONT_QUIET_S (the desktop's `input_age`; not known: someone
-        is), from the segment's start: her looks' bring-back, and the size fix's Alt+Enter too (it presses keys in the
-        game, in front or not); then no key player up (the ports' input, PLAYER_INFO's pid alive, and its mutex held,
-        `_player_held`: a Lie Detector come meanwhile would raise no alarm), not for a plan's (the player looks for the
-        Lie Detector before it takes one).
+        --loop`'s end, or one asked `now`; the session the loop made known as running, from before its build, or the one
+        run_session drives), so a whole frame's read under way as it came (agent.session.Frames asks it before a read
+        alone), a start's restore wait or a size fix's press brings nothing forward after it, at its switch or at any
+        look of its wait (the review of S1U-agent: a read's bring-forward had gone after a held stop); a hunt's segment
+        running (FrontWatch.armed): never by a plan (her looks bring it back), and otherwise only with Windows telling
+        the foreground's changes (`heard`), where it is known (`front` not None) and nobody at the keyboard or mouse for
+        FRONT_QUIET_S (the desktop's `input_age`; not known: someone is), from the segment's start: her looks'
+        bring-back, and the size fix's Alt+Enter too (it presses keys in the game, in front or not); then no key player
+        up (the ports' input, PLAYER_INFO's pid alive, and its mutex held, `_player_held`: a Lie Detector come meanwhile
+        would raise no alarm), not for a plan's (the player looks for the Lie Detector before it takes one).
         `own` (window.front_refused's: the s since the asker's own last keys were played, a size fix's Alt+Enter after
         one it played, control.window_size._press): an input no newer than those keys (OWN_KEYS_SLACK_S) is theirs, not
         someone's, so the quiet rule, which let its first through, doesn't hold its way back FULL_HOLD_S on (the game
@@ -786,6 +788,8 @@ class Supervisor:
             return f"{held}: {FRONT_HELD}"
         if (stopped := client.stopped()) is not None:
             return stopped
+        if (ending := self.stopping()) is not None:  # (the agent's end asked: in any state, a session running or not)
+            return ending
         session = self.session if self.session is not None else self._hunting
         if session is not None and (stopping := session.stop.stopping()) is not None:
             return stopping
@@ -1290,8 +1294,9 @@ class Supervisor:
     def shutdown(self, why: str) -> None:
         """The agent's end (`python -m gamelab run`'s: `ctl stop --quit` once its park is over, Ctrl+C, Windows' session
         ending), from any thread: the running activity cancelled (a session's stop asked `now`: no park; a park's or a
-        retreat's cancel), nothing sent after it, and the loop returns at its next tick. Nothing is cut here: the
-        agent stops its player next (control.client.cut_running, not with the alarm up)."""
+        retreat's cancel), nothing sent after it, nothing brought forward by the process's gate from then
+        (`front_refused`, whatever the state), and the loop returns at its next tick. Nothing is cut here: the agent
+        stops its player next (control.client.cut_running, not with the alarm up)."""
         with self._lock:
             if self._quit is None:
                 self._quit = why
@@ -1807,7 +1812,8 @@ class Supervisor:
     def stopping(self) -> str | None:
         """Why nothing more is started or sent now, if a hard stop (by whom) or the agent's end (why) has been asked,
         from any thread, and not handled yet; None: neither. The care features ask it before each plan and each
-        Alt+Enter of theirs (agent.care), as what they send may take seconds."""
+        Alt+Enter of theirs (agent.care), as what they send may take seconds, and the process's gate before anything
+        brings the game forward (`front_refused`: a read under way as the agent's end came, between hunts too)."""
         hard, quit_ = self._hard, self._quit
         if hard is not None:
             return f"a hard stop ({hard})"

@@ -551,8 +551,9 @@ class Watchdog(threading.Thread):
     An answered Lie Detector (its cycle over, `end_s` off the screen, no Truth Booth seen in it) has its alarm cleared
     here (`_resume`, with `auto_resume`: AUTO_RESUME by default): the alarm file goes, `alarm` is cleared, and the player
     takes plans again with no start again (the user's word, 2026-10-29). Otherwise (the Truth Booth seen, the alarm
-    file never written, `auto_resume` off) `alarm` stays set: the player takes plans again only once a person has
-    started it again (`player --elevate`: the user's UAC click), as when it shut down at the alarm. `cleared` is set, and the player stops
+    file never written, `auto_resume` off) `alarm` stays set: the player takes plans again only once it's started again
+    (the agent's Keeper starts it, or with no agent `player --elevate`: the user's UAC click), as when it shut down at
+    the alarm. `cleared` is set, and the player stops
     (serve), once both a person has cleared the alarm (the alarm file, paths.ALARM, gone: `python -m gamelab
     clear-alarm`) and the game has shown no Lie Detector for `end_s` since the cycle; until then it watches, and
     records a new cycle as any. Taking plans again by itself, a file any program can delete (`clear-alarm` is an
@@ -786,8 +787,8 @@ class Watchdog(threading.Thread):
             elif self.alarm_written and self.cycle_t0 is None and self.gone_for(now):
                 self.cleared.set()  # a person cleared it, and none on screen for end_s: the player stops
                 self._say(f"the Lie Detector alarm was cleared and none has been on screen for {self.end_s:g} s: "
-                          "the player stops (it takes plans again once it's started again: `python -m gamelab "
-                          "player --elevate`)")
+                          "the player stops (it takes plans again once it's started again: the agent's Keeper starts "
+                          "it, or with no agent `python -m gamelab player --elevate`)")
 
     def in_stay(self, t: float) -> bool:
         """Whether `t` (time.time's clock) is in the Truth Booth stay seen last (till its clock's end, BOOTH_SLACK_S
@@ -2133,7 +2134,7 @@ def _serve(player: "Player", watchdog: "Watchdog", idle_since: float) -> None:
     if alarm.is_set():
         for path in INBOX.glob("*.json"):
             _answer(path, player._refused(LIE_DETECTOR_ERROR))
-        _log("stopping after the Lie Detector, its alarm cleared: start the player again to take plans "
-             "(python -m gamelab player --elevate)" if watchdog.cleared.is_set() else
-             "stopping with the Lie Detector alarm up (locked)")
+        _log("stopping after the Lie Detector, its alarm cleared: it takes plans again once it's started again (the "
+             "agent's Keeper starts it, or with no agent `python -m gamelab player --elevate`)"
+             if watchdog.cleared.is_set() else "stopping with the Lie Detector alarm up (locked)")
     _log("player stopped")

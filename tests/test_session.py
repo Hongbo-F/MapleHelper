@@ -1310,7 +1310,10 @@ def test_a_stop_come_as_a_whole_frame_is_read_has_nothing_brought_forward_by_the
     ServiceClient.full_frame and bring_forward through the hard stop's gate (client.while_open), the real
     window.bring_to_front and come_to_front (test_front's copy of gamelab/window.py: its Windows calls kept, nothing
     done). At a hunt's start too (the session the loop made known as running, before run_session drives it: no
-    segment, the key player up): its stop's words; a plain `ctl stop` (her park the agent's own) holds nothing."""
+    segment, the key player up): its stop's words; a plain `ctl stop` (her park the agent's own) holds nothing. And
+    the agent's end with no session (the review of S1U-agent's fixes: IDLE, her pet's panel read under way as Ctrl+C
+    came, Supervisor.shutdown asking no session's stop, had the game brought in front of the console): refused from
+    the end's asking, in its words, whatever the state."""
     from gamelab.control import player
     from gamelab.localization import service
     from gamelab.perception.eyes import Eyes
@@ -1369,6 +1372,26 @@ def test_a_stop_come_as_a_whole_frame_is_read_has_nothing_brought_forward_by_the
     ask(start)
     assert sup.front_refused() == sup.front_refused(plan=True) == sup.front_refused(own=0.0) == start.stop.stopping()
     assert win.bring_to_front("MapleStory", wait=3.0) is False and calls == []
+    if stop == "held":
+        return
+    idle = Supervisor(_gate_ports(clock, {"s": 20.0}, {"now": True}, {"now": False}), log=lambda line: None)
+    win.set_front_gate(idle.front_refused)  # (IDLE: no session, no segment, the key player up)
+    assert idle.front_refused() is None and win.bring_to_front("MapleStory") is False and calls  # (brought forward)
+    calls.clear()
+    reads.clear()
+
+    def ending(after, timeout, any_size=False):  # (her pet's panel read: the agent's end asked as it's under way)
+        reads.append(after)
+        if len(reads) == 1:
+            idle.shutdown("Ctrl+C")
+        raise BadLook(Problem("window", "the game isn't in front"))
+    perception._full, perception._fronted = ending, -1e18
+    with pytest.raises(BadLook):
+        perception.full_frame(clock.monotonic())
+    assert len(reads) == 2 and calls == [], calls  # (the read asked again once: nothing done to any window)
+    assert idle.session is None and idle._hunting is None and client.stopped() is None
+    assert idle.front_refused() == idle.front_refused(plan=True) == idle.front_refused(own=0.0) == (
+        "the agent stopping (Ctrl+C)")
 
 
 # --- the game sent behind while she hunts (the owner's answer 2 of 2026-11-19) ----------------------------------------

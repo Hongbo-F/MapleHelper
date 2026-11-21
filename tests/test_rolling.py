@@ -1356,3 +1356,49 @@ def test_a_cycle_still_seen_as_its_clip_is_cut_goes_on_with_no_second_clip(tmp_p
     assert rec.cycle.over and rec.cycle.first == pytest.approx(t0 + 40.0) and not any(
         "that cycle is taken as over" in m for m in rec.said)
     rec.close()
+
+
+@pytest.mark.parametrize("before", ["its clip cut", "its clip written, the Truth Booth after it"])
+def test_a_lie_detector_seen_after_a_cycle_followed_with_no_clip_and_the_game_away_gets_a_clip_of_its_own(
+        tmp_path, alarm_file, as_is, before):
+    """The review of S1U-io's fixes: no key player up, a cycle the recording follows still seen once its clip is no
+    longer gathered (a board up 40-235 s, its clip cut at CLIP_MAX_S, 220 s; or a board 40-60 s, its clip written 5 s
+    after it, the Truth Booth seen 60-120 s), then the game minimized (its looks, with no picture, end nothing), back
+    with a new board (400-410 s; 300-310 s): that board was taken for the first cycle's, which CAP_S alone would end,
+    so it had no clip and nothing was said. A sight END_S or more after the last of a cycle with no clip of it being
+    gathered ends that cycle (said) and is a new one's: the new board gets a clip of its own from its first sight (the
+    owner's answer 1 of 2026-11-19: every Lie Detector is recorded)."""
+    clock, game = Clock(), Game()
+    t0 = clock()
+    if before == "its clip cut":
+        boards, booth, away, again, n, first_end = (40, 235), (0, 0), (236, 400), 400.0, 4400, rolling.CLIP_MAX_S
+    else:
+        boards, booth, away, again, n, first_end = (40, 60), (60, 120), (121, 300), 300.0, 3300, 24.9
+
+    def shown(t):
+        s = t - t0
+        return ({"mini-game"} if boards[0] <= s < boards[1] or again <= s < again + 10 else
+                {"truth booth"} if booth[0] <= s < booth[1] else set())
+    spot = Spot(clock, shown)
+    rec = recorder(tmp_path, clock=clock, game=game, spotter=spot, player_up=lambda: False, shows=lambda px: False)
+    try:
+        for _ in range(n):  # (on to 30 s after the new board's first sight)
+            game.why = "minimized" if away[0] <= clock() - t0 < away[1] else ""
+            rec.tick()
+            rec.look()
+            rec.poll()
+            clock.step(1 / rec.fps)
+        assert rec.flush(60) and not alarm_file.exists()
+        clips = sorted((tmp_path / "alarm_clips").iterdir())
+        assert len(clips) == 2, clips
+        first, second = (summary(clip) for clip in clips)
+        assert first["alarm"]["at"] == pytest.approx(t0 + 40.0, abs=1e-3)
+        assert first["asked"][1] == pytest.approx(first_end, abs=1e-3)  # (cut at its most; 5 s after its board)
+        assert second["alarm"]["at"] == pytest.approx(t0 + again, abs=1e-3)
+        assert second["alarm"]["seen_by"] == rolling.SEEN_BY and second["alarm"]["form"] == "mini-game"
+        assert second["asked"] == [-2.0, pytest.approx(14.9, abs=1e-3)]  # (2 s before its sight to 5 s after its board)
+        said = [m for m in rec.said if "with no clip of it being gathered" in m]
+        assert len(said) == 1 and said[0].endswith("that cycle is taken as over, the Lie Detector seen now is a new "
+                                                   "one's"), said
+    finally:
+        rec.close()

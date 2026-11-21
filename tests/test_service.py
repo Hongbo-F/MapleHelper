@@ -1301,8 +1301,11 @@ def test_no_bring_forward_comes_after_the_hard_stop_has_shut_its_gate(monkeypatc
     its console after `stop_all` had returned. The check and the bring-forward are one step (`while_open`:
     control.client.while_open, begun only with the gate open, and waited for by the hard stop): a hard stop come while
     the game is brought forward waits for it, so its focus change comes before `stop_all` returns, never after; and
-    none goes once it has. Real threads: a read's bring-forward under way (its focus change 50 ms on) as the gate is
-    shut from another."""
+    none goes once it has. `stop_all` lets go of the gate's lock while it waits and is told of the act's end, so it
+    returns None as soon as the act is done, well within client.ACT_WAIT_S (the review of S1U-io's fixes: one that held
+    the lock through its wait, or wasn't told, waited the whole ACT_WAIT_S and said a 50 ms act was a window not
+    answering). Real threads: a read's bring-forward under way (its focus change 50 ms on) as the gate is shut from
+    another."""
     from gamelab import window
     from gamelab.control import client
     from gamelab.perception.framecheck import Problem
@@ -1322,11 +1325,14 @@ def test_no_bring_forward_comes_after_the_hard_stop_has_shut_its_gate(monkeypatc
     try:
         reader.start()
         assert began.wait(5)
-        client.stop_all("ctl stop --now")  # (the control pipe's thread, the read's bring-forward under way)
+        t0 = time.monotonic()
+        said = client.stop_all("ctl stop --now")  # (the control pipe's thread, the read's bring-forward under way)
+        took = time.monotonic() - t0
         returned.set()
     finally:
         reader.join(5)
     assert changes == [False], changes  # (its focus change before `stop_all` returned)
+    assert said is None and took < client.ACT_WAIT_S / 2, (said, took)  # (as the act was done: about its 50 ms)
     c._fronted = -1e18
     c.bring_forward(Problem("window", "the game isn't in front"))
     assert changes == [False] and not reader.is_alive()  # (none once the gate is shut)
@@ -1337,9 +1343,11 @@ def test_a_bring_forward_stuck_on_a_window_not_answering_holds_up_no_hard_stop_c
     (window.bring_to_front: BringWindowToTop, SetForegroundWindow and ShowWindow wait for the window's thread), so with
     the game or the window in front not answering, the agent's hard stop (Supervisor.submit: client.stop_all under its
     own lock) waited for it: the gate open, no plan cut, `ctl status` waiting, as long as the window took. The act is
-    done outside the lock, waited for client.ACT_WAIT_S at most: the hard stop shuts the gate at once (a plan asked
-    meanwhile refused at once), its cut and the status come within that, and the agent's log says a bring-forward still
-    under way may yet bring the game forward. Real threads: a read's bring-forward stuck till the test lets it go."""
+    done outside the lock, waited for client.ACT_WAIT_S at most: the hard stop shuts the gate at once, and a plan or a
+    bring-forward asked while `stop_all` still waits is refused at once, the gate's lock let go through the wait (the
+    review of S1U-io's fixes: a plan asked only after `stop_all` had returned proved nothing of it); its cut and the
+    status come within that, and the agent's log says a bring-forward still under way may yet bring the game forward.
+    Real threads: a read's bring-forward stuck till the test lets it go."""
     from gamelab import window
     from gamelab.agent.supervisor import HardStop, Supervisor
     from gamelab.control import client
@@ -1347,6 +1355,13 @@ def test_a_bring_forward_stuck_on_a_window_not_answering_holds_up_no_hard_stop_c
 
     from test_supervisor import Ports
     cuts, said, done = [], [], {}
+    real_stop_all, stop_all_returned = client.stop_all, []
+
+    def stop_all(by):  # (the real one, its return's time kept: whether what's asked meanwhile came before it)
+        words = real_stop_all(by)
+        stop_all_returned.append(time.monotonic())
+        return words
+    monkeypatch.setattr(client, "stop_all", stop_all)
     ports = Ports()
     ports.input = SimpleNamespace(up=lambda: True, cut_running=lambda: cuts.append(time.monotonic()))
     sup = Supervisor(ports, log=said.append)
@@ -1370,17 +1385,34 @@ def test_a_bring_forward_stuck_on_a_window_not_answering_holds_up_no_hard_stop_c
     def status():  # (`ctl status`)
         sup.snapshot()
         done["status"] = time.monotonic()
+    meanwhile, acted = {}, []
+
+    def ask_meanwhile():  # (a plan, then a bring-forward, asked as soon as the gate is shut: `stop_all` waiting)
+        until = time.monotonic() + 5
+        while client.stopped() is None and time.monotonic() < until:
+            time.sleep(0.001)
+        t = time.monotonic()
+        try:
+            client.send([[0, "left", "down"], [40, "left", "up"]], name="walk")
+        except client.HardStopped as e:
+            meanwhile["plan"] = (str(e), time.monotonic() - t)
+        t = time.monotonic()
+        meanwhile["act"] = (client.while_open(lambda: acted.append("brought forward")), time.monotonic() - t)
+        meanwhile["while_waiting"] = not stop_all_returned
     piper = threading.Thread(target=hard_stop, daemon=True)
     asker = threading.Thread(target=status, daemon=True)
+    planner = threading.Thread(target=ask_meanwhile, daemon=True)
     refused = None
     try:
         reader.start()
         assert began.wait(5)
         asked = time.monotonic()
+        planner.start()
         piper.start()
         asker.start()
         piper.join(client.ACT_WAIT_S + 2.0)
         asker.join(client.ACT_WAIT_S + 2.0)
+        planner.join(client.ACT_WAIT_S + 2.0)
         held = (sorted(done), bool(cuts), client.stopped(), reader.is_alive())
         if "stop" in done:  # (a plan asked while the bring-forward is still stuck: refused at once)
             with pytest.raises(client.HardStopped) as refused:
@@ -1390,8 +1422,13 @@ def test_a_bring_forward_stuck_on_a_window_not_answering_holds_up_no_hard_stop_c
         reader.join(5)
         piper.join(5)
         asker.join(5)
+        planner.join(5)
     assert held == (["status", "stop"], True, "a hard stop (ctl stop --now)", True), held
     assert done["stop"] - asked < client.ACT_WAIT_S + 1.5 and refused is not None
+    (why, plan_s), (brought, act_s) = meanwhile["plan"], meanwhile["act"]  # (asked while `stop_all` still waited)
+    assert why == "a hard stop (ctl stop --now): nothing is sent until `ctl resume`" and brought is False
+    assert plan_s < client.ACT_WAIT_S / 2 and act_s < client.ACT_WAIT_S / 2 and acted == [], meanwhile
+    assert meanwhile["while_waiting"] and len(stop_all_returned) == 1, meanwhile
     assert (f"agent: the hard stop (ctl stop --now) went on with 1 bring-forward of the game under way since before "
             f"it, not done in {client.ACT_WAIT_S:g} s (a window not answering?): the game may yet come to the front"
             ) in said

@@ -32,7 +32,9 @@ old command, its mutex and its hand-off to the service went in S0). What it keep
     Booth alone, none in a stay already seen, else as of unknown cause (its part before in paths.BOOTH_UNKNOWN at once);
     a clip being gathered as they first see its cycle (the player stopped or died in it) goes on until its test is over
     by them too; a cycle they follow is over at the latest once its clip is cut at CLIP_MAX_S with it not seen for
-    lie_recorder.END_S, or lie_recorder.CAP_S after its first sight (a sight after it is a new cycle's);
+    lie_recorder.END_S, at a sight END_S or more after its last with no clip of it being gathered (its clip cut or
+    written while it was still seen, then the game minimized or the desktop locked: that sight a new cycle's), or
+    lie_recorder.CAP_S after its first sight (a sight after it is a new cycle's);
   - on an alarm up as the recording starts, raised less than CLIP_MAX_S before (its `at`: the service restarted in its
     cycle): its clip from then on, with no part before it; one older isn't saved;
   - on demand (`python -m gamelab save-recent`, `ask` here): the last N s, to paths.RECENT/<YYYYmmdd-HHMMSS>[-name],
@@ -305,7 +307,8 @@ class Cycle:
     sight, as the player's recording, or once the clip it's followed with is cut at CLIP_MAX_S with it not seen for
     END_S (Recorder.check_clips): with no picture of the game it never ends by its looks (the game minimized for
     minutes, say), and a Lie Detector seen after the game came back was taken for its own, with no clip (the review of
-    U1)."""
+    U1); and with no clip of it being gathered (its clip cut or written while it was still seen), at a sight END_S or
+    more after its last, which is a new cycle's (Recorder.look: the review of S1U-io's fixes)."""
     first: float
     form: str
     last: float
@@ -873,10 +876,13 @@ class Recorder:
         moment kept (`add`) when it's newer than the last looked at: the spotter's `near` around the forms' places, its
         whole frame (`scores`) at the first look since they began, every WHOLE_EVERY-th, and on a picture of another
         size or drawn off its place (the player's watchdog's rule, but not every look in a cycle). Its sights go into
-        `cycle`; a cycle's first sight is taken by the next poll (check_sighting). It raises no alarm, pages nobody and
-        sends nothing. A picture the spotter fails on is no look (`look_failures`: said the first time, then every
-        1000th, as the looks' thread and the player's watchdog say theirs; each said, a spotter that can't be made put
-        4 lines a second in the log)."""
+        `cycle`; a cycle's first sight is taken by the next poll (check_sighting). A sight END_S or more after the last
+        of a cycle with no clip of it being gathered (its clip cut or written while it was still seen, then no picture
+        of the game: minimized, the desktop locked) ends that cycle (said) and is a new one's, with a clip of its own or
+        a stay already seen: a new Lie Detector had been taken for that cycle's, with no clip (the review of S1U-io's
+        fixes). It raises no alarm, pages nobody and sends nothing. A picture the spotter fails on is no look
+        (`look_failures`: said the first time, then every 1000th, as the looks' thread and the player's watchdog say
+        theirs; each said, a spotter that can't be made put 4 lines a second in the log)."""
         going = self.cycle is not None and not self.cycle.over
         try:
             up = not going and bool((self.player_up or key_player_up)())
@@ -907,19 +913,29 @@ class Recorder:
                     self._say(f"recorder: a look for the Lie Detector failed ({type(e).__name__}: {e}; "
                               f"{self.look_failures} so far)")
         seen = scores is not None and max(scores.values(), default=0.0) >= 1
+        lapsed = None
         with self._lock:
             c = self.cycle
+            if seen and c is not None and not c.over and c is not self._sighted and \
+                    t - c.last >= lie_recorder.END_S and all(clip.cycle is not c for clip in self.pending_clips):
+                self._cycle_over(c)  # (no clip of it gathered, not seen for END_S, pictures or not: a new one's)
+                lapsed = c
             if seen and (c is None or c.over):
                 c = self.cycle = self._sighted = Cycle(first=t, form=max(scores, key=scores.get), last=t)
             if c is not None and not c.over:
                 c.look(t, scores, px is not None and scores is not None or why == "covered")
                 if c.over:
                     self._cycle_over(c)
+        if lapsed is not None:
+            self._say(f"recorder: the cycle the recording follows ({lapsed.form}, first seen {day_time(lapsed.first)}) "
+                      f"not seen since {day_time(lapsed.last)}, with no clip of it being gathered: that cycle is taken "
+                      f"as over, the Lie Detector seen now is a new one's")
 
     def _cycle_over(self, c: Cycle) -> None:
-        """A cycle the recording's own looks followed is over (its looks, its cap, or its clip cut at CLIP_MAX_S with it
-        not seen since: check_clips): its Truth Booth's stay known from now on (`booth_until`), a sight of the Truth
-        Booth alone in it no clip's. The lock held."""
+        """A cycle the recording's own looks followed is over (its looks, its cap, its clip cut at CLIP_MAX_S with it
+        not seen since: check_clips, or a sight END_S or more after its last with no clip of it being gathered: `look`):
+        its Truth Booth's stay known from now on (`booth_until`), a sight of the Truth Booth alone in it no clip's. The
+        lock held."""
         c.over = True
         if c.booth_first is not None:
             self.booth_until = max(self.booth_until or 0.0, c.booth_first + lie_recorder.BOOTH_UNREAD_S)
@@ -947,7 +963,7 @@ class Recorder:
         the recording's own looks followed with it) hasn't been seen for lie_recorder.END_S has that cycle over too
         (`_cycle_over`: its looks had no picture of the game since, which end none), so a sight after it is a new
         cycle's, with a clip of its own (or a stay already seen); one still seen goes on (no second clip of it) to its
-        end by its looks, or CAP_S."""
+        end by its looks, CAP_S, or a sight END_S or more after its last (`look`: a new cycle's)."""
         due, closed = [], []
         with self._lock:
             for clip in list(self.pending_clips):

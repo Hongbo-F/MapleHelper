@@ -17,9 +17,12 @@ behaviour wherever no decision of 2026-11-16 changes it, so a hunt with the defa
   control.alarm.AlarmKeys reads lab/alarm_keys.json); a file gone bad is said once and its last good Features kept
   (none yet: DEFAULT). This module reads nothing as it's imported; motion.physics resolves who plays at its import
   (character.active), which reads [hunt] character only when neither GAMELAB_CHARACTER nor GAMELAB_FIXED_STATS is
-  set: the tests, the goldens and the harness set the latter, so none reads the live lab's there, and
-  tests/conftest.py and the simulator's fakes.patched move paths.SETTINGS for the reads after it (`python -m gamelab
-  sim`, which sets neither, reads the live lab's [hunt] character as its scenarios import physics).
+  set: the tests set the latter before gamelab is imported (tests/conftest.py), so none of theirs reads the live lab's;
+  the goldens and the harness run their scenarios in a child they restart with it, the process that launches it
+  reading the live lab's [hunt] character as it imports physics, to no effect (sim.golden's main before its restart,
+  sim.harness at its import); and tests/conftest.py and the simulator's fakes.patched move paths.SETTINGS for the reads
+  after it (`python -m gamelab sim`, which sets neither, reads the live lab's [hunt] character as its scenarios import
+  physics).
 - `save(changes)` patches the file's own lines (no TOML writer is installed, and one outside sim.baseline.PACKAGES
   would fail tests/test_baseline.py): each value changed where it is, its line's indent and comment kept; a key or a
   table that's missing added; a value over several lines refused. Nothing is written unless the file and the change

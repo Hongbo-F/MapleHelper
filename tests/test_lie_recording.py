@@ -951,8 +951,13 @@ def test_the_player_stays_up_through_the_lie_detector_recording_it_and_stops_onc
         log = served.ended()
     finally:
         served.stop()
-    assert "the Lie Detector alarm was cleared and none has been on screen for 0.4 s: the player stops" in log
-    assert "stopping after the Lie Detector, its alarm cleared: start the player again" in log
+    # (who starts it again: the agent's Keeper; `player --elevate` only with no agent, the agent refusing a `player`
+    # started by hand: the review of C33)
+    assert ("the Lie Detector alarm was cleared and none has been on screen for 0.4 s: the player stops (it takes "
+            "plans again once it's started again: the agent's Keeper starts it, or with no agent `python -m gamelab "
+            "player --elevate`)") in log
+    assert ("stopping after the Lie Detector, its alarm cleared: it takes plans again once it's started again (the "
+            "agent's Keeper starts it, or with no agent `python -m gamelab player --elevate`)") in log
     [folder] = (tmp_path / "lie_detector").iterdir()
     assert json.loads((folder / SUMMARY).read_text(encoding="utf-8"))["end"] == "gone"
     assert log.count("LIE DETECTOR seen") == 1 and log.count("recording the Lie Detector") == 1

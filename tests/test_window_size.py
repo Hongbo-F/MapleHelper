@@ -395,9 +395,12 @@ def test_a_hard_stop_come_while_a_press_brings_the_game_forward_waits_for_it_and
     `stop_all` returns, never after; the wait for the game to come is outside that step, and its Alt+Tab-like switch
     half way, made through the gate's step again (window.come_to_front's `through`), is refused: nothing goes after the
     hard stop, the press ends there, its why the hard stop's. The press's own bring_to_front with its FRONT_WAIT_S
-    asked the gate, then acted: its focus change, and its switch 1.5 s on, could come after `stop_all` had returned."""
+    asked the gate, then acted: its focus change, and its switch 1.5 s on, could come after `stop_all` had returned.
+    `stop_all` returns None as soon as the focus change is done, not at ACT_WAIT_S (the review of S1U-io's fixes: its
+    wait, the gate's lock let go, is told of the act's end)."""
     game = Game(Clock()).install(monkeypatch)
     began, returned, changes, waits, switched = threading.Event(), threading.Event(), [], [], []
+    ended = []
 
     def bring_to_front(title, wait=0.0):  # (its ctypes calls, the GIL let go: the hard stop shut meanwhile)
         began.set()
@@ -405,6 +408,7 @@ def test_a_hard_stop_come_while_a_press_brings_the_game_forward_waits_for_it_and
         while client.stopped() is None and time.monotonic() < deadline:
             time.sleep(0.005)
         changes.append((returned.wait(0.2), wait))  # (its focus change: whether `stop_all` had returned by then)
+        ended.append(time.monotonic())
         return False  # (not in front at once)
 
     def come_to_front(title, wait, through=None):  # (the wait, its switch half way made through `through`)
@@ -422,13 +426,15 @@ def test_a_hard_stop_come_while_a_press_brings_the_game_forward_waits_for_it_and
     try:
         presser.start()
         assert began.wait(5)
-        client.stop_all("ctl stop --now")  # (the control pipe's thread, the press's bring-forward under way)
+        said = client.stop_all("ctl stop --now")  # (the control pipe's thread, the press's bring-forward under way)
+        stopped_at = time.monotonic()
         returned.set()
     finally:
         returned.set()
         presser.join(10)
     assert not presser.is_alive()
     assert changes == [(False, 0.0)], changes  # (its focus change before `stop_all` returned, with no wait in it)
+    assert said is None and stopped_at - ended[0] < client.ACT_WAIT_S / 4, (said, stopped_at - ended[0])
     assert waits == [(window_size.FRONT_WAIT_S, client.while_open)] and switched == []
     assert game.plans == [] and out["refit"].pressed == 0 and out["refit"].why == "a hard stop (ctl stop --now)"
 

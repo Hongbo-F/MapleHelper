@@ -54,8 +54,10 @@ FRONT_QUIET_S, the game in front or not, as its Alt+Enter would go into what the
 2026-11-19), asked before a try (refit, SizeFix: its why said once, nothing more) and in it before the game is brought
 forward and right before the keys, the try's own Alt+Enters not taken for someone's input (`_press` asks with `own`
 once one is played: the way back isn't held by the first's keys); the hard stop asked again in one step with the
-bring-forward and with its switch half way through the wait (client.while_open: none after `ctl stop --now` has
-returned). Alt is her jump key too (config.toml): she jumps where she stands at each one.
+bring-forward and with its switch half way through the wait (client.while_open: none begins once `ctl stop --now` has
+shut the gate, and one already under way is waited for, client.ACT_WAIT_S at most; one still under way past that, a
+window not answering, is said in the agent's log). Alt is her jump key too (config.toml): she jumps where she stands at
+each one.
 
 One try at a time, with no lock: in the agent every Alt+Enter comes from its controller thread (a hunt's SizeFix, the
 window fix's, her pet's PetWait), one after another, and `window --recover` is refused while it runs; with no agent
@@ -411,11 +413,12 @@ def _press(title: str, area: dict, out: Refit, spot: Callable[[], object] | None
 def _brought(title: str) -> bool | None:
     """The game brought to the front for a press (`_press`), FRONT_WAIT_S at most, as the perception client's
     bring-forward has it (localization.service.ServiceClient.bring_forward): the hard stop's check and the focus change
-    one step (client.while_open, which the hard stop waits for: window.bring_to_front with no wait), the wait for it
-    outside that step, its switch through it again (window.come_to_front). Whether the game is in front; None: not
-    brought forward, the hard stop's gate shut since `_press` asked it. Asked, then brought forward with its wait, a
-    hard stop come between the two (`ctl stop --now` typed in the console in front) had the game brought in front of it
-    after it had returned, or switched to half way through the wait (the review of S1T-ld)."""
+    one step (client.while_open, which the hard stop waits for, client.ACT_WAIT_S at most: window.bring_to_front with
+    no wait), the wait for it outside that step, its switch through it again (window.come_to_front). Whether the game
+    is in front; None: not brought forward, the hard stop's gate shut since `_press` asked it. Asked, then brought
+    forward with its wait, a hard stop come between the two (`ctl stop --now` typed in the console in front) had the
+    game brought in front of it after it had returned, or switched to half way through the wait (the review of
+    S1T-ld)."""
     came: list = []
     if not client.while_open(lambda: came.append(window.bring_to_front(title))):
         return None
