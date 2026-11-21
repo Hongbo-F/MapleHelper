@@ -1,7 +1,8 @@
 """The perception service: the game looked at every frame by one process that runs at all times (`python -m gamelab
-perceive`, kept up by the babysitter), the latest of what it saw handed to every command that asks, and published for
-the mini-map. (The user, 2026-10-25: "perception should just always run and the other modules just work based on
-latest perception result"; and, asked how: "run one shared perception process at all times".)
+perceive`, kept up by the agent while it runs, its child: `python -m gamelab run`; by the babysitter before S1), the
+latest of what it saw handed to every command that asks, and published for the mini-map. (The user, 2026-10-25:
+"perception should just always run and the other modules just work based on latest perception result"; and, asked
+how: "run one shared perception process at all times".)
 
 What it runs is the feed's frame loop (localization.feed.run: one pass of the world step a frame, localization.
 worldstate: her look and the whole screen's search at once, her place, the HUD and her touches, the monsters matched to

@@ -71,6 +71,33 @@ def test_the_template_holds_every_setting_once_with_todays_defaults(tmp_path):
     assert '[alerts]                           # channels: "pc" (beeps and a toast), "phone" (Bark), "text" (SMTP)' in lines
 
 
+def test_the_templates_shortest_segment_says_what_a_resume_short_of_it_does():
+    """[hunt] min_segment_s as the file the agent writes says it: less time left at a resume ends the session with no
+    resume and no park of the agent's own, a park wanted, the guard's, unless her retreat got her to a safe place
+    (Supervisor._no_resume, owner question 74: test_session's and test_supervisor's no-resume tests), as the README's
+    Settings row says. It had said "park and end" (the review of C33)."""
+    text = settings.template()
+    lines = text.splitlines()
+    at = next(i for i, line in enumerate(lines) if line.startswith("min_segment_s = 60 "))
+    said = " ".join(line.split("# ", 1)[1] for line in lines[at:at + 2])
+    assert said == ("less time left than this at a resume: no resume, the session ends where her retreat left her (a "
+                    "park wanted, the guard's, unless she's on a safe place)")
+    assert lines[at + 2].startswith("attack = ") and "park and end" not in text
+
+
+def test_the_imported_table_is_said_written_with_the_file_by_whatever_writes_it_first(tmp_path):
+    """[imported] is written once, with the file, by whatever writes it first: the agent's first start (`ensure`), or a
+    `ctl guard MODE` or `character use` before it (`save` with no file, the lab's one import with it:
+    test_the_first_save_writes_the_template_with_the_imports_first). Its header had said "at the first start" (the
+    review of C33, as for the README's)."""
+    (tmp_path / "guard_mode.txt").write_text("off", encoding="utf-8")
+    got = settings.save({"guard": {"mode": "alert"}}, tmp_path / "settings.toml", log=lambda m: None)
+    text = _text(tmp_path / "settings.toml")
+    assert got.guard.mode == "alert" and "guard_mode" in tomllib.loads(text)["imported"]
+    assert ("[imported]                         # written once, with the file: where the values above came from"
+            in text.splitlines()) and "at the first start" not in text
+
+
 def test_a_file_names_only_what_it_changes(tmp_path):
     got = settings.load(_file(tmp_path, '[hunt]\ncharacter = "magician"\nlow_hp = 0.4\n\n[alerts]\nguard = []\n'))
     assert got == replace(DEFAULT, hunt=replace(DEFAULT.hunt, character="magician", low_hp=0.4),

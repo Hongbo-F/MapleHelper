@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "be2c838bcdecdc440f514061deb6dda42deb7ce3"
+  "commit": "421d370d09a27e89d3b48a0333717abd2fa29f0a"
  },
  "config_toml": {
   "capture.fence": true,
@@ -18,7 +18,7 @@
    "means": "the agent's pid, in each of its children's environment: one of them starts no perceive of its own (winsec.agent_child)",
    "name": "GAMELAB_AGENT_CHILD",
    "read_at": [
-    "gamelab/winsec.py:373"
+    "gamelab/winsec.py:375"
    ]
   },
   {
@@ -69,7 +69,7 @@
     "gamelab/character.py:296",
     "gamelab/character.py:303",
     "gamelab/character.py:314",
-    "gamelab/localization/service.py:233"
+    "gamelab/localization/service.py:234"
    ]
   },
   {
@@ -80,7 +80,7 @@
    "means": "a command line carried into a start through WMI (localization.service)",
    "name": "GAMELAB_CMD",
    "read_at": [
-    "gamelab/localization/service.py:257"
+    "gamelab/localization/service.py:258"
    ]
   },
   {
@@ -91,7 +91,7 @@
    "means": "the folder of a start through WMI (localization.service)",
    "name": "GAMELAB_DIR",
    "read_at": [
-    "gamelab/localization/service.py:258"
+    "gamelab/localization/service.py:259"
    ]
   },
   {
@@ -184,7 +184,7 @@
    "means": "'saved': a command reaches the perception service on saved frames (perceive --frames)",
    "name": "GAMELAB_PERCEIVE",
    "read_at": [
-    "gamelab/localization/service.py:169"
+    "gamelab/localization/service.py:170"
    ]
   },
   {
@@ -252,7 +252,7 @@
    "means": "the handle of an event the agent hands the perceive it starts, which stops on it as on Ctrl+C (localization.service.stop_on_event)",
    "name": "GAMELAB_STOP_EVENT",
    "read_at": [
-    "gamelab/__main__.py:2535"
+    "gamelab/__main__.py:2537"
    ]
   },
   {

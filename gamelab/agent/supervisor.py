@@ -5,7 +5,9 @@ and, as the agent, everything in turn for as long as the agent runs (`loop`), in
 by the user's decisions of 2026-11-16 (1: on the Lie Detector she retreats while its countdown runs, and nothing past
 it; 4: a stop sends its alert, then finds her safety, then stops), in this order:
 - the Lie Detector alarm first: on client.LieDetectorAlarm (with the refusal's payload if it carried one), or with the
-  alarm up (`ports.alarm.info()`) whatever else ended the activity, her retreat is the Lie Detector's
+  alarm up (`ports.alarm.info()`) whatever stop ended the activity (a HuntStop; in a session, its segment's time up or
+  failure too, but for the game gone: `_segment`; anything else run_once's activity raises or returns gets none), her
+  retreat is the Lie Detector's
   (behavior.retreat.retreat_to_safety by lie_detector_terms: her window as the player has it, by the form seen first,
   from the refusal's payload, else the alarm file's, polled for half a second at most: lie_detector_window); with no
   window known, none left or its test on screen, or a test seen in its cycle after the warning it was first seen as
@@ -13,7 +15,8 @@ it; 4: a stop sends its alert, then finds her safety, then stops), in this order
 - on a stop (behavior.safety.HuntStop: the safety stop, out of darts or MP, a key check's or the stat window's stop, a
   stop asked for): the stop in capitals in the log ("<label>: <stop>. The hunt ends: <ends>") and its telemetry event,
   then whoever is at the PC paged at once, before her retreat (through the ports' notifier, on a thread of its own: the
-  page never holds up her moves; its text says she's going to a safe place), then her retreat from it by its terms
+  page never holds up her moves; its text says she's going to a safe place; none for a stop asked for, whose page()
+  is None), then her retreat from it by its terms
   (behavior.retreat.why_of: a park's for a stop asked for) unless it's for later (the game away), and for a stop that
   keeps the rolling recording its last minutes kept after her retreat (control.alarm.keep_recent), the log saying where;
 - what goes wrong in her retreat is logged ("retreat: failed (...)") and hides neither;
@@ -432,8 +435,10 @@ class RetreatActivity:
 
 @dataclass
 class Done:
-    """What an activity's end came to (Supervisor.done): her retreat (None: none was made, it failed, nothing was sent
-    for it, or the activity ended by itself), what came of keeping the recording after a stop that keeps it (`kept`:
+    """What an activity's end came to (Supervisor.done): her retreat (None: none was made, it failed, it was blocked,
+    nothing sent for it as its cancel, the ports, its sighting's time or a test seen in its cycle stood in the way, or
+    the activity ended by itself; a Retreat that sent nothing when her Lie Detector window wasn't known, was over or
+    closed: its `result` says which), what came of keeping the recording after a stop that keeps it (`kept`:
     what the log said; None: none), and the end itself (`end`: what its run returned, or what it raised, raised
     again). `made`: each retreat made at that end in turn, with for whom (`retreat` the last): two when the Lie
     Detector's alarm ended a park or a stop's retreat of the agent's and hers from it followed."""

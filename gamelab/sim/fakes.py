@@ -1519,7 +1519,13 @@ class FakePlayer:
         none once it's over or a test is on screen, the gate shut on the Lie Detector cursor's and OK's then:
         player.INPUT_CLOSED), with a splice's keys held as it takes over (`held`) among its presses (her retreat's; the
         Lie Detector cursor's and OK's hold none, player.LIE_SPLICE); and her retreat taking over from a plan held to no
-        window of hers (player.RETREAT_SPLICE)."""
+        window of hers (player.RETREAT_SPLICE). A splice is held to it only with a cycle's alarm up as it takes over
+        (`_refused_at`), where the real player holds one to it too for a plan let through with the alarm up that still
+        plays after its cycle cleared (Player._splice_refusal's `during`): the same answers while every plan let through
+        stops before its cycle clears (at her window's end or the test's showing, `_cutoff`; the clear END_S after the
+        test was answered), as it does but for a test the spotter doesn't know (`unseen`) shown sooner than END_S before
+        her window's end, where a splice with no kind into her retreat after the clear is taken here and refused there
+        (LIE_DETECTOR_ERROR): no scenario or test splices then."""
         from ..control.alarm import LIE_CURSOR, LIE_DETECTOR_ERROR, LIE_OK, RETREAT
         from ..control.player import LIE_SPLICE, RETREAT_SPLICE, alarm_refusal
         if p.kind not in PLAN_KINDS:

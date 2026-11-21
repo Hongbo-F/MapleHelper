@@ -15,8 +15,11 @@ behaviour wherever no decision of 2026-11-16 changes it, so a hunt with the defa
   values out of their sets are refused (SettingsError, naming the table and key, as maplehelper.config's ConfigError).
 - `current` is the readers': a file's last good Features, read again whenever its size or modification time changes (as
   control.alarm.AlarmKeys reads lab/alarm_keys.json); a file gone bad is said once and its last good Features kept
-  (none yet: DEFAULT). Nothing reads the file as a module is imported: tests/conftest.py and the simulator's
-  fakes.patched move paths.SETTINGS first, so no test and no simulated run reads the live lab's.
+  (none yet: DEFAULT). This module reads nothing as it's imported; motion.physics resolves who plays at its import
+  (character.active), which reads [hunt] character only when neither GAMELAB_CHARACTER nor GAMELAB_FIXED_STATS is
+  set: the tests, the goldens and the harness set the latter, so none reads the live lab's there, and
+  tests/conftest.py and the simulator's fakes.patched move paths.SETTINGS for the reads after it (`python -m gamelab
+  sim`, which sets neither, reads the live lab's [hunt] character as its scenarios import physics).
 - `save(changes)` patches the file's own lines (no TOML writer is installed, and one outside sim.baseline.PACKAGES
   would fail tests/test_baseline.py): each value changed where it is, its line's indent and comment kept; a key or a
   table that's missing added; a value over several lines refused. Nothing is written unless the file and the change
@@ -74,7 +77,8 @@ class HuntPolicy:
     minutes: float = 0                     # wall-clock minutes a hunt lasts; 0: until stopped
     resume_after_lie_detector: bool = True  # decision 2: on once it's answered (cleared, no Truth Booth)
     lie_detector_wait_s: float = 600       # the longest wait for it to be answered; past it, the session ends
-    min_segment_s: float = 60              # less time left than this after a resume: park and end
+    min_segment_s: float = 60              # less time left than this at a resume: no resume, the session ends
+                                           # where her retreat left her (a park wanted, the guard's, unless she's safe)
     attack: str = "choice"                 # ATTACKS
     low_hp: float = 0                      # the safety stop: 0 her reserve; 1 or under a share of her max HP; over 1 HP
     focus_losses: int = 3                  # the game sent behind this many times within focus_loss_window_s while she
@@ -449,7 +453,8 @@ _LAYOUT = (
         ("minutes", "wall-clock minutes a hunt lasts; 0: until stopped (decision 14)"),
         ("resume_after_lie_detector", "decision 2: on once it's answered (alarm cleared, no Truth Booth)"),
         ("lie_detector_wait_s", "the longest wait for it to be answered; past it, the session ends"),
-        ("min_segment_s", "less time left than this after a resume: park and end"),
+        ("min_segment_s", "less time left than this at a resume: no resume, the session ends where",
+         "her retreat left her (a park wanted, the guard's, unless she's on a safe place)"),
         ("attack", "choice | skill | regular (today's --attack)"),
         ("low_hp", "the safety stop. 0: her reserve (her profile's hits of the map's",
          "largest touch); 1 or under: a share of her max HP; over 1: HP"),
@@ -521,15 +526,15 @@ def _row(text: str, comment: str | None = None, *more: str) -> list[str]:
 
 
 def template(features: Features = DEFAULT, imported: dict | None = None) -> str:
-    """The file as the first start writes it: `features`' values (DEFAULT's: today's behaviour), each key with what it
-    means, and [imported] with `imported`'s notes."""
+    """The file as it's first written (`ensure`: the agent's first start, or a `save` before it): `features`' values
+    (DEFAULT's: today's behaviour), each key with what it means, and [imported] with `imported`'s notes."""
     lines = [*_HEAD, f"version = {features.version}"]
     for table, comment, rows in _LAYOUT:
         part = getattr(features, table)
         lines += ["", *_row(f"[{table}]", comment)]
         for key, *notes in rows:
             lines += _row(f"{key} = {_literal(getattr(part, key))}", *notes)
-    lines += ["", *_row(f"[{IMPORTED}]", "written once, at the first start: where the values above came from")]
+    lines += ["", *_row(f"[{IMPORTED}]", "written once, with the file: where the values above came from")]
     lines += [f"{key} = {_literal(note)}" for key, note in (imported or {}).items()]
     return "\n".join(lines) + "\n"
 

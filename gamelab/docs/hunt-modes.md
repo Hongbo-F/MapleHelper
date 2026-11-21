@@ -315,7 +315,7 @@ Each one was learned the hard way, and each gets a scenario in the loop's own se
 ## Ending, stopping, switching back
 
 - **`tour --loop --minutes N`** hunts for N minutes, then goes to a safe platform and stands by, as `tour` does after its sweep. `--stops`, `--kills` and `--seconds` don't apply to it. The ground maximum and the rate rule do their job.
-- **Ctrl+C, an error, or `python -m gamelab stop-player`** works as today: the navigator cancels every plan it sent, and the key player releases every key. **`python -m gamelab stop`** is the way to end a hunt: she parks first (README: A stop that parks). On a Lie Detector, the player stops by itself.
+- **Ctrl+C or an error** in a dev command's hunt (`hunt`, `nav`, `tour`) works as today: the navigator cancels every plan it sent, and the key player releases every key. Since S1 `tour --loop` is the agent's hunt (`python -m gamelab run` first; `ctl hunt --wait`): Ctrl+C or its console's close ends it where she is, with no park of the agent's own (a park wanted, the guard's). **`python -m gamelab ctl stop`** (`stop` is its alias) is the way to end a hunt: she parks first (README: A stop that parks). **`ctl stop --now`** (`stop-player` while the agent runs) is the hard stop: every plan cut at once, she goes nowhere, nothing sent until `ctl resume`. On a Lie Detector every input stops at its countdown's end or when its test shows, her retreat within that window; the agent's hunt waits and resumes once it's answered (README: On the Lie Detector).
 - **The stuck guard** (see Safety) ends a loop that stops making progress.
 - **The old `tour` stays** until the loop has passed the game bar in 3 separate sessions.
 

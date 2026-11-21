@@ -11,7 +11,9 @@ no character and loads nothing of the stack.
   reply's time too), and exits as `tour --loop` did: 0, 3 after a Lie Detector that ended it, a stop's own code
   (agent.supervisor.hunt_exit); 1 and no hunt asked if the status before it (how its last hunt ended) isn't given.
 - `ctl stop [--now] [--quit] [--no-wait]`: the hunt stops and she parks (with none running she parks; parking or
-  retreating, she stops where she is), its reply once her park is over: 0 she's there, 1 not. `--now`, the hard stop
+  retreating, she stops where she is), its reply once her park is over: 0 she's there, or no park is made now
+  (waiting: a park wanted, the guard's; halted, or a hunt stopped in its wait on the Lie Detector: nothing moves her),
+  1 a park short of a safe place or stopped where she is (the Supervisor's Reply's `ok`). `--now`, the hard stop
   (owner question 73): every plan cut at once (the Lie Detector's alarm up too), she goes nowhere, and the key player
   stopped and held, nothing sent until `ctl resume`; its answer waited for HARD_STOP_ASK_S whatever `--no-wait` says,
   and with none by then (the agent hung, its pipe failing or not the agent's) or one that says it wasn't done, the hard

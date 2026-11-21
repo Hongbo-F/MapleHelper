@@ -59,7 +59,8 @@ TOKEN_ELEVATION = 20    # ... and TokenElevation
 SDDL_REVISION_1 = 1
 PIPE_ACCESS_DUPLEX = 0x00000003
 FILE_FLAG_OVERLAPPED = 0x40000000           # (multiprocessing's PipeConnection reads and writes overlapped)
-FILE_FLAG_FIRST_PIPE_INSTANCE = 0x00080000  # the first instance: refused if another process has the pipe's name
+FILE_FLAG_FIRST_PIPE_INSTANCE = 0x00080000  # the first instance: refused while a pipe of that name exists (any
+                                            # process's, this one's too)
 PIPE_TYPE_MESSAGE = 0x00000004
 PIPE_READMODE_MESSAGE = 0x00000002
 PIPE_WAIT = 0x00000000
@@ -232,7 +233,8 @@ def security_of(handle) -> str:
 def create_pipe_instance(address: str, sddl: str, first: bool) -> int:
     """An instance of the named pipe `address` for multiprocessing's PipeListener (duplex, overlapped, messages, its
     buffers and instances as multiprocessing's own), with `sddl`, rejecting remote clients; the first instance
-    (`first`) is refused while another process has a pipe of that name (FILE_FLAG_FIRST_PIPE_INSTANCE). Its handle."""
+    (`first`) is refused while a pipe of that name exists, any process's, this one's too
+    (FILE_FLAG_FIRST_PIPE_INSTANCE). Its handle."""
     flags = PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | (FILE_FLAG_FIRST_PIPE_INSTANCE if first else 0)
     mode = PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS
     with SecurityAttributes(sddl) as sa:
@@ -312,9 +314,9 @@ def create_section(name: str, size: int, sddl: str) -> int:
 
 def create_mutex(name: str, sddl: str | None = None) -> tuple[int | None, bool]:
     """The named mutex `name` made (with `sddl`; None: default security), held by this process until its handle is
-    closed or it ends: (its handle, False). (None, True) if it existed already, another process's: the handle Windows
-    gave to that one is closed here (held, it would keep that mutex alive past its owner's end), or its access was
-    denied (an elevated process's, asked from one that isn't: control.player.only_one's way)."""
+    closed or it ends: (its handle, False). (None, True) if it existed already, any process's, this one's too: the
+    handle Windows gave to it here is closed (held, it would keep that mutex alive past its owner's end), or its
+    access was denied (an elevated process's, asked from one that isn't: control.player.only_one's way)."""
     k32 = _k32()
     sa = SecurityAttributes(sddl) if sddl is not None else None
     try:

@@ -2141,7 +2141,7 @@ def loop_tree_attack_no_darts(sim):
     (its retreat timed out, 8.2 s: later checks wait where she is), a safe platform: the check there, her stars' test,
     5 casts that took no MP and hurt nothing: "MAYBE OUT" (124.9 s); the window, ATTACK on Ctrl as configured: no more
     regular attacks this run, paged; Lucky Seven only, which takes no MP with no stars (the world's); out of darts' own
-    stop at 20 such presses (146.3 s: her retreat, paged, the recording kept). Found after the rebase onto her touches
+    stop at 20 such presses (146.3 s: paged, her retreat, the recording kept). Found after the rebase onto her touches
     (2026-10-28): her stars' test's first cast at a Horny Mushroom at 35% did nothing, but another at 3.5% walked over it
     and the looks' tracks swapped them, so its bar "lowered": "she has them", the regular attack held at one target only,
     and no stop for the rest of the run; a target another of its kind crossed tells nothing now (keycheck._crossed).

@@ -102,7 +102,7 @@ def test_a_secure_pipe_rejects_remote_clients_and_has_only_its_aces(monkeypatch)
     listener = winsec.SecureListener(name, winsec.for_user(), authkey=key)
     try:
         _for_user_only(winsec.security_of(listener._listener._handle_queue[0]))
-        with pytest.raises(PermissionError):  # (its name another process's: the first instance is refused)
+        with pytest.raises(PermissionError):  # (its name taken, this process's own: the first instance is refused)
             winsec.SecureListener(name, winsec.for_user(), authkey=key)
         accepted = []
         t = threading.Thread(target=lambda: accepted.append(listener.accept()), daemon=True)
@@ -206,7 +206,7 @@ def test_create_mutex_says_existed_and_mutex_held_counts_access_denied(monkeypat
     try:
         assert handle and not existed and winsec.mutex_held(name)
         _for_user_only(winsec.security_of(handle))
-        assert winsec.create_mutex(name, winsec.for_user()) == (None, True)  # (another's: the handle to it closed)
+        assert winsec.create_mutex(name, winsec.for_user()) == (None, True)  # (it exists: the handle to it closed)
         assert winsec.create_mutex(name) == (None, True)
     finally:
         winsec.close_handle(handle)

@@ -22,8 +22,9 @@ conda env create -f environment.yml
 conda activate maplehelper
 ```
 
-Then gamelab's README, Use: `python -m gamelab player --elevate` first (the key player, one UAC prompt), then the
-commands.
+Then gamelab's README, Use: `python -m gamelab run` (the agent, from S1: the key player and the perception service as
+its children, one UAC prompt), then `python -m gamelab ctl ...`; with no agent, `python -m gamelab player --elevate`
+first (the key player, one UAC prompt), then the dev commands.
 
 ## config.toml
 

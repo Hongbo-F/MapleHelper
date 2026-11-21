@@ -158,10 +158,11 @@ def cmd_ctl(args) -> int:
 def cmd_stop(args) -> int:
     """`stop`: `ctl stop` (agent.ctl), whatever runs (owner question 50: the command's name kept as its two-line
     alias): the agent's hunt stops and she parks (with none, she parks; parking or retreating, she stops where she is),
-    its reply once her park is over, 0 she's there, 1 not. With no agent running nothing is sent, exit 4 (no agent): a
-    dev command's hunt isn't asked to stop, nor is she parked (Ctrl+C in its console ends it). Nor is the grind loops'
-    STOP file touched any more ([AGT] 9.3: the loops go with S1; a grind of theirs is the agent's hunt, `tour
-    --loop`'s, which `ctl stop` ends)."""
+    its reply once her park is over, 0 she's there or no park is made now (waiting: a park wanted, the guard's; halted,
+    or a hunt stopped in its wait on the Lie Detector: nothing moves her), 1 a park short of a safe place or stopped
+    where she is. With no agent running nothing is sent, exit 4 (no agent): a dev command's hunt isn't asked to stop,
+    nor is she parked (Ctrl+C in its console ends it). Nor is the grind loops' STOP file touched any more ([AGT] 9.3:
+    the loops go with S1; a grind of theirs is the agent's hunt, `tour --loop`'s, which `ctl stop` ends)."""
     from .agent.ctl import cmd_ctl as ctl
     return ctl(SimpleNamespace(verb="stop", now=False, quit=False, no_wait=False))
 
@@ -170,8 +171,8 @@ def cmd_guard(args) -> int:
     """`guard [mode]`: `ctl guard [mode]` (agent.ctl), whatever runs. The guard runs in the agent alone since the pet
     host went, and goes by lab/settings.toml's [guard] mode: while the agent runs, set (and said) through its pipe;
     with none, written for its next start (`guard` alone says the file's mode, exit 4: no agent). Its old switch,
-    lab/guard_mode.txt, which the pet host's guard read and the first start imports, isn't written: a `guard off` that
-    wrote it left the agent started next on its guard."""
+    lab/guard_mode.txt, which the pet host's guard read and lab/settings.toml's first write imports (this one's, with
+    no file), isn't written: a `guard off` that wrote it left the agent started next on its guard."""
     from .agent.ctl import cmd_ctl as ctl
     return ctl(SimpleNamespace(verb="guard", mode=args.mode))
 
@@ -284,8 +285,9 @@ def cmd_clear_alarm(args) -> int:
             f"{summary['end']})" if summary else "(unfinished: the player stopped while it was written)"))
     if info is not None:
         print(f"a running player stops now (or, if the Lie Detector is still up, once it has been off the screen "
-              f"for {lie_recorder.END_S:g} s): gamelab's commands need it started again, `python -m gamelab player "
-              "--elevate`. The game flagged automated play once; keep sessions short and supervised.")
+              f"for {lie_recorder.END_S:g} s): the agent's Keeper starts it again (then `ctl resume [--map M]` "
+              "lifts its halt on the Truth Booth), or with no agent `python -m gamelab player --elevate`. The game "
+              "flagged automated play once; keep sessions short and supervised.")
     return 0
 
 
@@ -2898,7 +2900,8 @@ def _ctl_parser(sub) -> None:
     v.add_argument("--wait", action="store_true", help="follow it to its end, and exit as `tour --loop` did (0; 3 "
                                                        "after a Lie Detector that ended it; a stop's own code)")
     v = verbs.add_parser("stop", help="the hunt stops and she parks (with none, she parks; parking or retreating, she "
-                                      "stops where she is); 0 once she's there")
+                                      "stops where she is); 0 once she's there or with no park made now (waiting: a "
+                                      "park wanted; halted), else 1")
     v.add_argument("--now", action="store_true", help="the hard stop: every plan cut at once, she goes nowhere, the "
                                                       "key player held: nothing is sent until `ctl resume`")
     v.add_argument("--quit", action="store_true", help="then the agent's end (after her park; with --now, none)")
@@ -2995,16 +2998,18 @@ def build_parser() -> argparse.ArgumentParser:
     _ctl_parser(sub)
     sub.add_parser("stop", help="`ctl stop`: the agent's hunt stops (no attack after it) and she parks on a safe place "
                                 "of the map she's on, and it says where; with no hunt running, she parks (parking or "
-                                "retreating, she stops where she is); 0 once she's there").set_defaults(func=cmd_stop)
+                                "retreating, she stops where she is); 0 once she's there or with no park made now "
+                                "(waiting: a park wanted; halted), else 1").set_defaults(func=cmd_stop)
     s = sub.add_parser("guard", help="`ctl guard`: the agent's guard's mode (lab/settings.toml [guard] mode; it parks "
                                      "her while no hunt runs, behavior.guard): off, alert (the push and no moves) or "
                                      "on; no word: how it is. With no agent, set for its next start")
     s.add_argument("mode", nargs="?", choices=["off", "alert", "on"])
     s.set_defaults(func=cmd_guard)
     sub.add_parser("stop-player", help="stop the player").set_defaults(func=cmd_stop_player)
-    sub.add_parser("clear-alarm", help="after you've answered a Lie Detector and its recording has ended: let "
-                                       "gamelab run again (start the player again after it)"
-                   ).set_defaults(func=cmd_clear_alarm)
+    sub.add_parser("clear-alarm", help="after a Lie Detector that sent her to the Truth Booth (an answered one's alarm "
+                                       "the player clears itself), once its recording has ended: let gamelab run "
+                                       "again (the player started again after it: the agent's Keeper, or `player "
+                                       "--elevate`)").set_defaults(func=cmd_clear_alarm)
     s = sub.add_parser("notify", help="the Lie Detector sent to your phone (control.notify): a critical alert through "
                                       "Bark, a text through your mail; with no option, says what's set up")
     s.add_argument("--setup-sms", metavar="ADDRESS", help="a text to ADDRESS (a carrier's email-to-text address) at a "
@@ -3449,11 +3454,14 @@ def main(argv=None) -> int:
             client.check_alarm()
         return args.func(args)
     except client.LieDetectorAlarm as e:
+        from .control import lie_recorder
         print(f"LIE DETECTOR: {e}. gamelab stopped all input (a running player stays up, locked, recording it; it "
               "takes only a hunt's retreat to a safe place, until a second before the countdown runs out or the "
               "test shows).\n"
-              "Answer it in the game yourself. Once it has been off the screen for a minute, run "
-              "`python -m gamelab clear-alarm`, then start the player again.")
+              "Answer it in the game yourself: the player clears an answered one's alarm itself once it has been off "
+              f"the screen for {lie_recorder.END_S:g} s. After the Truth Booth, run `python -m gamelab clear-alarm` "
+              "then: the agent's Keeper starts the player again (then `ctl resume [--map M]`), or with no agent "
+              "`python -m gamelab player --elevate`.")
         return LIE_DETECTOR_EXIT
     except (client.PlayerError, RuntimeError) as e:
         print(f"error: {e}")

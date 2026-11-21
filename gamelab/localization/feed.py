@@ -65,7 +65,8 @@ RECOVER_EVERY_S = 0.2  # s at least between two of the eyes' recoveries while fr
                        # as a look taken again (senses.RETRY_GAP_S)
 KEEP = 8             # states the stack's side keeps
 EVENTS_KEPT = 10_000  # events kept for the next drain at most (the oldest go: a stack that never drains)
-BELOW_NORMAL = 0x4000  # Windows' BELOW_NORMAL_PRIORITY_CLASS (quiet: the harness's and soak's workers)
+BELOW_NORMAL = 0x4000  # Windows' BELOW_NORMAL_PRIORITY_CLASS (quiet: the harness's and soak's workers, pytest's
+                       # controller and workers, the golden runner and its pool's workers)
 IDLE_CLASS = 0x40      # ... and IDLE_PRIORITY_CLASS (a process started at it stays there)
 
 
@@ -257,9 +258,11 @@ def run(runner: Runner, hz: float | Callable[[], float], poll: Callable[[float],
 
 def quiet() -> None:
     """This process at below-normal priority (the game and the perception service keep their pace: the harness's,
-    soak's and the offline measurements' workers), or at idle if it was started there (a background job's, with all its
-    children: its workers had gone up to below normal), and OpenCV on one thread: the monster search's own threads do
-    the work, and OpenCV's 24 on top only cost (a 1920x1080 conversion took 25 ms of CPU across them)."""
+    soak's and the offline measurements' workers, pytest's controller and every xdist worker, tests/conftest.py's
+    pytest_configure, and the golden runner and its pool's workers, sim.golden's main and _ready), or at idle if it was
+    started there (a background job's, with all its children: its workers had gone up to below normal), and OpenCV on
+    one thread: the monster search's own threads do the work, and OpenCV's 24 on top only cost (a 1920x1080 conversion
+    took 25 ms of CPU across them)."""
     if sys.platform == "win32":
         k = ctypes.windll.kernel32
         k.GetCurrentProcess.restype = ctypes.c_void_p

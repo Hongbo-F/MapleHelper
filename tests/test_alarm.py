@@ -782,6 +782,44 @@ def test_raised_alarm_blocks_gamelab_until_cleared(alarm_file, monkeypatch, tmp_
     client.check_alarm()  # no longer raises
 
 
+def test_a_command_the_lie_detector_stops_says_what_clears_it_now(alarm_file, monkeypatch, tmp_path, capsys):
+    """A dev command refused for the Lie Detector says what clears it since the player clears an answered one's alarm
+    itself (player.AUTO_RESUME, lie_recorder.END_S after its last sight) and the agent's Keeper starts the player
+    again: `clear-alarm` after the Truth Booth alone, then the Keeper (with no agent, `player --elevate`); and
+    `clear-alarm`'s last line names the Keeper too. They had said to wait a minute, run `clear-alarm` and start the
+    player again after every one, and `player --elevate` alone (the review of C33)."""
+    from gamelab.control import lie_recorder
+    monkeypatch.setattr(lie_recorder, "LIE_RECORDINGS", tmp_path / "lie_detector")  # (clear-alarm reads them)
+    monkeypatch.setattr(alarm, "page", lambda title, text: None)
+    alarm.raise_alarm(None)
+    assert main(["act", "100"]) == LIE_DETECTOR_EXIT
+    out = capsys.readouterr().out
+    assert "for a minute" not in out and "then start the player again" not in out
+    assert ("Answer it in the game yourself: the player clears an answered one's alarm itself once it has been off the "
+            f"screen for {lie_recorder.END_S:g} s. After the Truth Booth, run `python -m gamelab clear-alarm` then: the "
+            "agent's Keeper starts the player again (then `ctl resume [--map M]`), or with no agent `python -m gamelab "
+            "player --elevate`.") in out
+    assert main(["clear-alarm"]) == 0
+    out = capsys.readouterr().out
+    assert not alarm_file.exists() and "gamelab's commands need it started again" not in out
+    assert ("the agent's Keeper starts it again (then `ctl resume [--map M]` lifts its halt on the Truth Booth), or "
+            "with no agent `python -m gamelab player --elevate`.") in out
+
+
+def test_every_lie_detector_page_asks_the_person_to_answer_it():
+    """Owner question 34, confirmed by the owner's answer 1 of 2026-11-19 ("I will answer them myself"): every input
+    stops once a test shows, the tracker's cursor with it (refused at the board, it turns itself off), so each form's
+    page asks whoever is at the PC to answer it. The mouse mini-game's said the tracker would follow the figure
+    ("watch it"): whoever trusted it left the board unanswered, which sends her to the Truth Booth (the review of
+    C33)."""
+    for form, (title, text) in {**alarm.PAGED, None: alarm.PAGE}.items():
+        assert "yourself" in text and "tracker" not in text and "watch it" not in text, form
+    assert alarm.PAGED["mini-game notice"][1] == ("gamelab stopped the hunt (a hunt moves her to a safe place). Follow "
+                                                  "the figure with the mouse yourself: gamelab sends no input once "
+                                                  "the board shows.")
+    assert alarm.PAGED["mini-game"][1] == "gamelab stopped all input. Follow the figure with the mouse yourself."
+
+
 def test_a_plan_can_be_cut_short_and_lets_go_of_its_keys(tmp_path, monkeypatch):
     from gamelab.control import player as player_mod
     from maplehelper.keys import parse
