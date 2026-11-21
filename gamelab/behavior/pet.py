@@ -74,8 +74,11 @@ restarts, before S1; counted as its first Alt+Enter goes, so a try cut short is 
 said in the log; a look before it that came to nothing (the game not in play, no picture, no Alt+Enter sent) is made
 again window_size.AGAIN_S on, not at every poll. The agent's goes only by its gate (`may_try`: agent.care.FixGate,
 the window fix's too: nobody playing her, the game in front already, [pet] care and [checks] window_size_fix on; the
-fault's STEADY_S counted afresh while it says no) and never brings the game forward (`in_front_only`: refit's, its
-plans with no focus).
+fault's STEADY_S counted afresh while it says no, and again from the first poll it lets a try go, as the window fix's)
+and refit never brings the game forward for it (`in_front_only`: its plans with no focus). Its pictures (`picture`,
+`spot`) are her idle hunter's client's, which acts: the game sent behind just before one of them while it draws off
+its client is brought forward once by that client's read (localization.service.ServiceClient.full_frame, by the
+agent's gate), with no key.
 """
 
 import json
@@ -481,9 +484,11 @@ class PetWait:
     try and through it (window_size.refit's `stopped`: before each Alt+Enter); None: never asked (as `pet --every`
     had it). `may_try()`: why no try may be made now (the agent's gate between hunts, agent.care.FixGate: someone
     playing her, the game not in front, [pet] care or [checks] window_size_fix off, ...), or None: the fault's
-    window_size.STEADY_S counted afresh while it says why, and the why said once a try would otherwise come; None:
-    never asked. `in_front_only` (the agent's): refit's, so its try never brings the game forward and its plans go
-    with no focus; False: refit asked as `pet --every` had it."""
+    window_size.STEADY_S counted afresh while it says why and from the first poll it gives None (no try then: two open
+    polls at least, as the window fix's SizeFix after `restart_steady`), and the why said once a try would otherwise
+    come; None: never asked. `in_front_only` (the agent's): refit's, so refit never brings the game forward for it and
+    its plans go with no focus (its `picture` and `spot`, the agent's through her idle hunter's acting client, may: see
+    the top); False: refit asked as `pet --every` had it."""
 
     def __init__(self, title: str, unfit: Callable[[], Problem | None], picture: Callable[[], np.ndarray],
                  spot: Callable[[], object] | None = None, log: Callable[[str], None] = print, clock=time.time,
@@ -497,6 +502,7 @@ class PetWait:
                              # Alt+Enter sent): looked at again window_size.AGAIN_S on, not at every poll
         self.waiting: tuple[float, str] | None = None  # since when it has waited, and why (said)
         self._since: tuple[str, float] | None = None   # the fault, and since when it has been so (window_size.STEADY_S)
+        self._blocked = False                          # `may_try` said why no try may be made at its last ask
         self._said: set[str] = set()                   # why no try was made, said once while it waits
         self.tried = 0                                 # tries made
 
@@ -507,7 +513,7 @@ class PetWait:
             if self.waiting is not None:
                 self.log(f"pet: the game looks right again ({now - self.waiting[0]:.0f} s waited): its food goes by the "
                          f"fullness followed")
-            self.waiting, self._since, self._said = None, None, set()
+            self.waiting, self._since, self._said, self._blocked = None, None, set(), False
             return False
         if self.waiting is None or self.waiting[1] != problem.why:
             self.log(f"pet: waiting: {problem.why}; no food is sent until it's right again (its fullness is still "
@@ -521,13 +527,19 @@ class PetWait:
 
     def _try(self, problem: Problem, now: float) -> None:
         """The one bounded try (see the top): made only for a fault Alt+Enter mends, stood window_size.STEADY_S (with
-        `may_try` saying none may be made, counted afresh), the pet due a food, no alarm, none in the last TRY_EVERY_S
-        (nor HOURLY in the hour, the hunts' included), and the game in play on the client's picture."""
+        `may_try` saying none may be made, counted afresh, and again from the first poll it gives None: STEADY_S with
+        every check holding, after the hold, as the window fix's SizeFix has it after `restart_steady`; counted from its
+        last no, the try went at the first open poll, WAIT_POLL_S being STEADY_S: the review of U3), the pet due a food,
+        no alarm, none in the last TRY_EVERY_S (nor HOURLY in the hour, the hunts' included), and the game in play on
+        the client's picture."""
         if problem.kind not in framecheck.FIX_KINDS:
             return
         blocked = None if self.may_try is None else self.may_try()
         if blocked is not None:  # (no try may be made now: the fault's STEADY_S counted afresh once one may)
-            self._since = (problem.why, now)
+            self._since, self._blocked = (problem.why, now), True
+        elif self._blocked:  # (the first poll it gives None: STEADY_S from it, no try now)
+            self._since, self._blocked = (problem.why, now), False
+            return
         elif now - self._since[1] < window_size.STEADY_S:
             return
         due, level = due_to_feed(now)

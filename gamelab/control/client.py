@@ -17,8 +17,10 @@ The agent's hard stop (`ctl stop --now`, `stop-player`, a lab/STOP it didn't wri
 this process's gate before its cut (`stop_all`): from then until `ctl resume` (`resume_all`) every send, submit and
 splice is refused here (HardStopped), whatever asks (a hunt's start reads, a retreat, a park, her pet's food, the Lie
 Detector's kinds too: owner question 73). A plan's check and its file's write are one under the gate's lock, as its
-shutting is, so the cut that follows it finds every plan handed over before it; so are the check and the act of what
-brings the game forward without a plan (`while_open`: the perception client's), so none comes after it.
+shutting is, so the cut that follows it finds every plan handed over before it; what brings the game forward without a
+plan has its check and its act one step too (`while_open`: the perception client's, the window fix's), the act outside
+the lock, which a window not answering would hold, and waited for by the shutting (ACT_WAIT_S at most), so none comes
+after it.
 
 A plan asks the player to bring the game to the front first (`focus`, `send`'s default) only while this process's gate
 lets it (window.front_refused with `plan`: in the agent's process its loop's, gamelab.agent's Supervisor.front_refused:
@@ -86,25 +88,42 @@ class GameBehind(PlayerError, LookLost):
         self.problem = Problem("window", error)
 
 
+# How long the hard stop (`stop_all`) waits at most for an act `while_open` let through before it to be done (the game
+# brought forward with no wait: a few ms). One past it is a window not answering (BringWindowToTop, SetForegroundWindow
+# and ShowWindow wait for the thread of the window they change): the hard stop goes on without it, and says so.
+ACT_WAIT_S = 0.5
+
+
 class _Gate:
-    """The hard stop's gate (`stop_all`): who shut it (None: open), and the lock its shutting and each plan's handing
-    over (`send`, `splice`: the check and the file's write) take."""
+    """The hard stop's gate (`stop_all`): who shut it (None: open), the lock its shutting and each plan's handing over
+    (`send`, `splice`: the check and the file's write) take, and the acts `while_open` let through that are under way
+    (`acting`), whose ends are told on `done` (the lock's condition)."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
+        self.done = threading.Condition(self.lock)
         self.by: str | None = None
+        self.acting = 0
 
 
 _GATE = _Gate()
 
 
-def stop_all(by: str) -> None:
+def stop_all(by: str) -> str | None:
     """The hard stop (`by`: who asked it) before its cut: every send, submit and splice of this process refused from
     now until `resume_all` (HardStopped). Taken under the lock a plan's handing over holds, so a plan being handed over
-    is in the inbox before this returns, for the cut after it to find; the first asker's kept."""
+    is in the inbox before this returns, for the cut after it to find; the first asker's kept. Then an act `while_open`
+    let through before it (the game brought forward) is waited for, ACT_WAIT_S at most, the lock let go meanwhile (a
+    plan asked then is refused at once), so none is under way once this returns. One still under way then (a window
+    not answering) is said: the words returned for the caller's log (None: none was)."""
     with _GATE.lock:
         if _GATE.by is None:
             _GATE.by = by
+        if _GATE.done.wait_for(lambda: _GATE.acting == 0, ACT_WAIT_S):
+            return None
+        n = _GATE.acting
+    return (f"the hard stop ({by}) went on with {n} bring-forward{'s' if n != 1 else ''} of the game under way since "
+            f"before it, not done in {ACT_WAIT_S:g} s (a window not answering?): the game may yet come to the front")
 
 
 def resume_all() -> None:
@@ -127,18 +146,27 @@ def refuse_stopped() -> None:
 
 
 def while_open(act) -> bool:
-    """`act()` done only while the gate is open, its check and `act` one step under the gate's lock, as a plan's check
-    and its write are (`send`): the hard stop's `stop_all` waits for one under way, so none comes after it has shut
-    the gate. True once done; False, not done, while the gate is shut. For what acts on the game and isn't a plan, and
-    is quick (no wait in it: the lock is held all through): the perception client's bring-forward
-    (localization.service.ServiceClient's `while_open`, which gamelab.__main__._perception hands it). A check before it
-    and the act after (`stopped`, then the act) let a hard stop come between them, the game brought in front of the
-    console `ctl stop --now` was typed in after it had returned (the review of S1S-ld)."""
+    """`act()` done only while the gate is open, its check and `act` one step: begun only if the gate is open as it's
+    checked under the gate's lock, and counted as under way (`acting`) until it's done, which the hard stop's `stop_all`
+    waits for (ACT_WAIT_S at most), so none comes after it has returned. True once done; False, not done, while the gate
+    is shut. For what acts on the game and isn't a plan, with no wait in it: the perception client's bring-forward
+    (localization.service.ServiceClient's `while_open`, which gamelab.__main__._perception hands it) and the window
+    fix's (control.window_size's), each with its wait after it, its switch through this again (window.come_to_front). A
+    check before it and the act after (`stopped`, then the act) let a hard stop come between them, the game brought in
+    front of the console `ctl stop --now` was typed in after it had returned (the review of S1S-ld). The act isn't done
+    under the lock: a window not answering holds its call (BringWindowToTop, SetForegroundWindow, ShowWindow wait for
+    its thread), and the hard stop, its cut and the agent's status had waited behind it (the review of S1T-ld)."""
     with _GATE.lock:
         if _GATE.by is not None:
             return False
+        _GATE.acting += 1
+    try:
         act()
-        return True
+    finally:
+        with _GATE.lock:
+            _GATE.acting -= 1
+            _GATE.done.notify_all()
+    return True
 
 
 def check_alarm() -> None:

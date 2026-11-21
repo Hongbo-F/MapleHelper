@@ -1368,10 +1368,10 @@ class Supervisor:
                         self.session.stop.ask(f"the agent stopping ({self._quit})", now=True)
                     if self._cancel is not None:
                         self._cancel.set()
-                    client.stop_all(by)  # (before the cut: nothing handed over after it)
+                    said = client.stop_all(by)  # (before the cut: nothing handed over after it)
                     cut = with_alarm = True
             elif hard:
-                self._hard_posted(ticket, by)
+                said = self._hard_posted(ticket, by)
                 cut, with_alarm = True, True  # (the person asked for every input to stop)
             elif isinstance(cmd, Stop) and cmd.held is not None:
                 cut, said = self._held_posted(ticket, cmd)
@@ -1435,13 +1435,14 @@ class Supervisor:
 
     # --- at once, as a command is posted (the lock held) --------------------------------------------------------
 
-    def _hard_posted(self, ticket: Ticket, by: str) -> None:
+    def _hard_posted(self, ticket: Ticket, by: str) -> str | None:
         """A hard stop asked: the session's stop asked `now` (its cancel set with it), the running retreat's or park's
         cancel set, every command posted before it and still waiting for the loop answered (OVERTAKEN) and dropped, so
         none is taken after it (a `ctl resume` would undo it: only one posted after it may), the process's gate shut
         last, before the cut (control.client.stop_all: what any thread hands the player from then on refused, the
         session's stop `now` already, so a segment or a start it ends is the hard stop's), and HALTED(STOPPED) once the
-        loop is back (`_halt_stopped`)."""
+        loop is back (`_halt_stopped`). Returns stop_all's words for the log (a bring-forward under way past
+        client.ACT_WAIT_S), or None."""
         if self._hard is None:
             self._hard = by
         self._hard_tickets.append(ticket)
@@ -1452,7 +1453,7 @@ class Supervisor:
             self.session.stop.ask(by, now=True)
         if self._cancel is not None:
             self._cancel.set()
-        client.stop_all(by)
+        return client.stop_all(by)
 
     def _stop_posted(self, ticket: Ticket, by: str, park: bool = True) -> bool:
         """`ctl stop` by the state (see the top); whether its plans are cut (not with the alarm up: `_cut`). A session

@@ -5,6 +5,7 @@ the commands' start; the perception service's frames through the switch. No key,
 
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -77,6 +78,7 @@ class Game:
         monkeypatch.setattr(window, "client_rect", self.client_rect)
         monkeypatch.setattr(window, "full_screen", lambda hwnd, area: area == MONITOR)
         monkeypatch.setattr(window, "bring_to_front", lambda title, wait=0.0: self.front)
+        monkeypatch.setattr(window, "come_to_front", lambda title, wait, through=None: self.front)  # (its wait after)
         monkeypatch.setattr(window, "foreground_title", lambda: "MapleStory" if self.front else "Claude")
         monkeypatch.setattr(window, "dpi_awareness", lambda: 2)
         monkeypatch.setattr(client, "submit", self.submit)
@@ -359,6 +361,76 @@ def test_no_alt_enter_nor_the_game_brought_forward_while_the_agents_hard_stop_ho
     game.after_plan = lambda: client.stop_all("lab/STOP")  # (as the first is played)
     out = refit("MapleStory", log=lambda text: None, spot=NO_LD)
     assert len(game.plans) == len(fronted) == 1 and out.pressed == 1 and out.why == "a hard stop (lab/STOP)"
+
+
+def test_a_hard_stop_come_after_a_press_asked_it_brings_nothing_forward(monkeypatch, lab):
+    """The review of S1T-ld: a press asked the hard stop's gate, then brought the game forward with its 3 s wait
+    (window.bring_to_front), so `ctl stop --now` shut between the two (the control pipe's thread, while this one's
+    ctypes calls let it run) had the game pulled in front of its console after `stop_all` had returned. The check and
+    the bring-forward are one step (client.while_open): the hard stop come right after the press's last look at the
+    gates (here as the agent's gate is asked, open) brings nothing forward, and the press is held, the hard stop
+    said."""
+    game = Game(Clock()).install(monkeypatch)
+    fronted = []
+    monkeypatch.setattr(window, "bring_to_front", lambda title, wait=0.0: fronted.append(title) or True)
+    asked = []
+
+    def gate(plan, own=None):  # (open; the hard stop shut on another thread right after it answers)
+        asked.append(own)
+        if len(asked) == 2:  # (refit's before the try, then the press's before the bring-forward)
+            client.stop_all("ctl stop --now")
+        return None
+    window.set_front_gate(gate)
+    try:
+        out = refit("MapleStory", log=lambda text: None, spot=NO_LD)
+    finally:
+        window.set_front_gate(None)
+    assert len(asked) == 2 and fronted == [] and game.plans == []
+    assert out.held and out.pressed == 0 and out.why == "a hard stop (ctl stop --now)"
+
+
+def test_a_hard_stop_come_while_a_press_brings_the_game_forward_waits_for_it_and_no_switch_follows(monkeypatch, lab):
+    """The review of S1T-ld: the hard stop come while a press brings the game forward (its focus change under way:
+    real threads) waits for it (client.stop_all, client.ACT_WAIT_S at most), so the focus change comes before
+    `stop_all` returns, never after; the wait for the game to come is outside that step, and its Alt+Tab-like switch
+    half way, made through the gate's step again (window.come_to_front's `through`), is refused: nothing goes after the
+    hard stop, the press ends there, its why the hard stop's. The press's own bring_to_front with its FRONT_WAIT_S
+    asked the gate, then acted: its focus change, and its switch 1.5 s on, could come after `stop_all` had returned."""
+    game = Game(Clock()).install(monkeypatch)
+    began, returned, changes, waits, switched = threading.Event(), threading.Event(), [], [], []
+
+    def bring_to_front(title, wait=0.0):  # (its ctypes calls, the GIL let go: the hard stop shut meanwhile)
+        began.set()
+        deadline = time.monotonic() + 5
+        while client.stopped() is None and time.monotonic() < deadline:
+            time.sleep(0.005)
+        changes.append((returned.wait(0.2), wait))  # (its focus change: whether `stop_all` had returned by then)
+        return False  # (not in front at once)
+
+    def come_to_front(title, wait, through=None):  # (the wait, its switch half way made through `through`)
+        waits.append((wait, through))
+        if through is None:
+            switched.append(title)
+        else:
+            through(lambda: switched.append(title))
+        return False
+    monkeypatch.setattr(window, "bring_to_front", bring_to_front)
+    monkeypatch.setattr(window, "come_to_front", come_to_front)
+    out = {}
+    presser = threading.Thread(target=lambda: out.update(refit=refit("MapleStory", log=lambda text: None,
+                                                                    spot=NO_LD)), daemon=True)
+    try:
+        presser.start()
+        assert began.wait(5)
+        client.stop_all("ctl stop --now")  # (the control pipe's thread, the press's bring-forward under way)
+        returned.set()
+    finally:
+        returned.set()
+        presser.join(10)
+    assert not presser.is_alive()
+    assert changes == [(False, 0.0)], changes  # (its focus change before `stop_all` returned, with no wait in it)
+    assert waits == [(window_size.FRONT_WAIT_S, client.while_open)] and switched == []
+    assert game.plans == [] and out["refit"].pressed == 0 and out["refit"].why == "a hard stop (ctl stop --now)"
 
 
 def test_no_alt_enter_nor_the_game_brought_forward_while_the_agents_gate_refuses(monkeypatch, lab):

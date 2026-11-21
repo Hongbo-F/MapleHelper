@@ -14,7 +14,11 @@ game in front and checks that again before every key. The perception service sen
 makes the try (Senses.window_fix: SizeFix), her pet's care between hunts a bounded one (the agent's PetFeature, on
 her idle hunter: behavior.pet.PetWait), and the agent between hunts its window fix while her idle hunter can't be
 built at the client's size (agent.care.WindowFeature: a SizeFix); the agent's two between hunts go only by its gate
-(agent.care.FixGate), never bringing the game forward (`in_front_only`).
+(agent.care.FixGate), and refit never brings the game forward for them (`in_front_only`). The window fix's pictures
+come through a client of its own that doesn't act, so nothing of it does; her pet's (the HUD looked for, and the Lie
+Detector before each Alt+Enter) through her idle hunter's, which acts: the game sent behind just before one of them
+while it draws off its client (a client of another size has its picture all the same), that client's read brings it
+forward once (localization.service.ServiceClient.full_frame, by the agent's gate), with no key.
 
 `refit` is one try, which `window --recover` makes by hand: Alt+Enter, a wait for the window to change and settle
 (full screen: its client the whole monitor, window.full_screen), no second before FULL_HOLD_S after the first (at 23:41
@@ -49,8 +53,9 @@ hunt`; the hard stop; no key player up; a hunt's segment with someone at the key
 FRONT_QUIET_S, the game in front or not, as its Alt+Enter would go into what they type: the owner's answer 2 of
 2026-11-19), asked before a try (refit, SizeFix: its why said once, nothing more) and in it before the game is brought
 forward and right before the keys, the try's own Alt+Enters not taken for someone's input (`_press` asks with `own`
-once one is played: the way back isn't held by the first's keys). Alt is her jump key too (config.toml): she jumps
-where she stands at each one.
+once one is played: the way back isn't held by the first's keys); the hard stop asked again in one step with the
+bring-forward and with its switch half way through the wait (client.while_open: none after `ctl stop --now` has
+returned). Alt is her jump key too (config.toml): she jumps where she stands at each one.
 
 One try at a time, with no lock: in the agent every Alt+Enter comes from its controller thread (a hunt's SizeFix, the
 window fix's, her pet's PetWait), one after another, and `window --recover` is refused while it runs; with no agent
@@ -315,13 +320,14 @@ def _press(title: str, area: dict, out: Refit, spot: Callable[[], object] | None
     """One Alt+Enter once nothing stands in its way, and the window waited for to change and settle: (the client area
     then, whether it changed); out.why says what stopped it (out.held: before anything was done to the game), `stopped`
     among them (asked first, after a plan's waited for, and right before its keys), and the agent's hard stop with it
-    (client.stopped: the process's gate shut, the game not brought forward for a key it would refuse); the agent's gate
-    too (window.front_refused) after a plan's waited for, before the game is brought forward, and right before its keys,
-    for a press after one the player played in this try with the s since that one was answered (`own`: its keys,
-    Windows' last input till someone else's, aren't someone's at the keyboard or mouse, so in a hunt's segment the way
-    back isn't held by the quiet rule FULL_HOLD_S after the first, nor a press again by the one before; the review of
-    U4). With `in_front_only` (refit's) the game isn't brought forward: the game not in front then is NOT_IN_FRONT, and
-    the Alt+Enter's plan has no focus (the player refuses it if the game left the front since)."""
+    (client.stopped: the process's gate shut, the game not brought forward for a key it would refuse; asked again in
+    one step with the bring-forward, `_brought`); the agent's gate too (window.front_refused) after a plan's waited
+    for, before the game is brought forward, and right before its keys, for a press after one the player played in this
+    try with the s since that one was answered (`own`: its keys, Windows' last input till someone else's, aren't
+    someone's at the keyboard or mouse, so in a hunt's segment the way back isn't held by the quiet rule FULL_HOLD_S
+    after the first, nor a press again by the one before; the review of U4). With `in_front_only` (refit's) the game
+    isn't brought forward: the game not in front then is NOT_IN_FRONT, and the Alt+Enter's plan has no focus (the
+    player refuses it if the game left the front since)."""
     def stop(why: str) -> tuple[dict, bool]:
         out.why, out.held = why, not out.pressed and not fronted
         return area, False
@@ -356,9 +362,14 @@ def _press(title: str, area: dict, out: Refit, spot: Callable[[], object] | None
         return stop(why)
     if in_front_only and window.foreground_title() != title:  # (the agent's between hunts: nothing brings the game
         return stop(NOT_IN_FRONT)                              # forward; before the first, held: nothing done to it)
+    if not in_front_only:
+        came = _brought(title)
+        if came is None:  # (the hard stop come since its check: nothing done to the game)
+            return stop(halted() or "a hard stop")
+        fronted = True
+        if not came:  # (a stop come in the wait ended it: said first)
+            return stop(halted() or f"the game didn't come to the front ({window.foreground_title()!r} is in front)")
     fronted = True
-    if not in_front_only and not window.bring_to_front(title, wait=FRONT_WAIT_S):
-        return stop(f"the game didn't come to the front ({window.foreground_title()!r} is in front)")
     seen, why = _look(spot, again=out.pressed > 0)
     if why is not None:  # (no picture: the perception service down, a capture refused mid-switch)
         return stop(f"the screen couldn't be looked at for the Lie Detector ({why})"
@@ -395,6 +406,20 @@ def _press(title: str, area: dict, out: Refit, spot: Callable[[], object] | None
     out.took.append(round(took, 2))
     out.settled = time.monotonic()
     return after, True
+
+
+def _brought(title: str) -> bool | None:
+    """The game brought to the front for a press (`_press`), FRONT_WAIT_S at most, as the perception client's
+    bring-forward has it (localization.service.ServiceClient.bring_forward): the hard stop's check and the focus change
+    one step (client.while_open, which the hard stop waits for: window.bring_to_front with no wait), the wait for it
+    outside that step, its switch through it again (window.come_to_front). Whether the game is in front; None: not
+    brought forward, the hard stop's gate shut since `_press` asked it. Asked, then brought forward with its wait, a
+    hard stop come between the two (`ctl stop --now` typed in the console in front) had the game brought in front of it
+    after it had returned, or switched to half way through the wait (the review of S1T-ld)."""
+    came: list = []
+    if not client.while_open(lambda: came.append(window.bring_to_front(title))):
+        return None
+    return bool(came[0]) or window.come_to_front(title, FRONT_WAIT_S, through=client.while_open)
 
 
 def _hold(wait: float, stopped: Callable[[], str | None] | None) -> None:

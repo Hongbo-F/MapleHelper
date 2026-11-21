@@ -40,8 +40,10 @@ have a rolling window copy of things in memory, match fps or fps/2." So:
   process fails.
 - Its own looks for the Lie Detector, on a thread of their own at LOOKS_PRIORITY (`_looks`: rolling.Recorder.look,
   every rolling.LOOK_S): while no key player is up to look and raise the alarm (its mutex not held: a hard stop, a
-  crash's backoff, held for the alarm), the newest moment kept (its picture, handed over with it: `encode`'s and the
-  recorder's own) looked at by the player's spotter, for the Lie Detector's clips alone: no alarm raised, nothing sent.
+  crash's backoff, held for the alarm), and on through a cycle they follow, the newest moment kept (its picture,
+  handed over with it: `encode`'s and the recorder's own) looked at by the player's spotter, for the Lie Detector's
+  clips alone: no alarm raised, nothing sent. A look that fails (its own, or the spotter on its picture) is said the
+  first time, then every 1000th.
 - The only recorder on the PC since S0 (`gamelab recorder`, the old one, deleted with its mutex and hand-off): one
   perception service at a time (localization.service.MUTEX), so one recording.
 

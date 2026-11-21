@@ -509,8 +509,11 @@ def test_the_pets_try_is_counted_as_its_first_alt_enter_goes_and_one_that_sent_n
 def test_a_pet_wait_given_may_try_makes_no_try_says_why_once_and_counts_steady_s_afresh(state, monkeypatch):
     """The agent's PetWait (agent.care.PetFeature: its try by the window fix's gate, the owner's answer 4 of
     2026-11-19): while `may_try` says why no try may be made, none is, the why said once a try would otherwise come,
-    and the fault's STEADY_S counted afresh; once it says none, the try STEADY_S after its last no, refit handed
-    `in_front_only` (never bringing the game forward) and no `stopped` (none given)."""
+    and the fault's STEADY_S counted afresh; once it says none, STEADY_S counted from that first open poll, every
+    check holding (as the window fix's SizeFix after `restart_steady`), so the try goes at the open poll STEADY_S on,
+    refit handed `in_front_only` (never bringing the game forward) and no `stopped` (none given). The review of U3:
+    counted from its last no, the try went at the first open poll (WAIT_POLL_S is STEADY_S): her pet's Alt+Enter at
+    once as the guard's hold after the game's return ended, where the window fix's comes STEADY_S after it."""
     from gamelab.control import window_size
     from gamelab.perception.framecheck import Problem
     now, tries, said, blocked = [10_000.0], [], [], ["someone's playing her"]
@@ -528,9 +531,13 @@ def test_a_pet_wait_given_may_try_makes_no_try_says_why_once_and_counts_steady_s
         assert wait()
         now[0] += pet.WAIT_POLL_S
     assert tries == [] and said.count("pet: no Alt+Enter: someone's playing her") == 1
-    blocked[0], now[0] = None, now[0] - 4.0  # (1 s after its last no: STEADY_S counted afresh from that look)
+    blocked[0] = None  # (a poll WAIT_POLL_S after its last no: the first it says none, STEADY_S counted from it)
+    assert pet.WAIT_POLL_S >= window_size.STEADY_S
     assert wait() and tries == []
-    now[0] += 4.0
+    opened = now[0]
+    now[0] += window_size.STEADY_S - 1.0
+    assert wait() and tries == []
+    now[0] = opened + window_size.STEADY_S
     assert wait() and [kw for _, kw in tries] == [{"in_front_only": True}]
     assert window_size.FIXER.pet_try_at == now[0]
 

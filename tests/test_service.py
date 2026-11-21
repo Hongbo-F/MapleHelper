@@ -1298,10 +1298,11 @@ def test_no_bring_forward_comes_after_the_hard_stop_has_shut_its_gate(monkeypatc
     """The review of S1S-ld: the client asked the hard stop's gate, then brought the game forward (window.bring_to_front:
     FindWindowW, AttachThreadInput, BringWindowToTop, SetForegroundWindow, each letting other threads run), so `ctl
     stop --now` shutting the gate on the control pipe's thread between the two still had the game pulled in front of
-    its console after `stop_all` had returned. The check and the bring-forward are one step under the gate's lock
-    (`while_open`: control.client.while_open): a hard stop come while the game is brought forward waits for it, so its
-    focus change comes before `stop_all` returns, never after; and none goes once it has. Real threads: a read's
-    bring-forward under way (its focus change 50 ms on) as the gate is shut from another."""
+    its console after `stop_all` had returned. The check and the bring-forward are one step (`while_open`:
+    control.client.while_open, begun only with the gate open, and waited for by the hard stop): a hard stop come while
+    the game is brought forward waits for it, so its focus change comes before `stop_all` returns, never after; and
+    none goes once it has. Real threads: a read's bring-forward under way (its focus change 50 ms on) as the gate is
+    shut from another."""
     from gamelab import window
     from gamelab.control import client
     from gamelab.perception.framecheck import Problem
@@ -1329,6 +1330,72 @@ def test_no_bring_forward_comes_after_the_hard_stop_has_shut_its_gate(monkeypatc
     c._fronted = -1e18
     c.bring_forward(Problem("window", "the game isn't in front"))
     assert changes == [False] and not reader.is_alive()  # (none once the gate is shut)
+
+
+def test_a_bring_forward_stuck_on_a_window_not_answering_holds_up_no_hard_stop_cut_or_status(monkeypatch, tmp_path):
+    """The review of S1T-ld: `while_open` held the gate's lock through its act, the game brought forward
+    (window.bring_to_front: BringWindowToTop, SetForegroundWindow and ShowWindow wait for the window's thread), so with
+    the game or the window in front not answering, the agent's hard stop (Supervisor.submit: client.stop_all under its
+    own lock) waited for it: the gate open, no plan cut, `ctl status` waiting, as long as the window took. The act is
+    done outside the lock, waited for client.ACT_WAIT_S at most: the hard stop shuts the gate at once (a plan asked
+    meanwhile refused at once), its cut and the status come within that, and the agent's log says a bring-forward still
+    under way may yet bring the game forward. Real threads: a read's bring-forward stuck till the test lets it go."""
+    from gamelab import window
+    from gamelab.agent.supervisor import HardStop, Supervisor
+    from gamelab.control import client
+    from gamelab.perception.framecheck import Problem
+
+    from test_supervisor import Ports
+    cuts, said, done = [], [], {}
+    ports = Ports()
+    ports.input = SimpleNamespace(up=lambda: True, cut_running=lambda: cuts.append(time.monotonic()))
+    sup = Supervisor(ports, log=said.append)
+    hung, began = threading.Event(), threading.Event()
+
+    def bring_to_front(title, wait=0.0):  # (a window not answering: its call waits till it does)
+        began.set()
+        hung.wait(10)
+        return True
+    monkeypatch.setattr(window, "bring_to_front", bring_to_front)
+    c = ServiceClient("tour", acts=True, throws=True, map_id=1, title="MapleStory", ensure=None, start=False,
+                      address=r"\\.\pipe\gamelab-test-no-service", info=tmp_path / "perceive.json",
+                      while_open=client.while_open)
+    reader = threading.Thread(target=c.bring_forward, args=(Problem("window", "the game isn't in front"),),
+                              daemon=True)
+
+    def hard_stop():  # (the control pipe's thread: `ctl stop --now`)
+        sup.submit(HardStop("ctl stop --now"))
+        done["stop"] = time.monotonic()
+
+    def status():  # (`ctl status`)
+        sup.snapshot()
+        done["status"] = time.monotonic()
+    piper = threading.Thread(target=hard_stop, daemon=True)
+    asker = threading.Thread(target=status, daemon=True)
+    refused = None
+    try:
+        reader.start()
+        assert began.wait(5)
+        asked = time.monotonic()
+        piper.start()
+        asker.start()
+        piper.join(client.ACT_WAIT_S + 2.0)
+        asker.join(client.ACT_WAIT_S + 2.0)
+        held = (sorted(done), bool(cuts), client.stopped(), reader.is_alive())
+        if "stop" in done:  # (a plan asked while the bring-forward is still stuck: refused at once)
+            with pytest.raises(client.HardStopped) as refused:
+                client.send([[0, "right", "down"], [40, "right", "up"]], name="walk")
+    finally:
+        hung.set()
+        reader.join(5)
+        piper.join(5)
+        asker.join(5)
+    assert held == (["status", "stop"], True, "a hard stop (ctl stop --now)", True), held
+    assert done["stop"] - asked < client.ACT_WAIT_S + 1.5 and refused is not None
+    assert (f"agent: the hard stop (ctl stop --now) went on with 1 bring-forward of the game under way since before "
+            f"it, not done in {client.ACT_WAIT_S:g} s (a window not answering?): the game may yet come to the front"
+            ) in said
+    assert not (reader.is_alive() or piper.is_alive() or asker.is_alive())
 
 
 def test_a_command_lets_go_of_the_perception_clients_closed_before_each_new_one(monkeypatch):

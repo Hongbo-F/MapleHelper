@@ -1711,8 +1711,10 @@ def test_a_hard_stop_or_the_agents_end_in_her_pets_alt_enter_try_sends_nothing_m
         monkeypatch.setattr(window_size, "FIXER", window_size.WindowFixer())
         paths.PET.write_text(json.dumps({"level": 30.0, "at": world.time()}), encoding="utf-8")  # (a food due)
         game.after_plan = lambda stop=stop, sup=sup: stop(sup) if len(game.plans) == 1 else None
-        _run(sup, world, 1010.0)
-        tried = 1000.0 + window_size.STEADY_S  # (its fault stood STEADY_S from its first look)
+        _run(sup, world, 1015.0)
+        # (its gate shut at its first look, the agent just started: whether someone plays her not known yet; open from
+        # its second, STEADY_S counted from there as the window fix's)
+        tried = 1000.0 + 2 * window_size.STEADY_S
         assert [p["events"] for p in game.plans] == [[list(e) for e in window_size.ALT_ENTER]], name
         assert world.cuts == ([] if name == "the agent's end" else [tried]) and world.sent == [], name
         assert game.area["width"] == 3840 and window_size.FIXER.pet_try_at == EPOCH + tried, name  # (one try, counted)

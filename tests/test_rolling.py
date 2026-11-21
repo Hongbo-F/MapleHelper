@@ -942,7 +942,7 @@ def test_with_no_key_player_up_the_recording_keeps_a_clip_of_the_lie_detector_it
     assert rec.looking and rec.status()["looking"] is True
     rec.write_status()
     assert "  it looks for the Lie Detector itself: no key player is up" in "\n".join(
-        rolling.status_lines(tmp_path / "recorder"))
+        rolling.status_lines(tmp_path / "recorder", now=clock()))  # (read on its clock: running)
     (clip,) = (tmp_path / "alarm_clips").iterdir()
     s = summary(clip)
     assert clip.name.endswith("-lie-detector-mini-game-notice") and s["kind"] == "the alarm's clip"
@@ -974,7 +974,8 @@ def test_with_a_key_player_up_the_recording_never_looks_for_the_lie_detector_its
         assert not rec.looking and rec.status()["looking"] is False
         assert rec.flush(10) and not rec.clips.exists()
         rec.write_status()
-        assert "looks for the Lie Detector itself" not in "\n".join(rolling.status_lines(rec.status_path.parent))
+        lines = rolling.status_lines(rec.status_path.parent, now=clock())  # (read on its clock: running)
+        assert lines[0].startswith("recorder running") and not any("looks for the Lie" in s for s in lines)
         rec.close()
     assert spot.whole == spot.near_n == 0
 
@@ -1235,3 +1236,123 @@ def test_the_recordings_look_at_a_key_player_is_the_players_own_mutex(tmp_path):
     finally:
         player._let_go(held)
     assert not key_player_up()
+
+
+LOOKS_LINE = ("  it looks for the Lie Detector itself: no key player is up, or a cycle it follows goes on (for its "
+              "clips alone: no alarm raised, nothing sent)")
+
+
+def test_save_recent_status_says_the_recording_looks_only_while_its_status_says_it_runs(tmp_path):
+    """The review of U1: a perception service killed or crashed writes no status saying it stopped, so its last one
+    still says its recording looks for the Lie Detector itself (`looking`), and `save-recent --status` said "recorder
+    not running (its status is 3600 s old)" and then that it looks. The line is said only while the status says the
+    recording runs (written within STATUS_STALE_S, not stopped); and in words that hold with a key player up since a
+    cycle the looks follow began (they go on to its end: `look`)."""
+    box = tmp_path / "recorder"
+    box.mkdir()
+    now = time.time()
+    status = {"pid": 7, "started": "18:00:00", "updated": now, "updated_at": "18:10:00", "stopped": False,
+              "showing": True, "why": "", "looking": True}
+    (box / "status.json").write_text(json.dumps(status), encoding="utf-8")
+    running = rolling.status_lines(box, now=now + 1.0)
+    assert running[0].startswith("recorder running") and LOOKS_LINE in running
+    stale = rolling.status_lines(box, now=now + 3600.0)
+    assert stale[0].startswith("recorder not running (its status is 3600 s old)") and LOOKS_LINE not in stale
+    (box / "status.json").write_text(json.dumps(dict(status, stopped=True)), encoding="utf-8")
+    stopped = rolling.status_lines(box, now=now + 1.0)
+    assert stopped[0].startswith("recorder stopped") and LOOKS_LINE not in stopped
+
+
+def test_a_look_whose_picture_the_spotter_fails_on_is_said_the_first_time_then_every_1000th(tmp_path, alarm_file,
+                                                                                            monkeypatch, as_is):
+    """The review of U1: every look whose spotter failed was said (`look`), so one that can't be made (its templates
+    missing: made again at each look) put 4 lines a second in perceive.log. Said the first time, then every 1000th,
+    with the count (as the looks' thread says its failures, and the player's watchdog its troubles); no look made of
+    it, no clip, nothing raised."""
+    from gamelab.perception import lie_detector
+
+    def spotter():
+        raise OSError("the spotter's templates can't be read")
+    monkeypatch.setattr(lie_detector, "LieDetectorSpotter", spotter)
+    rec = recorder(tmp_path, player_up=lambda: False, shows=lambda px: False)
+    run_looks(rec, 1000)
+    failed = [m for m in rec.said if "a look for the Lie Detector failed" in m]
+    assert rec.look_failures == 1000 and rec.spotter is None and len(failed) == 2, failed
+    assert failed[0].endswith("(OSError: the spotter's templates can't be read; 1 so far)")
+    assert failed[1].endswith("(OSError: the spotter's templates can't be read; 1000 so far)")
+    assert rec.cycle is None and rec.flush(10) and not rec.clips.exists() and not alarm_file.exists()
+    rec.close()
+
+
+def test_a_cycle_the_recording_follows_is_over_at_the_latest_cap_s_after_its_first_sight():
+    """A cycle the recording's own looks follow (rolling.Cycle) ends by its looks END_S after its last sight, a look
+    with no picture of the game not counting; seen all along, or with no picture for good (the game minimized), it's
+    over CAP_S after its first sight, as the player's recording is (lie_recorder.CAP_S), a sight after it a new cycle's
+    (the review of U1: it had no cap)."""
+    seen, nothing = {"mini-game": 1.3, lie_recorder.TRUTH_BOOTH: 0.4}, {"mini-game": 0.4}
+    c = rolling.Cycle(first=1000.0, form="mini-game", last=1000.0)
+    for t in range(1000, 1000 + int(lie_recorder.CAP_S), 10):  # (seen all along: a window it takes for one, say)
+        c.look(float(t), seen, True)
+    assert not c.over
+    c.look(1000.0 + lie_recorder.CAP_S, seen, True)
+    assert c.over and c.end() is not None
+    c = rolling.Cycle(first=1000.0, form="mini-game", last=1000.0)
+    c.look(1001.0, seen, True)
+    for t in range(1002, 1000 + int(lie_recorder.CAP_S)):  # (the game minimized: no picture, no end by its looks)
+        c.look(float(t), None, False)
+    assert not c.over
+    c.look(1000.0 + lie_recorder.CAP_S, None, False)
+    assert c.over
+    c = rolling.Cycle(first=1000.0, form="mini-game", last=1000.0)  # (its looks end it as before)
+    c.look(1001.0, seen, True)
+    c.look(1002.0, nothing, True)
+    c.look(1002.0 + lie_recorder.END_S, nothing, True)
+    assert c.over
+
+
+def test_a_cycle_followed_with_the_game_away_ends_as_its_clip_is_cut_and_a_lie_detector_after_it_gets_its_own(
+        tmp_path, alarm_file, as_is):
+    """The review of U1: with no key player up, the board 40-50 s, the game minimized at 52 s (its looks with no picture
+    don't count toward the cycle's end, which may go on behind) and back at 300 s with another board 300-310 s. The
+    first cycle's clip is cut CLIP_MAX_S after its sight, and its cycle had stayed open, so the second board was taken
+    for its own: one clip, none of the second. Its clip cut at CLIP_MAX_S ends the cycle too (said): the second gets a
+    clip of its own, from its first sight."""
+    clock, game = Clock(), Game()
+    t0 = clock()
+    spot = Spot(clock, lambda t: {"mini-game"} if 40 <= t - t0 < 50 or 300 <= t - t0 < 310 else set())
+    rec = recorder(tmp_path, clock=clock, game=game, spotter=spot, player_up=lambda: False, shows=lambda px: False)
+    for _ in range(3300):  # on to 330 s
+        game.why = "minimized" if 52 <= clock() - t0 < 300 else ""
+        rec.tick()
+        rec.look()
+        rec.poll()
+        clock.step(1 / rec.fps)
+    assert rec.flush(60) and not alarm_file.exists()
+    clips = sorted((tmp_path / "alarm_clips").iterdir())
+    assert len(clips) == 2, clips
+    first, second = (summary(clip) for clip in clips)
+    assert first["alarm"]["at"] == pytest.approx(t0 + 40.0, abs=1e-3)
+    assert first["asked"][1] == pytest.approx(rolling.CLIP_MAX_S)  # (cut at its most)
+    assert second["alarm"]["at"] == pytest.approx(t0 + 300.0, abs=1e-3)
+    assert second["alarm"]["seen_by"] == rolling.SEEN_BY
+    assert second["asked"] == [-2.0, pytest.approx(14.9, abs=1e-3)]  # (2 s before its sight to 5 s after the board's)
+    said = [m for m in rec.said if "that cycle is taken as over" in m]
+    assert len(said) == 1 and "is cut at 3 minutes, the Lie Detector not seen since" in said[0]
+    rec.close()
+
+
+def test_a_cycle_still_seen_as_its_clip_is_cut_goes_on_with_no_second_clip(tmp_path, alarm_file, as_is):
+    """A cycle the recording's own looks still see as its clip is cut at CLIP_MAX_S (a test left unanswered, then the
+    Truth Booth, say: here a board up from 40 s to 260 s) isn't taken as over there: its sights after it are its own,
+    with no second clip, and it ends by its looks (END_S after its last sight)."""
+    clock = Clock()
+    t0 = clock()
+    spot = Spot(clock, lambda t: {"mini-game"} if 40 <= t - t0 < 260 else set())
+    rec = recorder(tmp_path, clock=clock, spotter=spot, player_up=lambda: False, shows=lambda px: False)
+    run_looks(rec, 2900)  # on to 290 s
+    assert rec.flush(60)
+    (clip,) = (tmp_path / "alarm_clips").iterdir()
+    assert summary(clip)["asked"][1] == pytest.approx(rolling.CLIP_MAX_S)  # (cut at its most)
+    assert rec.cycle.over and rec.cycle.first == pytest.approx(t0 + 40.0) and not any(
+        "that cycle is taken as over" in m for m in rec.said)
+    rec.close()

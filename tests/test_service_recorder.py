@@ -437,16 +437,20 @@ def test_a_part_written_apart_comes_out_as_written_here_and_if_its_process_fails
 def test_the_recordings_own_looks_see_its_newest_moment_whichever_made_it(tmp_path):
     """The recording's own looks for the Lie Detector (rolling.Recorder.look, no key player up) take the newest moment
     kept, the frame loop's (its picture handed over with it: RGB) or its own grab's (BGRA), each brought to the
-    spotter's colours and size (lie_detector.to_template: here 64x48 to 1920x1080)."""
-    shapes = []
+    spotter's colours and size (lie_detector.to_template: here 64x48 to 1920x1080): RGB, as the spotter reads it (its
+    countdown's title found by its red and blue: lie_detector.yellow). The review of U1: only the frames' shapes were
+    looked at, so a grab handed over as BGR would have passed; the grab's red (250 on its left half) and blue (3 a
+    shade) tell its order apart."""
+    from gamelab.perception import lie_detector
+    frames = []
 
-    class Shapes:
+    class Frames:
         def scores(self, frame):
-            shapes.append(frame.shape)
+            frames.append(frame)
             return {"mini-game": 0.2}
         near = scores
 
-    rec = made(tmp_path, spotter=Shapes(), player_up=lambda: False)
+    rec = made(tmp_path, spotter=Frames(), player_up=lambda: False)
     assert rec.take()
     feed(rec, range(1, 2))  # a frame of the frame loop's (RGB)
     assert rec.recorder.newest[2] is True and rec.recorder.newest[1].shape[2] == 3
@@ -454,8 +458,14 @@ def test_the_recordings_own_looks_see_its_newest_moment_whichever_made_it(tmp_pa
     rec._offered -= recording.OWN_AFTER_S + 0.1
     rec.tick()  # a moment of its own: the grab (BGRA)
     assert rec.recorder.newest[2] is False and rec.recorder.newest[1].shape[2] == 4
+    grabbed = rec.recorder.newest[1].copy()
     rec.recorder.look()
-    assert shapes == [(1080, 1920, 3)] * 2  # each RGB, brought to the spotter's size (lie_detector.to_template)
+    assert [f.shape for f in frames] == [(1080, 1920, 3)] * 2  # brought to the spotter's size
+    assert np.array_equal(frames[0], lie_detector.to_template(frame_n(1)))  # (the frame loop's, RGB as it was)
+    rgb = cv2.cvtColor(grabbed, cv2.COLOR_BGRA2RGB)
+    assert grabbed[0, 0, 2] == 250 and grabbed[0, 0, 0] != 250  # (the grab: its red and its blue apart)
+    assert np.array_equal(frames[1], lie_detector.to_template(rgb))  # (the grab's, BGRA brought to RGB)
+    assert frames[1][540, 10, 0] == 250 and frames[1][540, 10, 2] != 250  # (red first, its left half's)
     rec.close()
 
 

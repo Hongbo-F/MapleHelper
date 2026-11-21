@@ -36,14 +36,16 @@ by the gate it shuts before its cut (control.client.stop_all, HardStopped), or c
   her pet tended as [pet] has it (with the game away its time not counted; back, `back`), a food the player refuses
   said and tried at the next tick. With `calibrated`, while the client is unfit to read (`client_fit`, looked at
   every WAIT_POLL_S and right before each tend) its PetWait instead (said once, nothing sent but the one bounded
-  Alt+Enter-twice try, booked in control.window_size.FIXER, by the FixGate, never bringing the game forward; none
-  with [pet] care off), and at another size the eyes are calibrated for (`resized`) her idle hunter built again
-  (Supervisor.rebuild). Its PetWait is her idle hunter's (its picture and eyes): with none built (at the agent's start
-  with the client at a size no calibration is for, say: its build fails until the client is set right) there's no
-  PetWait and no tend, nothing said, and no Alt+Enter tried for her pet: the window fix sets the client right first
-  (WindowFeature). After a hunt taken over, while the front is held (Supervisor.front_held, until `ctl hunt`: someone
-  is using the PC, the owner's answer 2 of 2026-11-19), nothing is tended, the game in front or not, and its PetWait
-  isn't tried either (the client not looked at), said once.
+  Alt+Enter-twice try, booked in control.window_size.FIXER, by the FixGate, refit never bringing the game forward for
+  it; its pictures through her idle hunter's client, which acts, so a game sent behind just before one of them while it
+  draws off its client is brought forward once by that read, with no key; none with [pet] care off), and at another
+  size the eyes are calibrated for (`resized`) her idle hunter built again (Supervisor.rebuild). Its PetWait is her
+  idle hunter's (its picture and eyes): with none built (at the agent's start with the client at a size no calibration
+  is for, say: its build fails until the client is set right) there's no PetWait and no tend, nothing said, and no
+  Alt+Enter tried for her pet: the window fix sets the client right first (WindowFeature). After a hunt taken over,
+  while the front is held (Supervisor.front_held, until `ctl hunt`: someone is using the PC, the owner's answer 2 of
+  2026-11-19), nothing is tended, the game in front or not, and its PetWait isn't tried either (the client not looked
+  at), said once.
 - FixGate: when the agent may send an Alt+Enter-twice try of its own between hunts (the window fix's, her pet's), one
   gate for both (the owner's answer 4 of 2026-11-19). Before a try (`why_not`): the front not held after a hunt taken
   over (Supervisor.front_held: no Alt+Enter of the agent's own until `ctl hunt`, the owner's answer 2 of 2026-11-19); no
@@ -531,11 +533,12 @@ class PetFeature:
     its login screen where a key types into a field, since): at another size the eyes are calibrated for, her idle
     hunter built again (Supervisor.rebuild); unfit to read (client_fit), its PetWait instead of a tend (said once,
     nothing sent but the one bounded Alt+Enter-twice try when the pet is due a food, booked in window_size.FIXER, by
-    the FixGate, never bringing the game forward: `gate`, its PetWait's `may_try` and `in_front_only`; with `[pet]
-    care` off, or no gate, none). No PetWait without her idle hunter (see the top: the window fix sets the client right
-    first, WindowFeature). A hard stop or the agent's end asked while it sends (Supervisor.stopping): its tend's next
-    plan isn't sent (her actions' before_play, while it tends: Stopping), nor its try's next Alt+Enter (the PetWait's
-    `stopped`: the gate's, FixGate.stopped, which asks it first). After a hunt taken over, until `ctl hunt`
+    the FixGate, refit never bringing the game forward for it: `gate`, its PetWait's `may_try` and `in_front_only`, its
+    pictures her idle hunter's, whose client acts: see the top; with `[pet] care` off, or no gate, none). No PetWait
+    without her idle hunter (see the top: the window fix sets the client right first, WindowFeature). A hard stop or
+    the agent's end asked while it sends (Supervisor.stopping): its tend's next plan isn't sent (her actions'
+    before_play, while it tends: Stopping), nor its try's next Alt+Enter (the PetWait's `stopped`: the gate's,
+    FixGate.stopped, which asks it first). After a hunt taken over, until `ctl hunt`
     (Supervisor.front_held: someone is using the PC, the owner's answer 2 of 2026-11-19), nothing: no tend, the game in
     front or not, and no look at the client, so no PetWait try either, said once. `log` its lines."""
     name = "pet"
@@ -661,8 +664,10 @@ class PetFeature:
     def _wait_for(self, hunter) -> PetWait | None:
         """Her pet's wait while the client is unfit, for `hunter`'s eyes and client (its picture and the Lie Detector on
         it, as gamelab.__main__._lie_detector_look has it), on the Supervisor's clock, its try made only by the gate
-        (`may_try`: `_may_try`), never bringing the game forward (`in_front_only`), and stopped by the gate's checks
-        through it (FixGate.stopped; no gate: `_stopped`); None: no client that gives pictures, or no eyes."""
+        (`may_try`: `_may_try`), refit never bringing the game forward for it (`in_front_only`; its pictures are the
+        hunter's client's, which acts: the game sent behind just before one while it draws off its client is brought
+        forward once by that read, with no key), and stopped by the gate's checks through it (FixGate.stopped; no gate:
+        `_stopped`); None: no client that gives pictures, or no eyes."""
         feed, eyes = _feed_of(hunter), _eyes_of(hunter)
         if feed is None or eyes is None or not hasattr(feed, "full_frame"):
             return None

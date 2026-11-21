@@ -1521,7 +1521,7 @@ class ServiceClient(Feed):
         start reads, a key check's) had pulled the game in front of the console it was typed in, where Senses.look's no
         longer did, its hands off (the review of S1S-stop); and asked first, then done, a hard stop shut between the two
         had it pulled forward after `ctl stop --now` had returned (the review of S1S-ld). None held by the hard stop
-        starts its once-a-second wait. The wait is outside that lock (window.come_to_front: a hard stop never waits on
+        starts its once-a-second wait. The wait is outside that step (window.come_to_front: a hard stop never waits on
         it), its switch through `while_open` again. Whether it may at all is window.bring_to_front's to say
         (window.front_refused: the Lie Detector alarm's file, the agent's gate, asked at every look of the wait)."""
         kinds = ("window", "minimized") if self.restores else ("window",)
@@ -1532,7 +1532,7 @@ class ServiceClient(Feed):
             return
         came: list = []
 
-        def front() -> None:  # (no wait in it: window.bring_to_front's `wait` 0, the gate's lock held only so long)
+        def front() -> None:  # (no wait in it: window.bring_to_front's `wait` 0, all a hard stop waits for)
             try:
                 came.append(window.bring_to_front(self.title))
             except RuntimeError:
@@ -1542,7 +1542,7 @@ class ServiceClient(Feed):
         elif not self._while_open(front):
             return
         self._fronted = now
-        if came == [False]:  # (not in front at once: waited for, outside the hard stop's lock)
+        if came == [False]:  # (not in front at once: waited for outside `while_open`, its switch through it)
             try:
                 window.come_to_front(self.title, BRING_WAIT_S, through=self._while_open)
             except RuntimeError:
