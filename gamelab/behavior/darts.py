@@ -228,6 +228,8 @@ class DartWatch:
     top_read: int = 0               # ... and as many when the message bar was last read for them (`asks_chat`)
     mp_shown_at: float | None = None  # the last read that showed a cast's MP (FALL_STEPS under the stretch's highest):
                                       # she has her stars then (behavior.keycheck's doubt asks)
+    stops: bool = True              # whether its stop comes (`due`) and the pickup log is read for it (`asks`); False:
+                                    # a hunt's [checks] out_of_darts off (Hunter.checks_off), its stretches still kept
 
     def cast(self, t: float, swipe: bool = False, ground: bool = True) -> None:
         """A Lucky Seven press, its key at `t` (not counted while she's on a rope, `roped`: the game refuses it; nor one
@@ -299,8 +301,8 @@ class DartWatch:
 
     def asks(self) -> bool:
         """Whether the pickup log is to be read now (`hear` what it says): a stretch READ_EVERY presses long, and each
-        as many more, until the stop."""
-        return not self.fired and self.shown >= self.read + READ_EVERY
+        as many more, until the stop; never with the stop off (`stops`)."""
+        return self.stops and not self.fired and self.shown >= self.read + READ_EVERY
 
     def hear(self, said: str) -> None:
         """The pickup log as read now (`asks`): if it says she's out of throwing stars, the stop is due."""
@@ -344,8 +346,9 @@ class DartWatch:
 
     def due(self, now: float = 0.0) -> OutOfDarts | None:
         """The stop, the first time a stretch has `presses` presses shown, or READ_EVERY and the pickup log said she's
-        out; else None."""
-        if self.fired or not (self.shown >= self.presses or (self.told is not None and self.shown >= READ_EVERY)):
+        out; else None (always with the stop off: `stops`)."""
+        if not self.stops or self.fired or not (self.shown >= self.presses
+                                                or (self.told is not None and self.shown >= READ_EVERY)):
             return None
         self.fired = True
         return OutOfDarts(self.shown, self.span, self.share, said=self.told, told=self.told is not None, at=now,
@@ -424,6 +427,7 @@ class MpWatch:
     last: float | None = None         # the last read's time ...
     mp: float = 0.0                   # ... and her MP then
     fired: bool = False
+    stops: bool = True                # whether its stop comes (`due`); False: a hunt's [checks] out_of_darts off
 
     @property
     def floor(self) -> float:
@@ -440,8 +444,10 @@ class MpWatch:
             self.under_since = t
 
     def due(self, now: float = 0.0) -> OutOfMp | None:
-        """The stop, once: her MP under the floor at every read for OUT_OF_MP_S; else None."""
-        if self.fired or self.under_since is None or self.last is None or self.last - self.under_since < OUT_OF_MP_S:
+        """The stop, once: her MP under the floor at every read for OUT_OF_MP_S; else None (always with the stop off:
+        `stops`)."""
+        if (not self.stops or self.fired or self.under_since is None or self.last is None
+                or self.last - self.under_since < OUT_OF_MP_S):
             return None
         self.fired = True
         return OutOfMp(self.mp, self.floor, self.last - self.under_since, at=now)

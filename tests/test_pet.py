@@ -299,6 +299,56 @@ def test_never_read_with_the_alarm_up_she_gets_no_food_however_long_it_has_been(
     assert json.loads(state.read_text())["fed"] == now[0] - 11 * pet.FALLBACK_S - 60  # (no food recorded)
 
 
+def test_her_pets_care_goes_by_pet_as_its_switches_have_it_at_each_tend(state):
+    """lab/settings.toml's [pet] as PetCare.switches has it at each tend (the agent's one PetCare: agent.care.PetFeature
+    gives it, and every hunter the agent builds shares it, so her hunts' looks, Hunter.feed_pet_if_due, go by it too):
+    `care` off, nothing (not followed, not fed, not read: None, pet.json as it was); `read_fullness` off, no read (a
+    pet never read waits for one; a followed one under the line fed by blind, as between hunts); on, or no switches (a
+    dev command's, the simulator's), as before. One whose read fails: as before, said."""
+    from gamelab import settings
+    game = _Game(85)
+    now = [10_000.0]
+    said = []
+    care = PetCare(_Actions(game), _Eyes(), ocr=game, log=said.append, clock=lambda: now[0])
+    switched = [settings.Pet(care=False)]
+    care.switches = lambda: switched[0]
+    assert care.tend() is None and game.plans == [] and not state.exists()
+    state.write_text(json.dumps({"level": 50.0, "at": now[0], "read_at": now[0] - 600}))
+    assert care.tend() is None and game.plans == []  # (due a food: none with [pet] care off)
+    assert json.loads(state.read_text()) == {"level": 50.0, "at": now[0], "read_at": now[0] - 600}
+    switched[0] = settings.Pet(read_fullness=False)
+    assert care.tend() == pytest.approx(50.0 + pet.FOOD) and game.plans == ["pet_food"]  # (by blind, no read)
+    state.unlink()
+    game.plans.clear()
+    game.fullness = 85
+    assert care.tend() is None and game.plans == []  # (never read: no read)
+    switched[0] = settings.Pet()
+    assert care.tend() == 85 and game.plans == ["pet_info", "pet_close"]  # (on: read, as ever)
+
+    def broken():
+        raise RuntimeError("no settings")
+    care.switches = broken
+    state.unlink()
+    game.plans.clear()
+    assert care.tend() == 85 and game.plans == ["pet_info", "pet_close"]
+    assert "pet: [pet] not read (RuntimeError: no settings): her care as ever" in said
+
+
+def test_her_pet_food_doubts_page_goes_by_her_pet_cares_page_as_alert_pet_food(state, pages):
+    """Her pet food doubted (PetCare._food_doubt) pages through PetCare.page (the agent's one PetCare: its notifier,
+    [alerts] pet_food's channels on the notifier's thread), as alert "pet_food", not critical; none at the PC from the
+    hunt's thread then. With none given (a dev command's), at once at the PC, as before (`pages`:
+    control.alarm.page)."""
+    game, paged = _Game(40), []
+    care = PetCare(_DeadKey(game), _Eyes(), ocr=game, log=lambda m: None, clock=lambda: 1000.0)
+    care.page = lambda title, text, critical, kind: paged.append((title, critical, kind))
+    assert care.check() == 40 and pages == []
+    assert paged == [("MapleStory: her pet food", False, "pet_food")]
+    state.unlink()
+    assert PetCare(_DeadKey(game), _Eyes(), ocr=game, log=lambda m: None, clock=lambda: 1000.0).check() == 40
+    assert [p[0] for p in pages] == ["MapleStory: her pet food"] and len(paged) == 1
+
+
 def test_her_pet_food_goes_out_as_a_plan_of_no_kind(monkeypatch):
     """Her pet's food is a plan as any (decision 1: no pet food with the alarm up): sent with no kind, so the client
     refuses it with the alarm up (client.send's check), and the player too."""

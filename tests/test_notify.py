@@ -231,3 +231,49 @@ def test_a_text_is_mailed_through_the_labs_account_at_a_cycles_first_sight_only_
     t = notify.mail(notify.load_mail(path), "t", "x", log=said.append)
     t.join(timeout=5)
     assert said == ["the text's mail failed: OSError: refused"]
+
+
+def test_the_cycles_end_goes_to_the_settings_lie_detector_gone_channels(tmp_path, monkeypatch):
+    """lab/settings.toml's [alerts] lie_detector_gone, read at the cycle's end (notify.gone_channels, as the agent's
+    notifier reads [alerts] at each page): the phone's by default (the ordinary push, as before); "text" a text
+    through lab/smtp.json's account; "pc" the PC's beeps and toast (control.alarm.page) on a thread of its own, the
+    Watchdog's looks never waiting for them; none, nothing. The cycle's first sight and the Truth Booth read no setting:
+    their push and text whatever [alerts] says."""
+    import threading
+    import time
+
+    from gamelab import settings
+    from gamelab.control import alarm
+    went = []
+    monkeypatch.setattr(notify, "bark", lambda cfg, title, text, level="critical", call=False, log=None:
+                        went.append(("phone", title, level)))
+    monkeypatch.setattr(notify, "mail", lambda cfg, title, text, log=None: went.append(("text", title)))
+
+    def beeps(title, text):
+        time.sleep(0.3)
+        went.append(("pc", title, threading.current_thread().name))
+    monkeypatch.setattr(alarm, "page", beeps)
+    p = Pusher.from_lab(mail_path=tmp_path / "smtp.json", bark_path=tmp_path / "bark.json")
+    p.seen(0.0, "countdown")
+    p.ended(5.0)
+    assert went == [("phone", "Lie Detector up", "critical"), ("text", "Lie Detector up"),
+                    ("phone", "Lie Detector gone", "active")]
+    both = [("phone", "Lie Detector gone", "active"), ("text", "Lie Detector gone")]
+    for channels, gone in (([], []), (["text"], [("text", "Lie Detector gone")]), (["phone", "text"], both)):
+        settings.save({"alerts": {"lie_detector_gone": channels}})
+        went.clear()
+        p.seen(10.0, "countdown")
+        p.ended(15.0)
+        assert went == [("phone", "Lie Detector up", "critical"), ("text", "Lie Detector up"), *gone], channels
+    settings.save({"alerts": {"lie_detector_gone": ["pc"], "lie_detector": ["pc"]}})
+    went.clear()
+    p.seen(20.0, "countdown")
+    t0 = time.monotonic()
+    p.ended(25.0)
+    assert time.monotonic() - t0 < 0.2  # (the beeps on a thread of their own)
+    for _ in range(200):
+        if len(went) == 3:
+            break
+        time.sleep(0.01)
+    assert went[:2] == [("phone", "Lie Detector up", "critical"), ("text", "Lie Detector up")]
+    assert went[2] == ("pc", "Lie Detector gone", "pc-page")

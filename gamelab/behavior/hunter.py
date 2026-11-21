@@ -69,7 +69,8 @@ from .ledger import DropStore, Ledger, Wounds
 from .looting import Looter, worth_for
 from .pet import PetCare
 from .bootstrap import Defence, HerStats, session_of_feed
-from .safety import HP_WAIT_S, HpWatch, StopAsked, TooStrong, Touches, kind_of_touch, mob_touch, reserve_of
+from .safety import (HP_WAIT_S, HpWatch, StopAsked, TooStrong, Touches, kind_of_touch, mob_touch, page_here,
+                     reserve_of)
 from .chatcheck import ChatCheck, ChatDue
 from .statcheck import StatCheck, StatsDue, speed_doubt
 from .safety import kinds_of as map_kinds
@@ -216,6 +217,14 @@ class Hunter:
     # `_stop_asked`, not asked while she retreats, would wait for the hunt's next look after it; never again once the
     # session is over and she's the agent's idle hunter (gamelab.agent's Supervisor._adopt).
     stopping: Callable[[], str | None] = staticmethod(lambda: None)
+    # Who her pages go to, (title, text, critical, kind): whoever is at the PC at once, on the hunt's own thread, by
+    # default (safety.page_here: a dev command's, with no agent); the agent's notifier (gamelab.agent.ports.Notifier,
+    # given at her build: gamelab.agent.build), each kind of alert to its [alerts] channels on a thread of its own: her
+    # key check's pages ("key_check": keycheck, `_doubted`) and her stat window's ("stat_window": statcheck)
+    page: Callable[[str, str, bool, str], None] = staticmethod(page_here)
+    # Whether her keys' doubts are acted on (behavior.keycheck: the check of the game's Key Bindings, its pages, her
+    # regular presses held, a remembered binding marked); False: a hunt's [checks] key_check off (`checks_off`)
+    key_checks = True
 
     def __init__(self, eyes: Eyes, keys: GameKeys, model: MapModel, *, log: Callable[[str], None] = print,
                  low_hp: float | None = None, potion_hp: float = 0.5, skill: bool = False, feed=None,
@@ -455,6 +464,25 @@ class Hunter:
                                          self._tell_feed,  # (the feed's: whose kills are whose, tracking)
                                          self._key_pick]
         self._feed_throw = self.senses.feed.throw  # (the feed she was made with, as the listener was before)
+
+    def checks_off(self, *, loot: bool = False, key_check: bool = False, out_of_darts: bool = False) -> None:
+        """What a hunt's [checks] (lab/settings.toml, read at its start into its policy: gamelab.agent.build gives them
+        here, at her build and at a resume's) turn off for her, each named True off for the rest of her run: `loot`, her
+        pickups (no drop gone for, remembered or swept: her looter and drop store take none, looting.Looter.off,
+        ledger.DropStore.off; her pick-up key pressed nowhere, her walks' and her chains' neither,
+        control.actions.Actions.picks); `key_check`, her keys' doubts (`key_checks`: no check of the game's Key
+        Bindings, no page of them, no press held, no remembered binding marked, and out of darts' stop with no check
+        first); `out_of_darts`, the out-of-darts and out-of-MP stops (darts.DartWatch.stops, MpWatch.stops: never due,
+        the pickup log not read for them). Never the safety stop, the Lie Detector's handling or her pet's care."""
+        if loot:
+            self.looter.off = self.drops.off = True
+            self.actions.picks = False
+        if key_check:
+            self.key_checks = False
+        if out_of_darts:
+            self.darts.stops = False
+            if self.mp_watch is not None:
+                self.mp_watch.stops = False
 
     def look(self, mobs: bool = True, wide: bool = False, loot: bool = False) -> Scene:
         """A look (Senses.look); drops are looked for as her inventory allows (only mesos when every item tab of hers
@@ -696,7 +724,9 @@ class Hunter:
         enough has the log read (DartWatch.asks: if the game says she's out, the stop comes sooner). A stretch of 3
         and more has the message bar read (DartWatch.asks_chat), and the game's refusal there starts it again
         (_hear_chat): on a rope, she's got off it. From the first, the safety stop is raised at any look it's due at
-        too (`_stop_now`)."""
+        too (`_stop_now`). A hunt's [checks] (`checks_off`) take out of darts' and out of MP's stops away
+        (out_of_darts: DartWatch.stops, MpWatch.stops), and her keys' doubts (key_check: `_doubted` acts on none, and
+        out of darts' stop comes with no check of the key bindings first); never the safety stop."""
         self.asked = True
         self.drink_if_low(s)
         if (stop := getattr(self, "_strong", None)) is not None:  # (found at the look that read her max HP)
@@ -717,8 +747,8 @@ class Hunter:
             if stop.said is None:
                 stop.heard(self._messages())
             watch = getattr(getattr(self, "attacks", None), "watch", None)
-            if (STARS_CHECKED and getattr(self, "doubts_raise", False) and not stop.told and watch is not None
-                    and watch.may_check(time.monotonic()) is None):
+            if (STARS_CHECKED and getattr(self, "doubts_raise", False) and getattr(self, "key_checks", True)
+                    and not stop.told and watch is not None and watch.may_check(time.monotonic()) is None):
                 self.log(f"  {stop}: the key bindings checked first (her Lucky Seven's key may be another in the game)")
                 raise KeyDoubt(Doubt.stars(stop, time.monotonic()))
             raise stop
@@ -918,8 +948,15 @@ class Hunter:
         her casts CAST_DOUBT times, the casts' watch; her jumps or runs didn't move her, MoveWatch.due): said in capitals
         and sent as a telemetry event 'key_doubt'; a regular doubt's presses held; in the hunt loop (`doubts_raise`)
         KeyDoubt raised for it to run the check (check_keys), elsewhere whoever is at the PC paged to run `gamelab keys
-        --read` (once a run for each kind of doubt) and the remembered binding marked if it's the doubt's
-        (keys_doubted)."""
+        --read` (once a run for each kind of doubt: `page`, its alert "key_check") and the remembered binding marked if
+        it's the doubt's (keys_doubted). With a hunt's [checks] key_check off (`key_checks`), none of that: said once a
+        run for each kind of doubt, and nothing else (no check, no page, no press held, no binding marked)."""
+        if not self.key_checks:
+            unchecked = self.__dict__.setdefault("_doubts_unchecked", set())
+            if doubt.kind not in unchecked:
+                unchecked.add(doubt.kind)
+                self.log(f"{doubt.text()}: not checked ([checks] key_check is off: no check, no page, nothing held)")
+            return
         regular = doubt.kind == "regular"
         text = doubt.text() + (": checking her stars, then the game's key bindings" if regular
                                else ": checking the game's key bindings")
@@ -939,15 +976,13 @@ class Hunter:
             self.log("  (not in the hunt loop: no check here" + ("; paged already this run)" if paged else ")"))
             if not paged:
                 kinds.add(doubt.kind)
-                from ..control import alarm
-                alarm.page("MapleStory: her keys", f"gamelab: {doubt.text().lower()}. Check the game's Key Bindings "
-                           "(\\), or run `python -m gamelab keys --read`.")
+                self.page("MapleStory: her keys", f"gamelab: {doubt.text().lower()}. Check the game's Key Bindings "
+                          "(\\), or run `python -m gamelab keys --read`.", False, "key_check")
             return
         self.log("  (not in the hunt loop: no check here; her regular presses held, Lucky Seven only, for the rest of "
                  "this run)")
-        from ..control import alarm
-        alarm.page("MapleStory: the attack key", f"gamelab: {doubt.text().lower()}. Its regular presses are held. "
-                   "Check the game's Key Bindings (\\), or run `python -m gamelab keys --read`.")
+        self.page("MapleStory: the attack key", f"gamelab: {doubt.text().lower()}. Its regular presses are held. "
+                  "Check the game's Key Bindings (\\), or run `python -m gamelab keys --read`.", False, "key_check")
 
     # Each doubt's kind and her keys it's about (keys_doubted): the remembered binding is marked only for a doubt about
     # one it has otherwise than config.toml (None: any of them)
@@ -988,7 +1023,10 @@ class Hunter:
         """Her pet food taps took no effect (PetCare.check: her pet's fullness, read after each, didn't rise; paged
         there): in the hunt loop a "pet" doubt for health_check to raise (KeyDoubt: the window read, PET FOOD followed
         where the game has it; a check that doesn't run marks a remembered key itself), elsewhere a remembered key not
-        read this run marked (keys_doubted)."""
+        read this run marked (keys_doubted). Neither with a hunt's [checks] key_check off (`key_checks`): her pet's care
+        holds that key back itself (PetCare._doubted)."""
+        if not self.key_checks:
+            return
         if self.doubts_raise:
             self._pet_doubt = Doubt.pet(text, time.monotonic())
         else:
@@ -1285,7 +1323,9 @@ class Hunter:
         """Follow her pet's fullness and give it a food when it's low (behavior.pet.PetCare.tend); never read yet, it's
         read first, but only with no monster within PET_CLEAR of her in look `s` (the read takes a few s). True if
         its fullness is known. Nothing without a pet food key. Not with the Lie Detector alarm up: her pet's care is the
-        hunt's, which stops there (client.LieDetectorAlarm), and nothing feeds it with the alarm up (PetCare.tend)."""
+        hunt's, which stops there (client.LieDetectorAlarm), and nothing feeds it with the alarm up (PetCare.tend). Her
+        pet as the agent has it (its one PetCare, which every hunter it builds shares: [pet] care off, nothing; [pet]
+        read_fullness off, no read: PetCare.switches), as her care between hunts."""
         client.check_alarm()
         clear = s is None or s.where is None or not any(
             abs(m.x - s.where.x) < PET_CLEAR and abs(m.y - s.where.y) < 120 for m in s.monsters)

@@ -1772,3 +1772,29 @@ def test_a_hunts_policy_takes_its_focus_losses_from_the_settings():
     assert (policy.focus_losses, policy.focus_loss_window_s) == (5, 30)
     policy = HuntAsk().policy(settings.DEFAULT)
     assert (policy.focus_losses, policy.focus_loss_window_s) == (3, 60)
+
+
+def test_a_hunts_policy_takes_its_checks_from_the_settings_as_it_is_asked_for():
+    """`ctl hunt`'s policy (HuntAsk.policy, agent.host.policy_of) takes lab/settings.toml's [checks] as the agent reads
+    them when the hunt is asked for (its loot, her stat window's read, her chat box's collapse, the key check, the
+    out-of-darts and out-of-MP stops: each off for that hunt, agent.build), whatever its flags say; the defaults all
+    on, as before. A change after it is the next hunt's (the controller's settings read at each ask)."""
+    from dataclasses import replace
+
+    from gamelab import settings
+    from gamelab.agent.control import HuntAsk
+    off = replace(settings.DEFAULT.checks, loot=False, key_check=False, out_of_darts=False)
+    features = replace(settings.DEFAULT, checks=off)
+    assert HuntAsk().policy(features).checks == off
+    assert HuntAsk(30.0, 10002073, True, "skill", 0.4, 0.6, 7, 2, 0.1, ("slime",), True).policy(features).checks == off
+    assert HuntAsk().policy(settings.DEFAULT).checks == settings.Checks() == HuntPolicy(0).checks
+    assert all(getattr(HuntPolicy(0).checks, name) for name in ("loot", "stat_window", "chat_box", "key_check",
+                                                                  "out_of_darts"))
+    read = [features]
+    posted = []
+    sup = SimpleNamespace(post=lambda cmd, timeout=None: posted.append(cmd) or Reply(True, "hunting"))
+    controller = host.SupervisorController(sup, lambda: read[0], log=lambda line: None)
+    controller.post(HuntAsk())
+    read[0] = settings.DEFAULT
+    controller.post(HuntAsk())
+    assert [cmd.policy.checks for cmd in posted] == [off, settings.Checks()]

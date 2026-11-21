@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "3801521e3abd1c41ebcea27e2ff1a8e98669fb24"
+  "commit": "26f5fb847f50d889ce2e2476af3e38cad8c4365b"
  },
  "config_toml": {
   "capture.fence": true,
@@ -162,7 +162,7 @@
    "means": "no push or text from the lab's own files (tests/conftest.py sets it)",
    "name": "GAMELAB_NO_PUSH",
    "read_at": [
-    "gamelab/control/notify.py:61"
+    "gamelab/control/notify.py:62"
    ]
   },
   {
@@ -1040,7 +1040,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/hunter.py:155",
+   "at": "gamelab/behavior/hunter.py:156",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1054,7 +1054,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/hunter.py:160",
+   "at": "gamelab/behavior/hunter.py:161",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1068,7 +1068,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/hunter.py:109",
+   "at": "gamelab/behavior/hunter.py:110",
    "category": "tests",
    "default": true,
    "freeze": "yes",
@@ -1084,7 +1084,7 @@
    }
   },
   {
-   "at": "gamelab/behavior/hunter.py:131",
+   "at": "gamelab/behavior/hunter.py:132",
    "category": "tests",
    "default": true,
    "freeze": "yes",
@@ -1100,7 +1100,7 @@
    }
   },
   {
-   "at": "gamelab/behavior/keycheck.py:155",
+   "at": "gamelab/behavior/keycheck.py:159",
    "category": "tests",
    "default": true,
    "freeze": "yes",
@@ -1116,7 +1116,7 @@
    }
   },
   {
-   "at": "gamelab/behavior/keycheck.py:179",
+   "at": "gamelab/behavior/keycheck.py:183",
    "category": "never",
    "default": true,
    "freeze": "yes",
@@ -1130,7 +1130,7 @@
    "set_by": {}
   },
   {
-   "at": "gamelab/behavior/keycheck.py:161",
+   "at": "gamelab/behavior/keycheck.py:165",
    "category": "tests",
    "default": true,
    "freeze": "yes",

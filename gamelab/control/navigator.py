@@ -872,20 +872,26 @@ class Trip:
 class KeyNames(Mapping):
     """Her moves' key names (flow.Keys': left, right, jump, up, down, and "pick" for her pick-up) as her actions have
     them at each ask: a key followed to where the game has it (behavior.keycheck, Actions.follow) is in the next chain.
-    Until 2026-10-28 they were taken at the navigator's start."""
+    Until 2026-10-28 they were taken at the navigator's start. No "pick" while her actions press none (Actions.picks: a
+    hunt's [checks] loot off), so her chains tap no pick-up (flow's `_tap_pick_up`)."""
     FIELDS = {"left": "left", "right": "right", "jump": "jump", "up": "up", "down": "down", "pick": "pick_up"}
 
     def __init__(self, actions):
         self.actions = actions
 
+    def _key(self, name: str):
+        if name not in self.FIELDS or (name == "pick" and not getattr(self.actions, "picks", True)):
+            return None
+        return getattr(self.actions.keys, self.FIELDS[name], None)
+
     def __getitem__(self, name: str) -> str:
-        key = getattr(self.actions.keys, self.FIELDS[name], None) if name in self.FIELDS else None
+        key = self._key(name)
         if key is None:
             raise KeyError(name)
         return key.name
 
     def __iter__(self):
-        return (n for n, f in self.FIELDS.items() if getattr(self.actions.keys, f, None) is not None)
+        return (n for n in self.FIELDS if self._key(n) is not None)
 
     def __len__(self) -> int:
         return sum(1 for _ in self)

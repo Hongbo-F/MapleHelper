@@ -117,6 +117,25 @@ def test_a_cast_a_drink_a_kill_or_a_low_read_starts_it_again_a_gap_drops_what_no
     assert w.shown == 7
 
 
+def test_a_hunts_out_of_darts_off_has_neither_stop_due_nor_the_pickup_log_read_for_it():
+    """A hunt's [checks] out_of_darts off (Hunter.checks_off(out_of_darts=True), its build's: DartWatch.stops and
+    MpWatch.stops False): out of darts' stop never due, the stretch's presses or the game's word whatever, nor the
+    pickup log read for it (`asks`); out of MP's never due. Its stretches still kept (the key check's stars test asks
+    them: no stop from it either). On, the default, as before."""
+    for stops in (True, False):
+        w = DartWatch(20, stops=stops)
+        w.see(-1.0, _px(40))
+        t = _stretch(w, READ_EVERY)
+        assert w.asks() is stops and w.shown == READ_EVERY
+        w.hear("You don't have enough throwing stars.")
+        t = _stretch(w, 20, t)
+        assert (w.due(t) is not None) is stops and w.shown == READ_EVERY + 20
+        mp = darts.MpWatch(20.0, 1007.0, stops=stops)
+        for k in range(14):
+            mp.see(1000.0 + k, 0.02)  # (20 MP for 13 s: out of MP potions)
+        assert (mp.due(1014.0) is not None) is stops
+
+
 def test_the_pickup_log_is_read_on_a_long_stretch_and_its_word_stops_the_hunt_sooner():
     w = DartWatch(32)
     w.see(-1.0, _px(40))

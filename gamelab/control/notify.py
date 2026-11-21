@@ -4,7 +4,8 @@ push from whoever drove gamelab came late, after a monitor saw the player's log 
 a better notification method, I didn't catch the notification in time to solve this").
 
 What goes out (Pusher, kept by the player's Watchdog): at a cycle's first sight, an alert ("Lie Detector up", its
-form); the Truth Booth's timer, once ("missed: in the Truth Booth"); the cycle's end, once, an ordinary one. It isn't
+form); the Truth Booth's timer, once ("missed: in the Truth Booth"); the cycle's end, once, an ordinary one, to
+lab/settings.toml's [alerts] lie_detector_gone channels (the phone's by default; none, none). It isn't
 repeated while it's up (every 30 s until the user, 2026-11-04: "let's also remove the 'still up' reminder"). The text
 is only that: the form, the time and how long it has been up. Never a screenshot, her name or the map.
 
@@ -219,7 +220,8 @@ class BackpackPush:
     from the game (`sure` False: "seems full"), once a tab, and not again until it has been clear in between (`clear`: an item that didn't fit earned into it, or a kind she held none of picked up since: looting's evidence;
     its TAB_RETRY_S, a guess that it may have room, isn't). Never in the way of the hunt (`bark`: a thread of its own, its
     timeout at most, never raises), nothing under NO_PUSH_ENV or without lab/bark.json; the simulator's a stub (`push_fn`:
-    sim.scenarios.Sim.hunter). The key is never logged."""
+    sim.scenarios.Sim.hunter); the agent's goes through its notifier, to [alerts] backpack's channels (`push_fn`:
+    gamelab.agent.build). The key is never logged."""
 
     def __init__(self, push_fn=None, clock=time.strftime):
         self.push = push_fn
@@ -253,11 +255,13 @@ class Pusher:
     """A Lie Detector cycle's pushes (see the top), as the Watchdog's looks tell it: `seen(now, form)` at each look that
     sees one (the cycle's first included), `ended(now)` at its end. `push` stands in for the network in tests:
     push(title, text, priority, text_too): `priority` urgent, high or default; `text_too` the cycle's first sight and
-    the Truth Booth's, a text as well."""
+    the Truth Booth's, a text as well. `gone_fn(title, text)`: the cycle's end's push in place of push's "default" one
+    (from_lab's: lab/settings.toml's [alerts] lie_detector_gone channels); None: push's."""
 
-    def __init__(self, push_fn=None, clock=time.strftime):
+    def __init__(self, push_fn=None, clock=time.strftime, gone_fn=None):
         self.push = push_fn
         self.clock = clock
+        self.gone = gone_fn
         self.t0: float | None = None      # the cycle's first sight (the Watchdog's monotonic s), None between cycles
         self.missed = False               # the Truth Booth's push gone
 
@@ -265,14 +269,28 @@ class Pusher:
     def from_lab(cls, log=None, mail_path: Path | None = None, bark_path: Path | None = None) -> "Pusher":
         """Pushes to lab/bark.json's iPhone (urgent and high critical: its sound once) and, `text_too`, a text
         through lab/smtp.json's account, each file read at each push: none while there's none (nor ever under
-        NO_PUSH_ENV unless named), and one set up or changed later is used without the player starting again."""
+        NO_PUSH_ENV unless named), and one set up or changed later is used without the player starting again. The
+        cycle's end goes to lab/settings.toml's [alerts] lie_detector_gone channels as they are then (`gone_channels`;
+        by default the phone's, an ordinary push, as before): "phone" the same push, "text" a text, "pc" the PC's beeps
+        and toast (control.alarm.page, on a thread of its own: the Watchdog's looks never wait for its beeps); none, no
+        push. The cycle's first sight and the Truth Booth's read no setting: no switch weakens the Lie Detector's
+        own."""
         def go(title, text, priority, text_too=False):
             bcfg = load_bark(bark_path)
             bark(bcfg, title, text, "critical" if priority in ("urgent", "high") else "active",
                  call=bool(text_too and bcfg and bcfg["ring"]), log=log)
             if text_too:
                 mail(load_mail(mail_path), title, text, log=log)
-        return cls(go)
+
+        def gone(title, text):
+            for channel in gone_channels(log):
+                if channel == "phone":
+                    go(title, text, "default")
+                elif channel == "text":
+                    mail(load_mail(mail_path), title, text, log=log)
+                elif channel == "pc":
+                    _pc(title, text, log)
+        return cls(go, gone_fn=gone)
 
     def seen(self, now: float, form: str | None, cause: str | None = None) -> None:
         """`cause`: the watchdog's lie_recorder.UNKNOWN_CAUSE for a cycle first seen as the Truth Booth with no test
@@ -293,7 +311,39 @@ class Pusher:
     def ended(self, now: float) -> None:
         if self.t0 is None:
             return
-        self.push("Lie Detector gone", f"off the screen at {self.clock('%H:%M:%S')} after {now - self.t0:.0f} s",
-                  "default", False)
+        title, text = "Lie Detector gone", f"off the screen at {self.clock('%H:%M:%S')} after {now - self.t0:.0f} s"
+        if self.gone is not None:
+            self.gone(title, text)
+        else:
+            self.push(title, text, "default", False)
         self.t0 = None
         self.missed = False
+
+
+def gone_channels(log=None) -> tuple[str, ...]:
+    """lab/settings.toml's [alerts] lie_detector_gone as it is now (gamelab.settings.current: a file gone bad said once
+    through `log`, its last good settings kept), the channels the Lie Detector's gone push goes to; its default (the
+    phone's) if they can't be read at all."""
+    from .. import settings
+    try:
+        return tuple(settings.current(log=log).alerts.lie_detector_gone)
+    except Exception as e:
+        if log is not None:
+            log(f"[alerts] lie_detector_gone not read ({type(e).__name__}: {e}): its default")
+        return settings.DEFAULT.alerts.lie_detector_gone
+
+
+def _pc(title: str, text: str, log=None) -> threading.Thread:
+    """control.alarm.page (looked up now) on a thread of its own, its failure said through `log`, never raised."""
+    from . import alarm
+    page = alarm.page
+
+    def go():
+        try:
+            page(title, text)
+        except Exception as e:
+            if log is not None:
+                log(f"the PC's page failed: {type(e).__name__}: {e}")
+    t = threading.Thread(target=go, name="pc-page", daemon=True)
+    t.start()
+    return t

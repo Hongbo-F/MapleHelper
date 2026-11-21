@@ -109,7 +109,10 @@ its checks: its clocks paused over it, the next pass from where she is. Every lo
 QUIET_S) holds her regular presses, and health_check raises its doubt again at the first look DEFER_GAP_S or more later
 that `unquiet` passes; after DEFERS_MAX of them, no more regular attacks this run (paged). Elsewhere (`hunt kill`,
 `hunt clear`, `nav`, a plain `tour`) her regular presses are held (Lucky Seven only) and whoever is at the
-PC is paged to run `gamelab keys --read`, once a run for each kind of doubt.
+PC is paged to run `gamelab keys --read`, once a run for each kind of doubt. Its pages go through her hunter's
+(safety.pager, Hunter.page, its alert KEY_CHECK_ALERT): at once at the PC for a dev command's, through the agent's
+notifier for a hunt the agent runs ([alerts] key_check's channels, on the notifier's thread). A hunt's [checks]
+key_check off (Hunter.checks_off) has none of this: no doubt is acted on (Hunter._doubted), no check runs.
 
 On the live data (gamelab README: The regular attack's key checked, Her keys followed; tests/test_keycheck.py replays the runs of
 2026-10-25 to 28 through `RegularWatch`, tests/fixtures/regular_live_2026-10-28.json): at 00:31 the doubt at the look
@@ -128,13 +131,14 @@ from maplehelper.engine import LEFT, RIGHT
 
 from .. import paths, telemetry
 from ..attack import reach
-from ..control import alarm, client, keymap
+from ..control import client, keymap
 from ..control.navigator import LIFT_BY_S, LIFT_UNITS, RUN_SEEN, RUN_UNITS
 from ..localization.monsters import TRACK_SLACK, Monster, seen_again
 from ..perception import keybindings
 from ..perception.framecheck import BadLook
-from .safety import HuntStop
+from .safety import HuntStop, pager
 
+KEY_CHECK_ALERT = "key_check"  # its pages' kind of alert (gamelab.settings.Alerts: [alerts] key_check)
 DOUBT_PRESSES = 5      # regular presses in a row that took no effect: the doubt (the user's "5 times")
 # ... and her Lucky Seven casts, judged so too (a second RegularWatch, `kind` "casts": the thief's, her star's reach):
 # her keys moved in the game (an arrow: she throws the way she faced, a Lucky Seven key that casts nothing) show so. Live
@@ -1115,7 +1119,7 @@ class KeyCheck:
             if self.window_state == "may be open":  # (the Lie Detector halfway, ...: said before it goes on)
                 text = "the KEY BINDINGS window may still be open in the game: close it with Esc or CANCEL"
                 self.log(f"KEY CHECK: {text}")
-                alarm.page("MapleStory: the key bindings window", text)
+                pager(self.h)("MapleStory: the key bindings window", text, True, KEY_CHECK_ALERT)
             raise
 
     def _frame(self):
@@ -1247,12 +1251,13 @@ class KeyCheck:
             text = (f"ATTACK KEY: THE GAME HAS ATTACK ON {key.upper()}, NOT {cfg} ({preset}): her regular attack is "
                     f"{key.upper()} from now on (config.toml unchanged; {where}); {cfg} {now_on}" + tail)
             self.log(text)
-            alarm.page("MapleStory: the attack key",
-                       f"gamelab found the game's Attack on {key.upper()}, not {cfg}: the hunt uses {key.upper()} for "
-                       f"the regular attack ({where})."
-                       + (f" Her keys followed too: {followed}." if followed else "")
-                       + "".join(f" {x}." for x in said)
-                       + f" Put Attack back on {cfg} in the Key Bindings (\\), then `gamelab keys --forget`.")
+            pager(self.h)("MapleStory: the attack key",
+                          f"gamelab found the game's Attack on {key.upper()}, not {cfg}: the hunt uses {key.upper()} "
+                          f"for the regular attack ({where})."
+                          + (f" Her keys followed too: {followed}." if followed else "")
+                          + "".join(f" {x}." for x in said)
+                          + f" Put Attack back on {cfg} in the Key Bindings (\\), then `gamelab keys --forget`.",
+                          False, KEY_CHECK_ALERT)
             if stars_stop:
                 self._stars_stop(doubt, preset, followed)
             return Outcome("switched", text, key, reading)
@@ -1268,9 +1273,11 @@ class KeyCheck:
             text = (f"HER KEYS: THE GAME HAS THEM ON OTHER KEYS ({preset}): followed from now on ({where}): "
                     f"{followed}" + "".join(f"; {x}" for x in said) + f"; attack on {cfg} as configured")
             self.log(text)
-            alarm.page("MapleStory: her keys", f"gamelab found her keys moved in the game's Key Bindings and follows "
-                                               f"them: {followed} ({where})." + "".join(f" {x}." for x in said)
-                       + " Put them back in the Key Bindings (\\), then `gamelab keys --forget`.")
+            pager(self.h)("MapleStory: her keys",
+                          f"gamelab found her keys moved in the game's Key Bindings and follows them: {followed} "
+                          f"({where})." + "".join(f" {x}." for x in said)
+                          + " Put them back in the Key Bindings (\\), then `gamelab keys --forget`.",
+                          False, KEY_CHECK_ALERT)
             return Outcome("followed", text, None, reading)
         if stars_stop:
             self._stars_stop(doubt, preset)
@@ -1326,9 +1333,10 @@ class KeyCheck:
         control.keymap.at_start)."""
         self.h.regular_off(why)
         self.log(text)
-        alarm.page("MapleStory: the attack key", f"gamelab: {text.split(': ', 1)[1]}. Check the game's Key Bindings "
-                                                 "(\\) and config.toml. Her next run tries the regular attack again "
-                                                 "(5 presses without effect turn it off again).")
+        pager(self.h)("MapleStory: the attack key", f"gamelab: {text.split(': ', 1)[1]}. Check the game's Key "
+                                                    "Bindings (\\) and config.toml. Her next run tries the regular "
+                                                    "attack again (5 presses without effect turn it off again).",
+                      False, KEY_CHECK_ALERT)
         return Outcome("off", text, None, reading)
 
     def _hold(self, doubt: Doubt, why: str) -> Outcome:

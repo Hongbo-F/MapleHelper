@@ -18,7 +18,9 @@ sends every plan, behind an interface that keeps the process's code (agent.main,
   wait on the game, Supervisor.GameAway), its sessions' (agent.session.HuntSession on agent.build.hunt_stack, its start
   asking the session's stop as it goes: agent.session.Stop.stopping, a held or a hard stop sending nothing more; at a
   resume after a Lie Detector its stack built afresh on the hunter before's client and eyes, nothing sent: hunt_stack's
-  `on`, the session's `again`, without which a resume fails closed), each activity's own telemetry file, the crash
+  `on`, the session's `again`, without which a resume fails closed; its policy's [checks] each built in, agent.build),
+  every hunter's pages (her key check's, her stat window's, her backpack's) through its notifier by [alerts] (the
+  builds' `page`: LivePorts' Notifier, on a thread of its own), each activity's own telemetry file, the crash
   marker as the process read it before writing its own (`previous`), and the care features (agent.care.install: one
   Vitals, the guard, her pet, and the window fix while her idle hunter can't be built at the client's size, whose
   `viewer` is a perception client of its own, FIT_NAME, that doesn't act: it sends no keys and never brings the game
@@ -85,13 +87,15 @@ def policy_of(features, map_id: int | None, minutes: float | None):
     """A hunt session's policy (agent.session.HuntPolicy) by lab/settings.toml's [hunt] (`features`): its resume after a
     Lie Detector, the wait for its answer, the shortest segment, the attack mix, the safety stop's low HP (0: her
     reserve) and how often the game may be sent behind before it's taken over (focus_losses within
-    focus_loss_window_s), on `map_id` (None or 0: the agent's) for `minutes` (None or 0: until stopped)."""
+    focus_loss_window_s), on `map_id` (None or 0: the agent's) for `minutes` (None or 0: until stopped); and its
+    [checks] (its loot, her stat window's read, her chat box's collapse, the key check, the out-of-darts and out-of-MP
+    stops: each off for the hunt, agent.build), read as the hunt is asked for, as [hunt] is."""
     from .session import HuntPolicy
     hunt = features.hunt
     return HuntPolicy(map_id or 0, minutes or None, resume=hunt.resume_after_lie_detector,
                       shortest_segment_s=hunt.min_segment_s, alarm_wait_s=hunt.lie_detector_wait_s, attack=hunt.attack,
                       low_hp=hunt.low_hp or None, focus_losses=hunt.focus_losses,
-                      focus_loss_window_s=hunt.focus_loss_window_s)
+                      focus_loss_window_s=hunt.focus_loss_window_s, checks=features.checks)
 
 
 def map_of(supervisor) -> int | None:
@@ -208,17 +212,19 @@ def build_controller(port: AgentPort, settings: Callable, args, parts, *, previo
     def record(name: str, map_id: int | None):
         return telemetry_activity(name, map_id, log)
 
+    page = ports.notifier.page  # (every hunter's pages through the agent's notifier, by [alerts]: agent.build's `page`)
+
     def idle(map_id: int):
         return hunter_for(BuildArgs(map_id, IDLE_NAME), parts, throws=False, restore=False, fit=fit,
-                          perception_kw=perception_kw)
+                          perception_kw=perception_kw, page=page)
 
     def session_for(policy) -> HuntSession:
         def stack(p):  # (its start sends nothing once its stop has nothing more sent: a held or a hard stop)
-            return hunt_stack(p, parts, log, perception_kw=perception_kw, stopped=session.stop.stopping)
+            return hunt_stack(p, parts, log, perception_kw=perception_kw, stopped=session.stop.stopping, page=page)
         # (at a resume after an answered Lie Detector: built afresh on the hunter before's client and eyes, nothing
         # sent: agent.build.hunter_again)
         session = HuntSession(policy, stack, log=log, telemetry=record,
-                              again=lambda p, before: hunt_stack(p, parts, log, on=before))
+                              again=lambda p, before: hunt_stack(p, parts, log, on=before, page=page))
         return session
 
     supervisor = Supervisor(ports, settings, agent=True, log=log, build=idle, session_for=session_for,

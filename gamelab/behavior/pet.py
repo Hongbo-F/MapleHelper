@@ -35,7 +35,10 @@ No key opens the Character Info (the key bindings' unbound functions are MUTE an
 the pet's equipment, not its fullness), so the double-click is used once, to start from (`pet --read`, a read by
 hand, went with the pet host in S1). The fullness followed, when it was, and the last feed are kept in paths.PET. Time
 counts only while the game window is there (the pet is out only with her in the game): her care between hunts (the
-agent's, agent.care.PetFeature) looks for it every minute.
+agent's, agent.care.PetFeature) looks for it every minute. The agent's one PetCare, which every hunter it builds shares,
+goes by lab/settings.toml's [pet] as it is at each tend (PetCare.switches): between hunts, at her hunts' looks
+(Hunter.feed_pet_if_due) and on her parks' trips alike, `care` off nothing (not followed, not fed, not read),
+`read_fullness` off no read (no double-click on her).
 
 With the Lie Detector alarm up nothing is sent (decision 1, the user's of 2026-11-16, superseding 2026-10-24's "don't
 block pet feeding"): the fullness is followed and kept, but no food goes, not even to a pet never read once FALLBACK_S
@@ -51,12 +54,14 @@ game in front already, `in_front_only`). Nothing else.
 Her pet food doubted (since the review of 2026-10-28: a remembered pet food key the game no longer had fed nothing, and
 the fullness followed rose by 30 a food all the same). At a check, FOOD_DOUBT taps in a row after which the panel's
 fullness, read after each, didn't rise are the doubt (out of Pet Food, or the key another in the game): no more taps
-then, said in capitals, paged, `on_doubt` told (the hunter marks a remembered key and, in the hunt loop, reads the
-game's key bindings), and that key not tapped again for FOOD_DOUBT_WAIT_S. A key not `trusted` (neither config.toml's
-nor one a read of the game's window had this run: Hunter._pet_key_trusted; nor one whose food a check saw take in the
-last VERIFIED_S), or one doubted before, isn't fed by blind: a food due is a check (read, fed while low, each food read
-again), waited for while a read can't be made now and the fullness followed is BLIND_BELOW or more; by blind only under
-it, or if the check can't read (with the alarm up, not at all).
+then, said in capitals, paged (PetCare.page: at once at the PC for a dev command's; the agent's one PetCare through its
+notifier, [alerts] pet_food's channels on the notifier's thread), `on_doubt` told (the hunter marks a remembered key
+and, in the hunt loop, reads the game's key bindings: neither with a hunt's [checks] key_check off), and that key not
+tapped again for FOOD_DOUBT_WAIT_S. A key not `trusted` (neither config.toml's nor one a read of the game's window had
+this run: Hunter._pet_key_trusted; nor one whose food a check saw take in the last VERIFIED_S), or one doubted before,
+isn't fed by blind: a food due is a check (read, fed while low, each food read again), waited for while a read can't be
+made now and the fullness followed is BLIND_BELOW or more; by blind only under it, or if the check can't read (with the
+alarm up, not at all).
 
 While the game's client isn't fit to read (PetWait: `pet --every`'s from 2026-10-26, the agent's PetFeature's on her
 idle hunter since S1, none while that isn't built): another size, not calibrated at its size, or the game drawing its
@@ -92,7 +97,9 @@ from ..control import client, window_size
 from ..perception import framecheck
 from ..perception.framecheck import BadLook, Problem
 from ..screen import GAME_VIEW
+from .safety import page_here
 
+PET_FOOD_ALERT = "pet_food"  # its pages' kind of alert (gamelab.settings.Alerts: [alerts] pet_food)
 HUNGRY = 1             # fullness the pet loses a tick (the game data's info/hungry of the Snail pets)
 TICK_S = 55            # s a point: measured 2026-10-29, 89 -> 54 in 1,930 s with no food between (55.1); the emulators'
                       # 60 + random 0..30 (75 on average, the readings of 10-24's best fit 74.1) fell behind live
@@ -210,6 +217,14 @@ class PetCare:
         self.trusted: Callable[[], bool] = lambda: True  # whether her pet food key may be fed by blind (see the top)
         self._verified: tuple[str, float] | None = None  # a key not trusted whose food took at a check, and when
         self.on_doubt: Callable[[str], None] | None = None  # told of a doubt of her pet food (its words)
+        # [pet] as it is now (gamelab.settings.Pet: `care`, `read_fullness`), asked at each tend: the agent's one
+        # PetCare has it (agent.care.PetFeature), so her hunts' looks and her parks' trips, which tend it too (every
+        # hunter the agent builds shares it), go by it as her care between hunts does; None (a dev command's, the
+        # simulator's): her care as ever
+        self.switches: Callable[[], object] | None = None
+        # Who's paged, (title, text, critical, kind): her pet food doubted (`_food_doubt`, its alert "pet_food");
+        # whoever is at the PC at once by default (safety.page_here), the agent's notifier for its one PetCare
+        self.page: Callable[[str, str, bool, str], None] = page_here
 
     @property
     def ocr(self):
@@ -237,9 +252,15 @@ class PetCare:
         `present`: the game window is there (time away from the game doesn't count). Never read yet, it's read first
         (`check`, if `read_ok`). With the Lie Detector alarm up nothing is sent (decision 1): the fullness followed and
         kept, no food and no read, said once. Returns the fullness followed (None if not known yet). A food the player
-        refuses raises (client's PlayerError, LieDetectorAlarm), the fullness followed left as it was."""
+        refuses raises (client's PlayerError, LieDetectorAlarm), the fullness followed left as it was. As [pet] has it
+        now (`switches`, the agent's): `care` off, nothing (not followed, not fed, not read: None), as between hunts;
+        `read_fullness` off, no read (`read_ok` taken as False)."""
         if self.actions.keys.pet_food is None:
             return None
+        if (pet := self._switched()) is not None:
+            if not pet.care:
+                return None
+            read_ok = read_ok and pet.read_fullness
         now = self.clock()
         state = _state()
         if present and "level" in state and now - state.get("at", now) > UNWATCHED_S:
@@ -286,6 +307,17 @@ class PetCare:
             telemetry.emit("event", kind="pet", text=f"fed her pet at about {before:.0f}")
         _save(state)
         return state["level"]
+
+    def _switched(self):
+        """[pet] as `switches` has it now (gamelab.settings.Pet), or None: none given, or one that raised (her care as
+        ever then: gamelab.settings.current keeps a file's last good settings, so only a fault of the code's own)."""
+        if self.switches is None:
+            return None
+        try:
+            return self.switches()
+        except Exception as e:
+            self.log(f"pet: [pet] not read ({type(e).__name__}: {e}): her care as ever")
+            return None
 
     def check(self) -> int | None:
         """Open her Character Info, read the pet's fullness, feed it while low, close the window. Returns the
@@ -383,8 +415,9 @@ class PetCare:
 
     def _food_doubt(self, state: dict, reads: list) -> None:
         """FOOD_DOUBT taps in a row that didn't raise her pet's fullness (`reads`: the panel's before and after each):
-        said, sent as a telemetry event 'pet_doubt', paged (once in FOOD_DOUBT_WAIT_S a key at the most: no tap on it
-        meanwhile); that key not tapped again for FOOD_DOUBT_WAIT_S. `on_doubt` is told once the window is closed."""
+        said, sent as a telemetry event 'pet_doubt', paged (`page`, its alert PET_FOOD_ALERT; once in FOOD_DOUBT_WAIT_S
+        a key at the most: no tap on it meanwhile); that key not tapped again for FOOD_DOUBT_WAIT_S. `on_doubt` is told
+        once the window is closed."""
         key = getattr(self.actions.keys.pet_food, "name", "?")
         text = (f"HER PET FOOD TOOK NO EFFECT {FOOD_DOUBT} TIMES IN A ROW (its key {key.upper()}; her pet's fullness "
                 f"{' -> '.join(str(r) for r in reads)}, read after each): out of Pet Food, or her pet food key another "
@@ -393,10 +426,9 @@ class PetCare:
         state.pop("doubt_said", None)
         self.log(f"pet: {text}")
         telemetry.emit("event", kind="pet_doubt", text=text, key=key)
-        from ..control import alarm
-        alarm.page("MapleStory: her pet food", f"gamelab: {text[0] + text[1:].lower()} Her pet isn't fed by "
-                   f"{key.upper()} for {FOOD_DOUBT_WAIT_S / 60:.0f} minutes. Check her Pet Food and the game's Key "
-                   "Bindings (\\), or run `python -m gamelab keys --read`.")
+        self.page("MapleStory: her pet food", f"gamelab: {text[0] + text[1:].lower()} Her pet isn't fed by "
+                  f"{key.upper()} for {FOOD_DOUBT_WAIT_S / 60:.0f} minutes. Check her Pet Food and the game's Key "
+                  "Bindings (\\), or run `python -m gamelab keys --read`.", False, PET_FOOD_ALERT)
 
     def _feed(self) -> None:
         self.actions.feed_pet()

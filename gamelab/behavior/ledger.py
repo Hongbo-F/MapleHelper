@@ -576,6 +576,9 @@ class DropStore:
     # No strip searched before this is taken (`on_look`): a hunter built afresh at a hunt session's resume after a Lie
     # Detector knows of no drop perception saw before it (gamelab.agent.session.HuntSession.rebuild); -inf: every one
     strips_since: float = -math.inf
+    # A hunt's [checks] loot off (behavior.hunter.Hunter.checks_off): no pile is learned (`on_kill`, `on_look`), so
+    # the hunt loop's sweep and its piles have none to go for
+    off: bool = False
 
     @property
     def known(self) -> list[Pile]:
@@ -590,9 +593,9 @@ class DropStore:
         p.tries += 1
 
     def on_kill(self, kill: Kill) -> "Pile | None":
-        """A kill of hers placed: its pile expected where it died (returned; None: no place), worth its kind's expected
-        drops (looting.expected_worth) until a look sees it."""
-        if kill.platform is None:
+        """A kill of hers placed: its pile expected where it died (returned; None: no place, or her loot off: `off`),
+        worth its kind's expected drops (looting.expected_worth) until a look sees it."""
+        if self.off or kill.platform is None:
             return None
         self.piles.append(Pile(kill.x, kill.y, kill.platform, kill.t, hers=True,
                                unseen=looting.expected_worth(kill.kind, self.value), kind=kill.kind))
@@ -606,8 +609,10 @@ class DropStore:
         (worldstate.DropStrip.sure: whole, and its frame's map placed firmly in height: 15 of 49 of her piles were seen
         gone with their coins there on the harness's seed 3 where the rotation searched strips on any frame, the review
         of 2026-10-30); with the state's strips the look's own strips are among them, so the look's sighting confirms
-        what it saw and no more."""
+        what it saw and no more. With her loot off (`off`), none."""
         self.piles = [p for p in self.piles if p.gone_at is None or s.t - p.gone_at <= GONE_KEEP_S]
+        if self.off:
+            return
         ground = not looting.STANDING_ONLY or standing(s)
         strips = getattr(s, "strips", None) or ()
         new = [st for st in strips if st.at is not None and st.at >= self.strips_since

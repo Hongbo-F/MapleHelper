@@ -1115,9 +1115,11 @@ class Hunt:
             return False
         watch = getattr(getattr(self.h, "attacks", None), "watch", None)
         now, asked = time.monotonic(), getattr(self, "_stall_at", None)
-        if STUCK_CHECKS and getattr(self.h, "doubts_raise", False) and watch is not None:
+        if (STUCK_CHECKS and getattr(self.h, "doubts_raise", False) and getattr(self.h, "key_checks", True)
+                and watch is not None):
             # (her keys moved in the game may be why: the key bindings read first, behavior.keycheck, once in STUCK_S;
-            # followed, the hunt goes on from here; its check put off, STALL_WAIT_S more for a quiet moment)
+            # followed, the hunt goes on from here; its check put off, STALL_WAIT_S more for a quiet moment; none with
+            # a hunt's [checks] key_check off, Hunter.key_checks: she stands by at once)
             if (asked is None or now - asked >= STUCK_S) and watch.may_check(now) is None:
                 self._stall_at = now
                 raise KeyDoubt(Doubt.stall(f"NO KILL, PICK-UP OR NEW GROUND FOR {STUCK_S:.0f} S: her keys may be on "

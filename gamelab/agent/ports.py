@@ -8,7 +8,9 @@ ones, for the game window's title; the simulator's are sim.fakes.SimPorts (duck-
 of the agent for them, and never runs the loop).
 
 A page goes on a thread of its own (Notifier), so it never delays her moves: control.alarm.page beeps for about 1.2 s
-before its toast. `flush` waits for the pages so far, as an activity's end does before it goes on, and says whether each
+before its toast. Every hunter the agent builds pages through it too (agent.build's `page`: her key check's, her stat
+window's, her backpack's pushes and her vitals'), and so does its one PetCare (agent.care: her pet food's doubt).
+`flush` waits for the pages so far, as an activity's end does before it goes on, and says whether each
 was handed to its channels with none raising (none waiting, none failed since the last flush): a phone push or a text
 goes on a thread of control.notify's own, which says its failure itself and raises nothing, so neither counts here.
 Each kind of alert goes to the channels lab/settings.toml's [alerts] gives it (gamelab.settings.current, read at each

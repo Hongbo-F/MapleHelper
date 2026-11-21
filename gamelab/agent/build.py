@@ -11,7 +11,11 @@ _MainParts for its dev commands (`_hunter(args, ...)`), and for the agent the sa
 
 A hunt session's stack is built with its stop's `stopping` (`stopped`: agent.session.Stop's, a held or a hard stop):
 its start sends nothing of the agent's own once it says why (`refuse` before each step, `stoppable_start` through
-them, and the size fix's and the eyes' parts asked it as they go).
+them, and the size fix's and the eyes' parts asked it as they go). It's built with its policy's [checks] too
+(lab/settings.toml as the hunt was asked for: BuildArgs' `checks`), each off for that hunt (CHECKS, `_checks_off`), at
+its start and at a resume; and every hunter the agent builds with its notifier's `page` (her pages, her backpack's
+pushes and her vitals' each by its [alerts] channels, on the notifier's thread). A dev command's has neither: all on,
+its pages at once at the PC, as before S1's settings.
 """
 
 import contextlib
@@ -27,6 +31,13 @@ from ..motion import route as _route
 # are when this is first imported, before any session's): a session whose policy names none hunts with these, so a
 # session's `--ways` or `--ground-tie` never carries into the next (the agent's process runs one after another)
 OWN_WAYS, OWN_GROUND_TIE = _route.ROUTES, _hunt.GROUND_TIE
+# A hunt's [checks] (gamelab.settings.Checks, its policy's: lab/settings.toml as the hunt was asked for) its build
+# takes, each off for that hunt (`_checks_off`), in words: [checks] window_size_fix is the agent's own Alt+Enter between
+# hunts' alone (agent.care), never a hunt's
+CHECKS = {"loot": "her loot (no pickups)", "stat_window": "her stat window's read at its start",
+          "chat_box": "her chat box's collapse at its start", "key_check": "the key check",
+          "out_of_darts": "the out-of-darts and out-of-MP stops"}
+BACKPACK, VITALS = "backpack", "vitals"  # (gamelab.settings.Alerts) her backpack's pushes' and her vitals' kinds
 
 
 class Parts(Protocol):
@@ -57,14 +68,17 @@ class BuildArgs:
     """What a hunter is built for, as `_hunter` read it off a command's args: its map, its command (`cmd`) and the mode
     of it (`hunt kill`'s: None for a command with none), which name its perception client (`name`), the safety stop's
     `low_hp` (None: her reserve), whether it's a command that hunts and so takes --low-hp at all (`takes_low_hp`:
-    `hunt`, `tour`; `nav`'s trips have the stop as it is), and `loop` (`tour --loop`: a put-off of her chat box's
-    collapse or her stat window's read tried again in the hunt loop)."""
+    `hunt`, `tour`; `nav`'s trips have the stop as it is), `loop` (`tour --loop`: a put-off of her chat box's
+    collapse or her stat window's read tried again in the hunt loop), and `checks`, a hunt session's [checks]
+    (gamelab.settings.Checks, its policy's: CHECKS each off for it; None, a dev command's and her idle hunter's: all
+    on, as before S1's settings)."""
     map: int
     cmd: str
     mode: str | None = None
     low_hp: float | None = None
     takes_low_hp: bool = False
     loop: bool = False
+    checks: object = None
 
     @property
     def name(self) -> str:
@@ -79,13 +93,14 @@ class BuildArgs:
 
     @classmethod
     def hunt(cls, policy) -> "BuildArgs":
-        """A hunt session's (agent.session.HuntPolicy): `tour --loop`'s, on the policy's map, with its low HP."""
-        return cls(policy.map_id, "tour", None, policy.low_hp, True, True)
+        """A hunt session's (agent.session.HuntPolicy): `tour --loop`'s, on the policy's map, with its low HP and its
+        [checks]."""
+        return cls(policy.map_id, "tour", None, policy.low_hp, True, True, policy.checks)
 
 
 def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws: bool = True, fit=None,
                restore: bool = True, loop: bool = False, perception_kw: dict | None = None,
-               stopped: Callable[[], str | None] | None = None, **kw):
+               stopped: Callable[[], str | None] | None = None, page: Callable | None = None, **kw):
     """The hunter on map `policy.map` (BuildArgs: what it's built for), logging through `parts` (sim.scenarios builds
     its stack the same way): her looks and glances from the perception service (`parts.perception`), as a command
     that sends keys and tells her throws, or with `viewer` one that does neither (`hunt look`); `throws` False: it sends
@@ -114,7 +129,13 @@ def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws:
     stat window's read), and through them (the size fix's own tries and the wait's looks, `fit_start`'s, before a
     minimized game is brought back, `eyes`', and her hunter's looks, plans and whole frames: `stoppable_start`); the
     review of S1T-agent found `tour --loop`'s Ctrl+C as its hunt's reply was awaited let all of it go out after its
-    held stop. None (a dev command's, her idle hunter's): nothing asked."""
+    held stop. None (a dev command's, her idle hunter's): nothing asked. `page` (the agent's: its notifier's,
+    agent.ports.Notifier.page): who her pages go to, (title, text, critical, kind), each kind of alert to its [alerts]
+    channels on the notifier's thread, given before her start's steps (Hunter.page: her key check's and her stat
+    window's, the one at her start too; her backpack's pushes and her vitals' as kinds "backpack" and "vitals"); None
+    (a dev command's): at once at the PC on the hunt's own thread, her backpack and vitals on the phone, as before.
+    `policy.checks` (a hunt session's [checks]): each of CHECKS off for its hunt (`_checks_off`: Hunter.checks_off, and
+    no stat window read or chat box collapsed at its start); None: all on."""
     from ..control import keymap
     from ..localization import mapdata
     refuse(stopped)
@@ -128,14 +149,15 @@ def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws:
                                   **(perception_kw or {}))
     try:
         return _hunter_on(perception, policy, parts, cfg, keys, model, viewer=viewer, throws=throws, fit=fit,
-                          restore=restore, loop=loop, stopped=stopped, **kw)
+                          restore=restore, loop=loop, stopped=stopped, page=page, **kw)
     except BaseException:
         _close_client(perception, parts.log)
         raise
 
 
 def _hunter_on(perception, policy: BuildArgs, parts: Parts, cfg, keys, model, *, viewer: bool, throws: bool, fit,
-               restore: bool, loop: bool, stopped: Callable[[], str | None] | None = None, **kw):
+               restore: bool, loop: bool, stopped: Callable[[], str | None] | None = None,
+               page: Callable | None = None, **kw):
     """hunter_for's hunter once its perception client (`perception`) is made: for her config `cfg` (its game window's
     title), her `keys` and the map (`model`), the rest as hunter_for has them."""
     from ..behavior.hunter import Hunter
@@ -158,20 +180,28 @@ def _hunter_on(perception, policy: BuildArgs, parts: Parts, cfg, keys, model, *,
         from ..perception.messages import warm
         warming = warm()
     hunter = Hunter(eyes, keys, model, log=parts.log, feed=perception, **kw)
+    if page is not None:  # (the agent's: her pages through its notifier, by [alerts], from her start's steps on)
+        hunter.page = page
+    off = _checks_off(hunter, policy, parts.log)  # (a hunt session's [checks]: none off for any other)
     hunter.config_keys = cfg.keys  # (the game's Attack on no key when last read: said, the regular attack tried again)
     hunter.ocr_warm = warming  # (their load's thread, None without one: the freezes wait for it)
     if throws and not viewer and hasattr(hunter, "looter"):  # (her backpack full, on the phone: a regular push)
         from ..behavior.vitals import Vitals
         from ..control import notify
-        hunter.looter.push = notify.BackpackPush.from_lab(log=parts.log)
-        hunter.vitals = Vitals(lambda title_, text, critical: notify.phone(title_, text, critical, log=parts.log),
-                               log=parts.log)
+        if page is None:
+            hunter.looter.push = notify.BackpackPush.from_lab(log=parts.log)
+            hunter.vitals = Vitals(lambda title_, text, critical: notify.phone(title_, text, critical, log=parts.log),
+                                   log=parts.log)
+        else:  # (the agent's: [alerts] backpack's and vitals' channels, on its notifier's thread)
+            hunter.looter.push = notify.BackpackPush(lambda title_, text: page(title_, text, False, BACKPACK))
+            hunter.vitals = Vitals(lambda title_, text, critical: page(title_, text, critical, VITALS), log=parts.log)
     if not viewer and hasattr(hunter, "actions") and not keymap.publish(keys, why=f"`{policy.cmd}` at its start"):
         parts.log("  her keys for the Lie Detector's allowance not written (the player keeps the ones it has)")
     hunts = throws and not viewer and policy.takes_low_hp  # (`nav`'s trips have the stop as it is)
     wait = getattr(hunter, "wait_max_hp", None) if hunts and (policy.low_hp is None or policy.low_hp > 1) else None
-    read = getattr(hunter, "read_stats", None) if hunts else None  # (her stat window: her W.DEF, behavior.statcheck)
-    chat = getattr(hunter, "collapse_chat", None) if hunts else None  # (her chat box, behavior.chatcheck)
+    # (her stat window, her W.DEF: behavior.statcheck; her chat box: behavior.chatcheck; neither with its [checks] off)
+    read = getattr(hunter, "read_stats", None) if hunts and "stat_window" not in off else None
+    chat = getattr(hunter, "collapse_chat", None) if hunts and "chat_box" not in off else None
     loop = loop or policy.loop  # (`tour --loop`: a put-off of either tried again in the hunt loop)
     with stoppable_start(hunter, eyes, stopped):  # (a session's: none of its steps sends after its stop)
         refuse(stopped)
@@ -195,6 +225,19 @@ def _hunter_on(perception, policy: BuildArgs, parts: Parts, cfg, keys, model, *,
     if fix is not None and eyes.geo.client == GAME_VIEW:  # (Alt+Enter sets the game's own size, not the stretched one)
         hunter.senses.window_fix = fix
     return hunter
+
+
+def _checks_off(hunter, policy: BuildArgs, log) -> set[str]:
+    """The [checks] of CHECKS off for what `policy` builds (its `checks`: a hunt session's, as its policy read them at
+    its ask; None, any other build: none), those that are its hunter's turned off on `hunter` (Hunter.checks_off: her
+    loot, her keys' doubts, the out-of-darts and out-of-MP stops; her stat window's read and her chat box's collapse
+    are her start's, which _hunter_on then asks for none of) and said (`log`); the set of their names."""
+    checks = policy.checks
+    off = set() if checks is None else {name for name in CHECKS if getattr(checks, name, True) is False}
+    if off:
+        hunter.checks_off(loot="loot" in off, key_check="key_check" in off, out_of_darts="out_of_darts" in off)
+        log("[checks] off for this hunt: " + "; ".join(words for name, words in CHECKS.items() if name in off))
+    return off
 
 
 def _close_client(perception, log) -> None:
@@ -253,7 +296,7 @@ def stoppable_start(hunter, eyes, stopped: Callable[[], str | None] | None):
             eyes.full_frames = frames
 
 
-def hunter_again(before, policy: BuildArgs, parts: Parts, **kw):
+def hunter_again(before, policy: BuildArgs, parts: Parts, *, page: Callable | None = None, **kw):
     """Her hunter built afresh on hunter `before`'s perception client and eyes, for a hunt session's resume after an
     answered Lie Detector (agent.session.HuntSession.rebuild; the owner's answer 5 of 2026-11-19): a new Hunter, its
     memory, ledger, drops, meter, senses and the rest empty, on `before`'s client (what that holds undrained is the
@@ -268,12 +311,16 @@ def hunter_again(before, policy: BuildArgs, parts: Parts, **kw):
     keys not published again; the map's too-strong check is the new hunter's own, at its first look
     (Hunter._reserve_check, _stop_now). So it needs no `stopped`: there's no step of its own to refuse. Its window fix
     is told of the new Senses' first look that passes (`FixPassed`), as the Senses before would have told it once its
-    failing looks passed. `policy`: what it's built for (BuildArgs.hunt's), as hunter_for's. `kw`: the Hunter's
+    failing looks passed. `policy`: what it's built for (BuildArgs.hunt's), as hunter_for's: its [checks] off on the
+    new hunter as on the one before (`_checks_off`). `page`: hunter_for's (the agent's notifier). `kw`: the Hunter's
     (low_hp, potion_hp, attack)."""
     from ..behavior.hunter import Hunter
     senses = before.senses
     hunter = Hunter(senses.eyes, before.actions.keys, before.model, log=parts.log, feed=senses.feed, run=before.stats,
                     **kw)
+    if page is not None:
+        hunter.page = page
+    _checks_off(hunter, policy, parts.log)
     hunter.config_keys = before.config_keys
     hunter.keys_read_at = before.keys_read_at
     if (off := before.attacks.watch.off) is not None:  # (a check found her regular attack on no key: off for the run)
@@ -305,7 +352,7 @@ class FixPassed:
 
 
 def hunt_stack(policy, parts: Parts, log=None, *, perception_kw: dict | None = None,
-               stopped: Callable[[], str | None] | None = None, on=None) -> tuple:
+               stopped: Callable[[], str | None] | None = None, on=None, page: Callable | None = None) -> tuple:
     """A hunt session's stack (agent.session.HuntSession's build), as `tour --loop` made it: her hunter for the
     policy's map as a command that hunts (hunter_for: its low HP, potion HP and attack the policy's), a fighting
     navigator and the tour, both with the policy's seed (the route choices too, as the simulator does), the tour's
@@ -316,13 +363,15 @@ def hunt_stack(policy, parts: Parts, log=None, *, perception_kw: dict | None = N
     (hunter_for's: its start sends nothing once its stop has nothing more sent; agent.host gives it). `on`: the
     session's hunter before, at a resume after an answered Lie Detector (agent.session.HuntSession's `again`): the
     stack built afresh on its perception client and eyes, nothing sent and no window touched (hunter_again, which
-    takes no `stopped`); None: at its start (hunter_for). (hunter, nav, tour)."""
+    takes no `stopped`); None: at its start (hunter_for). The policy's [checks] (its `checks`) each off for the hunt,
+    at its start and at a resume (BuildArgs.hunt: `_checks_off`). `page`: who her pages go to (the agent's notifier,
+    by [alerts]: hunter_for's; None, at once at the PC). (hunter, nav, tour)."""
     from ..behavior.tour import Tour
     _route.ROUTES = OWN_WAYS if policy.ways is None else policy.ways
     _hunt.GROUND_TIE = OWN_GROUND_TIE if policy.ground_tie is None else policy.ground_tie
     kw = dict(low_hp=policy.low_hp, potion_hp=policy.potion_hp, attack=policy.attack)
-    hunter = (hunter_for(BuildArgs.hunt(policy), parts, perception_kw=perception_kw, stopped=stopped, **kw)
-              if on is None else hunter_again(on, BuildArgs.hunt(policy), parts, **kw))
+    hunter = (hunter_for(BuildArgs.hunt(policy), parts, perception_kw=perception_kw, stopped=stopped, page=page, **kw)
+              if on is None else hunter_again(on, BuildArgs.hunt(policy), parts, page=page, **kw))
     nav = hunter.navigator(fighting=True, rng=random.Random(policy.seed))
     tour = Tour(hunter, nav, log=log or parts.log, rng=random.Random(policy.seed))
     if policy.kinds is not None:

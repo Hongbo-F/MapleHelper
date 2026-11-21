@@ -143,6 +143,34 @@ def test_the_movers_walks_press_pick_up_as_every_walk_does():
     assert picks[0] == 0 and picks[1] == WALK_PICK_EVERY_MS and release < picks[-1] < release + WALK_PICK_AFTER_MS
 
 
+def test_with_her_loot_off_her_pick_up_key_is_pressed_nowhere():
+    """A hunt's [checks] loot off (Actions.picks False: behavior.hunter.Hunter.checks_off): no pick-up press in her
+    walks, her stands, the mover's walks or her chains' key names (control.navigator.KeyNames: no "pick", so flow taps
+    none); her other keys as they are. On (the default), pick-up pressed as before."""
+    from gamelab.control.mover import Mover
+    from gamelab.control.navigator import KeyNames
+    sent = []
+    a = actions(sent)
+    a.walk(RIGHT, 100.0)
+    a.pick_here()
+    assert [name for name, _ in sent] == ["walk", "pick"] and any(e[1] == "z" for e in sent[0][1])
+    assert any(e[1] == "z" for e in Mover(None, a, None).walk_events(150.0, tolerance=8)[0])
+    assert "pick" in KeyNames(a) and KeyNames(a)["pick"] == "z" and a.pickups(300)
+    sent.clear()
+    a.picks = False
+    a.walk(RIGHT, 100.0)
+    a.pick_here()
+    [(name, events)] = sent
+    assert name == "walk" and not any(e[1] == "z" for e in events) and {e[1] for e in events} == {"right"}
+    assert a.pickups(300) == []
+    events, _ = Mover(None, a, None).walk_events(150.0, tolerance=8)
+    assert not any(e[1] == "z" for e in events)
+    names = KeyNames(a)
+    assert "pick" not in names and "pick" not in list(names) and names["jump"] == "alt"
+    with pytest.raises(KeyError):
+        names["pick"]
+
+
 def test_no_jump_in_her_key_plans_is_keyed_in_the_kicks_blind_spot():
     """A jump keyed 60-149 ms after the arrow, from standing, can find her three of the game's steps into her
     run: no kick, and she leaves at 126 units/s (three of the five jump-backs recorded at 60 fps, keyed 80 ms

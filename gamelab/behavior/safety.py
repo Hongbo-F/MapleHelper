@@ -93,6 +93,7 @@ Out of darts (behavior.darts) ends a hunt the same way: both are a HuntStop, whi
 
 import json
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -366,6 +367,22 @@ class Touches:
                 f.write(json.dumps(row) + "\n")
         except OSError:
             pass
+
+
+def page_here(title: str, text: str, critical: bool = True, kind: str = "hunt_stop") -> None:
+    """A hunt's page to whoever is at the PC, at once and on the calling thread (control.alarm.page, looked up as it's
+    called: the simulator's in a run, a test's fake): its beeps (about 1.2 s), then its toast. `critical` and `kind`
+    (gamelab.settings.Alerts: its [alerts] channels) are the agent's notifier's, not its: a dev command's hunt pages so
+    (no agent, no notifier), and every hunt did before S1's settings."""
+    from ..control import alarm
+    alarm.page(title, text)
+
+
+def pager(hunter) -> Callable[[str, str, bool, str], None]:
+    """Who a hunter's pages go to, (title, text, critical, kind): its own (behavior.hunter.Hunter.page: the agent's
+    notifier, given at its build, which sends each kind of alert to its [alerts] channels on a thread of its own), or
+    page_here for one with none (a test's stand-in)."""
+    return getattr(hunter, "page", None) or page_here
 
 
 class HuntStop(Exception):

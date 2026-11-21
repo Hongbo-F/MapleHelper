@@ -47,6 +47,7 @@ from dataclasses import dataclass
 from ..behavior.retreat import Cancel
 from ..behavior.safety import HuntStop, StopAsked
 from ..control import client
+from ..settings import Checks
 
 GAME_GONE_S = 60.0  # s with no game window while she hunts before the segment ends (GameGone: no park)
 SEGMENT = "tour"    # a segment's telemetry command (its own file, as `tour --loop`'s: analysis.walkfit picks it)
@@ -77,7 +78,10 @@ class HuntPolicy:
     have it: what her hunts use today), the safety stop's `low_hp` (None: her reserve), her potion key's `potion_hp`;
     the seed of its navigator's and tour's choices (None: random), the route ways (`--ways`), the grounds' tie
     (`--ground-tie`) and the kinds worth hunting (None: the tour's); the game sent behind `focus_losses` times within
-    `focus_loss_window_s` while a segment runs ends it, taken over (FrontWatch; 0: never)."""
+    `focus_loss_window_s` while a segment runs ends it, taken over (FrontWatch; 0: never). `checks`: lab/settings.toml's
+    [checks] as its start read them (gamelab.settings.Checks; all on by default, as every hunt before them), handed to
+    her hunter's build (agent.build: its loot, her stat window's read and her chat box's collapse at its start, the
+    key check, the out-of-darts and out-of-MP stops, each off for the hunt; `window_size_fix` isn't a hunt's)."""
     map_id: int
     minutes: float | None = None
     resume: bool = True
@@ -93,6 +97,7 @@ class HuntPolicy:
     kinds: frozenset | None = None
     focus_losses: int = FOCUS_LOSSES
     focus_loss_window_s: float = FOCUS_LOSS_WINDOW_S
+    checks: Checks = Checks()
 
 
 class Over(enum.Enum):

@@ -1319,3 +1319,91 @@ def test_her_pet_food_doubted_in_the_hunt_loop_is_raised_for_its_check(quiet, mo
     assert h._pet_doubt is None and keymap.at_start(h.config_keys, "thief").keys.pet_food.name == "u"
     h.keys_read_at = 1.0
     assert h._pet_key_trusted()
+
+
+# --- lab/settings.toml's [checks] key_check, and where its pages go (S1's settings) -----------------------------------
+
+def test_with_a_hunts_key_check_off_no_doubt_of_her_keys_is_acted_on(quiet, monkeypatch):
+    """A hunt's [checks] key_check off (Hunter.checks_off(key_check=True), its build's: gamelab.agent.build): a doubt
+    of any kind is said once a run for its kind and nothing else, in the hunt loop or not: no KeyDoubt (no check, no
+    Key Bindings read), no page, no regular press held, no remembered binding marked; her pet food's doubt raises
+    none either. On, as before: the hunt loop's doubt raised, the page outside it."""
+    monkeypatch.setattr(keycheck.telemetry, "emit", lambda *a, **k: None)
+    h = _doubting_hunter(doubts_raise=True)
+    with pytest.raises(KeyDoubt):  # (on: the hunt loop runs the check)
+        h._doubted(_any_doubt("casts"))
+    marked = []
+    h.keys_doubted = lambda kind, why: marked.append(kind)
+    h.checks_off(key_check=True)
+    assert h.key_checks is False
+    for raises in (True, False):
+        h.doubts_raise = raises
+        for kind in ("regular", "casts", "moves", "stall", "pet"):
+            h._doubted(_any_doubt(kind))
+        h._pet_doubted("HER PET FOOD TOOK NO EFFECT 2 TIMES IN A ROW (...)")
+    assert quiet == [] and marked == [] and h.attacks.watch.held is False and getattr(h, "_pet_doubt", None) is None
+    unchecked = [line for line in h.lines if "not checked ([checks] key_check is off" in line]
+    assert len(unchecked) == 5  # (once a run for each kind)
+    h.key_checks = True
+    h.doubts_raise = False
+    h._doubted(_any_doubt("moves"))  # (on again: paged, as ever)
+    assert [p[0] for p in quiet] == ["MapleStory: her keys"]
+
+
+def test_with_a_hunts_key_check_off_out_of_darts_stops_with_no_key_bindings_read_first():
+    """behavior.hunter.Hunter.health_check (STARS_CHECKED): on, out of darts' stop due in the hunt loop has the game's
+    key bindings read first (KeyDoubt, a stars doubt); with a hunt's [checks] key_check off, the stop at once."""
+    from gamelab.behavior.hunter import Hunter as RealHunter
+
+    def health_check(key_checks: bool):
+        darts = DartWatch(presses=3)
+        darts.shown = darts.chat_read = 3  # (due: a stretch of `presses` shown, its message bar read)
+        h = SimpleNamespace(drink_if_low=lambda s: None, hp_watch=SimpleNamespace(due=lambda: None), darts=darts,
+                            attacks=SimpleNamespace(watch=RegularWatch()), doubts_raise=True, log=lambda line: None,
+                            _messages=lambda: "", key_checks=key_checks)
+        return types.MethodType(RealHunter.health_check, h)
+    s = SimpleNamespace(t=10.0, hp=1.0, where=None, monsters=[], platform=None)
+    with pytest.raises(KeyDoubt) as e:
+        health_check(True)(s)
+    assert e.value.doubt.kind == "stars"
+    with pytest.raises(OutOfDarts):
+        health_check(False)(s)
+
+
+def test_a_stall_with_a_hunts_key_check_off_stands_by_with_no_key_bindings_read(monkeypatch):
+    """behavior.hunt.Hunt._stuck: no kill, pick-up or new ground for STUCK_S in the hunt loop has the key bindings
+    read first (a "stall" doubt), but not with a hunt's [checks] key_check off (Hunter.key_checks): she stands by at
+    once, as outside the hunt loop."""
+    from gamelab.behavior import hunt as hunt_mod
+    h = object.__new__(hunt_mod.Hunt)
+    now = [1000.0]
+    monkeypatch.setattr(hunt_mod.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(hunt_mod.telemetry, "emit", lambda *a, **k: None)
+    h.h = SimpleNamespace(doubts_raise=True, attacks=SimpleNamespace(watch=RegularWatch()), key_checks=False)
+    h._progress, h.log, h.report = now[0] - hunt_mod.STUCK_S - 1, lambda text: None, SimpleNamespace(stop=None)
+    assert h._stuck() is True and h.report.stop == "stuck"
+    h.h.key_checks, h.report.stop = True, None
+    with pytest.raises(KeyDoubt):
+        h._stuck()
+
+
+def test_her_key_checks_pages_go_by_her_hunters_page_as_alert_key_check(quiet, monkeypatch):
+    """Her key check's pages go through her hunter's (Hunter.page: the agent's notifier for a hunt it runs, each kind
+    of alert by its [alerts] channels on the notifier's thread), as alert "key_check", none critical: the check's
+    outcomes (the attack key switched, the regular attack off) and a doubt outside the hunt loop (Hunter._doubted).
+    None at the PC from the hunt's own thread then (control.alarm.page); a hunter with none (a dev command's) pages the
+    PC at once, as before."""
+    monkeypatch.setattr(keycheck.telemetry, "emit", lambda *a, **k: None)
+    paged = []
+    for game, what in ((Game({**kb.LIVE, "ctrl": None, "a": 52}), "switched"), (Game(opens=False), "off")):
+        h = Hunter(game, mp_shown_at=1001.0)
+        h.page = lambda title, text, critical, kind: paged.append((title, critical, kind))
+        assert KeyCheck(h).run(_doubt()).what == what
+    h = _doubting_hunter()
+    h.page = lambda title, text, critical, kind: paged.append((title, critical, kind))
+    h._doubted(_any_doubt("casts"))
+    assert paged == [("MapleStory: the attack key", False, "key_check")] * 2 + [("MapleStory: her keys", False,
+                                                                                 "key_check")]
+    assert quiet == []
+    KeyCheck(Hunter(Game({**kb.LIVE, "ctrl": None, "a": 52}), mp_shown_at=1001.0)).run(_doubt())
+    assert [p[0] for p in quiet] == ["MapleStory: the attack key"]  # (no page of its own: the PC's at once)

@@ -1190,28 +1190,33 @@ def test_the_controller_is_the_supervisors_and_reaches_the_agents_perceive_alone
     [(name, kw)] = viewers
     assert name == host.FIT_NAME == "agent-fit" and not kw.get("acts", False)
     assert kw["ensure"] is None and kw["server_pid"]() == 4321 and kw["title"] == "MapleStory"
-    # Her idle hunter: sends keys but doesn't hunt, a minimized game not brought back, the agent's perceive alone.
+    # Her idle hunter: sends keys but doesn't hunt, a minimized game not brought back, the agent's perceive alone; her
+    # pages through the agent's notifier, by [alerts] (agent.build's `page`).
     assert sup.build(10002073) == "hunter"
     policy, kw = built[-1]
     assert (policy.map, policy.name, kw["throws"], kw["restore"]) == (10002073, "agent", False, False)
     assert kw["perception_kw"]["ensure"] is None and kw["perception_kw"]["server_pid"]() == 4321
-    # `--hunt 30`: a session asked at once, by [hunt]'s policy; its stack on the agent's perceive alone too.
+    assert kw["page"] == sup.ports.notifier.page and policy.checks is None  # (no hunt's: all on)
+    # `--hunt 30`: a session asked at once, by [hunt]'s policy and [checks]; its stack on the agent's perceive alone
+    # too, its pages through the agent's notifier.
     [ticket] = list(sup._queue)
     assert isinstance(ticket.cmd, Hunt)
     hunt = ticket.cmd.policy
     assert (hunt.map_id, hunt.minutes, hunt.attack, hunt.low_hp, hunt.resume, hunt.alarm_wait_s) == (
         10002073, 30.0, "choice", None, True, 600)
+    assert hunt.checks == settings.DEFAULT.checks
     session = sup.session_for(hunt)
     session.build(hunt)
     assert stacks[-1][1]["perception_kw"]["ensure"] is None and stacks[-1][1]["perception_kw"]["server_pid"]() == 4321
+    assert stacks[-1][1]["page"] == sup.ports.notifier.page
     # ... and its start asks the session's stop as it goes (the review of S1T-agent: a held stop sends nothing more)
     assert stacks[-1][1]["stopped"] == session.stop.stopping
     # ... and at a resume after a Lie Detector it's built afresh on the hunter before's client and eyes alone
     # (hunt_stack's `on`: no client made, no size fit, no restore, no start reads; the review of U2: the wiring had no
-    # test, and a session with none fails closed, HuntSession.rebuild)
+    # test, and a session with none fails closed, HuntSession.rebuild), its pages through the notifier still
     before = SimpleNamespace()
     session.again(hunt, before)
-    assert stacks[-1] == (hunt, {"on": before})
+    assert stacks[-1] == (hunt, {"on": before, "page": sup.ports.notifier.page})
     # What the process asks of it.
     assert ctl.map_id() == 10002073 and ctl.perception_heard_at() is None
     sup.hunter = SimpleNamespace(senses=SimpleNamespace(feed=SimpleNamespace(heard=5.0)))

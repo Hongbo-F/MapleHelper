@@ -282,6 +282,10 @@ class Looter:
         # The phone's push when the game says a tab is full (control.notify.BackpackPush: `full`, `clear`; the command's,
         # a stub in the simulator; None: none)
         self.push = None
+        # A hunt's [checks] loot off (Hunter.checks_off): she takes nothing, mesos neither (`can_take`, `wanted`), and
+        # remembers, collects and sweeps nothing (`remember`, `collect`, `loot_pending`, `sweep_after`,
+        # `sweep_through`, `mop_up`: no walk nor look for drops); her pick-up key isn't pressed either (Actions.picks)
+        self.off = False
 
     @property
     def inventory_full(self) -> bool:
@@ -302,7 +306,10 @@ class Looter:
 
     def can_take(self, kind: str) -> bool:
         """Whether a drop of `kind` fits: mesos always, an item while its tab isn't known to be full, or one of a full
-        tab she holds a stack of (`held`) that hasn't stayed under her since (`refused`)."""
+        tab she holds a stack of (`held`) that hasn't stayed under her since (`refused`); none with her loot off
+        (`off`)."""
+        if self.off:
+            return False
         if kind == MESOS:
             return True
         self._retry()
@@ -361,7 +368,10 @@ class Looter:
         telemetry.emit("event", kind="inventory", tab=tab, full=full, why=why, kinds=list(kinds))
 
     def wanted(self, loot: list[Loot]) -> list[Loot]:
-        """The drops worth going for: not ones she failed to pick up, and no items of a full tab."""
+        """The drops worth going for: not ones she failed to pick up, and no items of a full tab; none with her loot
+        off (`off`)."""
+        if self.off:
+            return []
         now = time.monotonic()
         self.unpickable = [u for u in self.unpickable if now - u[2] < UNPICKABLE_FOR]
         return [d for d in loot if (d.mesos or self.can_take(d.item.kind))
@@ -371,7 +381,10 @@ class Looter:
         """Note what a look (with `loot`) saw, for the tour to collect: drops seen are remembered (a pile per
         LOOT_REACH). A remembered spot is forgotten (taken by someone, or by her on the way) once its drops
         have had time to land (SETTLE) and two looks EMPTY_LOOKS apart saw nothing there: one look can
-        miss drops a monster stands in front of."""
+        miss drops a monster stands in front of. With her loot off (`off`), none remembered."""
+        if self.off:
+            self.pending = []
+            return
         now = time.monotonic()
         seen = self.wanted(s.loot)
         kept = []
@@ -409,7 +422,9 @@ class Looter:
         remember them (pending) for later. Drops seen around the spot are walked to directly. Where
         a kill died she sweeps even when nothing shows: drops can still be falling, or hidden behind a
         monster, and the trip there cost far more. Drops seen earlier that are gone are done with.
-        Returns True when done with them."""
+        Returns True when done with them (at once with her loot off: `off`, nothing looked at or walked)."""
+        if self.off:
+            return True
         s = self.h.look(loot=True)
         if s.where is None or s.platform is None or drops.platform != s.platform.id:
             self.pending.append(drops)
@@ -435,7 +450,11 @@ class Looter:
 
     def loot_pending(self, s: Scene | None = None) -> None:
         """Sweep remembered drops that are on her platform (loot() re-queues any still guarded); the
-        rest stay remembered. `s` is a recent look, to tell which ones are on her platform."""
+        rest stay remembered. `s` is a recent look, to tell which ones are on her platform. With her loot off
+        (`off`), none: all forgotten."""
+        if self.off:
+            self.pending = []
+            return
         s = s or self.h.look(mobs=False)
         here = None if s.platform is None else s.platform.id
         fresh = [d for d in self.pending if time.monotonic() - d.since < DROPS_LAST]  # drops vanish
@@ -448,8 +467,8 @@ class Looter:
         """Sweep up a fight's drops once it's over. The fight often ends mid-jump (a jump-throw), where
         a look finds her on no platform, and the sweep used to be skipped: those drops were left. Looks
         again until she has landed; drops on another platform than hers are left to the tour. With `store_has_them` nothing: they're
-        the sweep's."""
-        if self.store_has_them:
+        the sweep's; with her loot off (`off`) nothing either."""
+        if self.store_has_them or self.off:
             return
         for _ in range(8):
             s = self.h.look(mobs=False)
@@ -462,8 +481,9 @@ class Looter:
 
     def sweep_through(self, s: Scene, spots: list[DropSpot], margin: float = LOOT_REACH) -> None:
         """Pick up the drops on her platform (`walk_piles`), then look again for any still there and go
-        back for them (`mop_up`). With `store_has_them` nothing: they're the sweep's."""
-        if self.store_has_them:
+        back for them (`mop_up`). With `store_has_them` nothing: they're the sweep's; with her loot off (`off`) nothing
+        either."""
+        if self.store_has_them or self.off:
             return
         self.mop_up(self.walk_piles(s, spots, margin))
 
@@ -501,7 +521,9 @@ class Looter:
         """Look again after a sweep for drops still on her platform, and go back for them: walking past
         at full speed, or stopping a little off a pile, left some. A drop she has stood on twice that's
         still there can't be picked up (`cant_pick`); drops with a monster by them wait for later.
-        `stood`: where the sweep just had her stand picking up."""
+        `stood`: where the sweep just had her stand picking up. Nothing with her loot off (`off`)."""
+        if self.off:
+            return
         stood, here, tried = list(stood or []), None, []  # tried: items she went back for last round
         for _ in range(MOP_UP):
             time.sleep(0.3)  # a picked-up drop flies to her for a moment

@@ -1356,6 +1356,38 @@ def test_the_pets_tick_follows_the_settings_the_game_away_and_a_food_refused(mon
            "tick" in sup.said and len(tended) == 1
 
 
+def test_the_one_pet_cares_settings_and_pages_reach_her_hunts_looks_too(monkeypatch, desk):
+    """The one PetCare (PetFeature's) goes by [pet] as the agent reads it at each tend (PetCare.switches) and pages its
+    pet food doubt through the agent's notifier (PetCare.page: [alerts] pet_food), so a hunt's hunter that shares it
+    (share_pet: every hunter the agent builds) tends it by them at her looks too (Hunter.feed_pet_if_due), as between
+    hunts: [pet] care off, nothing read or fed there; read_fullness off, no read; on, read and fed; its doubt paged by
+    the notifier as alert pet_food, never at the PC from her own thread (tests/conftest.py refuses
+    control.alarm.page)."""
+    import types
+    from gamelab.behavior.hunter import Hunter
+    from test_pet import _DeadKey
+    monkeypatch.setattr(pet_module, "SETTLE_S", 0)
+    world = desk.world = World()
+    sup = _agent(world, Feed(world))
+    one = sup.pet.care
+    assert one.switches() == settings.DEFAULT.pet
+    game = _Game(40)
+    hunter = SimpleNamespace(actions=_DeadKey(game), senses=SimpleNamespace(eyes=_Eyes()), log=lambda m: None,
+                             _pet_key_trusted=lambda: True, _pet_doubted=lambda text: None)
+    care.share_pet(hunter, one)
+    one._ocr = game
+    paths.PET.unlink()  # (never read)
+    feed = types.MethodType(Hunter.feed_pet_if_due, hunter)
+    settings.save({"pet": {"care": False}})
+    assert feed(None) is False and game.plans == [] and not paths.PET.exists()
+    settings.save({"pet": {"care": True, "read_fullness": False}})
+    assert feed(None) is False and game.plans == []
+    settings.save({"pet": {"read_fullness": True}})
+    assert feed(None) is True and game.plans == ["pet_info", "pet_food", "pet_food", "pet_close"]
+    assert [(title, critical, kind) for _, title, _, critical, kind in world.pages] == [
+        ("MapleStory: her pet food", False, "pet_food")]
+
+
 def test_the_idle_pet_tick_goes_on_when_a_food_is_refused_or_not_answered(monkeypatch, desk, states):
     """Her pet's tick between hunts goes on: a food the player refuses (the alarm's limits: LieDetectorAlarm) or
     doesn't answer (it has stopped: PlayerError) is said, and tried again at the next tick, PET_EVERY_S on (it ended

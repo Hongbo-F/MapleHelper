@@ -599,6 +599,78 @@ def test_where_a_kill_died_she_sweeps_even_when_nothing_shows(monkeypatch):
     assert sweeps == [("walk", [1100])]
 
 
+def test_a_hunts_loot_off_takes_nothing_goes_for_nothing_and_learns_no_pile(monkeypatch):
+    """A hunt's [checks] loot off (Hunter.checks_off(loot=True): gamelab.agent.build at its start and at a resume):
+    she takes nothing, mesos neither (Looter.can_take, wanted), remembers, collects and sweeps nothing (no look, no
+    walk, no pick-up: collect done at once, pending forgotten), her drop store learns no pile (a kill's expected one
+    nor a look's), and her actions press no pick-up (Actions.picks). On, the default, as before: the same calls take,
+    remember, walk and learn."""
+    from gamelab.behavior.ledger import Kill
+    clock = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: clock[0])
+    h, sweeps = _mopper(monkeypatch, [[_loot("mesos", 1100), _loot("leather", 1180)]] * 6)
+    here = h.model.platform_under(1000, 500)
+    seen = SimpleNamespace(loot=[_loot("mesos", 1110), _loot("leather", 1190)], in_view=lambda pid, x: True,
+                           players=[], t=100.0, strips=(), looked=True, where=Where(1000, 500, here, (0, 0)),
+                           platform=here)
+    kill = Kill(100.0, "slime", HERS, 1100.0, 500.0, HERS)
+    looks = []
+    look = h.look
+    h.look = lambda *a, **k: looks.append(a) or look(*a, **k)
+
+    def asked():
+        assert [d.item.kind for d in h.looter.wanted(seen.loot)] == ["mesos", "leather"]
+        assert h.looter.can_take("mesos") and h.looter.can_take("leather")
+        h.looter.remember(seen)
+        assert h.looter.pending and h.drops.on_kill(kill) is not None and h.drops.piles
+        h.looter.collect(DropSpot(1100, 500, HERS, 0.0))
+        return looks and sweeps
+    assert asked() and h.looter.off is h.drops.off is False and h.actions.picks  # (on: as ever)
+
+    h, sweeps = _mopper(monkeypatch, [[_loot("mesos", 1100), _loot("leather", 1180)]] * 6)
+    looks.clear()
+    look = h.look
+    h.look = lambda *a, **k: looks.append(a) or look(*a, **k)
+    h.checks_off(loot=True)
+    assert h.looter.off and h.drops.off and h.actions.picks is False
+    assert h.looter.wanted(seen.loot) == [] and not h.looter.can_take("mesos") and not h.looter.can_take("leather")
+    h.looter.pending = [DropSpot(1100, 500, HERS, 99.0)]
+    h.looter.remember(seen)
+    assert h.looter.pending == []
+    assert h.drops.on_kill(kill) is None
+    h.drops.on_look(seen)
+    assert h.drops.piles == []
+    assert h.looter.collect(DropSpot(1100, 500, HERS, 0.0)) is True
+    h.looter.pending = [DropSpot(1100, 500, HERS, 99.0)]
+    h.looter.loot_pending(seen)
+    h.looter.sweep_after([DropSpot(1100, 500, HERS, 99.0)])
+    h.looter.sweep_through(seen, [DropSpot(1100, 500, HERS, 99.0)])
+    h.looter.mop_up(stood=[1000])
+    assert h.looter.pending == [] and looks == [] and sweeps == []  # (nothing looked at, walked to or picked up)
+
+
+def test_a_hunts_checks_off_turn_off_what_they_name_and_nothing_else():
+    """Hunter.checks_off (a hunt's [checks], its build's: gamelab.agent.build): `loot` her looter, drop store and
+    pick-up presses; `key_check` her keys' doubts (Hunter.key_checks); `out_of_darts` out of darts' and out of MP's
+    stops (DartWatch.stops, MpWatch.stops); none named, nothing; never her safety stop (her HP watch as it was)."""
+    from gamelab.behavior.darts import MpWatch
+    h = _hunter()
+    on = lambda h: (h.looter.off, h.drops.off, h.actions.picks, h.key_checks, h.darts.stops)
+    h.checks_off()
+    assert on(h) == (False, False, True, True, True)
+    h.checks_off(out_of_darts=True)
+    assert on(h) == (False, False, True, True, False)
+    h = _hunter()
+    h.checks_off(key_check=True)
+    assert on(h) == (False, False, True, False, True)
+    h = _hunter()
+    h.mp_watch = MpWatch(20.0, 1007.0)  # (the magician's out of MP)
+    watch, before = h.hp_watch, dict(vars(h.hp_watch))
+    h.checks_off(loot=True, key_check=True, out_of_darts=True)
+    assert on(h) == (True, True, False, False, False) and h.mp_watch.stops is False
+    assert h.hp_watch is watch and vars(watch) == before  # (the safety stop's, untouched)
+
+
 def test_a_mop_up_sweep_stands_right_on_each_drop(monkeypatch):
     h = _hunter()
     did = []

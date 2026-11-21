@@ -88,9 +88,10 @@ class BadReply(ValueError):
 class HuntAsk:
     """`ctl hunt`'s flags as asked over the pipe, checked (parse_request): a hunt session's policy once the controller
     makes it (`policy`) by lab/settings.toml's [hunt] as the agent reads it then (agent.host.policy_of: its resume, its
-    Lie Detector wait, its shortest segment, its attack and low HP), these over it. None: the setting's (`minutes`:
-    [hunt] minutes, its 0 until stopped; `map`: the agent's) or the hunt's own (`seed`: random, `ways` and
-    `ground_tie`: the route's and the hunt's defaults, `kinds`: the tour's, `potion_hp`: 0.45); `camp` a Hunt in place
+    Lie Detector wait, its shortest segment, its attack and low HP; and its [checks], which no flag changes), these over
+    it. None: the setting's (`minutes`: [hunt] minutes, its 0 until stopped; `map`: the agent's) or the hunt's own
+    (`seed`: random, `ways` and `ground_tie`: the route's and the hunt's defaults, `kinds`: the tour's, `potion_hp`:
+    0.45); `camp` a Hunt in place
     of a Grind (the policy's `grind` off), `no_resume` no resume after a Lie Detector. `held`: the hunt's name, given by
     the command that holds it (`tour --loop`), for its end's stop (None: none; not the policy's, nor compared: two asks
     of the same hunt are equal)."""
@@ -108,7 +109,8 @@ class HuntAsk:
     held: str | None = field(default=None, compare=False)
 
     def policy(self, features):
-        """The session's policy (agent.session.HuntPolicy) by `features` (gamelab.settings.Features)."""
+        """The session's policy (agent.session.HuntPolicy) by `features` (gamelab.settings.Features: its [hunt] and its
+        [checks], the hunt's own from its start)."""
         from .host import policy_of
         minutes = features.hunt.minutes if self.minutes is None else self.minutes
         policy = policy_of(features, self.map, minutes)

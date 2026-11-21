@@ -153,6 +153,9 @@ class Actions:
 
     def __init__(self, keys: GameKeys, skill: bool = False, kind: str | None = None):
         self.keys = keys
+        # Whether her pick-up key is pressed (her walks', her stands', her chains': control.navigator.KeyNames); False:
+        # a hunt's [checks] loot off (behavior.hunter.Hunter.checks_off), her keys as they are otherwise
+        self.picks = True
         self.before_play: Callable[[], None] | None = None  # asked before a plan is sent; may raise (Hunter._stop_asked)
         self.skill = skill  # throw Lucky Seven instead of the regular attack (costs MP) ...
         # ... or, with `skill`, the attack key each throw is asked of this (the way it's thrown -> a key name): the
@@ -584,7 +587,8 @@ class Actions:
     # --- moving and looting -------------------------------------------------------------------
 
     def walk(self, direction: str, units: float) -> None:
-        """Walk `units` that way, pressing pick-up all the while (anything she passes over is looted)."""
+        """Walk `units` that way, pressing pick-up all the while (anything she passes over is looted; not with `picks`
+        off: `pickups`)."""
         self.wait_lock()
         arrow, ms = self.arrow(direction), hold_ms(units)
         events = [[0, arrow, "down"], [ms, arrow, "up"]]
@@ -595,15 +599,17 @@ class Actions:
         time.sleep(MOVEMENT.stop_slide_ms / 1000)
 
     def pick_here(self, presses: int = PILE_PRESSES) -> None:
-        """Stand and press pick-up `presses` times, PILE_EVERY_MS apart: one item per press."""
-        if self.keys.pick_up is None:
+        """Stand and press pick-up `presses` times, PILE_EVERY_MS apart: one item per press (nothing with no pick-up key
+        bound, or none pressed: `picks`)."""
+        if self.keys.pick_up is None or not self.picks:
             return
         self.wait_lock()
         self.play(self.pickups(presses * PILE_EVERY_MS, every=PILE_EVERY_MS), "pick")
 
     def pickups(self, end: int, every: int = WALK_PICK_EVERY_MS) -> list[list]:
-        """Pick-up taps every `every` ms from 0 until `end` (none if no pick-up key is bound)."""
-        if self.keys.pick_up is None:
+        """Pick-up taps every `every` ms from 0 until `end` (none if no pick-up key is bound, or none is pressed:
+        `picks`)."""
+        if self.keys.pick_up is None or not self.picks:
             return []
         name = self.keys.pick_up.name
         return [e for t in range(0, end, every) for e in tap(t, name)]

@@ -39,7 +39,11 @@ not fitting it), and only
 It **may be open** (not seen closed after her stats key, or no frame to tell by): StatWindowStop (a HuntStop: her retreat
 in a hunt, the page "close it with S or Esc", exit code 7; at a hunt's start nothing is hunted). With the Lie Detector
 alarm up the player refuses its keys (client.LieDetectorAlarm, as every plan's; a window that may be open then is said
-and paged). Only her stats key, one click and Esc go out: nothing that attacks or moves her.
+and paged). Only her stats key, one click and Esc go out: nothing that attacks or moves her. Its own pages (a hunt's
+start's stop, a window that may still be open) go through her hunter's (safety.pager, Hunter.page; its alert
+STAT_WINDOW_ALERT): at once at the PC for a dev command's, through the agent's notifier for a hunt the agent runs
+([alerts] stat_window's channels, on the notifier's thread). A hunt's [checks] stat_window off reads none (its build
+asks for none at its start, gamelab.agent.build, so none is put off to the hunt loop either).
 
 **What then** (Hunter._stats_read), each checked before it's taken (the review of 2026-10-28: a misread was taken as
 read): its level or max HP not her HUD's where both are read (`disagreement`), none of it. Else her W.DEF hers
@@ -64,14 +68,15 @@ from dataclasses import dataclass, fields, replace
 import numpy as np
 
 from .. import paths, telemetry
-from ..control import alarm, client
+from ..control import client
 from ..motion import body
 from ..perception import stat_window as sw
 from ..perception.framecheck import BadLook
 from .bootstrap import session_of_feed
 from .keycheck import NOT_ATTACK, QUIET_LOOK_S, QUIET_S, _still, near_her, unquiet
-from .safety import HuntStop
+from .safety import HuntStop, pager
 
+STAT_WINDOW_ALERT = "stat_window"  # its pages' kind of alert (gamelab.settings.Alerts: [alerts] stat_window)
 READS_MAX = 2          # reads a run at the most: the start's, and one after a level-up in the hunt loop (`level_up`)
 SETTLE_S = 0.6         # s after her stats key before the window's frame (the key check's) ...
 AGAIN_S = 0.4          # ... one more this long after, if it isn't open yet ...
@@ -378,7 +383,7 @@ class StatCheck:
             stop = StatWindowStop(text, at=time.monotonic(), at_start=at_start)
             if at_start:  # (in a hunt her retreat pages it: gamelab.agent's Supervisor.run_once)
                 self.log(f"{stop.label}: {stop}")
-                alarm.page(*stop.page())
+                pager(self.h)(*stop.page(), True, STAT_WINDOW_ALERT)
             raise stop
         out = self._outcome(reading)
         out.seconds = time.monotonic() - start
@@ -586,7 +591,7 @@ class StatCheck:
             if self.window_state == "may be open":  # (the Lie Detector halfway, ...: said before it goes on)
                 text = (f"her stat window may still be open in the game: close it with {self.key.upper()} or Esc")
                 self.log(f"STAT WINDOW: {text}")
-                alarm.page("MapleStory: her stat window", text)
+                pager(self.h)("MapleStory: her stat window", text, True, STAT_WINDOW_ALERT)
             raise
 
     def _detail(self, main_at: tuple[int, int], shown):

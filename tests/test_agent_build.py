@@ -66,6 +66,7 @@ def _fakes(monkeypatch, made):
         h.read_stats = lambda at_start, loop=None: h.asked.append(("stats", at_start, loop))
         h.too_strong = lambda: h.asked.append("strong")
         h.regular_off = lambda why: h.asked.append(("regular off", why))
+        h.checks_off = lambda **off: h.asked.append(("checks off", tuple(sorted(k for k, v in off.items() if v))))
         h.navigator = lambda fighting, rng: SimpleNamespace(fighting=fighting, rng=rng, model=model)
         made.append(h)
         return h
@@ -297,3 +298,113 @@ def test_a_resumes_stack_is_built_on_the_hunter_befores_client_and_eyes_sending_
     assert h.keys_read_at == 123.0 and h.asked == [("regular off", "on no key")] and not hasattr(h, "ocr_warm")
     assert nav.fighting and nav.rng.random() == random.Random(7).random() and tour.worth == {"slime"}
     assert (route.ROUTES, hunt.GROUND_TIE) == (2, 0.3)
+
+
+# --- lab/settings.toml's [checks] and [alerts] in a hunt the agent runs (S1's settings) -------------------------------
+
+def test_a_sessions_checks_off_are_built_into_its_hunter_at_its_start_and_at_a_resume(monkeypatch):
+    """A hunt session's [checks] (its policy's, as lab/settings.toml had them when the hunt was asked for: agent.host's
+    policy_of) are built into her hunter (BuildArgs.hunt, `_checks_off`): her loot, the key check and the out-of-darts
+    and out-of-MP stops off on her hunter (Hunter.checks_off), her stat window not read and her chat box not collapsed
+    at its start, said; at a resume's rebuild the same on the new hunter. All on (the default), none of that: her start
+    reads both, nothing turned off, nothing said (as test_hunt_stack_is_tour_loops_stack_for_the_policy has it)."""
+    from gamelab import settings
+    from gamelab.behavior import hunt, tour
+    from gamelab.motion import route
+    monkeypatch.setattr(route, "ROUTES", route.ROUTES)  # (put back after: hunt_stack sets them for the process)
+    monkeypatch.setattr(hunt, "GROUND_TIE", hunt.GROUND_TIE)
+    made = []
+    _fakes(monkeypatch, made)
+    monkeypatch.setattr(tour, "Tour", lambda hunter, nav, log, rng: SimpleNamespace(worth=None))
+    assert build.BuildArgs.hunt(HuntPolicy(10002073, 20.0)).checks == settings.Checks()
+    every = ("key_check", "loot", "out_of_darts")  # (the fake's record: sorted)
+    for off, asked in ((settings.Checks(loot=False, chat_box=False), [("checks off", ("loot",)), "max HP",
+                                                                         ("stats", True, True), "strong"]),
+                       (settings.Checks(stat_window=False, key_check=False, out_of_darts=False),
+                        [("checks off", ("key_check", "out_of_darts")), "max HP", ("chat", True, True), "strong"]),
+                       (settings.Checks(**{name: False for name in build.CHECKS}),
+                        [("checks off", every), "max HP", "strong"])):
+        parts = Parts()
+        h, _, _ = build.hunt_stack(HuntPolicy(10002073, 20.0, checks=off), parts)
+        assert h.asked == asked, off
+        said = [c[1] for c in parts.calls if isinstance(c, tuple) and c[0] == "log" and "[checks]" in c[1]]
+        assert len(said) == 1 and said[0].startswith("[checks] off for this hunt: ")
+        assert all((build.CHECKS[name] in said[0]) is (getattr(off, name) is False) for name in build.CHECKS)
+    # At a resume: the new hunter's the same (no start of its own to read or collapse anything).
+    before = SimpleNamespace(senses=SimpleNamespace(feed="the client", eyes="the eyes", window_fix=None),
+                             actions=SimpleNamespace(keys="her keys now"), model=SimpleNamespace(id=10002073),
+                             config_keys="config keys", looter=SimpleNamespace(push="the push"), stats="her stats",
+                             keys_read_at=None, attacks=SimpleNamespace(watch=SimpleNamespace(off=None)))
+    h, _, _ = build.hunt_stack(HuntPolicy(10002073, 20.0, checks=settings.Checks(loot=False, key_check=False)),
+                               Parts(), on=before)
+    assert h.asked == [("checks off", ("key_check", "loot"))]
+    h, _, _ = build.hunt_stack(HuntPolicy(10002073, 20.0), Parts(), on=before)
+    assert h.asked == []
+
+
+def test_a_hunt_the_agent_runs_pages_through_its_notifier_by_each_kinds_channels(monkeypatch):
+    """Every hunter the agent builds is given its notifier's page (agent.build's `page`; agent.host gives
+    LivePorts' Notifier.page to her idle hunter's build, a session's and a resume's): her own pages (her key check's,
+    her stat window's: safety.pager), her backpack's pushes (as alert "backpack") and her vitals' ("vitals") go each to
+    its [alerts] channels as lab/settings.toml has them at the page, on the notifier's thread: the hunt's own thread
+    never waits for the PC's beeps (control.alarm.page, about 1.2 s); her pet food's doubt so too, through the agent's
+    one PetCare's page ("pet_food"). With none given (a dev command's), her pages are the PC's at once
+    (safety.page_here) and her backpack's and vitals' the phone's, as before."""
+    import threading
+    import time
+
+    from gamelab import settings
+    from gamelab.agent.ports import Notifier, routed
+    from gamelab.behavior.safety import page_here, pager
+    from gamelab.control import alarm, notify
+    sent = []
+
+    def beeps(title, text):  # (control.alarm.page: its beeps take a while)
+        time.sleep(0.4)
+        sent.append(("pc", title, threading.current_thread().name))
+    monkeypatch.setattr(alarm, "page", beeps)
+    monkeypatch.setattr(notify, "phone", lambda title, text, critical=False, log=None: sent.append(
+        ("phone", title, critical, threading.current_thread().name)))
+    monkeypatch.setattr(notify, "load_mail", lambda: {"to": ["a text address"]})
+    monkeypatch.setattr(notify, "mail", lambda cfg, subject, text, log=None: sent.append(
+        ("text", subject, threading.current_thread().name)))
+    settings.save({"alerts": {"key_check": ["pc", "phone"], "stat_window": ["text"], "backpack": [],
+                              "vitals": ["phone"]}})
+    notifier = Notifier(routed(lambda line: None), log=lambda line: None)
+    made = []
+    _fakes(monkeypatch, made)
+    what = build.BuildArgs(10002073, "tour", None, None, takes_low_hp=True, loop=True)
+    h = build.hunter_for(what, Parts(), page=notifier.page)
+    assert h.page == notifier.page and pager(h) == notifier.page
+    t0 = time.monotonic()
+    pager(h)("MapleStory: the attack key", "x", False, "key_check")
+    pager(h)("MapleStory: her stat window", "x", True, "stat_window")
+    assert h.looter.push.full("Etc")
+    h.vitals.push("Her potions", "x", False)
+    assert time.monotonic() - t0 < 0.2  # (none of it on the hunt's own thread)
+    assert notifier.flush(10.0)
+    on = "gamelab-notifier"
+    assert sent == [("pc", "MapleStory: the attack key", on), ("phone", "MapleStory: the attack key", False, on),
+                    ("text", "MapleStory: her stat window", on), ("phone", "Her potions", False, on)]
+    settings.save({"alerts": {"backpack": ["phone"]}})  # (read at each page)
+    h.looter.push.clear("Etc")
+    h.looter.push.full("Etc")
+    assert notifier.flush(10.0) and sent[-1] == ("phone", "Backpack full", False, on)
+    # Her pet food's doubt: the agent's one PetCare pages through the same notifier (agent.care's PetFeature gives it
+    # _paged's page), as alert pet_food.
+    from gamelab.agent import care
+    settings.save({"alerts": {"pet_food": ["text"]}})
+    care._paged(SimpleNamespace(ports=SimpleNamespace(notifier=notifier)))("MapleStory: her pet food", "x", False,
+                                                                          "pet_food")
+    assert notifier.flush(10.0) and sent[-1] == ("text", "MapleStory: her pet food", on)
+    # A dev command's: no page given, the PC's at once and the phone's, as before.
+    h = build.hunter_for(what, Parts())
+    assert not hasattr(h, "page") and pager(h) is page_here
+    sent.clear()
+    pager(h)("MapleStory: the attack key", "x", False, "key_check")
+    assert sent == [("pc", "MapleStory: the attack key", threading.current_thread().name)]
+    pushed = []
+    monkeypatch.setattr(notify, "bark", lambda cfg, title, text, level="critical", call=False, log=None, sound=None:
+                        pushed.append((title, level)))
+    h.looter.push.full("Use")
+    assert pushed == [("Backpack full", "active")]

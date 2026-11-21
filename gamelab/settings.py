@@ -92,7 +92,9 @@ class HuntPolicy:
 
 @dataclass(frozen=True)
 class Pet:
-    """[pet]: her pet's care (never with the Lie Detector alarm up: decision 1)."""
+    """[pet]: her pet's care (never with the Lie Detector alarm up: decision 1), the agent's one PetCare's at each tend
+    (behavior.pet.PetCare.switches: between hunts, at a hunt's looks, on her parks' trips; agent.care.PetFeature's
+    tick asks `only_when_in_front` too)."""
     care: bool = True                 # follow its fullness and feed it between hunts and at hunt looks
     read_fullness: bool = True        # the Character Info read (a double-click on her: decision 7)
     only_when_in_front: bool = False  # decision 7's switch: nothing brings the game forward for the pet
@@ -106,7 +108,9 @@ class Guard:
 
 @dataclass(frozen=True)
 class Alerts:
-    """[alerts]: the channels each kind of alert goes to (CHANNELS); the Lie Detector's and the Truth Booth's never
+    """[alerts]: the channels each kind of alert goes to (CHANNELS), read at each page: the agent's (agent.ports'
+    notifier: its own pages and those of every hunt it runs, its backpack's pushes too) and the key player's Lie
+    Detector gone push (`lie_detector_gone`: control.notify.Pusher); the Lie Detector's and the Truth Booth's never
     none (NEVER_OFF)."""
     lie_detector: tuple[str, ...] = ("pc", "phone", "text")
     truth_booth: tuple[str, ...] = ("phone", "text")
@@ -136,10 +140,12 @@ class Recording:
 
 @dataclass(frozen=True)
 class Checks:
-    """[checks]: what a hunt does beside hunting, each on or off (all on: as today); and `window_size_fix`, the agent's
-    own Alt+Enter twice between hunts alone (agent.care: its window fix while her idle hunter can't be built at the
-    client's size, her pet's try; a lab/settings.toml that can't be taken counts as off for it): a hunt's own fix reads
-    no switch."""
+    """[checks]: what a hunt does beside hunting, each on or off (all on: as today), read as the hunt is asked for into
+    its policy (agent.host.policy_of) and built into her hunter (agent.build: off, that one off for the hunt); and
+    `window_size_fix`, the agent's own Alt+Enter twice between hunts alone (agent.care: its window fix while her idle
+    hunter can't be built at the client's size, her pet's try; a lab/settings.toml that can't be taken counts as off
+    for it): a hunt's own fix reads no switch. None of them turns off or weakens the safety stop, the Lie Detector's
+    handling and its recording, the guard, a park, the hard stop, the takeover or the quiet rule."""
     loot: bool = True             # picking up her drops
     stat_window: bool = True      # her stat window read at a hunt's start (only once lab/stat_window.json is calibrated)
     chat_box: bool = True         # her chat box collapsed at a hunt's start

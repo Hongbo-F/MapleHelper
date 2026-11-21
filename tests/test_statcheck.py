@@ -185,6 +185,31 @@ def test_the_lie_detector_halfway_says_it_may_be_open():
 
 
 @REAL
+def test_her_stat_windows_pages_go_by_her_hunters_page_as_alert_stat_window():
+    """Her stat window's own pages (its stop at a hunt's start: a window that won't close; a window that may still be
+    open as the Lie Detector comes) go through her hunter's (Hunter.page: the agent's notifier for a hunt it runs, each
+    kind of alert by its [alerts] channels on the notifier's thread), as alert "stat_window", critical as a stop's
+    page; none at the PC from the hunt's thread then (the simulator's control.alarm.page: `pages`). A hunter with none
+    (a dev command's, the tests above) pages the PC at once, as before."""
+    def given(then=None):
+        paged = []
+
+        def before(sim, h):
+            h.page = lambda title, text, critical, kind: paged.append((title, critical, kind))
+            if then is not None:
+                then(sim, h)
+        return paged, before
+    paged, before = given()
+    got = _start(stat_stuck=True, before=before)
+    assert isinstance(got["raised"], StatWindowStop) and not got["pages"]
+    assert paged == [("MapleStory: her stat window", True, "stat_window")]
+    paged, before = given(lambda sim, h: sim.player.lie_detector(sim.clock.now + 0.9))
+    got = _start(before=before)
+    assert isinstance(got["raised"], client.LieDetectorAlarm) and not got["pages"]
+    assert paged == [("MapleStory: her stat window", True, "stat_window")]
+
+
+@REAL
 def test_the_lie_detector_during_her_stats_key_says_it_may_be_open():
     """The review of 2026-10-28: the player stops a plan at the Lie Detector and answers it with its error, so a stats
     key that went down before the alarm raised out of its plan before the read knew it had gone out: an open window

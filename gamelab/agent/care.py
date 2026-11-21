@@ -34,15 +34,18 @@ by the gate it shuts before its cut (control.client.stop_all, HardStopped), or c
 - PetFeature: the one PetCare (behavior.pet), shared by the idle tick and every hunter the agent builds (`share_pet`, as
   the simulator shares its own), so pet.json has one writer: every PET_EVERY_S her keys followed (`follow_keys`), then
   her pet tended as [pet] has it (with the game away its time not counted; back, `back`), a food the player refuses
-  said and tried at the next tick. With `calibrated`, while the client is unfit to read (`client_fit`, looked at
-  every WAIT_POLL_S and right before each tend) its PetWait instead (said once, nothing sent but the one bounded
-  Alt+Enter-twice try, booked in control.window_size.FIXER, by the FixGate, refit never bringing the game forward for
-  it; its pictures through her idle hunter's client, which acts, so a game sent behind just before one of them while it
-  draws off its client is brought forward once by that read, with no key; none with [pet] care off), and at another
-  size the eyes are calibrated for (`resized`) her idle hunter built again (Supervisor.rebuild). Its PetWait is her
-  idle hunter's (its picture and eyes): with none built (at the agent's start with the client at a size no calibration
-  is for, say: its build fails until the client is set right) there's no PetWait and no tend, nothing said, and no
-  Alt+Enter tried for her pet: the window fix sets the client right first (WindowFeature). After a hunt taken over,
+  said and tried at the next tick. [pet] care and read_fullness are the one PetCare's own (PetCare.switches, read at
+  each tend), so her hunts' looks (Hunter.feed_pet_if_due) and her parks' trips tend it by them too, and its pet food
+  doubt is paged through the notifier ([alerts] pet_food: PetCare.page). With `calibrated`, while the client is unfit
+  to read (`client_fit`, looked at every WAIT_POLL_S and right before each tend) its PetWait instead (said once,
+  nothing sent but the one bounded Alt+Enter-twice try, booked in control.window_size.FIXER, by the FixGate, refit
+  never bringing the game forward for it; its pictures through her idle hunter's client, which acts, so a game sent
+  behind just before one of them while it draws off its client is brought forward once by that read, with no key; none
+  with [pet] care off), and at another size the eyes are calibrated for (`resized`) her idle hunter built again
+  (Supervisor.rebuild). Its PetWait is her idle hunter's (its picture and eyes): with none built (at the agent's start
+  with the client at a size no calibration is for, say: its build fails until the client is set right) there's no
+  PetWait and no tend, nothing said, and no Alt+Enter tried for her pet: the window fix sets the client right first
+  (WindowFeature). After a hunt taken over,
   while the front is held (Supervisor.front_held, until `ctl hunt`: someone is using the PC, the owner's answer 2 of
   2026-11-19), nothing is tended, the game in front or not, and its PetWait isn't tried either (the client not looked
   at), said once.
@@ -131,6 +134,14 @@ def _pager(supervisor, kind: str) -> Callable[[str, str, bool], None]:
     def push(title: str, text: str, critical: bool) -> None:
         supervisor.ports.notifier.page(title, text, critical, kind)
     return push
+
+
+def _paged(supervisor) -> Callable[[str, str, bool, str], None]:
+    """A page(title, text, critical, kind) through the Supervisor's notifier (its own thread), each kind of alert by its
+    [alerts] channels: the pages of the behavior layer's own (behavior.pet.PetCare.page)."""
+    def page(title: str, text: str, critical: bool, kind: str) -> None:
+        supervisor.ports.notifier.page(title, text, critical, kind)
+    return page
 
 
 # --- what moved here from gamelab.__main__ -------------------------------------------------------------------------
@@ -548,6 +559,10 @@ class PetFeature:
         self.supervisor, self.title, self.log, self.calibrated = supervisor, title, log, calibrated
         self.gate = gate          # when its PetWait's Alt+Enter-twice try may go (None: never)
         self.care = care if care is not None else PetCare(None, None, log=log)
+        # (the one PetCare, every hunter's: [pet] as the agent reads it at each tend, her hunts' looks and her parks'
+        # trips too, and her pet food's doubt paged through its notifier, [alerts] pet_food)
+        self.care.switches = lambda: _settings(self.supervisor).pet
+        self.care.page = _paged(supervisor)
         self.hunter = None        # the hunter it was last shared with (her idle one between hunts)
         self.wait: PetWait | None = None  # its wait while the client is unfit (with `calibrated`)
         self.waiting = False      # ... waiting now
