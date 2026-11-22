@@ -161,9 +161,13 @@ def cmd_run(args) -> int:
 
 def cmd_ctl(args) -> int:
     """`ctl`: the agent's commands over its control pipe (gamelab.agent.ctl, imported here alone: unelevated, it plays
-    no character and loads nothing of the stack)."""
+    no character and loads nothing of the stack). A character named (--character, GAMELAB_CHARACTER: `main` set it) is
+    passed on: `ctl hunt` asks no hunt of an agent that plays another (the audit of S1: it hunted as the agent's, the
+    name ignored), as `tour --loop` doesn't."""
+    from . import character
     from .agent.ctl import cmd_ctl as ctl
-    return ctl(args)
+    named = getattr(args, "character", None) or (character.active_id() if character.named() else None)
+    return ctl(args, character=named)
 
 
 def cmd_stop(args) -> int:
@@ -3454,11 +3458,20 @@ def main(argv=None) -> int:
     # (the magician's Magic Claw in the attack layer's constants: nothing for the thief, nor for `tour --loop`, which
     # hunts in the agent's process)
     if args.cmd in HUNTS_AS_ANY and not _forwarded(args):
+        from maplehelper.config import ConfigError
+
         from . import character
         from .attack import magic
-        if magic.apply(character.active()):
-            print(f"{character.active().id} plays: her Magic Claw's search (50..300 ahead, nothing stops it, from the "
-                  f"ground only) for every decision (gamelab.attack.magic)")
+        try:
+            who = character.active()
+        except ConfigError:  # (who plays can't play: `hunt`, `nav` and `tour` were refused so by _refused_as)
+            if args.cmd != "run":
+                raise
+            who = None  # (`run`: agent.main.cmd_run says so, and the agent's start lets go of a dead player's keys
+            # before it refuses her, Agent._startup: the audit of S1 found the keys left down by this line's raise)
+        if who is not None and magic.apply(who):
+            print(f"{who.id} plays: her Magic Claw's search (50..300 ahead, nothing stops it, from the ground only) "
+                  "for every decision (gamelab.attack.magic)")
     # Real pixels for window positions and screen captures, whatever the display scaling is set to.
     from maplehelper.win32 import enable_dpi_awareness
     enable_dpi_awareness()

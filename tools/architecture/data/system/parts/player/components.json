@@ -123,7 +123,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 2971,
+                   "line": 2975,
                    "symbol": "_agent_refusal"
                   },
                   {
@@ -221,7 +221,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 191,
+                   "line": 195,
                    "symbol": "cmd_stop_player"
                   },
                   {
@@ -231,7 +231,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 830,
+                   "line": 834,
                    "symbol": "_window_recover"
                   }
                  ]
@@ -503,22 +503,22 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 875,
+       "line": 879,
        "symbol": "recordings.screenshot"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 951,
+       "line": 955,
        "symbol": "client.submit"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 944,
+       "line": 948,
        "symbol": "recordings.record"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 823,
+       "line": 827,
        "symbol": "client.submit"
       },
       {
@@ -528,12 +528,12 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 439,
+       "line": 443,
        "symbol": "client.submit"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1403,
+       "line": 1407,
        "symbol": "client.submit"
       }
      ]
@@ -989,7 +989,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 272,
+       "line": 276,
        "symbol": "cmd_clear_alarm"
       }
      ]
@@ -1229,7 +1229,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 200,
+                   "line": 204,
                    "symbol": "PLAYER_LOG"
                   },
                   {

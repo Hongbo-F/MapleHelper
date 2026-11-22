@@ -2693,69 +2693,69 @@
    "title": "Settings (lab/settings.toml)",
    "tagline": "gamelab's switches: one TOML file, one frozen Features, written back a value at a time.",
    "summary": "lab/settings.toml read into one frozen `Features` and written back a value at a time, the file's own lines, comments and order kept (S1's settings). What goes in: the hunt policy ([hunt]), her pet's care ([pet]), the guard's mode ([guard]), each alert's channels ([alerts]), the rolling recording ([recording]), the hunt's checks ([checks]) and the viewer the agent starts ([agent]). It imports paths alone, so every layer may read it.",
-   "details_md": "**Reading.** `load` reads a file (none: `DEFAULT`) and `validate` checks it: unknown tables and keys, wrong types and values out of their sets are refused (`SettingsError`, naming the table and key). `current` is the readers': a file's last good Features, read again whenever its size or modification time changes; a file gone bad is said once and its last good Features kept. Nothing is read at import. Each reader reads it when it needs it: [hunt] and [checks] as a hunt is asked for, into its policy (agent.host.policy_of; each [checks] switch off is off for that hunt, agent.build), [hunt] map (and its fallbacks) once for the agent's map, at its start, unless `run --map` gives one (owner question 56: Supervisor._start, `_resolve_map`), and again for perceive's --map (and a minimap viewer's) at each of their starts while the agent has none (agent.host.SupervisorController.map_id); [pet] at each tend of the agent's one PetCare (behavior.pet.PetCare.switches); [guard] mode at each guard pass; [checks] window_size_fix at each check of the agent's FixGate; [alerts] at each page of the agent's notifier, at each stop page of a dev command's hunt (its own LivePorts notifier: agent.ports.routed) and, in the key player, at each Lie Detector cycle's end (control.notify.gone_channels); [recording] rolling and [agent] at the agent's start (agent.children.specs). No [checks] switch turns off or weakens the safety stop, the Lie Detector's handling and its recording, the guard, a park, the hard stop, the takeover or the quiet rule.\n\n**Writing.** `save(changes)` patches the file's own lines (no TOML writer is installed): each value changed where it is, its line's indent and comment kept, a missing key or table added; nothing is written unless the file and the change validate and what it would write reads back as asked, and the file is put in place whole (os.replace). `ctl guard X` and `gamelab character use` write through it.\n\n**The first start.** `ensure` (at `python -m gamelab run`'s start and before a first `save`): the file as it is, or with none the template written once with what the lab's old switch files say (lab/guard_mode.txt: off is off, alert is on and said; lab/character.json's choice is [hunt] character), and in [imported] where those came from. [hunt] map stays 0: `resolve_map` finds the map at each start ([hunt] map, else the newest live hunt's, else perceive.json's when its map was named).\n\n**What stays out.** config.toml (her keys, timing, stats, [characters]), the secrets (lab/bark.json, smtp.json), the lab's learned state, and the GAMELAB_* switches; GAMELAB_CHARACTER still names who plays ahead of [hunt] character.",
-   "lines": 813,
+   "details_md": "**Reading.** `load` reads a file (none: `DEFAULT`) and `validate` checks it: unknown tables and keys, wrong types and values out of their sets are refused (`SettingsError`, naming the table and key). `current` is the readers': a file's last good Features, read again whenever its size or modification time changes; a file gone bad is said once and its last good Features kept. Nothing is read at import. Each reader reads it when it needs it: [hunt] and [checks] as a hunt is asked for, into its policy (agent.host.policy_of; each [checks] switch off is off for that hunt, agent.build), [hunt] map (and its fallbacks) once for the agent's map, at its start, unless `run --map` gives one (owner question 56: Supervisor._start, `_resolve_map`), and again for perceive's --map (and a minimap viewer's) at each of their starts while the agent has none (agent.host.SupervisorController.map_id); [pet] at each tend of the agent's one PetCare (behavior.pet.PetCare.switches); [guard] mode at each guard pass (`run --guard`'s over it for that run until `ctl guard MODE`: agent.host.GuardOver); who plays ([hunt] character) as each process starts (gamelab.character.active_id: the agent's for its run); [checks] window_size_fix at each check of the agent's FixGate; [alerts] at each page of the agent's notifier, at each stop page of a dev command's hunt (its own LivePorts notifier: agent.ports.routed) and, in the key player, at each Lie Detector cycle's end (control.notify.gone_channels); [recording] rolling and [agent] at the agent's start (agent.children.specs). No [checks] switch turns off or weakens the safety stop, the Lie Detector's handling and its recording, the guard, a park, the hard stop, the takeover or the quiet rule.\n\n**Writing.** `save(changes)` patches the file's own lines (no TOML writer is installed): each value changed where it is, its line's indent and comment kept, a missing key or table added; nothing is written unless the file and the change validate and what it would write reads back as asked, and the file is put in place whole (os.replace). `ctl guard X` and `gamelab character use` write through it.\n\n**The first start.** `ensure` (at `python -m gamelab run`'s start and before a first `save`): the file as it is, or with none the template written once (its head says when each part is read: again whenever the file changes, the guard's mode not while `run --guard` holds over it, until `ctl guard MODE`; [hunt] character and map, [recording] and [agent] at the agent's start alone, restart it after changing them, as those keys' comments say too) with what the lab's old switch files say (lab/guard_mode.txt: off is off, alert is on and said; lab/character.json's choice is [hunt] character), and in [imported] where those came from. [hunt] map stays 0: `resolve_map` finds the map at each start ([hunt] map, else the newest live hunt's, else perceive.json's when its map was named).\n\n**What stays out.** config.toml (her keys, timing, stats, [characters]), the secrets (lab/bark.json, smtp.json), the lab's learned state, and the GAMELAB_* switches; GAMELAB_CHARACTER still names who plays ahead of [hunt] character.",
+   "lines": 825,
    "key_items": [
     {
      "name": "Features",
      "kind": "dataclass",
-     "line": 168,
+     "line": 169,
      "signature": "class Features",
      "summary": "The file as the code takes it: version, then a frozen dataclass a table."
     },
     {
      "name": "current",
      "kind": "function",
-     "line": 369,
+     "line": 370,
      "signature": "def current(path=None, log=None) -> Features",
      "summary": "The settings as readers take them: the last good file's, read again whenever it changes."
     },
     {
      "name": "load",
      "kind": "function",
-     "line": 334,
+     "line": 335,
      "signature": "def load(path=None) -> Features",
      "summary": "A file's settings as it is now: DEFAULT with none, SettingsError for a bad one."
     },
     {
      "name": "validate",
      "kind": "function",
-     "line": 274,
+     "line": 275,
      "signature": "def validate(data) -> Features",
      "summary": "What a file holds as Features: unknown tables, keys, types and values refused."
     },
     {
      "name": "save",
      "kind": "function",
-     "line": 692,
+     "line": 704,
      "signature": "def save(changes: dict, path=None, log=None) -> Features",
      "summary": "Changes written into the file's own lines, comments and order kept; written whole or not at all."
     },
     {
      "name": "ensure",
      "kind": "function",
-     "line": 791,
+     "line": 803,
      "signature": "def ensure(path=None, lab=None, log=None) -> Features",
      "summary": "At the agent's first start: the template written once with the lab's old switch files imported."
     },
     {
      "name": "imports",
      "kind": "function",
-     "line": 752,
+     "line": 764,
      "signature": "def imports(lab=None, log=None) -> tuple[Features, dict]",
      "summary": "What the first start takes from the lab: guard_mode.txt and character.json, and the last hunt's map and character."
     },
     {
      "name": "map_source",
      "kind": "function",
-     "line": 421,
+     "line": 422,
      "signature": "def map_source(features: Features, lab=None) -> tuple[int | None, str]",
      "summary": "The map a hunt takes when none is named, and where it came from."
     },
     {
      "name": "resolve_map",
      "kind": "function",
-     "line": 442,
+     "line": 444,
      "signature": "def resolve_map(features: Features, lab=None) -> int | None",
      "summary": "The map a hunt takes when none is named (no DEFAULT_MAP fallback)."
     },
@@ -2769,21 +2769,21 @@
     {
      "name": "Alerts",
      "kind": "dataclass",
-     "line": 110,
+     "line": 111,
      "signature": "class Alerts",
      "summary": "[alerts]: each kind of alert's channels (pc, phone, text), read at each page: the agent's notifier's, a dev command's hunt's stop pages (its own LivePorts notifier) and the key player's Lie Detector gone push; the Lie Detector's and the Truth Booth's never none."
     },
     {
      "name": "Checks",
      "kind": "dataclass",
-     "line": 142,
+     "line": 143,
      "signature": "class Checks",
      "summary": "[checks]: loot, the stat window, the chat box, the key check, out of darts (read as a hunt is asked for, each off for it), and the agent's window_size_fix (read at each FixGate check)."
     },
     {
      "name": "AgentSettings",
      "kind": "dataclass",
-     "line": 158,
+     "line": 159,
      "signature": "class AgentSettings",
      "summary": "[agent]: the viewer (web, minimap or off), its host and port."
     },

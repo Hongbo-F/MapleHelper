@@ -506,6 +506,90 @@ def test_an_unclean_start_lets_go_of_the_keys_only_after_its_player_ended_unclea
     assert ("the keys not let go of: its player stopped cleanly" in log) is not released
 
 
+@pytest.mark.parametrize("wrong", ["a file that doesn't validate", "a [hunt] character naming no one"])
+def test_a_start_refused_for_its_settings_or_who_plays_lets_go_of_a_dead_players_keys_first(monkeypatch, wrong):
+    """The audit of S1: after an agent killed with its key player (its log with no "player stopped": a key maybe left
+    down), the next start, `run --foreground` (what the logon task, `ctl start` and the UAC relaunch run), refused for
+    a lab/settings.toml that doesn't validate before it let go of the keys, and with a [hunt] character naming no one
+    (it validates as any text) `run` raised in gamelab.__main__.main before the agent's start at all, nothing logged
+    or paged. Driven through gamelab.__main__.main: its start lets go of them first (owner question 75), then refuses,
+    said in lab/agent.log after them, paged, its mutex let go of, the dead agent's marker kept for the next start."""
+    events, released, pages = [], [], []
+    _startable(monkeypatch, events)
+    monkeypatch.setattr(keys, "release_held", lambda log: released.append(True) or [])
+    monkeypatch.setattr(client, "_alive", lambda pid: False)  # (the agent before gone, its player too)
+    monkeypatch.setattr(winsec, "is_elevated", lambda: True)
+    monkeypatch.setattr("maplehelper.win32.enable_dpi_awareness", lambda: None)
+    monkeypatch.setattr("gamelab.control.notify.phone", lambda title, text, critical=False, log=None: pages.append(
+        (title, text)))
+    monkeypatch.setattr(cli, "_MainParts", Parts)
+    monkeypatch.setattr(main.Agent, "_console_handler", lambda self: pytest.fail("the agent ran"))
+    text = settings.template()
+    if wrong == "a file that doesn't validate":
+        text = text.replace("care = true", "care = False", 1)  # (a hand edit's Python capital: not TOML)
+        said = "it doesn't start (mend lab/settings.toml first)"
+    else:
+        monkeypatch.delenv(character.FIXED_STATS)  # (a live process: [hunt] character read; restored after the test)
+        monkeypatch.delenv(character.ENV, raising=False)
+        monkeypatch.setattr(character, "_ACTIVE", [])  # (a fresh process: who plays not loaded yet)
+        text = text.replace('character = ""', 'character = "magican"', 1)
+        said = "agent: magican can't play (no character 'magican': known"
+    paths.SETTINGS.write_text(text, encoding="utf-8")
+    paths.PLAYER_LOG.write_text("12:00:00 player started; ...\n12:00:01 ran tour_17: walking right\n", encoding="utf-8")
+    marker.update(pid=4242, created=1, clean=False, state="hunting", children={"player": {"pid": 77, "created": 9}})
+    assert cli.main(["run", "--foreground"]) == 1
+    log = paths.AGENT_LOG.read_text(encoding="utf-8").splitlines()
+    died = next(i for i, line in enumerate(log) if "the agent before (pid 4242) ended without its shutdown" in line)
+    refused = next(i for i, line in enumerate(log) if said in line)
+    assert released == [True] and died < refused and not [e for e in events if e != "priority"]
+    assert [title for title, _ in pages] == ["MapleStory: the agent didn't start"]
+    assert ("mend lab/settings.toml first" if wrong == "a file that doesn't validate" else
+            "mend lab/settings.toml's [hunt] character, or config.toml's [characters], first") in pages[0][1]
+    assert not winsec.agent_running() and (marker.read()["pid"], marker.read()["clean"]) == (4242, False)
+
+
+def test_run_unelevated_with_who_plays_unable_to_play_starts_the_agent_to_let_go_of_keys_or_refuses(monkeypatch,
+                                                                                                    capsys):
+    """The audit of S1: `run` (unelevated) raised in gamelab.__main__.main when who plays can't play (a [hunt]
+    character naming no one), so no agent started to let go of a dead key player's keys. It goes on now, says so, and
+    starts the agent all the same, through the logon task or the UAC prompt with no --character (the agent reads the
+    file itself as it starts, lets go of those keys and refuses her: test_a_start_refused_..., where her --character
+    would be refused before its start with nothing said under pythonw). Refused at once instead (2), nothing started
+    or stopped: `run --restart` (the agent running kept) and a character named here (GAMELAB_CHARACTER, not carried
+    across the prompt: never started as another)."""
+    from maplehelper.config import ConfigError
+
+    def cant():
+        raise ConfigError("no character 'magican': known ['magician', 'thief'] (config.toml [characters.<id>] "
+                          "names more)")
+    monkeypatch.delenv(character.ENV, raising=False)
+    monkeypatch.setattr(character, "active", cant)
+    monkeypatch.setattr(character, "active_id", lambda: "magican")
+    monkeypatch.setattr(character, "how_chosen", lambda: "lab/settings.toml [hunt] character (`gamelab character use`)")
+    monkeypatch.setattr("maplehelper.win32.enable_dpi_awareness", lambda: None)
+    monkeypatch.setattr(cli, "_MainParts", Parts)
+    monkeypatch.setattr(elevate, "wait_until_up", lambda timeout: UP)
+    calls = []
+    monkeypatch.setattr(task, "schtasks", lambda *a: calls.append(a) or SimpleNamespace(returncode=0))
+    assert cli.main(["run"]) == 0
+    assert calls == [("/Query", "/TN", task.TASK), ("/Run", "/TN", task.TASK)]
+    out = capsys.readouterr().out
+    assert ("no character 'magican': known ['magician', 'thief'] (config.toml [characters.<id>] names more) "
+            "(who plays: lab/settings.toml [hunt] character (`gamelab character use`)): the agent's start lets go "
+            "of the keys a dead key player left down, then refuses to go on (lab/agent.log)") in out
+    shell = _shell(monkeypatch, 42)
+    monkeypatch.setattr(task, "installed", lambda: False)
+    assert cli.main(["run"]) == 0
+    assert [a[3] for a in shell] == ["-X utf8 -m gamelab run --foreground"]  # (no --character magican)
+    capsys.readouterr()
+    monkeypatch.setattr(main, "_restart", lambda: pytest.fail("the agent running stopped"))
+    assert cli.main(["run", "--restart"]) == 2
+    assert "error: no character 'magican'" in capsys.readouterr().out
+    monkeypatch.setenv(character.ENV, "magican")
+    assert cli.main(["run"]) == 2 and len(shell) == 1 and len(calls) == 2
+    assert capsys.readouterr().out.startswith("error: no character 'magican'")
+
+
 def test_an_agent_started_with_no_map_resolved_resolves_none_at_its_next_start_either(monkeypatch, tmp_path):
     """[hunt] map 0 (the template's) and no hunt recorded (a fresh lab): no map resolves, so the agent starts perceive
     with no --map, on perceive's own default (10000012), and that perceive's lab/perceive.json says its map wasn't
@@ -517,7 +601,8 @@ def test_an_agent_started_with_no_map_resolved_resolves_none_at_its_next_start_e
     lab = paths.SETTINGS.parent  # (the lab map_source reads: the settings file's folder, the test's)
     ctl = host.NullController(lambda line: None)  # (perceive's map at each start: map_id(), as the live controller's)
     assert settings.map_source(settings.current()) == (None, "none: [hunt] map is 0, no hunt is recorded and no "
-                                                             "perception service names one (set [hunt] map)")
+                                                             "perception service names one (set [hunt] map, then "
+                                                             "restart the agent)")
     argv = children.specs(settings.current(), ctl.map_id)["perceive"].argv()
     assert argv == ["perceive"]
     # perceive started so: its --map not named, its own default its map (cmd_perceive, on saved frames here: its map's

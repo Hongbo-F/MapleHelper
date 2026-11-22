@@ -363,6 +363,48 @@ def test_keys_are_released_only_after_an_unclean_end(kit):
     assert not children.none_served_since_a_clean_end("")
 
 
+@pytest.mark.parametrize("end", ["a crash seen at a tick", "the kill at a hard stop's hold's end",
+                                 "the kill after `ctl resume` turned that hold into a restart",
+                                 "the kill at the agent's shutdown",
+                                 "a crash seen at a tick, a lab/STOP by hand there"])
+def test_its_keys_are_let_go_of_after_an_unclean_end_wherever_the_keeper_sees_it_the_alarm_up_or_not(kit, end):
+    """The owner's answer 3 of 2026-11-19 (owner question 75): every key and button let go of after an unclean
+    key-player end, the Lie Detector's alarm up or not, at each place the Keeper sees one: a crash at its tick
+    (`_player_ended`: held for the alarm, or held by hand with a lab/STOP the agent didn't write there, the controller
+    told), the kill at the end of a hard stop's hold (`hold_player`) and at the end of the restart `ctl resume` made
+    of that hold while it stopped (`unhold`: `child.asked`), and the kill at the agent's shutdown (`stop_player`). The
+    audit of S1 found none of them tested with the alarm up, nor the crash with a STOP by hand: a release skipped
+    there would have left her retreat's arrow down while the person answered the test, every test passing."""
+    keeper = kit.keeper(viewer="off")
+    keeper.start("player")
+    child, player = keeper.children["player"], kit.spawns.last("player")
+    _player_log("player started; ...", "ran flow_1: ok")  # (served: her retreat's arrow maybe down as it ends)
+    by_hand = end.endswith("by hand there")
+    kit.alarm["up"] = not by_hand
+    if end.startswith("a crash"):
+        if by_hand:
+            _hand_stop()
+        _player_log("Traceback (most recent call last):")
+        player.proc.code = 1
+        _ran(kit, keeper, kit.clock.t + 1.0)
+        assert (child.state, child.hold) == (HELD, children.HOLD_HAND if by_hand else children.HOLD_ALARM)
+        assert kit.stops == ([children.STOP_BY_HAND] if by_hand else [])
+    elif end == "the kill at the agent's shutdown":
+        assert keeper.stop_player(children.PLAYER_STOP_S) is False and ("cut",) not in kit.events  # (the alarm up)
+    else:
+        keeper.hold_player("stopped by `ctl stop --now`")
+        _ran(kit, keeper, kit.clock.t + 1.0)
+        assert child.state == children.STOPPING
+        if end.startswith("the kill after"):
+            keeper.unhold("player", "`ctl resume`")
+            _ran(kit, keeper, kit.clock.t + 1.0)
+            assert child.holding is None and child.asked == "`ctl resume`"
+        _ran(kit, keeper, kit.clock.t + children.PLAYER_STOP_S + 2.0)
+    if "kill" in end:
+        assert ("terminate", "player", player.proc.pid, threading.current_thread().name) in kit.events
+    assert len(kit.released) == 1, end
+
+
 def test_a_clean_end_is_told_by_its_player_stopped_whatever_lines_come_after_it(kit):
     """The player logs "player stopped" once its loop is over (each plan's keys let go of by its own `finally`, none
     taken after), and lines can follow it as its process ends: its `finally`'s "couldn't remove player.json: ..."

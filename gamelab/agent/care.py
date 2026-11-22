@@ -5,11 +5,12 @@ thread (`tick(now)`: IDLE or WAITING alone, never with the Lie Detector's alarm 
 sends no input goes on, the VitalsTap's drain and the guard's look at her input), and calls their hooks where they have
 them: `drain()` at every tick in every state and at every look at the alarm while a hunt waits on it, `adopt(hunter)`
 for each hunter it builds or takes, `parked(outcome, by)` for how each retreat and park came out, `hunt_began()`,
-`on_start(marker)`, `on_stood_down(by)`, and `status()` for `ctl status`. A hard stop or the agent's end asked while a
-feature sends (her pet's check: a double-click, foods, Esc, seconds apart; its Alt+Enter-twice try, and the window
-fix's) stops it there: each plan and each Alt+Enter of theirs asks the Supervisor's `stopping` first (Stopping, or the
-FixGate's `stopped`), nothing more sent; a hard stop come between that ask and the plan's write has the plan refused
-by the gate it shuts before its cut (control.client.stop_all, HardStopped), or cut by it once written.
+`on_start(marker)`, `on_stood_down(by)` (a park stopped by `ctl stop`, a hard stop), and `status()` for `ctl status`.
+A hard stop or the agent's end asked while a feature sends (her pet's check: a double-click, foods, Esc, seconds apart;
+its Alt+Enter-twice try, and the window fix's) stops it there: each plan and each Alt+Enter of theirs asks the
+Supervisor's `stopping` first (Stopping, or the FixGate's `stopped`), nothing more sent; a hard stop come between that
+ask and the plan's write has the plan refused by the gate it shuts before its cut (control.client.stop_all,
+HardStopped), or cut by it once written.
 - VitalsTap: the one Vitals (behavior.vitals: her potions running out and her death, on the phone, its state in memory)
   fed every usable state of her map the perception service hands her client: its receiver thread only queues them,
   the controller thread drains them in order, at every tick (halted too: it sends no input) and at each of her looks
@@ -360,15 +361,24 @@ class GuardFeature:
 
     def on_start(self, record) -> None:
         """The agent's start: the crash marker of the one before (`record`, agent.marker's): an agent that died hunting,
-        parking or retreating wants her parked at once (urgent), unless a park is wanted already; the mode said."""
+        parking or retreating wants her parked at once (urgent), unless a park is wanted already; the mode said, and
+        where it comes from: `run --guard`'s for this run (agent.host.GuardOver, its `mode`: lab/settings.toml's [guard]
+        mode not followed until `ctl guard MODE` sets one), else the file's (the audit of S1: the line named the file
+        for a mode the file didn't hold)."""
         left = marker.left_behind(record) if isinstance(record, dict) else None
         if left is not None and self.supervisor.wanted_park is None:
             self.want(left.why, True, left.by)
-        self.log(f"guard: {self._mode()} (lab/settings.toml [guard] mode)")
+        over = getattr(self.supervisor.settings, "mode", None)  # (`run --guard`'s, over the file's: GuardOver)
+        where = ("`run --guard`, this run: a hand edit of lab/settings.toml's [guard] mode isn't followed until `ctl "
+                 "guard MODE`" if over is not None else "lab/settings.toml [guard] mode")
+        self.log(f"guard: {self._mode()} ({where})")
 
     def on_stood_down(self, by: str) -> None:
-        """Her park stopped by hand (`by`: `ctl stop`): as input by hand has it (Guard.act), the episode not pending and
-        the park wanted dropped, she's theirs now: its next pass starts no park on what set this one off."""
+        """Her park stopped by hand (`by`: `ctl stop`), or a hard stop (`ctl stop --now`, `stop-player`, a lab/STOP the
+        agent didn't write: Supervisor._halt_stopped, owner question 73): as input by hand has it (Guard.act), the
+        episode not pending and the park wanted dropped, she's theirs now: its next pass starts no park on what set
+        this one off (a park wanted it had taken while it couldn't park yet, the game away or the player down, among
+        it), only on touches or her HP seen after it."""
         self.guard.state["pending"] = False
         self._note_done()
         self.log(f"guard: stood down ({by}): no park until something sets it off again")

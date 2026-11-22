@@ -9,7 +9,9 @@ no character and loads nothing of the stack.
   `--wait` follows it (`ctl status` every WAIT_POLL_S, a reply with no status of its controller's asked again) to its
   end, its own session by the number the agent's reply gave it (a hunt whose stack is still being built past the
   reply's time too), and exits as `tour --loop` did: 0, 3 after a Lie Detector that ended it, a stop's own code
-  (agent.supervisor.hunt_exit); 1 and no hunt asked if the status before it (how its last hunt ended) isn't given.
+  (agent.supervisor.hunt_exit); 1 and no hunt asked if the status before it (how its last hunt ended) isn't given. A
+  character named (--character, GAMELAB_CHARACTER) that the agent doesn't play, or one it doesn't say it plays: no
+  hunt asked, REFUSED (2), as for `tour --loop`.
 - `ctl stop [--now] [--quit] [--no-wait]`: the hunt stops and she parks (with none running she parks; parking or
   retreating, she stops where she is), its reply once her park is over: 0 she's there, or no park is made now
   (waiting: a park wanted, the guard's; halted, or a hunt stopped in its wait on the Lie Detector: nothing moves her),
@@ -62,8 +64,9 @@ if sys.platform == "win32":
     import _winapi
 
 NOT_RUNNING = 4         # the exit code with no agent running
-REFUSED = 2             # `tour --loop`'s with no hunt asked: a character named that the agent doesn't play, or no agent
-                        # runs (gamelab.__main__.TOUR_LOOP_NO_AGENT: 4 is a safety stop's, and NOT_RUNNING)
+REFUSED = 2             # no hunt asked: a character named that the agent doesn't play (`ctl hunt`, `tour --loop`), or
+                        # for `tour --loop` no agent runs (gamelab.__main__.TOUR_LOOP_NO_AGENT: 4 is a safety stop's,
+                        # and NOT_RUNNING)
 INTERRUPTED = 130       # the exit code after Ctrl+C (`ctl hunt --wait` no longer following; `tour --loop` its hunt
                         # stopped)
 HARD_STOP_ASK_S = 2.0   # s `ctl stop --now` waits for the agent's answer, then does the hard stop here (`stop_here`),
@@ -372,8 +375,9 @@ def hunt_args(args) -> dict:
     return out
 
 
-def cmd_ctl(args) -> int:
-    """`python -m gamelab ctl <verb>` (see the top): its exit code."""
+def cmd_ctl(args, character: str | None = None) -> int:
+    """`python -m gamelab ctl <verb>` (see the top): its exit code. `character`: the one named (--character,
+    GAMELAB_CHARACTER; None, none), which `ctl hunt` checks the agent plays (`_hunt`)."""
     verb = args.verb
     if verb == "start":
         return _start()
@@ -394,7 +398,7 @@ def cmd_ctl(args) -> int:
             print("\n".join(say_status(reply.status)))
         return 0
     if verb == "hunt":
-        return _hunt(args)
+        return _hunt(args, character=character)
     if verb == "stop" and getattr(args, "now", False):
         return _hard_stop(bool(getattr(args, "quit", False)))
     if verb in ("stop", "park"):
@@ -431,21 +435,23 @@ def _hunt(args, character: str | None = None, held: bool = False) -> int:
     the reply's time too, the reply not ok but with that number: it stands), how its last hunt ended read before it
     was asked (not given, busy or failed: said, 1, and no hunt asked, as its end couldn't be told from the one before
     by an agent that numbers none). Ctrl+C as it's followed: no longer followed, the hunt goes on (INTERRUPTED); its
-    control pipe gone while the agent runs: said, 1 (`_follow`). `character` and `held`: `tour --loop`'s
-    (`hunt_held`)."""
+    control pipe gone while the agent runs: said, 1 (`_follow`). `character`: the one named (--character,
+    GAMELAB_CHARACTER), the agent's status read first, `--wait` or not, and no hunt asked (REFUSED) if it plays another
+    or doesn't say whom (`_plays_other`: its hunt plays its own, her keys, attack and physics; the audit of S1 found
+    `ctl hunt` hunting so with the name ignored). `held`: `tour --loop`'s (`hunt_held`)."""
     before = 0
-    if args.wait:
+    if args.wait or character:
         reply, code = _ask("status", {}, control.STATUS_S)
         if reply is None:  # (`tour --loop`'s with no agent running: REFUSED, as with none at its start)
             return REFUSED if held and code == NOT_RUNNING else code
         c, why = _controller_of(reply)
-        if c is None:
+        if c is None and args.wait:
             print(f"the hunt not asked: the agent didn't say how it is ({why}); `ctl hunt --wait` again")
             return 1
         if character and (other := _plays_other(reply.status, character)) is not None:
             print(other)
             return REFUSED
-        last = c.get("last_hunt")
+        last = None if c is None else c.get("last_hunt")
         before = last.get("n", 0) if isinstance(last, dict) else 0
     if held:
         return _held(args, before)
@@ -481,8 +487,9 @@ def hunt_held(args, character: str | None = None) -> int:
 
 
 def _plays_other(status, character: str) -> str | None:
-    """Why `tour --loop`, `character` named, asks no hunt of the agent whose status is `status`: it plays another, or
-    doesn't say whom (none asked then: its hunt would play hers, not the one named); None: it plays `character`."""
+    """Why `ctl hunt` or `tour --loop`, `character` named, asks no hunt of the agent whose status is `status`: it plays
+    another, or doesn't say whom (none asked then: its hunt would play hers, not the one named); None: it plays
+    `character`."""
     agent = status.get("agent") if isinstance(status, dict) else None
     plays = agent.get("character") if isinstance(agent, dict) else None
     if plays == character:

@@ -74,7 +74,8 @@ class SettingsError(ValueError):
 
 @dataclass(frozen=True)
 class HuntPolicy:
-    """[hunt]: how the agent hunts (a change applies at the next hunt's start)."""
+    """[hunt]: how the agent hunts (a change applies at the next hunt's ask; `character` and `map` at the agent's next
+    start alone: one character per process until S7a, and owner question 56)."""
     character: str = ""                    # "": config.toml's [characters] default (the thief)
     map: int = 0                           # 0: the last hunt's map (resolve_map)
     minutes: float = 0                     # wall-clock minutes a hunt lasts; 0: until stopped
@@ -436,7 +437,8 @@ def map_source(features: Features, lab=None) -> tuple[int | None, str]:
     if (isinstance(info, dict) and type(info.get("map")) is int and info["map"] > 0
             and info.get("map_named") is True):
         return info["map"], f"the perception service's (lab/{SERVICE_INFO})"
-    return None, "none: [hunt] map is 0, no hunt is recorded and no perception service names one (set [hunt] map)"
+    return None, ("none: [hunt] map is 0, no hunt is recorded and no perception service names one (set [hunt] map, "
+                  "then restart the agent)")
 
 
 def resolve_map(features: Features, lab=None) -> int | None:
@@ -448,17 +450,22 @@ def resolve_map(features: Features, lab=None) -> int | None:
 # --- the file's text --------------------------------------------------------------------------------------------------
 
 _HEAD = (
-    "# gamelab's switches for `python -m gamelab run`. Read when it starts, and again whenever this file changes.",
-    "# The hunt policy applies at the next hunt's start. A change of character relaunches the agent: one character per",
-    "# process until S7a. Her keys, timing and stats stay in config.toml. `gamelab character use`, `gamelab ctl` and the",
-    "# GUI write this file through gamelab.settings.save: only the values they change are rewritten, and your comments",
-    "# and order stay. Hand edits are fine.",
+    "# gamelab's switches for `python -m gamelab run`. Read when it starts, and again whenever this file changes:",
+    "# the alerts at each page, the guard's mode at each pass (unless `run --guard` set one for that run: then this",
+    "# file's isn't followed until `ctl guard MODE`), [pet] at each tend, [checks] window_size_fix before each",
+    "# Alt+Enter of the agent's own, the rest of [hunt] and [checks] as each hunt is asked for. [hunt] character and",
+    "# map, [recording] and [agent] are read at the agent's start alone: restart it after changing them (`python -m",
+    "# gamelab run --restart`; one character per process until S7a). Her keys, timing and stats stay in config.toml.",
+    "# `gamelab character use`, `gamelab ctl` and the GUI write this file through gamelab.settings.save: only the",
+    "# values they change are rewritten, and your comments and order stay. Hand edits are fine.",
 )
 # Each table: its name, its header's comment, and its keys in order, each with its comment's lines (none: no comment).
 _LAYOUT = (
     ("hunt", None, (
-        ("character", "\"\": config.toml's [characters] default (the thief). Or thief, magician, an id"),
-        ("map", "0: the last hunt's map (decision 8). Or a map id, e.g. 10002073"),
+        ("character", "\"\": config.toml's [characters] default (the thief). Or thief, magician, an id.",
+         "Read at the agent's start: restart it after a change"),
+        ("map", "0: the last hunt's map (decision 8). Or a map id, e.g. 10002073. Read at",
+         "the agent's start (`run --map` over it): restart it after a change"),
         ("minutes", "wall-clock minutes a hunt lasts; 0: until stopped (decision 14)"),
         ("resume_after_lie_detector", "decision 2: on once it's answered (alarm cleared, no Truth Booth)"),
         ("lie_detector_wait_s", "the longest wait for it to be answered; past it, the session ends"),
@@ -481,17 +488,22 @@ _LAYOUT = (
     )),
     ("guard", None, (
         ("mode", "on | alert | off. on: it parks her by itself, with a page (decision 5);",
-         "alert: the page alone"),
+         "alert: the page alone. `run --guard MODE` holds over it for that run (a",
+         "change here not followed) until `ctl guard MODE` sets one"),
     )),
     ("alerts", 'channels: "pc" (beeps and a toast), "phone" (Bark), "text" (SMTP)', (
         ("lie_detector",), ("truth_booth",), ("lie_detector_gone",),
         ("safety_stop", "until S1 \"pc\" alone"),
         ("hunt_stop", "out of darts, out of MP, too strong, HP not read"),
-        ("key_check",), ("stat_window",), ("pet_food",), ("guard",), ("park",), ("vitals",), ("backpack",),
+        ("key_check",), ("stat_window",), ("pet_food",),
+        ("guard", "the guard's pushes, and the agent's own: perceive restarting again",
+         "and again, its control pipe failed, its start failed, the desktop locked"),
+        ("park",), ("vitals",), ("backpack",),
     )),
     ("recording", None, (
         ("rolling", "the perception service's rolling recording; off (perceive --no-record),",
-         "nothing records, the Lie Detector's clips included"),
+         "nothing records, the Lie Detector's clips included. Read at the agent's",
+         "start: restart it after a change"),
     )),
     ("checks", None, (
         ("loot", "picking up her drops"),
@@ -502,7 +514,7 @@ _LAYOUT = (
         ("window_size_fix", "the agent's Alt+Enter twice between hunts for a client of the",
          "wrong size (its window fix, her pet's try); a hunt's own fix isn't switched"),
     )),
-    ("agent", "what `python -m gamelab run` starts beside perceive and the player", (
+    ("agent", "what `run` starts beside perceive and the player (read at its start)", (
         ("viewer", "web | minimap | off: the mini-map's page, its window too, or none"),
         ("viewer_host", "127.0.0.1: this computer alone; 0.0.0.0: a phone on the network too"),
         ("viewer_port", "taken (a `gamelab web` of your own): the agent's waits until it's free"),

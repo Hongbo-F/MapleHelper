@@ -21,8 +21,8 @@ from gamelab import paths, settings
 from gamelab.agent import care, marker
 from gamelab.agent.session import HuntPolicy, HuntSession, Over
 from gamelab.agent.states import State, WantedPark
-from gamelab.agent.supervisor import (BUILD_AGAIN_S, NO_MAP, NOT_KNOWN, HardStop, Hunt, Park, Reply, Resume, Status,
-                                      Stop, Supervisor)
+from gamelab.agent.supervisor import (BUILD_AGAIN_S, NO_MAP, NO_MAP_TO_HUNT, NOT_KNOWN, HardStop, Hunt, Park, Reply,
+                                      Resume, Status, Stop, Supervisor)
 from gamelab.behavior import guard as g
 from gamelab.behavior import pet as pet_module
 from gamelab.behavior import retreat
@@ -1065,6 +1065,69 @@ def test_ctl_stop_landed_before_the_guards_park_sent_anything_stands_it_down_for
         assert _seq(states) == ["waiting", "idle", "parking", "idle"], window
 
 
+@pytest.mark.parametrize("hard", ["ctl stop --now", "lab/STOP"])
+@pytest.mark.parametrize("wanted", ["a crash's", "`ctl stop`'s while waiting"])
+def test_a_hard_stop_ends_the_guards_episode_left_pending_so_ctl_resume_leaves_it_none_to_make(
+        monkeypatch, desk, states, wanted, hard):
+    """Owner question 73's default with the real guard (care.install's GuardFeature, behavior.guard's Guard and Pass):
+    a park wanted (an agent that died hunting, its crash marker; `ctl stop` while WAITING) that the guard took as an
+    episode of its own while it couldn't park yet (the game minimized at the start: "She can't park yet"), then a hard
+    stop (`ctl stop --now`, a lab/STOP the agent didn't write), `ctl resume`, the game restored and left alone: no park
+    and no page after it, the episode ended with the park wanted (`_halt_stopped`: on_stood_down, said), and touches
+    after it set the guard off as ever, with its own words. The audit of S1 found the episode kept pending through the
+    hard stop and her parked at the game's return on it alone, paged "she's being touched" though nothing touched
+    her."""
+    monkeypatch.setattr(g.window, "bring_to_front", lambda *a, **k: pytest.fail("nothing brings the game forward"))
+    monkeypatch.setattr(client, "_alive", lambda pid: False)  # (the agent before's process gone)
+    if wanted == "a crash's":
+        marker.update(pid=4242, created=7, started=EPOCH, state="hunting", activity="tour", map=MAP, t=EPOCH + 5.0)
+    world = desk.world = World()
+    feed = Feed(world)
+    went = _trips(monkeypatch, world)
+    world.minimized, world.front, desk.front = True, False, "Claude"  # (the game minimized at the agent's start)
+    sup = _agent(world, feed)
+    seen = {}
+    world.at(1004.9, lambda: seen.update(before=(sup.wanted_park, sup.guard.status())))
+    world.at(1009.9, lambda: seen.update(halted=(sup.state, sup.wanted_park, sup.guard.status())))
+
+    def back() -> None:  # (the game restored and in front, nobody at it)
+        world.minimized, world.front, desk.front = False, True, TITLE
+    world.at(1100.0, back)
+    world.at(1130.0, feed.touched)
+    world.at(1132.0, feed.touched)
+    posts = [(1002.0, Stop())] if wanted != "a crash's" else []
+    posts += [(1005.0, Stop(now=True) if hard == "ctl stop --now" else HardStop("lab/STOP")), (1010.0, Resume())]
+    t = _run(sup, world, 1150.0, posts)
+    want, guard = seen["before"]
+    assert want is not None and guard["pending"] and guard["told"] == ["wait"]  # ("She can't park yet")
+    state, want, guard = seen["halted"]
+    assert state is State.HALTED and want is None and guard["pending"] is False and guard["note"] is None
+    assert t[-1].reply.ok and t[-1].reply.said.startswith("resumed: ")
+    assert f"guard: stood down ({hard}): no park until something sets it off again" in sup.said
+    assert not [s for s in world.sent if 1005.0 <= s[0] < 1130.0] and [w for w in went if w[0] < 1130.0] == []
+    assert not [p for p in world.pages if 1005.0 <= p[0] < 1130.0]
+    (began, _, kind, how, _), = went  # (the touches after it: the guard's park, by its own words)
+    assert 1132.0 <= began <= 1133.0 and (kind, how) == ("park", "there")
+    page = next(p for p in world.pages if p[1] == "Parking her")
+    assert page[0] >= 1132.0 and page[2].startswith("she's being touched (HP 90%)")
+
+
+def test_the_guards_start_line_names_run_guard_when_its_mode_holds_over_the_file(monkeypatch, desk, states):
+    """The guard's line at the agent's start says where its mode comes from: `run --guard`'s for this run (the
+    agent's host.GuardOver over lab/settings.toml, until `ctl guard MODE`), a hand edit of the file's not followed
+    meanwhile, else the file's [guard] mode (the audit of S1: it named the file for a mode the file didn't hold)."""
+    from gamelab.agent import host
+    held = ("guard: alert (`run --guard`, this run: a hand edit of lab/settings.toml's [guard] mode isn't followed "
+            "until `ctl guard MODE`)")
+    for over, line in ((None, "guard: on (lab/settings.toml [guard] mode)"), ("alert", held)):
+        world = desk.world = World()
+        sup = _agent(world, Feed(world), settings=host.guard_over(settings.current, over))
+        world.at(1002.0, lambda: settings.save({"guard": {"mode": "on"}}))  # (a hand edit's: on, as it was)
+        _run(sup, world, 1005.0)
+        assert [s for s in sup.said if s.startswith("guard: ") and "mode" in s] == [line], over
+        assert sup.guard.status()["mode"] == (over or "on"), over
+
+
 def test_the_guard_reads_the_settings_mode_its_check_by_hand_and_a_dead_agents_marker(monkeypatch, desk, states):
     """The guard's mode is lab/settings.toml's [guard] mode as it is at each pass (off: nothing; alert: the page and no
     moves); its check that someone plays her is the Supervisor's `by_hand`; an agent that died hunting (its crash
@@ -1837,7 +1900,9 @@ def test_the_map_between_hunts_is_the_settings_and_with_none_she_has_no_idle_hun
         monkeypatch, desk, states):
     """The map between hunts, given none: lab/settings.toml's as gamelab.settings.resolve_map finds it at the loop's
     start ([hunt] map, else the last live hunt's, else the perception service's), said. None (owner questions 62-63):
-    no idle hunter, IDLE all the same with its status saying so, and the guard blind: after BLIND_S its one push."""
+    no idle hunter, IDLE all the same with its status saying so, and the guard blind: after BLIND_S its one push; a
+    hunt that names no map refused. Its words say to set [hunt] map and restart the agent (owner question 56: it's
+    read at the agent's start alone; the audit of S1 found "set [hunt] map" alone, which changed nothing)."""
     world = desk.world = World()
     feed = Feed(world)
     settings.save({"hunt": {"map": 10002073}})
@@ -1852,9 +1917,11 @@ def test_the_map_between_hunts_is_the_settings_and_with_none_she_has_no_idle_hun
     sup = _agent(world, feed, map_id=None)
     snaps = []
     world.at(1010.0, lambda: snaps.append(sup.submit(Status()).reply))
-    _run(sup, world, 1000.0 + BLIND_S + 30.0)
+    t = _run(sup, world, 1000.0 + BLIND_S + 30.0, [(1020.0, Hunt(HuntPolicy(0, 1.0)))])
     assert sup.map_id is None and sup.hunters == [] and _seq(states) == ["waiting", "idle"]
     assert snaps[0].said == f"idle: {NO_MAP}" and snaps[0].status["why"] == NO_MAP
+    assert t[0].reply == Reply(False, NO_MAP_TO_HUNT) and not sup.sessions
+    assert "set [hunt] map and restart the agent" in NO_MAP and "set [hunt] map and restart the agent" in NO_MAP_TO_HUNT
     assert any(line.startswith("agent: no map between hunts (none: [hunt] map is 0") for line in sup.said)
     assert [(p[1], p[3], p[4]) for p in world.pages] == [("The guard can't see her", False, "guard")]
     assert "no usable state from the perception service" in world.pages[0][2]
@@ -1879,8 +1946,8 @@ def test_the_idle_map_is_the_setting_else_the_last_live_tours(monkeypatch, desk,
 
     (lab / "perceive.json").write_text(json.dumps({"pid": 1, "map": 10000012, "map_named": False}), encoding="utf-8")
     assert started() == (None, None, 0, ["agent: no map between hunts (none: [hunt] map is 0, no hunt is recorded and "
-                                         "no perception service names one (set [hunt] map)): no idle hunter, so the "
-                                         "guard is blind"])
+                                         "no perception service names one (set [hunt] map, then restart the agent)): "
+                                         "no idle hunter, so the guard is blind"])
     (lab / "perceive.json").write_text(json.dumps({"pid": 1, "map": 10002073, "map_named": True}), encoding="utf-8")
     assert started() == (10002073, 10002073, 1, ["agent: the map between hunts: 10002073, the perception service's "
                                                  "(lab/perceive.json)"])

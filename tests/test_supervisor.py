@@ -36,9 +36,10 @@ from gamelab.agent import marker
 from gamelab.agent.ports import LivePorts, Notifier, routed
 from gamelab.agent.session import GAME_GONE_S, HuntPolicy, HuntSession, Over
 from gamelab.agent.states import Halt, State
-from gamelab.agent.supervisor import (ALARM_CLEARED, ALARM_UP, BY_HAND, FLUSH_S, NOT_KNOWN, ONE_HUNT, RESUME_SETTLE_S,
-                                      SESSION_ENDING, TICK_S, UNSEEN_TEST_S, Done, FnActivity, Guard, HardStop, Hunt,
-                                      Park, Reply, Resume, Status, Stop, Supervisor, WantedPark, telemetry_activity)
+from gamelab.agent.supervisor import (ALARM_CLEARED, ALARM_UP, BY_HAND, FLUSH_S, NOT_KNOWN, ONE_HUNT, RESUME_HUNTED,
+                                      RESUME_SETTLE_S, SESSION_ENDING, TICK_S, UNSEEN_TEST_S, Done, FnActivity, Guard,
+                                      HardStop, Hunt, Park, Reply, Resume, Status, Stop, Supervisor, WantedPark,
+                                      telemetry_activity)
 from gamelab.behavior import darts, retreat
 from gamelab.behavior.darts import OUT_OF_MP_EXIT, OutOfDarts, OutOfMp
 from gamelab.behavior.retreat import Place, Retreat
@@ -1448,6 +1449,61 @@ def test_an_error_pages_and_parks_urgently_and_a_second_failure_halts(monkeypatc
             assert (sup.wanted_park is None) == there and (there or sup.wanted_park.urgent)
 
 
+@pytest.mark.parametrize("when", ["while she hunts", "in the hunt's wait on the Lie Detector"])
+def test_a_resume_posted_while_a_hunt_runs_is_answered_at_once_and_lifts_no_halt_after_it(monkeypatch, states, when):
+    """The audit of S1: `ctl resume` posted while a hunt session runs (the loop, inside it, takes no command) waited in
+    the queue, its reply past REPLY_S "it stands", and was taken after the session: the error's halt that session
+    came to (her perception failing, her park after it not there: HALTED(ERROR), "She can't park") lifted 0.25 s
+    later, "resumed from error", with nobody having asked, and her care ticking again. It's answered at once now,
+    nothing to resume (`_resume_posted`: its reply as `_on_resume` gives one outside a halt; not ok in the hunt's wait
+    on the Lie Detector, which goes on by itself), never queued: the halt holds, no feature ticks, until a `ctl
+    resume` posted halted."""
+    import test_session
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world, there=False)  # (her park after the failure not there: the error's halt)
+    feature = Feature(world)
+    sup = _with(feature, _agent(world, features=(feature,)))
+    fail_at = 1090.0
+    posted, queued = 1010.0, []
+    if when != "while she hunts":
+        world.lie_detector(1020.0, 1040.0)
+        posted, fail_at = 1025.0, 1110.0
+    world.at(posted + 0.1, lambda: queued.append(len(sup._queue)))
+    world.at(fail_at, lambda: setattr(world, "failure", test_session._raised_in("gamelab.localization.senses",
+                                                                                ValueError("no dot"))))
+    t = _run(sup, world, 1300.0, [(1001.0, Hunt(HuntPolicy(0, 10.0))), (posted, Resume()), (1250.0, Resume())])
+    said = ("nothing to resume (hunting)" if when == "while she hunts" else
+            "nothing to resume (halted (lie detector): the hunt waits on the Lie Detector)")
+    assert t[1].reply == Reply(when == "while she hunts", said) and queued == [0]
+    assert sup.sessions[0].over is Over.ERROR and [w[1:4] for w in went][-1] == ("PARK", "park", "not there")
+    (began, end), = _spans(states, "halted (error)", 1300.0)
+    assert fail_at < began < fail_at + 5.0 and 1250.0 <= end <= 1250.25 and t[2].reply == Reply(True, "resumed: idle")
+    assert not [tick for tick in feature.ticks if began < tick[0] < end]
+    assert [line for line in sup.said if line.startswith("agent: resumed from")] == ["agent: resumed from error"]
+
+
+def test_a_resume_queued_behind_a_hunt_taken_from_an_errors_halt_is_answered_as_it_starts(monkeypatch, states):
+    """`ctl resume` posted halted on an error is the loop's (`_resume_posted`); queued behind a `ctl hunt` the loop
+    takes first (an error's halt takes a hunt), it's answered as that hunt starts (RESUME_HUNTED, `_start_hunt`), never
+    kept for a halt after it: that hunt failing as the first did halts the agent again, and it holds."""
+    import test_session
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world, there=False)
+    feature = Feature(world)
+    sup = _with(feature, _agent(world, features=(feature,)))
+    for at in (1011.0, 1111.0):
+        world.at(at, lambda: setattr(world, "failure", test_session._raised_in("gamelab.localization.senses",
+                                                                               ValueError("no dot"))))
+    t = _run(sup, world, 1300.0, [(1001.0, Hunt(HuntPolicy(0, 10.0))), (1100.0, Hunt(HuntPolicy(0, 10.0))),
+                                  (1100.0, Resume())])
+    assert [s.over for s in sup.sessions] == [Over.ERROR, Over.ERROR] and t[1].reply.ok
+    assert t[2].reply == Reply(True, RESUME_HUNTED)
+    assert states[-3:] == [(1100.0, "hunting"), (1111.0, "parking"), (1113.0, "halted (error)")]  # (and holds)
+    assert _seq(states)[:-3] == ["waiting", "idle", "hunting", "parking", "halted (error)"]
+    assert not [line for line in sup.said if line.startswith("agent: resumed from")]
+    assert [w[1:4] for w in went] == [("PARK", "park", "not there")] * 2
+
+
 def test_a_stop_of_the_park_after_a_failed_hunt_stands_it_down_with_no_halt(monkeypatch, states):
     """Change 2 for the park after a hunt that failed in her perception: `ctl stop` while it runs stops it where she is
     (its reply says so) and stands it down as any park stopped by hand: no second failure, so no HALTED(ERROR) and no
@@ -2144,10 +2200,11 @@ def test_a_hard_stop_cuts_everything_ends_the_session_and_sends_nothing_until_re
 
 def test_a_hard_stop_overtakes_every_command_posted_before_it(monkeypatch, states):
     """A hard stop answers what was posted before it and still waits for the loop as overtaken (not ok), and drops it:
-    a `ctl resume` posted while she hunted (the loop busy with the session) doesn't undo it, so HALTED(STOPPED) holds,
-    nothing sent and no park made though the guard asks for one, until a `ctl resume` posted after it; a hunt asked for
-    as she parked is dropped with it; and the agent process's HardStop a moment after a `ctl resume` not taken yet
-    keeps her held."""
+    a `ctl resume` posted while she hunted (the loop busy with the session) doesn't undo it (answered at once, nothing
+    to resume: the audit of S1, `_resume_posted`; it had waited in the queue), so HALTED(STOPPED) holds, nothing sent
+    and no park made though the guard asks for one, until a `ctl resume` posted after it; a hunt asked for as she
+    parked is dropped with it; and the agent process's HardStop a moment after a `ctl resume` not taken yet (posted
+    halted: queued) keeps her held."""
     overtaken = "overtaken by the hard stop ({}): nothing is sent until `ctl resume`"
     _grinds(monkeypatch, world := World())
     went = _moves(monkeypatch, world)
@@ -2155,7 +2212,7 @@ def test_a_hard_stop_overtakes_every_command_posted_before_it(monkeypatch, state
     sup = _with(feature, _agent(world, features=[feature]))
     t = _run(sup, world, 1100.0, [(1001.0, Hunt(HuntPolicy(0, 10.0))), (1010.0, Resume()),
                                   (1020.0, Stop(now=True, by="ctl stop --now")), (1070.0, Resume())])
-    assert t[1].reply == Reply(False, overtaken.format("ctl stop --now"))
+    assert t[1].reply == Reply(True, "nothing to resume (hunting)")
     (begin, end), = _spans(states, "halted (stopped)", 1100.0)
     assert 1020.0 <= begin <= 1020.25 and 1070.0 <= end <= 1070.25
     assert not [w for w in went if w[0] < end] and not [s for s in world.sent if begin < s[0] < end]
@@ -2299,8 +2356,8 @@ def test_the_hard_stops_gate_refuses_every_plan_of_the_process_until_ctl_resume(
     and splice of the process is refused (HardStopped), whatever sends it (a hunt's start reads, a retreat, a park, her
     pet's food: the reviews of C22-C24 had a build's stat window keys, a key check's retreat and a pet's food go after
     the cut), the Lie Detector's cursor and OK too (owner question 73: every plan cut, the alarm up too), nothing
-    written for the player; open again only at `ctl resume` out of HALTED(STOPPED) (one posted before a hard stop is
-    overtaken: it stays shut) and at the agent's end."""
+    written for the player; open again only at `ctl resume` out of HALTED(STOPPED) (one posted idle just before a hard
+    stop is answered at once, nothing to resume, and never kept for it: it stays shut) and at the agent's end."""
     client.stop_all("ctl stop --now")
     assert client.stopped() == "a hard stop (ctl stop --now)"
     keys = [[0, "left", "down"], [40, "left", "up"]]
@@ -2327,7 +2384,8 @@ def test_the_hard_stops_gate_refuses_every_plan_of_the_process_until_ctl_resume(
                                         (1020.1, HardStop("lab/STOP"))])
     assert seen == [(1004.0, None), (1006.0, "a hard stop (ctl stop --now)"), (1012.0, None),
                     (1025.0, "a hard stop (lab/STOP)")]
-    assert tickets[1].reply == Reply(True, "resumed: idle") and not tickets[2].reply.ok  # (overtaken)
+    assert tickets[1].reply == Reply(True, "resumed: idle")
+    assert tickets[2].reply == Reply(True, "nothing to resume (idle)")  # (posted idle: never kept for the hard stop)
     assert client.stopped() is None  # (the agent's end)
 
 
@@ -3624,6 +3682,52 @@ def test_the_game_sent_behind_three_times_in_a_minute_ends_the_hunt_and_nothing_
     assert f"agent: a hunt asked for: the game may be brought to the front again (it wasn't since {held})" in sup.said
     sup.front.hold("after its loop")
     assert sup.front_refused() is not None and window.front_refused() is None  # (the loop over: its gate dropped)
+
+
+def test_after_a_takeover_only_ctl_hunt_lifts_the_fronts_hold(monkeypatch, states):
+    """The owner's answer 2 of 2026-11-19: after a hunt taken over nothing brings the game forward until a new `ctl
+    hunt`. The audit of S1 found that held by the hunt's two lifts alone (`_on_hunt`, `_start_hunt`) and tested
+    through hunts alone: `ctl resume` (nothing to resume), `ctl park`, `ctl stop`, a hard stop and the `ctl resume` out
+    of it, each between the takeover and the next hunt, leave the hold: the agent's gate refuses a bring-forward and a
+    plan's focus (her pet's tend asks for one: it would bring the game forward), a plan sent then asks none; the next
+    `ctl hunt` lifts it."""
+    import json
+    _held_player(monkeypatch)
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    world.at(1000.2, lambda: sup.foreground(True))
+    _sent_behind(world, sup, 1010.0, 1010.4)
+    _sent_behind(world, sup, 1020.0, 1020.4)
+    _sent_behind(world, sup, 1030.0, None)  # (the third: the person keeps it)
+    world.at(1100.4, lambda: (setattr(world, "front", True), sup.foreground(True)))  # (the next hunt's first look)
+    seen = {}
+
+    def look(tag: str) -> None:
+        focus = None
+        if client.stopped() is None:  # (a plan sent now, as her pet's tend's: whether it asks for the game's focus)
+            plan = client.send([[0, "left", "down"]], name="look")
+            focus = json.loads((client.INBOX / f"{plan}.json").read_text(encoding="utf-8"))["focus"]
+            assert client.cancel(plan)
+        seen[tag] = (sup.front_held(), window.front_refused(), window.front_refused(plan=True), focus)
+    for tag, at in (("taken over", 1035.0), ("ctl resume", 1041.0), ("ctl park", 1056.0), ("ctl stop", 1066.0),
+                    ("the hard stop", 1075.0), ("ctl resume out of it", 1085.0), ("ctl hunt", 1100.6)):
+        world.at(at, lambda tag=tag: look(tag))
+    t = _run(sup, world, 1200.0, [(1001.0, Hunt(HuntPolicy(0, 10.0))), (1040.0, Resume()), (1050.0, Park()),
+                                  (1060.0, Stop()), (1070.0, Stop(now=True)), (1080.0, Resume()),
+                                  (1100.0, Hunt(HuntPolicy(0, 1.0)))])
+    held = "the hunt taken over (the game sent behind 3 times in 20 s while she hunted)"
+    gate = f"{held}: nothing brings the game forward until `ctl hunt`"
+    assert sup.sessions[0].over is Over.TAKEN_OVER and t[1].reply.said.startswith("nothing to resume (idle: ")
+    blocked = Reply(False, "not parked: blocked: the game isn't in front; a park wanted, the guard's")
+    assert t[2].reply == t[3].reply == blocked  # (`ctl park`'s and `ctl stop`'s park: the game not brought forward)
+    assert [w for w in went if w[0] < 1100.0] == []
+    assert t[5].reply == Reply(True, f"resumed: idle: {gate}")
+    for tag in ("taken over", "ctl resume", "ctl park", "ctl stop", "ctl resume out of it"):
+        assert seen[tag] == (held, gate, gate, False), tag
+    assert seen["the hard stop"] == (held, gate, gate, None)
+    assert seen["ctl hunt"][:3] == (None, None, "a hunt's segment runs: its looks bring the game back, not its plans")
+    assert sup.sessions[1].over is Over.TIME_UP
 
 
 def test_a_takeover_with_the_alarm_up_leaves_no_park_wanted_at_its_clear(monkeypatch, states):

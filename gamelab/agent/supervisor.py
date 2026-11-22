@@ -126,10 +126,10 @@ only once the game is back with nothing in between: any halt drops it, said. Its
   then on every send, submit and splice of the process is refused, whatever asks it, the Lie Detector's kinds too,
   until `ctl resume` or the agent's end), the running activity cancelled (a session over, Over.STOPPED, no park, no
   resume; one whose stack is still to be built isn't, and one whose stack is being built is over, its start cut short
-  at its next plan, and runs no segment), no park wanted after it (none for the guard to make), the commands posted
-  before it and not taken yet answered as overtaken (a `ctl resume` among them doesn't undo it), and HALTED(STOPPED),
-  where nothing is sent and hunts and parks are refused until `ctl resume` (a failure of the loop's own lifts none of
-  it). Asked as the agent ends, it still cuts every plan.
+  at its next plan, and runs no segment), no park wanted after it (none for the guard to make: its episode left
+  pending ended too, `on_stood_down`), the commands posted before it and not taken yet answered as overtaken (a
+  `ctl resume` among them doesn't undo it), and HALTED(STOPPED), where nothing is sent and hunts and parks are refused
+  until `ctl resume` (a failure of the loop's own lifts none of it). Asked as the agent ends, it still cuts every plan.
 What fails in the loop's own machinery halts it (HALTED(ERROR), paged; halted already, its halt kept), as often as it
 fails: a `ctl resume` out of it doesn't make the next failure pass.
 Each transition is said through `log`, a telemetry event ("agent") and the crash marker (agent.marker,
@@ -211,7 +211,11 @@ NOT_KNOWN = ("whether someone's playing her isn't known (her input not looked at
              "agent's own plans lately, or not told)")
 WITHDRAWN = "the hunt asked for while the game was away withdrawn"  # (by a `ctl stop` or `ctl park` since) its reply's
 # (owner question 63) IDLE with no map to watch between hunts: why, in words (the status's, the snapshot's)
-NO_MAP = "no map: no idle hunter, so the guard is blind (set [hunt] map, or hunt with --map)"
+NO_MAP = ("no map: no idle hunter, so the guard is blind (set [hunt] map and restart the agent, or hunt with "
+          "--map)")
+# (a hunt that names no map with none between hunts) its refusal: [hunt] map is read at the agent's start alone (owner
+# question 56)
+NO_MAP_TO_HUNT = "no map to hunt: give --map, or set [hunt] map and restart the agent"
 # (by the halt the agent came to since: a Lie Detector, the Truth Booth, an error, the hard stop) the log's: it never
 # starts on its own after one, the person `ctl hunt`s again once it's over
 DROPPED = "the hunt asked for while the game was away dropped: halted since"
@@ -219,6 +223,9 @@ OVERTAKEN = "overtaken by the hard stop"  # what a command posted before a hard 
 # What a `ctl hunt` asked for while another hasn't started yet (waiting for the loop or for the game) is told: one hunt
 # at a time, so none starts after the first is over, whatever ended it (`ctl stop`, a safety stop)
 ONE_HUNT = "a hunt asked for before this one goes first: one hunt at a time (`ctl stop` ends it)"
+# What a `ctl resume` posted halted and queued behind a `ctl hunt` the loop starts (from an error's halt) is told as
+# that hunt starts: the halt it was asked for is over, and it's kept for none after it (`_resume_posted`)
+RESUME_HUNTED = "nothing to resume: a hunt asked before it starts now (the halt it was asked for is over)"
 # What a `ctl hunt` asked for while a session parks her at its end (its time up's park, a stop's retreat: a safety
 # stop's among them, decision 4) is told: that park is the session's, never cancelled for another hunt
 SESSION_ENDING = ("a hunt's end, its park or a stop's retreat, is that hunt's own: ask again once it's over "
@@ -1359,7 +1366,7 @@ class Supervisor:
         another hunt asked for first, a held one whose stop came first) is answered at once; the rest wait for the
         loop. Once the agent's end is asked (`shutdown`) every command is answered so at once, but a hard stop still
         shuts the gate and cuts every plan first (the alarm up too: the agent's end cuts nothing with it up), what runs
-        cancelled as the end has it."""
+        cancelled as the end has it. A `ctl resume` waits for the loop only with a halt to lift (`_resume_posted`)."""
         ticket = Ticket(cmd)
         if isinstance(cmd, Status):
             ticket.answer(Reply(True, self._state_text(), self.snapshot().as_dict()))
@@ -1392,7 +1399,7 @@ class Supervisor:
             elif isinstance(cmd, Park):
                 self._park_posted(ticket)
             elif isinstance(cmd, Resume):
-                self._queue.append(ticket)
+                self._resume_posted(ticket)
             else:
                 ticket.answer(Reply(False, f"not a command the agent takes: {type(cmd).__name__}"))
         if said is not None:
@@ -1602,6 +1609,30 @@ class Supervisor:
             return ticket.answer(self._withdrawing(Reply(False, f"{self._state_text()}: `ctl stop` ends a hunt and "
                                                                 "parks her")))
         self._queue.append(ticket)
+
+    def _resume_posted(self, ticket: Ticket) -> None:
+        """`ctl resume`: the loop's (`_on_resume`) only with a halt of the loop's own to take it out of (HALTED with no
+        session running) or a hard stop asked and not handled yet (its halt's: a resume posted after it may lift it);
+        else answered at once, nothing to resume (`_nothing_to_resume`: while she hunts, parks or retreats, idle or
+        waiting, a session's wait on the Lie Detector), so it never waits in the queue for a halt that comes after it
+        (the audit of S1: one asked while she hunted, "it stands" past its reply's time, lifted the error halt her
+        hunt's failure came to later, and her care sent again with nobody having asked; `_start_hunt` answers one
+        queued before a hunt it starts)."""
+        if self._hard is not None or (self.state is State.HALTED and self.session is None):
+            self._queue.append(ticket)
+            return
+        ticket.answer(self._nothing_to_resume(ticket.cmd.map_id))
+
+    def _nothing_to_resume(self, map_id: int | None) -> Reply:
+        """`ctl resume` with no halt to take the agent out of: nothing to resume, ok unless halted (a session's wait on
+        the Lie Detector: it goes on by itself), `--map M` not taken (the map between hunts is the agent's: the one it
+        took at its start, `run --map`'s, else gamelab.settings.map_source's, [hunt] map, else the last live hunt's,
+        else the perception service's when its start map was named: `_start`, `_resolve_map`, owner question 56; then
+        each hunt's that ran, `_session_over`, or a halt's `ctl resume --map M`, `_on_resume`)."""
+        return Reply(map_id is None and self.state is not State.HALTED, f"nothing to resume ({self._state_text()})" + (
+            "" if map_id is None else ": `--map` not taken (the map between hunts is the agent's, as `ctl status` "
+                                      "says: the one it took at its start, then each hunt's that ran or a halt's "
+                                      "`ctl resume --map`)"))
 
     def _cut(self, with_alarm: bool) -> None:
         """Every plan the player plays or is yet to take cut short (the ports' input: control.client.cut_running); not
@@ -2319,16 +2350,11 @@ class Supervisor:
         """`ctl resume [--map M]`: out of HALTED stopped by hand (the hard stop's gate open again: control.client.
         resume_all), on an error, or on the Truth Booth once its alarm is cleared (its map M, she may be on another: her
         idle hunter built for it), the alarm first then IDLE or WAITING; refused on the Lie Detector (it goes on by
-        itself once cleared); nothing to resume otherwise, M not taken (the map between hunts is the agent's: the one
-        it took at its start, `run --map`'s, else gamelab.settings.map_source's, [hunt] map, else the last live hunt's,
-        else the perception service's when its start map was named: `_start`, `_resolve_map`, owner question 56; then
-        each hunt's that ran, `_session_over`, or a halt's `ctl resume --map M`, here)."""
+        itself once cleared); nothing to resume otherwise, M not taken (`_nothing_to_resume`: posted outside a halt, it
+        was answered so at once, `_resume_posted`)."""
         map_id = ticket.cmd.map_id
         if self.state is not State.HALTED:
-            return ticket.answer(Reply(map_id is None, f"nothing to resume ({self._state_text()})" + (
-                "" if map_id is None else ": `--map` not taken (the map between hunts is the agent's, as "
-                                          "`ctl status` says: the one it took at its start, then each hunt's that "
-                                          "ran or a halt's `ctl resume --map`)")))
+            return ticket.answer(self._nothing_to_resume(map_id))
         if self.halt is Halt.LIE_DETECTOR:
             return ticket.answer(Reply(False, "the Lie Detector alarm is up: it goes on by itself once it's cleared"
                                        if self._cleared_at is None else
@@ -2475,7 +2501,7 @@ class Supervisor:
         policy = ticket.cmd.policy
         if not policy.map_id:
             if not self.map_id:
-                return ticket.answer(Reply(False, "no map to hunt: give --map, or set [hunt] map"))
+                return ticket.answer(Reply(False, NO_MAP_TO_HUNT))
             policy = dataclasses.replace(policy, map_id=self.map_id)
         if self.session_for is None:
             return ticket.answer(Reply(False, "no hunt: the agent has no way to build one"))
@@ -2502,6 +2528,8 @@ class Supervisor:
                     self._end_tickets.append((queued, self._said_hunt_stopped))
                 elif isinstance(queued.cmd, Hunt):  # (asked for again before this one started: one at a time)
                     queued.answer(Reply(False, ONE_HUNT))
+                elif isinstance(queued.cmd, Resume):  # (posted halted, this hunt taken first: no halt left for it,
+                    queued.answer(Reply(queued.cmd.map_id is None, RESUME_HUNTED))  # never kept for one after it)
                 else:
                     kept.append(queued)
             self._queue = kept
@@ -2656,7 +2684,11 @@ class Supervisor:
     def _halt_stopped(self, by: str | None = None) -> None:
         """A hard stop: HALTED(STOPPED), where nothing is sent until `ctl resume` (a park asked for dropped; a hunt
         asked for while the game was away too, as by any halt: `_to`; and the park wanted, whatever left it, a crash, a
-        retreat or park the hard stop cut: none for the guard to make after it, owner question 73); its replies."""
+        retreat or park the hard stop cut: none for the guard to make after it, owner question 73), the guard stood
+        down as for a park stopped by `ctl stop` (`on_stood_down`: an episode of its own left pending, the game away or
+        the player down as it took that park wanted, ended, so after `ctl resume` only touches or her HP set it off
+        again: the audit of S1 found it parking her then on that episode alone, paged as "she's being touched"); its
+        replies."""
         with self._lock:
             by = self._hard or by or "a hard stop"
             self._hard = None
@@ -2664,6 +2696,7 @@ class Supervisor:
             self._park_wanted = self.wanted_park = None
             self.command = by
         self._to(State.HALTED, Halt.STOPPED, why=f"stopped by {by}: nothing is sent until `ctl resume`")
+        self._hook("on_stood_down", by)
         for ticket in tickets:
             ticket.answer(Reply(True, f"stopped ({by}): every plan cut, she stays where she is; nothing is sent until "
                                       "`ctl resume`"))

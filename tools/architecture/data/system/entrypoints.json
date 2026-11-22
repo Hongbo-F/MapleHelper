@@ -64,7 +64,7 @@
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 200,
+                 "line": 203,
                  "symbol": "stop_here"
                 },
                 {
@@ -129,12 +129,12 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 191,
+                 "line": 195,
                  "symbol": "cmd_stop_player"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2971,
+                 "line": 2975,
                  "symbol": "_agent_refusal"
                 },
                 {
@@ -172,22 +172,22 @@
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2480,
+                 "line": 2484,
                  "symbol": "cmd_perceive"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2500,
+                 "line": 2504,
                  "symbol": "only_one"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2538,
+                 "line": 2542,
                  "symbol": "Recording"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2540,
+                 "line": 2544,
                  "symbol": "LieTracking"
                 },
                 {
@@ -321,7 +321,7 @@
    "elevated": true,
    "single_instance": "Named mutex `Local\\gamelab-agent` (winsec.AGENT_MUTEX), taken first at its start: a second agent says one runs and ends 0; `run` with one up says how it is (`ctl status`).",
    "lifetime": "From its start (by hand, or the logon task) until `ctl stop --quit`, Ctrl+C in its console, the console's close, a logoff or shutdown, or its death.",
-   "stops": "`ctl stop --quit` (she parks first; `--now --quit`: no park), `run --restart` (that, then a new agent), Ctrl+C or Ctrl+Break in its console, its console closed, Windows' session end (WM_ENDSESSION: the fast shutdown, about 4 s), a start that fails (another agent, the stack before it, a bad settings file), or a kill. Its shutdown: the controller's end, the player stopped (lab/STOP), the viewer killed, perceive stopped on its event, every Job closed, the crash marker clean, the mutex let go of. No restart on failure in S1: a dead agent's next start adopts or stops what it left.",
+   "stops": "`ctl stop --quit` (she parks first; `--now --quit`: no park), `run --restart` (that, then a new agent), Ctrl+C or Ctrl+Break in its console, its console closed, Windows' session end (WM_ENDSESSION: the fast shutdown, about 4 s), a start that fails (another agent, the stack before it, a bad settings file or a character who can't play, these two after a dead agent's keys are let go of), or a kill. Its shutdown: the controller's end, the player stopped (lab/STOP), the viewer killed, perceive stopped on its event, every Job closed, the crash marker clean, the mutex let go of. No restart on failure in S1: a dead agent's next start adopts or stops what it left.",
    "reads_game": true,
    "sends_input": true,
    "summary": "Runs her hunts, parks, retreats and care between hunts in one process (the Supervisor's loop on its agent-controller thread, the only thread that sends plans, through the key player), and keeps perceive, the key player and the viewer running as its children, each in a Job object of its own. `ctl` steers it over its control pipe, verbs only. It calls SendInput itself only to let go of keys after its player ended uncleanly.",
@@ -334,12 +334,12 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 133,
+     "line": 156,
      "symbol": "cmd_run"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 176,
+     "line": 212,
      "symbol": "relaunch_elevated"
     },
     {
@@ -369,37 +369,37 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 358,
+     "line": 394,
      "symbol": "Agent.startup"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 334,
+     "line": 370,
      "symbol": "Agent.run"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 666,
+     "line": 715,
      "symbol": "Agent.shutdown"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 426,
+     "line": 475,
      "symbol": "agent-controller"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 429,
+     "line": 478,
      "symbol": "agent-desktop"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 499,
+     "line": 548,
      "symbol": "Agent._serve_ctl"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 546,
+     "line": 595,
      "symbol": "Agent._stop_now"
     },
     {
@@ -424,7 +424,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2971,
+     "line": 2975,
      "symbol": "_agent_refusal"
     },
     {
@@ -434,7 +434,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1269,
+     "line": 1276,
      "symbol": "Supervisor.loop"
     },
     {
@@ -470,62 +470,62 @@
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1517,
+                 "line": 1521,
                  "symbol": "cmd_hunt"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1769,
+                 "line": 1773,
                  "symbol": "cmd_tour"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1696,
+                 "line": 1700,
                  "symbol": "cmd_nav"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1791,
+                 "line": 1795,
                  "symbol": "_tour_loop"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1180,
+                 "line": 1184,
                  "symbol": "_hunter"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1472,
+                 "line": 1476,
                  "symbol": "_to_game"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1491,
+                 "line": 1495,
                  "symbol": "_record"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1505,
+                 "line": 1509,
                  "symbol": "_freeze"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2971,
+                 "line": 2975,
                  "symbol": "_agent_refusal"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2943,
+                 "line": 2947,
                  "symbol": "_drives_game"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3469,
+                 "line": 3482,
                  "symbol": "LieDetectorAlarm"
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 582,
+                 "line": 589,
                  "symbol": "Supervisor.run_once"
                 },
                 {
@@ -571,22 +571,22 @@
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1859,
+                 "line": 1863,
                  "symbol": "cmd_minimap"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1871,
+                 "line": 1875,
                  "symbol": "web.start"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1891,
+                 "line": 1895,
                  "symbol": "MapWindow"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1898,
+                 "line": 1902,
                  "symbol": "_beside_game"
                 },
                 {
@@ -775,7 +775,7 @@
                   "hunt",
                   "tools"
                  ],
-   "how_started": "subprocess.Popen with CREATE_NO_WINDOW from control.alarm.page, not waited for (after the PC's beeps, winsound.MessageBeep). page() runs from raise_alarm (the player's watchdog on a Lie Detector, `watch --lie-detector`, the Alt+Enter size fix's Lie Detector look) and from the pages of a hunt's stops and key doubts, the key-binding check (`keys --read`, a hunt's start), the stat-window check (`stats --read`, a hunt's start), the agent's own pages whose kind's [alerts] channels include \"pc\" (through its notifier: a hunt's stop, a hunt failed, taken over or its Lie Detector unanswered; its hunters' key check and stat window pages, and its PetCare's pet food doubt, by their kinds), the key player's 'Lie Detector gone' when [alerts] lie_detector_gone has \"pc\" (control.notify._pc, a thread of the player's own), and, whatever [alerts] says, a Lie Detector the window fix's and her pet's Alt+Enter tries see (raise_alarm, window_size._alarm). A dev command's hunt pages at once from its own thread (behavior.safety.page_here). It runs with its parent's rights: elevated when the player starts it.",
+   "how_started": "subprocess.Popen with CREATE_NO_WINDOW from control.alarm.page, not waited for (after the PC's beeps, winsound.MessageBeep). page() runs from raise_alarm (the player's watchdog on a Lie Detector, `watch --lie-detector`, the Alt+Enter size fix's Lie Detector look) and from the pages of a hunt's stops and key doubts, the key-binding check (`keys --read`, a hunt's start), the stat-window check (`stats --read`, a hunt's start), the agent's own pages whose kind's [alerts] channels include \"pc\" (through its notifier: a hunt's stop, a hunt failed, taken over or its Lie Detector unanswered; its hunters' key check and stat window pages, and its PetCare's pet food doubt, by their kinds), the key player's 'Lie Detector gone' when [alerts] lie_detector_gone has \"pc\" (control.notify._pc, a thread of the player's own), and, whatever [alerts] says, a Lie Detector the window fix's and her pet's Alt+Enter tries see (raise_alarm, window_size._alarm). A dev command's hunter pages at once from its own thread (behavior.safety.page_here: her key doubts, the stat window); its stop pages go through its own LivePorts notifier, each kind by its [alerts] channels (agent.ports.routed), on that notifier's thread. It runs with its parent's rights: elevated when the player starts it.",
    "elevated": false,
    "single_instance": "",
    "lifetime": "Seconds.",
@@ -806,7 +806,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2475,
+                 "line": 2479,
                  "symbol": "raise_alarm"
                 },
                 {
@@ -928,17 +928,17 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 169,
+                 "line": 173,
                  "symbol": "cmd_stop"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 181,
+                 "line": 185,
                  "symbol": "cmd_guard"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 191,
+                 "line": 195,
                  "symbol": "cmd_stop_player"
                 },
                 {
@@ -948,17 +948,17 @@
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 375,
+                 "line": 378,
                  "symbol": "cmd_ctl"
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 186,
+                 "line": 189,
                  "symbol": "hard_stop"
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 200,
+                 "line": 203,
                  "symbol": "stop_here"
                 },
                 {
@@ -968,27 +968,27 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 272,
+                 "line": 276,
                  "symbol": "cmd_clear_alarm"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 224,
+                 "line": 228,
                  "symbol": "cmd_notify"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 633,
+                 "line": 637,
                  "symbol": "cmd_character"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2565,
+                 "line": 2569,
                  "symbol": "cmd_save_recent"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2592,
+                 "line": 2596,
                  "symbol": "cmd_lab_usage"
                 },
                 {
@@ -998,67 +998,67 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 873,
+                 "line": 877,
                  "symbol": "cmd_snap"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 796,
+                 "line": 800,
                  "symbol": "cmd_calibrate"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 813,
+                 "line": 817,
                  "symbol": "cmd_window"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1266,
+                 "line": 1270,
                  "symbol": "cmd_keys"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 368,
+                 "line": 372,
                  "symbol": "_stats_live"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 936,
+                 "line": 940,
                  "symbol": "cmd_act"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 959,
+                 "line": 963,
                  "symbol": "cmd_do"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1948,
+                 "line": 1952,
                  "symbol": "cmd_lock"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1967,
+                 "line": 1971,
                  "symbol": "cmd_combo"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2373,
+                 "line": 2377,
                  "symbol": "cmd_watch"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1080,
+                 "line": 1084,
                  "symbol": "_perception"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 747,
+                 "line": 751,
                  "symbol": "cmd_spot"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2083,
+                 "line": 2087,
                  "symbol": "cmd_bench_look"
                 },
                 {
@@ -1068,7 +1068,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2971,
+                 "line": 2975,
                  "symbol": "_agent_refusal"
                 },
                 {
@@ -1104,17 +1104,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1925,
+     "line": 1929,
      "symbol": "cmd_sim"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2772,
+     "line": 2776,
      "symbol": "cmd_patrol"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2604,
+     "line": 2608,
      "symbol": "cmd_coverage"
     },
     {
@@ -1174,7 +1174,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2036,
+     "line": 2040,
      "symbol": "folder_video"
     },
     {
@@ -1284,7 +1284,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3473,
+     "line": 3486,
      "symbol": ""
     },
     {
@@ -1381,7 +1381,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 224,
+     "line": 228,
      "symbol": "cmd_notify"
     }
    ]
@@ -1453,7 +1453,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2971,
+                 "line": 2975,
                  "symbol": "_agent_refusal"
                 }
                ]
@@ -1570,7 +1570,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/main.py",
-     "line": 133,
+     "line": 156,
      "symbol": "cmd_run"
     },
     {
@@ -1618,7 +1618,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1094,
+                 "line": 1098,
                  "symbol": "ServiceClient"
                 },
                 {
@@ -1656,12 +1656,12 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2390,
+                 "line": 2394,
                  "symbol": "_perception"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 852,
+                 "line": 856,
                  "symbol": "ServiceClient"
                 },
                 {
@@ -1699,7 +1699,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2543,
+     "line": 2547,
      "symbol": "LieTracking"
     }
    ]
@@ -1763,7 +1763,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 622,
+     "line": 629,
      "symbol": "notifier.page"
     },
     {
@@ -1829,7 +1829,7 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 2475,
+     "line": 2479,
      "symbol": "raise_alarm"
     },
     {

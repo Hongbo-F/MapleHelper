@@ -66,7 +66,7 @@ def test_the_template_holds_every_setting_once_with_todays_defaults(tmp_path):
     assert DEFAULT.agent == settings.AgentSettings("web", "127.0.0.1", 8765)
     lines = text.splitlines()
     assert 'character = ""                     # "": config.toml\'s [characters] default (the thief). Or thief, ' \
-           'magician, an id' in lines
+           'magician, an id.' in lines
     assert "resume_after_lie_detector = true   # decision 2: on once it's answered (alarm cleared, no Truth Booth)" in lines
     assert '[alerts]                           # channels: "pc" (beeps and a toast), "phone" (Bark), "text" (SMTP)' in lines
 
@@ -83,6 +83,38 @@ def test_the_templates_shortest_segment_says_what_a_resume_short_of_it_does():
     assert said == ("less time left than this at a resume: no resume, the session ends where her retreat left her (a "
                     "park wanted, the guard's, unless she's on a safe place)")
     assert lines[at + 2].startswith("attack = ") and "park and end" not in text
+
+
+def test_the_templates_head_and_rows_say_what_is_read_at_the_agents_start_alone():
+    """The file the person edits says when each part is read (the audit of S1: its head had said the whole file was
+    read again whenever it changed and that a change of character relaunched the agent, which nothing does): the
+    alerts, the guard's mode, [pet], [checks] window_size_fix and a hunt's policy as they're read again, the guard's
+    mode not followed while `run --guard` holds over it (agent.host.GuardOver, until `ctl guard MODE`), and [hunt]
+    character and map, [recording] and [agent] at the agent's start alone, each with a restart, as the README's
+    Settings say; [alerts] guard naming the agent's own pages it carries (agent.host.PAGE_KIND)."""
+    from gamelab.agent import host
+    text = settings.template()
+    lines = text.splitlines()
+    head = " ".join(line[2:] for line in lines[:lines.index(f"version = {settings.VERSION}")])
+    assert "relaunch" not in text and "again whenever this file changes" in head
+    assert ("[hunt] character and map, [recording] and [agent] are read at the agent's start alone: restart it after "
+            "changing them (`python -m gamelab run --restart`" in head)
+    assert "unless `run --guard` set one for that run: then this file's isn't followed until `ctl guard MODE`" in head
+
+    def said(key: str) -> str:  # (a key's comment, its lines joined)
+        at = next(i for i, line in enumerate(lines) if line.startswith(f"{key} = "))
+        more = [line for line in lines[at + 1:at + 4] if line.startswith(" " * settings.COMMENT_AT + "# ")]
+        return " ".join(line.split("# ", 1)[1] for line in [lines[at], *more])
+    for key in ("character", "map", "rolling"):
+        assert said(key).endswith("restart it after a change"), key
+    assert "(`run --map` over it)" in said("map")
+    assert said("mode").endswith("`run --guard MODE` holds over it for that run (a change here not followed) until "
+                                 "`ctl guard MODE` sets one")
+    agent = "[agent]                            # what `run` starts beside perceive and the player (read at its "
+    assert agent + "start)" in lines
+    assert host.PAGE_KIND == "guard" and said("guard") == (
+        "the guard's pushes, and the agent's own: perceive restarting again and again, its control pipe failed, its "
+        "start failed, the desktop locked")
 
 
 def test_the_imported_table_is_said_written_with_the_file_by_whatever_writes_it_first(tmp_path):
@@ -239,8 +271,8 @@ def test_a_comment_keeps_its_column_where_the_new_value_leaves_room(tmp_path):
     after = _text(f).splitlines()
     changed = [(a, b) for a, b in zip(before, after) if a != b]
     assert len(before) == len(after) and [b for _, b in changed] == [
-        'character = "magician"             # "": config.toml\'s [characters] default (the thief). Or thief, magician, an id',
-        "map = 10002073                     # 0: the last hunt's map (decision 8). Or a map id, e.g. 10002073",
+        'character = "magician"             # "": config.toml\'s [characters] default (the thief). Or thief, magician, an id.',
+        "map = 10002073                     # 0: the last hunt's map (decision 8). Or a map id, e.g. 10002073. Read at",
         'safety_stop = ["pc"]               # until S1 "pc" alone']
     long = "x" * 40
     settings.save({"hunt": {"character": long}}, f)
@@ -455,7 +487,8 @@ def test_a_first_write_refused_says_no_import(tmp_path, monkeypatch):
 def test_the_map_is_the_setting_then_the_last_hunts_then_the_services_else_none(tmp_path):
     lab = tmp_path
     assert settings.map_source(DEFAULT, lab) == (None, "none: [hunt] map is 0, no hunt is recorded and no perception "
-                                                       "service names one (set [hunt] map)")  # (owner question 62)
+                                                       "service names one (set [hunt] map, then restart the agent)")
+    # (owner question 62; [hunt] map read at the agent's start alone: owner question 56)
     # The perception service's map only when its start map was named: a `perceive` with no --map (the agent's, with
     # no map resolved) looks at its own default, never a map to fall back on (owner question 62), nor one of a file
     # from before it said so.

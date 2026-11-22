@@ -1375,16 +1375,19 @@ def test_a_starts_wait_for_its_client_and_its_restore_end_at_once_while_the_agen
 
 def test_a_hard_stop_come_while_a_starts_restore_brings_the_game_forward_waits_for_it_and_no_switch_follows(
         monkeypatch, lab):
-    """The review of S1V-fixes: a hunt's start's restore of a minimized game (_game_geometry with `restore`: _fit_start's
-    and her eyes') asked the hard stop's gate (client.refuse_stopped), then brought the game forward with its wait
-    (window.bring_to_front, FRONT_WAIT_S) outside client.while_open: `ctl stop --now` come between the two, or as its
-    focus change was under way, wasn't waited for by `stop_all`, and the game was restored and brought in front of the
-    console it was typed in after `stop_all` had returned (its switch half way through the wait, asked, then made,
-    could come after it too). As a press's (control.window_size._brought): the focus change one step with the gate
+    """The review of S1V-fixes: a hunt's start's restore of a minimized game (_game_geometry with `restore`:
+    _fit_start's and her eyes') was asked (client.refuse_stopped), then brought the game forward with its wait
+    (window.bring_to_front, FRONT_WAIT_S) outside client.while_open: `ctl stop --now` come after bring_to_front's
+    own look at the gate (window.front_refused: in the agent's process the Supervisor's, which refuses it before any
+    Windows call once the hard stop has come, so one come before that look was refused there), as its focus change
+    was under way, or before its switch half way through the wait (asked, then made), wasn't waited for by
+    `stop_all`, and the game could be restored and brought in front of the console it was typed in after `stop_all`
+    had returned. As a press's (control.window_size._brought): the focus change one step with the gate
     (client.while_open: bring_to_front with no wait), which the hard stop waits for, so it comes before `stop_all`
-    returns, never after; the wait outside that step (window.come_to_front), its switch through the gate's step again,
-    refused once the gate is shut; and a gate shut between the start's check and that step (False from while_open) is
-    the hard stop's (HardStopped), nothing brought forward. Real threads, as the press's test has them."""
+    returns, never after; the wait outside that step (window.come_to_front), its switch through the gate's step
+    again, refused once the gate is shut; and a gate shut between the start's check and that step (False from
+    while_open) is the hard stop's (HardStopped), nothing brought forward. Real threads, as the press's test has
+    them."""
     began, returned, changes, waits, switched = threading.Event(), threading.Event(), [], [], []
     shown = {"minimized": True}
     monkeypatch.setattr(window, "find_game", lambda title: 1)

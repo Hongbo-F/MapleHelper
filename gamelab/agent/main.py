@@ -11,8 +11,11 @@ didn't, busy or failed: not restarted, at once); `--foreground` runs it here (th
 elevated); else it starts it through the logon task when there's one and neither a flag nor a character named
 (--character, GAMELAB_CHARACTER) asks for anything the task's fixed arguments don't (agent.task: no prompt), or
 relaunches itself elevated under pythonw through one UAC prompt (agent.elevate), and waits AGENT_UP_WAIT_S for it to
-answer `ctl status`; either way it says the GAMELAB_* switches set here that the agent won't have. `--install-task`,
-`--remove-task`: the logon task (elevated: a prompt from an unelevated shell).
+answer `ctl status`; either way it says the GAMELAB_* switches set here that the agent won't have. Who plays can't play
+(`_cant_play`: a [hunt] character naming no one): `--restart` refused, the agent running kept, and so with a character
+named here; else the agent started all the same, no --character passed across the prompt, its start letting go of a
+dead player's keys before it refuses her (`Agent._startup`). `--install-task`, `--remove-task`: the logon task
+(elevated: a prompt from an unelevated shell).
 
 Its threads: MainThread (`Agent.run`: its start, then the Keeper's tick every KEEP_S, then its shutdown: the only
 thread that changes the children), agent-controller (`controller.run`), agent-ctl (agent.control.ControlServer: the
@@ -35,11 +38,14 @@ it: `run --restart` waits for the agent's end only then).
 there then is the agent before's, deleted before its player starts; one touched since, while it starts, is by hand:
 its Keeper's first start of the player holds the player and tells the controller, whose loop's first tick halts on
 it); its log (lab/agent.log, moved to .1 past 5 MB; under pythonw the stack's prints and tracebacks into it too);
-lab/settings.toml (gamelab.settings.ensure: a bad file and it doesn't start); normal priority if a task left it below;
 the stack before it refused (agent.oldstack: it pages what runs and how to stop each, and ends, 1); after an agent that
 died (lab/session.json unclean, its process gone), its orphan player adopted (its keys let go of unless it stopped
 cleanly: agent.oldstack), or with none the keys let go of unless its player's log says it stopped cleanly and none
-served since (`_keys_after_a_death`; the Lie Detector's alarm up or not: owner question 75); the crash marker's
+served since (`_keys_after_a_death`; the Lie Detector's alarm up or not: owner question 75); only then
+lab/settings.toml (gamelab.settings.ensure: a bad file and it doesn't start, logged and paged) and who plays
+(character.active: a [hunt] character naming no one, or a [characters] table that can't play, and it doesn't start, so
+said; gamelab.__main__.main lets `run --foreground` come this far for it), so a refusal for either comes after a dead
+player's keys are let go of (the audit of S1); normal priority if a task left it below; the crash marker's
 process fields (`clean` false), and the Supervisor's afresh (none of the agent before's kept: a start is a fresh one, a
 hard stop lasting while the agent runs, owner question 73); the controller made (it reads the marker as it was before
 this agent's), the children started (perceive first: its first state comes about 2 s later), the controller's thread,
@@ -116,6 +122,23 @@ def run_flags(args) -> list[str]:
     return flags
 
 
+def _cant_play() -> str | None:
+    """(`run` unelevated) Why who plays can't play here (character.active's ConfigError: a [hunt] character naming no
+    one, a [characters] table that can't play; gamelab.__main__.main let `run` come this far for it), with what named
+    her; None: she can. `run --restart` is refused then, the agent running kept; a character named here
+    (GAMELAB_CHARACTER: it isn't carried) too; else the agent is started all the same, its start letting go of a dead
+    player's keys before it refuses her (Agent._startup)."""
+    from maplehelper.config import ConfigError
+    try:
+        character.active()
+    except ConfigError as e:
+        try:
+            return f"{e} (who plays: {character.how_chosen()})"
+        except ConfigError:
+            return str(e)
+    return None
+
+
 def status_lines(status: dict | None) -> list[str]:
     """How the agent is, in lines, by its crash marker's record (elevate.status_now: while its control pipe doesn't
     answer; agent.ctl.say_status says its `ctl status`)."""
@@ -142,7 +165,11 @@ def cmd_run(args, parts) -> int:
         return 1
     if getattr(args, "install_task", False) or getattr(args, "remove_task", False):
         return _task(bool(getattr(args, "install_task", False)))
+    cant = None if getattr(args, "foreground", False) else _cant_play()
     if getattr(args, "restart", False):
+        if cant is not None:  # (the agent running kept: the one started after it would refuse)
+            print(f"error: {cant}: the agent running isn't stopped (mend who plays first)")
+            return 2
         code = _restart()
         if code is not None:
             return code
@@ -157,6 +184,12 @@ def cmd_run(args, parts) -> int:
                   "starts it elevated (one UAC prompt, or the logon task)")
             return 1
         return Agent(args, parts).run()
+    if cant is not None:
+        if character.named():  # (named here, not carried across the prompt: never started as someone else)
+            print(f"error: {cant} ({character.ENV})")
+            return 2
+        print(f"{cant}: the agent's start lets go of the keys a dead key player left down, then refuses to go on "
+              "(lab/agent.log): mend lab/settings.toml's [hunt] character, or config.toml's [characters], first")
     flags = run_flags(args)
     uncarried = elevate.uncarried_env(os.environ)
     # (a character named, by --character or GAMELAB_CHARACTER set here, isn't the task's: its arguments are fixed)
@@ -173,7 +206,10 @@ def cmd_run(args, parts) -> int:
         if uncarried:
             print("not carried across the UAC prompt (set them in your user's environment, or not at all): "
                   + ", ".join(uncarried))
-        rc = elevate.relaunch_elevated(["--character", character.active_id(), "run", "--foreground", *flags])
+        # (who plays here passed on; one who can't play isn't: the agent reads lab/settings.toml's itself as it starts,
+        # where her --character would be refused before its start, with nothing said under pythonw)
+        who = [] if cant is not None else ["--character", character.active_id()]
+        rc = elevate.relaunch_elevated([*who, "run", "--foreground", *flags])
         if rc <= 32:
             print(f"couldn't start the agent as administrator: error {rc} "
                   f"({elevate.SHELL_ERRORS.get(rc, 'see ShellExecute docs')})")
@@ -334,7 +370,7 @@ class Agent:
     def run(self) -> int:
         """Its start, then its console handler and the Keeper's tick every KEEP_S until its end is asked (Ctrl+C too),
         then its shutdown, whatever ended them (a console handler that raised too). Its exit code: 0, or its start's
-        (another agent: 0; the stack before it, a bad settings file: 1)."""
+        (another agent: 0; the stack before it, a bad settings file, a character who can't play: 1)."""
         code = self.startup()
         if code is not None:
             return code
@@ -357,7 +393,7 @@ class Agent:
 
     def startup(self) -> int | None:
         """Its start (see the top): None once it's up, else its exit code (another agent runs: 0; the stack before it,
-        a bad settings file, a start that failed: 1)."""
+        a bad settings file, a character who can't play, a start that failed: 1)."""
         handle, existed = winsec.create_mutex(winsec.AGENT_MUTEX, winsec.for_user())
         if existed:
             self.log("an agent runs already: this one ends")
@@ -372,6 +408,8 @@ class Agent:
             return 1
 
     def _startup(self) -> int | None:
+        from maplehelper.config import ConfigError
+
         from . import desktop, oldstack
         from .children import ORDER, stop_time
         # lab/STOP as it took its mutex, before anything else (winsec.agent_running is true from then on: C27's
@@ -387,14 +425,6 @@ class Agent:
             self.log(f"agent: who plays not read ({type(e).__name__}: {e}): {self.character}")
         self.log(f"agent starting (pid {self.process_id}, {self.character}, "
                  + ("elevated" if self.elevated else "not elevated") + f", {sys.executable}, {paths.REPO})")
-        try:
-            self.features = settings.ensure(log=lambda line: self.log(f"settings: {line}"))
-        except settings.SettingsError as e:
-            self.log(f"agent: {e}: it doesn't start (mend lab/settings.toml first)")
-            self.page("MapleStory: the agent didn't start", f"{e}: mend lab/settings.toml first", False)
-            self._let_go()
-            return 1
-        normal_priority(self.log)
         previous = marker.read()
         found = oldstack.foreign_stack(previous, log=self.log)
         if found:
@@ -407,6 +437,25 @@ class Agent:
             self.log(f"agent: the agent before (pid {previous.get('pid')}) ended without its shutdown")
             if not oldstack.adopt_orphan_player(previous, log=self.log, touch=self._touch_stop):
                 self._keys_after_a_death()
+        # lab/settings.toml and who plays after the agent before's keys (the audit of S1: a bad file, or a [hunt]
+        # character naming no one, refused the start before them, a dead player's key left down until it was mended)
+        try:
+            self.features = settings.ensure(log=lambda line: self.log(f"settings: {line}"))
+        except settings.SettingsError as e:
+            self.log(f"agent: {e}: it doesn't start (mend lab/settings.toml first)")
+            self.page("MapleStory: the agent didn't start", f"{e}: mend lab/settings.toml first", False)
+            self._let_go()
+            return 1
+        try:
+            character.active()  # (its physics and its children's: one character per process until S7a)
+        except ConfigError as e:  # (gamelab.__main__.main let `run --foreground` come this far for it)
+            self.log(f"agent: {self.character} can't play ({e}): it doesn't start (mend lab/settings.toml's [hunt] "
+                     "character, or config.toml's [characters], first)")
+            self.page("MapleStory: the agent didn't start", f"{self.character} can't play ({e}): mend "
+                      "lab/settings.toml's [hunt] character, or config.toml's [characters], first", False)
+            self._let_go()
+            return 1
+        normal_priority(self.log)
         # Its own record: none of the agent before's Supervisor's fields (what it did, its map, a hard stop it was in)
         # kept: its Supervisor writes them at its loop's start.
         marker.update(pid=self.process_id, created=_created(self.process_id), elevated=self.elevated,

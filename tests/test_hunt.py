@@ -296,6 +296,42 @@ def test_tour_loop_with_another_character_than_the_agents_asks_no_hunt(monkeypat
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="a Windows named pipe")
+def test_ctl_hunt_naming_another_character_than_the_agents_asks_no_hunt(monkeypatch, capsys):
+    """`ctl hunt` with a character named (--character before `ctl` or after it, GAMELAB_CHARACTER), `--wait` or not,
+    asks the agent's status first and no hunt if it plays another or doesn't say whom: exit 2, said as `tour --loop`
+    says it (the audit of S1: the name was ignored, and the hunt ran as the agent's character, its keys, attack and
+    physics in the named one's game, nothing said). Named as the agent plays, or not named, the hunt is asked."""
+    from gamelab import __main__ as cli
+    from gamelab.agent import ctl
+    from gamelab.agent.control import HuntAsk
+    from test_agent_control import agent_running, served
+    posted = []
+    refused = ("refused: the agent plays thief (`ctl status`), not magician: no hunt asked. `python -m gamelab run "
+               "--restart --character magician` starts it again as magician")
+    with agent_running(), served(_fake_agent(posted), []):
+        monkeypatch.delenv("GAMELAB_CHARACTER", raising=False)
+        for argv in (["--character", "magician", "ctl", "hunt", "--minutes", "20"],  # (as main has them: its physics
+                     ["ctl", "--character", "magician", "hunt", "--minutes", "20"],  # the thief's here, so a name
+                     ["--character", "magician", "ctl", "hunt", "--minutes", "20", "--wait"]):  # is too late in it)
+            assert cli.cmd_ctl(cli.build_parser().parse_args(argv)) == ctl.REFUSED == 2, argv
+            assert capsys.readouterr().out.splitlines() == [refused], argv
+        monkeypatch.setenv("GAMELAB_CHARACTER", "magician")  # (what --character sets in a process of its own)
+        assert cli.main(["ctl", "hunt", "--minutes", "20"]) == 2 and capsys.readouterr().out.splitlines() == [refused]
+        assert posted == []
+        monkeypatch.setenv("GAMELAB_CHARACTER", "thief")
+        assert cli.main(["ctl", "hunt", "--minutes", "20"]) == 0
+        monkeypatch.delenv("GAMELAB_CHARACTER")
+        assert cli.main(["ctl", "hunt", "--minutes", "20"]) == 0
+        assert capsys.readouterr().out.splitlines() == ["hunting on map 10002073 for 20 min"] * 2
+    with agent_running(), served(_fake_agent(posted, character=None), []):
+        monkeypatch.setenv("GAMELAB_CHARACTER", "magician")
+        assert cli.main(["ctl", "hunt"]) == 2
+        assert capsys.readouterr().out.splitlines() == ["refused: the agent didn't say who it plays (`ctl status`): no "
+                                                        "hunt asked for magician"]
+    assert posted == [HuntAsk(20.0), HuntAsk(20.0)]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a Windows named pipe")
 @pytest.mark.parametrize("waits", [False, True])
 def test_ctrl_c_on_tour_loop_stops_its_hunt(monkeypatch, capsys, waits):
     """Ctrl+C on `tour --loop` as it follows its hunt (KeyboardInterrupt in its wait between statuses) asks the held
