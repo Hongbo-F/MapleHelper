@@ -408,3 +408,25 @@ def test_a_hunt_the_agent_runs_pages_through_its_notifier_by_each_kinds_channels
                         pushed.append((title, level)))
     h.looter.push.full("Use")
     assert pushed == [("Backpack full", "active")]
+
+
+def test_a_hunts_start_pages_through_the_page_it_was_built_with(monkeypatch):
+    """Her start's own steps page (her stat window's stop at a hunt's start, or a window that may still be open as the
+    Lie Detector comes: behavior.statcheck through safety.pager), so the build gives her hunter its `page` (the agent's
+    notifier's: hunter_for's) before them: a page at her start goes there, by its [alerts] channels, never at once at
+    the PC from the hunt's own thread (control.alarm.page: the tests' refusal). The review of S1V-settings found it
+    untested: given after her start's steps, her stat window's stop at a hunt's start paged the PC itself."""
+    from gamelab.behavior import hunter as hunter_mod
+    from gamelab.behavior.safety import pager
+    made, paged = [], []
+    _fakes(monkeypatch, made)
+    fake = hunter_mod.Hunter
+
+    def hunter(*a, **kw):  # (her stat window's read at her start pages, as statcheck's stop does)
+        h = fake(*a, **kw)
+        h.read_stats = lambda at_start, loop=None: pager(h)("MapleStory: her stat window", "x", True, "stat_window")
+        return h
+    monkeypatch.setattr(hunter_mod, "Hunter", hunter)
+    what = build.BuildArgs(10002073, "tour", None, None, takes_low_hp=True, loop=True)
+    h = build.hunter_for(what, Parts(), page=lambda title, text, critical, kind: paged.append((title, critical, kind)))
+    assert h is made[-1] and paged == [("MapleStory: her stat window", True, "stat_window")]

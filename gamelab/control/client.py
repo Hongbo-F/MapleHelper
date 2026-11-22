@@ -18,10 +18,11 @@ this process's gate before its cut (`stop_all`): from then until `ctl resume` (`
 splice is refused here (HardStopped), whatever asks (a hunt's start reads, a retreat, a park, her pet's food, the Lie
 Detector's kinds too: owner question 73). A plan's check and its file's write are one under the gate's lock, as its
 shutting is, so the cut that follows it finds every plan handed over before it; what brings the game forward without a
-plan has its check and its act one step too (`while_open`: the perception client's, the window fix's), the act outside
-the lock, which a window not answering would hold: none begins once the gate is shut, and one already under way is
-waited for by the shutting (ACT_WAIT_S at most), so none comes after it but one still under way past that (a window not
-answering), which the shutting says for the agent's log (the game may yet come to the front).
+plan has its check and its act one step too (`while_open`: the perception client's, the window fix's, a hunt's start's
+restore of a minimized game), the act outside the lock, which a window not answering would hold: none begins once the
+gate is shut, and one already under way is waited for by the shutting (ACT_WAIT_S at most), so none comes after it but
+one still under way past that (a window not answering), which the shutting says for the agent's log (the game may yet
+come to the front).
 
 A plan asks the player to bring the game to the front first (`focus`, `send`'s default) only while this process's gate
 lets it (window.front_refused with `plan`: in the agent's process its loop's, gamelab.agent's Supervisor.front_refused:
@@ -153,11 +154,12 @@ def while_open(act) -> bool:
     (`acting`) until it's done, which `stop_all` waits for (ACT_WAIT_S at most), so none comes after it has returned but
     one still under way past ACT_WAIT_S (a window not answering), which it says. True once done; False, not done, while
     the gate is shut. For what acts on the game and isn't a plan, with no wait in it: the perception client's
-    bring-forward (localization.service.ServiceClient's `while_open`, which gamelab.__main__._perception hands it) and
-    the window fix's (control.window_size's), each with its wait after it, its switch through this again
-    (window.come_to_front). A check before it and the act after (`stopped`, then the act) let a hard stop come between
-    them, the game brought in front of the console `ctl stop --now` was typed in after it had returned (the review of
-    S1S-ld). The act isn't done under the lock: a window not answering holds its call (BringWindowToTop,
+    bring-forward (localization.service.ServiceClient's `while_open`, which gamelab.__main__._perception hands it), the
+    window fix's (control.window_size's) and a hunt's start's restore of a minimized game (gamelab.__main__.
+    _game_geometry), each with its wait after it, its switch through this again (window.come_to_front). A check before
+    it and the act after (`stopped`, then the act) let a hard stop come between them, the game brought in front of the
+    console `ctl stop --now` was typed in after it had returned (the review of S1S-ld; the start's restore, the review
+    of S1V-fixes). The act isn't done under the lock: a window not answering holds its call (BringWindowToTop,
     SetForegroundWindow, ShowWindow wait for its thread), and the hard stop, its cut and the agent's status had waited
     behind it (the review of S1T-ld)."""
     with _GATE.lock:

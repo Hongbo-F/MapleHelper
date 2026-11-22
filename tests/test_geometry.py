@@ -385,9 +385,13 @@ def test_a_command_that_brings_the_game_forward_restores_it_before_reading_its_s
     assert cli._game_geometry("MapleStory", restore=True) == NATIVE and game["brought"] == 1
     assert cli._game_geometry("MapleStory", restore=True) == NATIVE and game["brought"] == 1  # shown: as it is
     game["iconic"] = True
+    waited = []
     monkeypatch.setattr(cli.window, "bring_to_front", lambda title, wait=0.0: False)  # Windows wouldn't
+    monkeypatch.setattr(cli.window, "come_to_front", lambda title, wait, through=None: waited.append(
+        (wait, through)) or False)  # (nor in the wait: its switch through the hard stop's gate, client.while_open)
     with pytest.raises(RuntimeError, match="minimized and didn't come back"):
         cli._game_geometry("MapleStory", restore=True)
+    assert waited == [(cli.FRONT_WAIT_S, cli.client.while_open)]
 
 
 def test_the_hunting_commands_eyes_are_made_for_the_restored_window(monkeypatch):

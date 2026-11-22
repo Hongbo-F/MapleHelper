@@ -1389,21 +1389,42 @@ def test_a_stall_with_a_hunts_key_check_off_stands_by_with_no_key_bindings_read(
 
 def test_her_key_checks_pages_go_by_her_hunters_page_as_alert_key_check(quiet, monkeypatch):
     """Her key check's pages go through her hunter's (Hunter.page: the agent's notifier for a hunt it runs, each kind
-    of alert by its [alerts] channels on the notifier's thread), as alert "key_check", none critical: the check's
-    outcomes (the attack key switched, the regular attack off) and a doubt outside the hunt loop (Hunter._doubted).
-    None at the PC from the hunt's own thread then (control.alarm.page); a hunter with none (a dev command's) pages the
-    PC at once, as before."""
+    of alert by its [alerts] channels on the notifier's thread), as alert "key_check", none critical but a window that
+    may still be open: the check's outcomes (the attack key switched, the regular attack off, her keys followed), its
+    KEY BINDINGS window that may still be open as the Lie Detector comes halfway (critical), and a doubt outside the
+    hunt loop (Hunter._doubted: her casts', her regular attack's). None at the PC from the hunt's own thread then
+    (control.alarm.page); a hunter with none (a dev command's) pages the PC at once, as before. Each of those six is
+    asked: the review of S1V-settings found the window's, her keys followed and the regular attack's doubt untested."""
     monkeypatch.setattr(keycheck.telemetry, "emit", lambda *a, **k: None)
     paged = []
-    for game, what in ((Game({**kb.LIVE, "ctrl": None, "a": 52}), "switched"), (Game(opens=False), "off")):
-        h = Hunter(game, mp_shown_at=1001.0)
-        h.page = lambda title, text, critical, kind: paged.append((title, critical, kind))
-        assert KeyCheck(h).run(_doubt()).what == what
-    h = _doubting_hunter()
-    h.page = lambda title, text, critical, kind: paged.append((title, critical, kind))
-    h._doubted(_any_doubt("casts"))
-    assert paged == [("MapleStory: the attack key", False, "key_check")] * 2 + [("MapleStory: her keys", False,
-                                                                                 "key_check")]
+
+    def page(title, text, critical, kind):
+        paged.append((title, critical, kind))
+    for game, doubt, shown, what in ((Game({**kb.LIVE, "ctrl": None, "a": 52}), _doubt(), 1001.0, "switched"),
+                                     (Game(opens=False), _doubt(), 1001.0, "off"),
+                                     (Game({**kb.LIVE, "alt": None, "c": 53}), _kind_doubt("moves"), None, "followed")):
+        h = Hunter(game, mp_shown_at=shown)
+        h.page = page
+        assert KeyCheck(h).run(doubt).what == what
+    g = Game()  # (the Lie Detector halfway: the backslash gone, then the player's refusal)
+    real = g.play
+
+    def play(events, name, **kw):
+        real(events, name, **kw)
+        if name == "key_bindings":
+            raise client.LieDetectorAlarm("Lie Detector seen")
+    g.play = play
+    h = Hunter(g, mp_shown_at=1001.0)
+    h.page = page
+    with pytest.raises(client.LieDetectorAlarm):
+        KeyCheck(h).run(_doubt())
+    for kind in ("casts", "regular"):  # (outside the hunt loop)
+        h = _doubting_hunter()
+        h.page, h.attacks.key = page, "her attack choice's key"  # (a regular doubt holds her regular presses)
+        h._doubted(_any_doubt(kind))
+    assert paged == [("MapleStory: the attack key", False, "key_check")] * 2 + [
+        ("MapleStory: her keys", False, "key_check"), ("MapleStory: the key bindings window", True, "key_check"),
+        ("MapleStory: her keys", False, "key_check"), ("MapleStory: the attack key", False, "key_check")]
     assert quiet == []
     KeyCheck(Hunter(Game({**kb.LIVE, "ctrl": None, "a": 52}), mp_shown_at=1001.0)).run(_doubt())
     assert [p[0] for p in quiet] == ["MapleStory: the attack key"]  # (no page of its own: the PC's at once)

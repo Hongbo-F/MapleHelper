@@ -94,8 +94,15 @@ def _game_geometry(title: str, restore: bool = False, wait: bool = True, stopped
     hunter: its parts', agent.host), it doesn't: the build fails at once, a wait on the game
     (agent.supervisor.GameAway: the look and the failure one step, where its `fit`'s look before it left a game
     minimized in between to hold the agent's loop here, the review of C28). Otherwise it reads the window only. Not
-    restored while the agent's hard stop holds every input (client.HardStopped: a hunt's start, the agent's), nor once
-    a hunt session's stop has nothing more sent (`stopped`, its start's: agent.build.refuse, StopAsked)."""
+    restored once the agent's hard stop has shut its gate (client.HardStopped: a hunt's start, the agent's), nor once
+    a hunt session's stop has nothing more sent (`stopped`, its start's: agent.build.refuse, StopAsked). The gate's
+    check and the focus change are one step, as a press's (control.window_size._brought): client.while_open, the focus
+    change with no wait in it (window.bring_to_front's; False, not done: the gate shut since, HardStopped), so none
+    begins once the gate is shut, and one under way is waited for by the hard stop (client.ACT_WAIT_S at most; one
+    still under way past that, a window not answering, may yet bring the game forward, which the agent's log says);
+    the wait for the game outside that step (window.come_to_front, FRONT_WAIT_S), its switch through while_open again.
+    Asked, then brought forward with its wait, a hard stop come between the two had the game restored and brought in
+    front of the console `ctl stop --now` was typed in after it had returned (the review of S1V-fixes)."""
     hwnd = window.find_game(title)
     if window.minimized(hwnd):
         if restore:
@@ -103,7 +110,11 @@ def _game_geometry(title: str, restore: bool = False, wait: bool = True, stopped
             if stopped is not None:  # (a held stop's too: the review of S1T-agent)
                 from .agent.build import refuse
                 refuse(stopped)
-            window.bring_to_front(title, wait=FRONT_WAIT_S)
+            came: list = []
+            if not client.while_open(lambda: came.append(window.bring_to_front(title))):
+                raise client.HardStopped(f"{client.stopped() or 'a hard stop'}: nothing is sent until `ctl resume`")
+            if not came[0]:
+                window.come_to_front(title, FRONT_WAIT_S, through=client.while_open)
             if window.minimized(hwnd):
                 raise RuntimeError("the game is minimized and didn't come back: restore it, then run this again")
         elif not wait:
@@ -1074,9 +1085,11 @@ def _perception(model, title: str, name: str, acts: bool, throws: bool = False, 
     those closed before it (the agent's, whose hunters' clients are closed as each is let go of) let go of from
     _PERCEPTION as it's made, so a command that lives long (`run`) doesn't keep each client it ever made. `ensure` and
     `server_pid` as the client has them (service.ServiceClient): by default service.ensure starts one if none runs, and
-    any server is taken; the agent's hunters start none (None) and take only its own perceive's pipe (its pid). It
-    never brings the game forward while the agent's hard stop holds every input (`while_open`: control.client.
-    while_open, the process's gate, asked in one step with the bring-forward: a dev command's never shuts)."""
+    any server is taken; the agent's hunters start none (None) and take only its own perceive's pipe (its pid). Its
+    bring-forward asks the agent's hard stop's gate in one step with the focus change (`while_open`: control.client.
+    while_open, the process's gate: a dev command's never shuts): none begins once the gate is shut, one already under
+    way is waited for by the hard stop (client.ACT_WAIT_S at most), and one still under way past that (a window not
+    answering) may yet bring the game forward, which the agent's log says."""
     from .localization import service
     perception = service.ServiceClient(name, acts=acts, throws=throws, map_id=model.id, title=title, log=_log,
                                        ensure=service.ensure if ensure is _ENSURE else ensure, server_pid=server_pid,

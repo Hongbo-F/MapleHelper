@@ -2902,6 +2902,21 @@ def test_her_idle_hunter_is_tried_again_at_once_only_for_a_failure_that_stands(m
     assert _seq(states) == ["waiting", "idle", "halted (stopped)", "waiting", "idle"]
 
 
+def test_ctl_resume_with_a_map_outside_a_halt_takes_none_and_says_whose_map_it_is(monkeypatch, states):
+    """`ctl resume --map M` outside a halt: nothing to resume, M not taken, and its reply says where the map between
+    hunts comes from, as `ctl status` shows it: the one the agent took at its start (here `run --map`'s, no [hunt] map
+    read: Supervisor._start), then each hunt's that ran or a halt's `ctl resume --map` (the review of C33-fix: it said
+    [hunt] map is read at the agent's start, which `run --map` skips, and [hunt] map 0 is the last live hunt's)."""
+    _grinds(monkeypatch, world := World())
+    sup = _agent(world)
+    t = _run(sup, world, 1010.0, [(1005.0, Resume(OTHER_MAP)), (1006.0, Resume())])
+    assert t[0].reply == Reply(False, "nothing to resume (idle): `--map` not taken (the map between hunts is the "
+                                      "agent's, as `ctl status` says: the one it took at its start, then each hunt's "
+                                      "that ran or a halt's `ctl resume --map`)"), t[0].reply
+    assert t[1].reply == Reply(True, "nothing to resume (idle)")
+    assert sup.map_id == MAP and sup.built == [("idle", MAP)] and _seq(states) == ["waiting", "idle"]
+
+
 def test_a_held_stop_ends_its_running_hunt_with_no_park_and_its_park_at_its_end_where_she_is(monkeypatch):
     """S1T-agent: the held stop (Stop's `held`: `tour --loop`'s end, naming the hunt it asked) ends that hunt as `ctl
     stop` does but with nothing of the agent's own sent for it, whoever ended the command maybe at the game: running,

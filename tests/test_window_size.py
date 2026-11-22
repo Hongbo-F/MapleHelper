@@ -1373,6 +1373,71 @@ def test_a_starts_wait_for_its_client_and_its_restore_end_at_once_while_the_agen
     assert fronted == []
 
 
+def test_a_hard_stop_come_while_a_starts_restore_brings_the_game_forward_waits_for_it_and_no_switch_follows(
+        monkeypatch, lab):
+    """The review of S1V-fixes: a hunt's start's restore of a minimized game (_game_geometry with `restore`: _fit_start's
+    and her eyes') asked the hard stop's gate (client.refuse_stopped), then brought the game forward with its wait
+    (window.bring_to_front, FRONT_WAIT_S) outside client.while_open: `ctl stop --now` come between the two, or as its
+    focus change was under way, wasn't waited for by `stop_all`, and the game was restored and brought in front of the
+    console it was typed in after `stop_all` had returned (its switch half way through the wait, asked, then made,
+    could come after it too). As a press's (control.window_size._brought): the focus change one step with the gate
+    (client.while_open: bring_to_front with no wait), which the hard stop waits for, so it comes before `stop_all`
+    returns, never after; the wait outside that step (window.come_to_front), its switch through the gate's step again,
+    refused once the gate is shut; and a gate shut between the start's check and that step (False from while_open) is
+    the hard stop's (HardStopped), nothing brought forward. Real threads, as the press's test has them."""
+    began, returned, changes, waits, switched = threading.Event(), threading.Event(), [], [], []
+    shown = {"minimized": True}
+    monkeypatch.setattr(window, "find_game", lambda title: 1)
+    monkeypatch.setattr(window, "minimized", lambda hwnd: shown["minimized"])
+    monkeypatch.setattr(window, "client_rect", lambda hwnd: {"left": 0, "top": 0, "width": 1366, "height": 768})
+
+    def bring_to_front(title, wait=0.0):  # (its ctypes calls, the GIL let go: the hard stop shut meanwhile)
+        began.set()
+        deadline = time.monotonic() + 5
+        while client.stopped() is None and time.monotonic() < deadline:
+            time.sleep(0.005)
+        changes.append((returned.wait(0.2), wait))  # (its focus change: whether `stop_all` had returned by then)
+        shown["minimized"] = False  # (ShowWindow's restore)
+        return False  # (not in front at once)
+
+    def come_to_front(title, wait, through=None):  # (the wait, its switch half way made through `through`)
+        waits.append((wait, through))
+        if through is None:
+            switched.append(title)
+        else:
+            through(lambda: switched.append(title))
+        return False
+    monkeypatch.setattr(window, "bring_to_front", bring_to_front)
+    monkeypatch.setattr(window, "come_to_front", come_to_front)
+    out = {}
+    starter = threading.Thread(target=lambda: out.update(geo=cli._game_geometry("MapleStory", restore=True)),
+                               daemon=True)
+    try:
+        starter.start()
+        assert began.wait(5)
+        said = client.stop_all("ctl stop --now")  # (the control pipe's thread, the restore's focus change under way)
+        returned.set()
+    finally:
+        returned.set()
+        starter.join(10)
+    assert not starter.is_alive()
+    assert changes == [(False, 0.0)], changes  # (its focus change before `stop_all` returned, with no wait in it)
+    assert said is None
+    assert waits == [(cli.FRONT_WAIT_S, client.while_open)] and switched == []  # (the wait's switch refused)
+    assert out["geo"] == NATIVE  # (restored before the hard stop, its size read)
+    shown["minimized"] = True
+    with pytest.raises(client.HardStopped, match=r"a hard stop \(ctl stop --now\)"):  # (none once the gate is shut)
+        cli._game_geometry("MapleStory", restore=True)
+    client.resume_all()
+
+    def shut():  # (the hard stop shut after the start's check, as its session's stop is asked, before the step)
+        assert client.stop_all("ctl stop --now") is None
+        return None
+    with pytest.raises(client.HardStopped, match=r"a hard stop \(ctl stop --now\): nothing is sent until `ctl resume`"):
+        cli._game_geometry("MapleStory", restore=True, stopped=shut)
+    assert len(changes) == 1 and len(waits) == 1 and shown["minimized"]  # (nothing brought forward)
+
+
 def test_a_starts_wait_its_restore_and_its_fix_end_at_its_sessions_held_stop(monkeypatch, lab):
     """The review of S1T-agent: a hunt's start (agent.build.hunter_for: _fit_start, its eyes' _game_geometry with
     `restore`, the size fix's tries) went on after `tour --loop`'s held stop, which shuts no gate (it's the hunt's

@@ -1296,6 +1296,36 @@ def test_a_held_or_hard_stop_refuses_every_whole_frame_of_its_hunt_and_her_idle_
     assert eyes._capture() == "frame" and fronted == ["MapleStory"]
 
 
+def test_a_hunts_checks_off_are_undone_on_her_idle_hunter_after_it():
+    """The review of S1V-settings: a hunt's [checks] off (agent.build._checks_off: Hunter.checks_off, at its start and
+    at a resume's build) lasted on its hunter after the hunt, which the loop keeps as her idle one (Supervisor.
+    _session_over: _adopt): her key check, loot and out-of-darts and out-of-MP stops off until her idle hunter was built
+    again, whatever [checks] said by then, so her pet food's doubt from her pet's care between hunts (PetCare.on_doubt:
+    Hunter._pet_doubted) marked no remembered binding, where a fresh idle hunter's did. Her idle hunter has every check
+    on now (Hunter.checks_on), as one built with none off; a hunter with none off is left as it is. The real Hunter
+    (test_loot's) and the real Supervisor._adopt."""
+    from gamelab.behavior.darts import MpWatch
+    from test_loot import _hunter
+
+    def checks(h):
+        return h.key_checks, h.looter.off, h.drops.off, h.actions.picks, h.darts.stops, h.mp_watch.stops
+    fresh, h = _hunter(), _hunter()
+    fresh.mp_watch, h.mp_watch = MpWatch(20.0, 1007.0), MpWatch(20.0, 1007.0)  # (the magician's out of MP)
+    h.checks_off(loot=True, key_check=True, out_of_darts=True)  # (the hunt's, at its start)
+    assert checks(h) == (False, True, True, False, False, False)
+    marked = []
+    h.keys_doubted = lambda kind, why: marked.append(kind)
+    h._pet_doubted("HER PET FOOD TOOK NO EFFECT 2 TIMES IN A ROW (...)")  # (in the hunt: nothing, its key check off)
+    assert marked == []
+    sup = Supervisor(Ports(Clock()), log=lambda line: None)
+    sup._adopt(h, 10002073)  # (the session over: its hunter her idle one now)
+    assert sup.hunter is h and checks(h) == checks(fresh) == (True, False, False, True, True, True)
+    h._pet_doubted("HER PET FOOD TOOK NO EFFECT 2 TIMES IN A ROW (...)")  # (between hunts: her pet's care's doubt)
+    assert marked == ["pet"]
+    sup._adopt(fresh, 10002073)  # (an idle hunter built: none off, nothing to undo)
+    assert sup.hunter is fresh and checks(fresh) == (True, False, False, True, True, True)
+
+
 @pytest.mark.parametrize("stop", ["held", "now"])
 def test_a_stop_come_as_a_whole_frame_is_read_has_nothing_brought_forward_by_the_agents_gate(monkeypatch, went,
                                                                                             stop):
@@ -1313,7 +1343,8 @@ def test_a_stop_come_as_a_whole_frame_is_read_has_nothing_brought_forward_by_the
     segment, the key player up): its stop's words; a plain `ctl stop` (her park the agent's own) holds nothing. And
     the agent's end with no session (the review of S1U-agent's fixes: IDLE, her pet's panel read under way as Ctrl+C
     came, Supervisor.shutdown asking no session's stop, had the game brought in front of the console): refused from
-    the end's asking, in its words, whatever the state."""
+    the end's asking, in its words, whatever the state (IDLE, and WAITING, a Supervisor's state as it's made)."""
+    from gamelab.agent.states import State
     from gamelab.control import player
     from gamelab.localization import service
     from gamelab.perception.eyes import Eyes
@@ -1374,24 +1405,27 @@ def test_a_stop_come_as_a_whole_frame_is_read_has_nothing_brought_forward_by_the
     assert win.bring_to_front("MapleStory", wait=3.0) is False and calls == []
     if stop == "held":
         return
-    idle = Supervisor(_gate_ports(clock, {"s": 20.0}, {"now": True}, {"now": False}), log=lambda line: None)
-    win.set_front_gate(idle.front_refused)  # (IDLE: no session, no segment, the key player up)
-    assert idle.front_refused() is None and win.bring_to_front("MapleStory") is False and calls  # (brought forward)
-    calls.clear()
-    reads.clear()
+    for state in (State.IDLE, State.WAITING):  # (no session, no segment, the key player up)
+        idle = Supervisor(_gate_ports(clock, {"s": 20.0}, {"now": True}, {"now": False}), log=lambda line: None)
+        assert idle.state is State.WAITING  # (as it's made: the agent's start)
+        idle.state = state
+        win.set_front_gate(idle.front_refused)
+        assert idle.front_refused() is None and win.bring_to_front("MapleStory") is False and calls  # (brought forward)
+        calls.clear()
+        reads.clear()
 
-    def ending(after, timeout, any_size=False):  # (her pet's panel read: the agent's end asked as it's under way)
-        reads.append(after)
-        if len(reads) == 1:
-            idle.shutdown("Ctrl+C")
-        raise BadLook(Problem("window", "the game isn't in front"))
-    perception._full, perception._fronted = ending, -1e18
-    with pytest.raises(BadLook):
-        perception.full_frame(clock.monotonic())
-    assert len(reads) == 2 and calls == [], calls  # (the read asked again once: nothing done to any window)
-    assert idle.session is None and idle._hunting is None and client.stopped() is None
-    assert idle.front_refused() == idle.front_refused(plan=True) == idle.front_refused(own=0.0) == (
-        "the agent stopping (Ctrl+C)")
+        def ending(after, timeout, any_size=False):  # (her pet's panel read: the agent's end asked as it's under way)
+            reads.append(after)
+            if len(reads) == 1:
+                idle.shutdown("Ctrl+C")
+            raise BadLook(Problem("window", "the game isn't in front"))
+        perception._full, perception._fronted = ending, -1e18
+        with pytest.raises(BadLook):
+            perception.full_frame(clock.monotonic())
+        assert len(reads) == 2 and calls == [], (state, calls)  # (read again once: nothing done to any window)
+        assert idle.session is None and idle._hunting is None and idle.state is state and client.stopped() is None
+        assert idle.front_refused() == idle.front_refused(plan=True) == idle.front_refused(own=0.0) == (
+            "the agent stopping (Ctrl+C)")
 
 
 # --- the game sent behind while she hunts (the owner's answer 2 of 2026-11-19) ----------------------------------------

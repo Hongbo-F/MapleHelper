@@ -2111,16 +2111,21 @@ class Supervisor:
         """`hunter` her idle hunter now (built, or a session's after it: its monster memory warm), on `map_id`, with
         nothing of a hunt's: no hunt's stop is its own (`stoppable`, `stop_asked`, `stopping`: a session's held or
         hard stop would end a retreat of hers and refuse her eyes' whole frames, her pet's panels among them, for as
-        long as she's the idle hunter: agent.session.Frames, its eyes' own given back), and no window fix (the session's
+        long as she's the idle hunter: agent.session.Frames, its eyes' own given back), no window fix (the session's
         Alt+Enter twice on a client of another size, agent.build.hunter_for's for a command that hunts: no park of the
-        agent's tries one, owner question 57, as `nav --park`'s hunter never did); the features' (`_care`); the one it
-        replaces let go of (`_let_go`)."""
+        agent's tries one, owner question 57, as `nav --park`'s hunter never did), and none of the hunt's [checks] off
+        (Hunter.checks_on: every check on, as an idle hunter built has them; a hunt's key check off had her pet food's
+        doubt between hunts mark no remembered binding, the review of S1V-settings); the features' (`_care`); the one
+        it replaces let go of (`_let_go`)."""
         try:
             hunter.stoppable = False
             hunter.stop_asked = _never
             hunter.stopping = _not_stopping
         except AttributeError:
             pass
+        checks_on = getattr(hunter, "checks_on", None)
+        if checks_on is not None:  # (a hunt's [checks], its build's: agent.build._checks_off)
+            checks_on()
         senses = getattr(hunter, "senses", None)
         eyes = getattr(senses, "eyes", None)
         if isinstance(getattr(eyes, "full_frames", None), Frames):
@@ -2314,14 +2319,16 @@ class Supervisor:
         """`ctl resume [--map M]`: out of HALTED stopped by hand (the hard stop's gate open again: control.client.
         resume_all), on an error, or on the Truth Booth once its alarm is cleared (its map M, she may be on another: her
         idle hunter built for it), the alarm first then IDLE or WAITING; refused on the Lie Detector (it goes on by
-        itself once cleared); nothing to resume otherwise, M not taken (the map between hunts is the agent's: [hunt]
-        map read at its start, owner question 56, then each hunt's that ran: `_session_over`)."""
+        itself once cleared); nothing to resume otherwise, M not taken (the map between hunts is the agent's: the one
+        it took at its start, `run --map`'s, else gamelab.settings.map_source's, [hunt] map, else the last live hunt's,
+        else the perception service's when its start map was named: `_start`, `_resolve_map`, owner question 56; then
+        each hunt's that ran, `_session_over`, or a halt's `ctl resume --map M`, here)."""
         map_id = ticket.cmd.map_id
         if self.state is not State.HALTED:
             return ticket.answer(Reply(map_id is None, f"nothing to resume ({self._state_text()})" + (
                 "" if map_id is None else ": `--map` not taken (the map between hunts is the agent's, as "
-                                          "`ctl status` says: [hunt] map is read at its start, and a hunt that "
-                                          "ran sets it to its own)")))
+                                          "`ctl status` says: the one it took at its start, then each hunt's that "
+                                          "ran or a halt's `ctl resume --map`)")))
         if self.halt is Halt.LIE_DETECTOR:
             return ticket.answer(Reply(False, "the Lie Detector alarm is up: it goes on by itself once it's cleared"
                                        if self._cleared_at is None else

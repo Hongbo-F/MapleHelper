@@ -1302,10 +1302,10 @@ def test_no_bring_forward_comes_after_the_hard_stop_has_shut_its_gate(monkeypatc
     control.client.while_open, begun only with the gate open, and waited for by the hard stop): a hard stop come while
     the game is brought forward waits for it, so its focus change comes before `stop_all` returns, never after; and
     none goes once it has. `stop_all` lets go of the gate's lock while it waits and is told of the act's end, so it
-    returns None as soon as the act is done, well within client.ACT_WAIT_S (the review of S1U-io's fixes: one that held
-    the lock through its wait, or wasn't told, waited the whole ACT_WAIT_S and said a 50 ms act was a window not
-    answering). Real threads: a read's bring-forward under way (its focus change 50 ms on) as the gate is shut from
-    another."""
+    returns None as soon as the act is done, well within client.ACT_WAIT_S (the review of S1U-io's fixes: one that
+    wasn't told waited the whole ACT_WAIT_S, and one that held the gate's lock through its wait also said a 50 ms act
+    was a window not answering). Real threads: a read's bring-forward under way (its focus change 50 ms on) as the gate
+    is shut from another."""
     from gamelab import window
     from gamelab.control import client
     from gamelab.perception.framecheck import Problem

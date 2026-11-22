@@ -273,8 +273,10 @@ class Pusher:
         cycle's end goes to lab/settings.toml's [alerts] lie_detector_gone channels as they are then (`gone_channels`;
         by default the phone's, an ordinary push, as before): "phone" the same push, "text" a text, "pc" the PC's beeps
         and toast (control.alarm.page, on a thread of its own: the Watchdog's looks never wait for its beeps); none, no
-        push. The cycle's first sight and the Truth Booth's read no setting: no switch weakens the Lie Detector's
-        own."""
+        push; each channel in its own try, as agent.ports.routed sends a page's, its failure said through `log` and the
+        others still sent (lab/smtp.json with a "port" that isn't a whole number had load_mail raise, and the push with
+        it, the review of S1V-settings). The cycle's first sight and the Truth Booth's read no setting: no switch weakens
+        the Lie Detector's own."""
         def go(title, text, priority, text_too=False):
             bcfg = load_bark(bark_path)
             bark(bcfg, title, text, "critical" if priority in ("urgent", "high") else "active",
@@ -284,12 +286,16 @@ class Pusher:
 
         def gone(title, text):
             for channel in gone_channels(log):
-                if channel == "phone":
-                    go(title, text, "default")
-                elif channel == "text":
-                    mail(load_mail(mail_path), title, text, log=log)
-                elif channel == "pc":
-                    _pc(title, text, log)
+                try:
+                    if channel == "phone":
+                        go(title, text, "default")
+                    elif channel == "text":
+                        mail(load_mail(mail_path), title, text, log=log)
+                    elif channel == "pc":
+                        _pc(title, text, log)
+                except Exception as e:  # (a channel lost is said; the others still go)
+                    if log is not None:
+                        log(f"the Lie Detector's gone push: not sent to {channel} ({type(e).__name__}: {e})")
         return cls(go, gone_fn=gone)
 
     def seen(self, now: float, form: str | None, cause: str | None = None) -> None:
@@ -309,15 +315,18 @@ class Pusher:
                                              f"{now - self.t0:.0f} s after it was first seen", "high", True)
 
     def ended(self, now: float) -> None:
+        """The cycle over, here first (`t0`, `missed`: the next sight is a new cycle's), then its push: one that raises
+        (the Watchdog's _pushed says it) leaves no cycle open. Reset after its push, a gone push that raised had kept
+        the cycle's `t0`, and every later Lie Detector of the player's run had no first-sight push, nor its Truth
+        Booth's (the review of S1V-settings)."""
         if self.t0 is None:
             return
-        title, text = "Lie Detector gone", f"off the screen at {self.clock('%H:%M:%S')} after {now - self.t0:.0f} s"
+        t0, self.t0, self.missed = self.t0, None, False
+        title, text = "Lie Detector gone", f"off the screen at {self.clock('%H:%M:%S')} after {now - t0:.0f} s"
         if self.gone is not None:
             self.gone(title, text)
         else:
             self.push(title, text, "default", False)
-        self.t0 = None
-        self.missed = False
 
 
 def gone_channels(log=None) -> tuple[str, ...]:

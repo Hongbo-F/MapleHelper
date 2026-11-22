@@ -294,8 +294,11 @@ class Hunter:
         self.senses = Senses(eyes, model, band=(LOOK_UP, LOOK_DOWN), feed=feed, shape=profile.shape)
         self.senses.log = eyes.log = log  # looks that failed their checks, said in her log (localization.senses)
         self.senses.waits.append(self._stop_waiting)  # (`gamelab stop` with no look to read it at)
-        # (nor the game brought forward or set right for her looks while the agent's hard stop holds every input: its
-        # start's looks too, before she's stoppable; client.stop_all)
+        # (nor the game brought forward or set right for her looks once the agent's hard stop has shut its gate: its
+        # start's looks too, before she's stoppable; client.stop_all: none begins once it's shut, a bring-forward's
+        # check and its act one step, client.while_open; one already under way is waited for, ACT_WAIT_S at most, and
+        # one still under way past that, a window not answering, may yet bring the game forward, said in the agent's
+        # log)
         self.senses.hands_off = lambda: (self.retreating or (self.stoppable and self.stop_asked())
                                          or client.stopped() is not None)
         self.senses.checks.append(self._stop_now)  # (the safety stop at the look it's due at: STOP_ON_LOOK) ...
@@ -467,9 +470,10 @@ class Hunter:
 
     def checks_off(self, *, loot: bool = False, key_check: bool = False, out_of_darts: bool = False) -> None:
         """What a hunt's [checks] (lab/settings.toml, read at its start into its policy: gamelab.agent.build gives them
-        here, at her build and at a resume's) turn off for her, each named True off for the rest of her run: `loot`, her
-        pickups (no drop gone for, remembered or swept: her looter and drop store take none, looting.Looter.off,
-        ledger.DropStore.off; her pick-up key pressed nowhere, her walks' and her chains' neither,
+        here, at her build and at a resume's) turn off for her, each named True off for the rest of that hunt (till
+        `checks_on`: the agent's, as the hunt's hunter becomes her idle one, agent.supervisor's Supervisor._adopt):
+        `loot`, her pickups (no drop gone for, remembered or swept: her looter and drop store take none,
+        looting.Looter.off, ledger.DropStore.off; her pick-up key pressed nowhere, her walks' and her chains' neither,
         control.actions.Actions.picks); `key_check`, her keys' doubts (`key_checks`: no check of the game's Key
         Bindings, no page of them, no press held, no remembered binding marked, and out of darts' stop with no check
         first); `out_of_darts`, the out-of-darts and out-of-MP stops (darts.DartWatch.stops, MpWatch.stops: never due,
@@ -483,6 +487,18 @@ class Hunter:
             self.darts.stops = False
             if self.mp_watch is not None:
                 self.mp_watch.stops = False
+
+    def checks_on(self) -> None:
+        """Every check `checks_off` turns off on again, as a hunter built with none off has them, once the hunt they
+        were off for is over (agent.supervisor's Supervisor._adopt: the session's hunter her idle one now). Left off on
+        her idle hunter, her pet food's doubt between hunts (her pet's care, PetCare.on_doubt: `_pet_doubted`) marked
+        no remembered binding, where a fresh idle hunter's did (the review of S1V-settings)."""
+        self.looter.off = self.drops.off = False
+        self.actions.picks = True
+        self.key_checks = True
+        self.darts.stops = True
+        if self.mp_watch is not None:
+            self.mp_watch.stops = True
 
     def look(self, mobs: bool = True, wide: bool = False, loot: bool = False) -> Scene:
         """A look (Senses.look); drops are looked for as her inventory allows (only mesos when every item tab of hers

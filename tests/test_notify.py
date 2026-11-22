@@ -277,3 +277,67 @@ def test_the_cycles_end_goes_to_the_settings_lie_detector_gone_channels(tmp_path
         time.sleep(0.01)
     assert went[:2] == [("phone", "Lie Detector up", "critical"), ("text", "Lie Detector up")]
     assert went[2] == ("pc", "Lie Detector gone", "pc-page")
+
+
+def test_a_gone_push_whose_text_fails_leaves_no_cycle_open_for_the_players_next_lie_detector(tmp_path, monkeypatch):
+    """The review of S1V-settings: the cycle's end went to [alerts] lie_detector_gone's channels with no try round each,
+    and the cycle was closed (Pusher.t0, `missed`) only once its push had returned. A "text" channel whose lab/smtp.json
+    has a "port" that isn't a whole number (notify.load_mail raises) raised out of it: the channels after it not sent,
+    the cycle left open, and every later Lie Detector of the player's run (the same Pusher: an answered one's alarm is
+    cleared by the player itself, AUTO_RESUME) had no first-sight push, nor its Truth Booth's: the PC's page alone.
+    Each channel goes in its own try now, its failure said and the others still sent (as agent.ports.routed's), and the
+    cycle is over before its push (Pusher.ended). Two cycles as the player's Watchdog drives them (the real one: its
+    pushes through its _pushed, said, never raised), the second's first sight and its Truth Booth pushed."""
+    from gamelab import settings
+    went, said = [], []
+    monkeypatch.setattr(notify, "bark", lambda cfg, title, text, level="critical", call=False, log=None, sound=None:
+                        went.append(title))
+    smtp = tmp_path / "smtp.json"
+    smtp.write_text(json.dumps({"host": "smtp.example.com", "port": "smtp", "user": "u", "password": "p",
+                                "to": ["someone@example.com"]}), encoding="utf-8")
+    settings.save({"alerts": {"lie_detector_gone": ["text", "phone"]}})
+    p = Pusher.from_lab(log=said.append, mail_path=smtp, bark_path=tmp_path / "bark.json")
+    screen = Screen()
+    dog, flag, _, _ = make_dog(tmp_path, screen, pusher=p)
+    try:
+        t = play(dog, screen, [1, 1, 0, 0, 0, 0, 0])  # the countdown, then gone 1 s (make_dog's end_s): its end
+        assert dog.cycle_t0 is None and p.t0 is None and not p.missed
+        assert went == ["Lie Detector up", "Lie Detector gone"]  # (the phone's gone push, the text's failure before it)
+        assert len(said) == 1 and said[0].startswith("the Lie Detector's gone push: not sent to text (ValueError: ")
+        play(dog, screen, [1, 1, 3, 3, 0, 0, 0, 0, 0], t)  # the next: the countdown, then the Truth Booth, then gone
+        assert went == ["Lie Detector up", "Lie Detector gone", "Lie Detector up", "Lie Detector missed",
+                        "Lie Detector gone"]
+        assert dog.cycle_t0 is None and p.t0 is None and len(said) == 2
+    finally:
+        if dog.recording is not None:
+            dog._end_recording("test over")
+        for rec in dog.ended:
+            rec.join(timeout=10)
+
+
+def test_a_cycles_end_whose_push_raises_leaves_no_cycle_open():
+    """Pusher.ended closes its cycle before its push (its `gone_fn`, or push's "default" one): one that raises (the
+    Watchdog's _pushed says it) leaves no `t0` or `missed` behind, so the next sight is a new cycle's, its first-sight
+    push and its Truth Booth's sent."""
+    import pytest
+    for gone in (None, "gone_fn"):
+        sent = []
+
+        def push(title, text, priority, text_too=False):
+            sent.append(title)
+            if title == "Lie Detector gone":
+                raise OSError("no network")
+
+        def gone_fn(title, text):
+            sent.append(title)
+            raise OSError("no network")
+        p = Pusher(push, clock=lambda fmt: "01:35:32", gone_fn=gone_fn if gone else None)
+        p.seen(0.0, "countdown")
+        p.seen(30.0, "truth booth")
+        with pytest.raises(OSError):
+            p.ended(40.0)
+        assert p.t0 is None and p.missed is False, gone
+        p.seen(100.0, "countdown")
+        p.seen(130.0, "truth booth")
+        assert sent == ["Lie Detector up", "Lie Detector missed", "Lie Detector gone", "Lie Detector up",
+                        "Lie Detector missed"], gone

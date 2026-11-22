@@ -481,10 +481,11 @@ def bring_to_front(title: str, wait: float = 0.0) -> bool:
 def come_to_front(title: str, wait: float, through: Callable[[Callable[[], object]], bool] | None = None) -> bool:
     """Whether the game came to the front within `wait` s once brought forward with no wait (bring_to_front's, where
     what the hard stop waits for round its focus change mustn't hold it through the wait: localization.service.
-    ServiceClient's bring_forward, control.window_size's press), as bring_to_front's own wait has it: `front_refused`
-    asked at every look (one that says why ends it, saying whether the game is in front), and with SWITCH_FALLBACK a
-    switch to it from half way, made through `through(act)` when given (control.client.while_open: the hard stop's
-    check and the switch one step, the hard stop waiting for one under way; False, not made: the wait ends there)."""
+    ServiceClient's bring_forward, control.window_size's press, a hunt's start's restore of a minimized game in
+    gamelab.__main__._game_geometry), as bring_to_front's own wait has it: `front_refused` asked at every look (one
+    that says why ends it, saying whether the game is in front), and with SWITCH_FALLBACK a switch to it from half way,
+    made through `through(act)` when given (control.client.while_open: the hard stop's check and the switch one step,
+    the hard stop waiting for one under way; False, not made: the wait ends there)."""
     return _came(title, find_game(title), wait, through)
 
 

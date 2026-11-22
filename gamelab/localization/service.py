@@ -1248,12 +1248,14 @@ class ServiceClient(Feed):
     pid the pipe's server must be (the agent's: its perceive child's; None, no perceive of its now), asked of Windows as
     it connects, before a thing it sends is unpickled (another process that took the pipe's name and wrote
     lab/perceive.json first would feed the elevated agent its pickles); None: any. `while_open(act)`: `act` (the game
-    brought forward) done only while the agent's hard stop doesn't hold every input, its check and `act` one step (True:
-    done; False, not done: the hard stop holds), control.client.while_open, which gamelab.__main__._perception hands
-    every command's client (this layer imports no control); with none given, done at any time. `heard`: when it last
-    heard from the service (time.monotonic; None: never), each message. `restores`: a minimized game is brought back
-    too (`bring_forward`): the agent's hunt sets it while a segment runs (agent.supervisor's `_segment`); False, the
-    default: the user restores it, as for any other command."""
+    brought forward) begun only while the agent's hard stop's gate is open, its check and `act` one step (True: done;
+    False, not done: the gate is shut), control.client.while_open, which gamelab.__main__._perception hands every
+    command's client (this layer imports no control): none begins once the gate is shut, one already under way is
+    waited for by the hard stop (control.client.ACT_WAIT_S at most), and one still under way past that (a window not
+    answering) may yet bring the game forward, which the agent's log says; with none given, done at any time. `heard`:
+    when it last heard from the service (time.monotonic; None: never), each message. `restores`: a minimized game is
+    brought back too (`bring_forward`): the agent's hunt sets it while a segment runs (agent.supervisor's `_segment`);
+    False, the default: the user restores it, as for any other command."""
 
     def __init__(self, name: str, *, acts: bool = False, throws: bool = False, fast: bool | None = None,
                  map_id: int | None = None, title: str = "", address: str | None = None, info: Path | None = None,
