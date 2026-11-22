@@ -17,8 +17,10 @@ no character and loads nothing of the stack.
   (owner question 73): every plan cut at once (the Lie Detector's alarm up too), she goes nowhere, and the key player
   stopped and held, nothing sent until `ctl resume`; its answer waited for HARD_STOP_ASK_S whatever `--no-wait` says,
   and with none by then (the agent hung, its pipe failing or not the agent's) or one that says it wasn't done, the hard
-  stop done here as `stop-player` does (`stop_here`): 0 once it's done. `--quit`: then the agent's end (after her park;
-  with `--now`, no park). `--no-wait`: asked, its reply not waited for.
+  stop done here as `stop-player` does (`stop_here`): 0 once it's done; with `--quit`, 1 unless the agent's answer
+  says its end was asked (agent.main.quit_taken: the hard stop done here and its end not known to be asked, said, with
+  `ctl stop --quit` to ask it once it answers). `--quit`: then the agent's end (after her park; with `--now`, no park).
+  `--no-wait`: asked, its reply not waited for.
 - `ctl park [--no-wait]`: she parks now (or once the game is back).
 - `ctl guard [off|alert|on]`: the guard's mode set (lab/settings.toml [guard] mode, through the agent), or said.
 - `ctl resume [--map M]`: out of a hard stop (the key player started again), an error's halt, or the Truth Booth's

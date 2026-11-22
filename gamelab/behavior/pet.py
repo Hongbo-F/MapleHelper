@@ -36,9 +36,9 @@ the pet's equipment, not its fullness), so the double-click is used once, to sta
 hand, went with the pet host in S1). The fullness followed, when it was, and the last feed are kept in paths.PET. Time
 counts only while the game window is there (the pet is out only with her in the game): her care between hunts (the
 agent's, agent.care.PetFeature) looks for it every minute. The agent's one PetCare, which every hunter it builds shares,
-goes by lab/settings.toml's [pet] as it is at each tend (PetCare.switches): between hunts, at her hunts' looks
-(Hunter.feed_pet_if_due) and on her parks' trips alike, `care` off nothing (not followed, not fed, not read),
-`read_fullness` off no read (no double-click on her).
+goes by lab/settings.toml's [pet] as it is at each tend (PetCare.switches): between hunts and at her hunts' looks
+(Hunter.feed_pet_if_due) alike, never on her parks' or retreats' trips (behavior.retreat._away's navigator has no
+health), `care` off nothing (not followed, not fed, not read), `read_fullness` off no read (no double-click on her).
 
 With the Lie Detector alarm up nothing is sent (decision 1, the user's of 2026-11-16, superseding 2026-10-24's "don't
 block pet feeding"): the fullness is followed and kept, but no food goes, not even to a pet never read once FALLBACK_S
@@ -218,9 +218,9 @@ class PetCare:
         self._verified: tuple[str, float] | None = None  # a key not trusted whose food took at a check, and when
         self.on_doubt: Callable[[str], None] | None = None  # told of a doubt of her pet food (its words)
         # [pet] as it is now (gamelab.settings.Pet: `care`, `read_fullness`), asked at each tend: the agent's one
-        # PetCare has it (agent.care.PetFeature), so her hunts' looks and her parks' trips, which tend it too (every
-        # hunter the agent builds shares it), go by it as her care between hunts does; None (a dev command's, the
-        # simulator's): her care as ever
+        # PetCare has it (agent.care.PetFeature), so her hunts' looks, which tend it too (every hunter the agent builds
+        # shares it), go by it as her care between hunts does (her parks' and retreats' trips tend nothing: their
+        # navigator has no health); None (a dev command's, the simulator's): her care as ever
         self.switches: Callable[[], object] | None = None
         # Who's paged, (title, text, critical, kind): her pet food doubted (`_food_doubt`, its alert "pet_food");
         # whoever is at the PC at once by default (safety.page_here), the agent's notifier for its one PetCare

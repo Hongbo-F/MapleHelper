@@ -2314,11 +2314,14 @@ class Supervisor:
         """`ctl resume [--map M]`: out of HALTED stopped by hand (the hard stop's gate open again: control.client.
         resume_all), on an error, or on the Truth Booth once its alarm is cleared (its map M, she may be on another: her
         idle hunter built for it), the alarm first then IDLE or WAITING; refused on the Lie Detector (it goes on by
-        itself once cleared); nothing to resume otherwise (the map between hunts is [hunt] map's: owner question 56)."""
+        itself once cleared); nothing to resume otherwise, M not taken (the map between hunts is the agent's: [hunt]
+        map read at its start, owner question 56, then each hunt's that ran: `_session_over`)."""
         map_id = ticket.cmd.map_id
         if self.state is not State.HALTED:
-            return ticket.answer(Reply(map_id is None, f"nothing to resume ({self._state_text()})"
-                                       + ("" if map_id is None else ": the map between hunts is [hunt] map's")))
+            return ticket.answer(Reply(map_id is None, f"nothing to resume ({self._state_text()})" + (
+                "" if map_id is None else ": `--map` not taken (the map between hunts is the agent's, as "
+                                          "`ctl status` says: [hunt] map is read at its start, and a hunt that "
+                                          "ran sets it to its own)")))
         if self.halt is Halt.LIE_DETECTOR:
             return ticket.answer(Reply(False, "the Lie Detector alarm is up: it goes on by itself once it's cleared"
                                        if self._cleared_at is None else

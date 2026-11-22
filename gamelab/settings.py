@@ -93,8 +93,8 @@ class HuntPolicy:
 @dataclass(frozen=True)
 class Pet:
     """[pet]: her pet's care (never with the Lie Detector alarm up: decision 1), the agent's one PetCare's at each tend
-    (behavior.pet.PetCare.switches: between hunts, at a hunt's looks, on her parks' trips; agent.care.PetFeature's
-    tick asks `only_when_in_front` too)."""
+    (behavior.pet.PetCare.switches: between hunts and at a hunt's looks, never on her parks' or retreats' trips;
+    agent.care.PetFeature's tick asks `only_when_in_front` too)."""
     care: bool = True                 # follow its fullness and feed it between hunts and at hunt looks
     read_fullness: bool = True        # the Character Info read (a double-click on her: decision 7)
     only_when_in_front: bool = False  # decision 7's switch: nothing brings the game forward for the pet
