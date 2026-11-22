@@ -307,7 +307,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2706,
+       "line": 2713,
        "symbol": "Supervisor._to"
       },
       {
@@ -428,7 +428,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2313,
+       "line": 2318,
        "symbol": "Supervisor._on_resume"
       },
       {
@@ -774,7 +774,7 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1373,
+       "line": 1375,
        "symbol": "ServiceClient._not_its_server"
       },
       {
@@ -784,7 +784,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1069,
+       "line": 1080,
        "symbol": "_perception"
       }
      ]
@@ -860,7 +860,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2746,
+       "line": 2753,
        "symbol": "Supervisor._mark"
       }
      ]

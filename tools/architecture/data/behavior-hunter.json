@@ -75,8 +75,8 @@
    "title": "Hunter",
    "tagline": "Her senses, keys and books in one object; every look and throw passes through it",
    "summary": "Her in the game, built once per hunt's stack (the agent's build, afresh at a resume; a dev command's; the simulator's). It owns her Senses, Actions, Looter, Report and the bookkeeping (ledger, drops, wounds, memory, aggro, attack choice), and after every look it counts her EXP gains as kills, measures her HP and touches, reads her facing and checks her health. Its health_check raises the stops (safety, out of darts, key doubts) that end or interrupt a hunt.",
-   "details_md": "### What it builds\n`Hunter.__init__` makes the whole agent: `Senses` (with the look band `LOOK_UP`..`LOOK_DOWN`, the perception `feed`\nand her profile's `Shape`), `Actions` (her keys), a `Looter`, a `Report`, `PetCare`, `DropStore` + `Ledger` + `Wounds`,\n`Memory`, `SpawnClock`, `Aggro`, `Attacks`, `DartWatch` (out of darts; the magician gets `MpWatch`, out of MP, instead), `RegularWatch` (her regular attack's key\ndoubted), a casts watch for Lucky Seven, `MoveWatch`, `HpWatch` (the safety stop), `HerStats` (max HP, level, DEF) and\n`Touches` (her measured touches). The attack mode is `attack` (`'choice'`, `'skill'`, `'regular'`); a non-thief\nprofile (the magician) gets her policy's default mode whatever was asked, and only she gets a `damage.Book`.\n\n### The listeners\nLook listeners, in order: `_vitals`, `_heading`, `_others`, `_publish`, `Ledger.on_look`, `DropStore.on_look`,\n`Looter.on_look`, `Wounds.on_look`, `Memory.on_look`, `_misses`, `Attacks.on_look`, `_chat_seen`, `_births`, `_aggro`;\nthen the check `_stop_now`. Throw listeners: `Ledger.on_throw`, `Wounds.on_throw`, `Memory.on_throw`, `Aggro.throw`,\n`Attacks.on_throw`, `_tell_feed`, `_key_pick`. The order matters: the ledger reads the gains `_vitals` just counted.\n\n### `_vitals`: EXP, HP and touches after every look\nWith the feed, a look carries the events since the last one. EXP readings (`feed_reads`) go through the `ExpMeter`;\neach `Gain` names the kinds its size fits (`kinds_of`: None, any kind, for a gain no kill explains); `_gained` counts each kill (`exp_events` for `kill()`, `told` for the ledger,\n`Report.exp_kills`) and restarts the out-of-darts stretch. HP number reads: a drop with nothing unread between is an\nexact touch (`_touched`, written to her touches file, its kind told by its size); a rise of `POTION_RISE_HP` (100) or\nmore is a potion (her pet drinks them). Touch popups (MISS or damage) go to `_touch_told`; one that took HP sets\n`knock_at`, and moves decided within `KNOCK_S` (0.45 s) wait (`fight.knocked_move`). Without a feed, an HP bar drop is a\ntouch. An HP read of 2% or less right after one of 30% or more isn't believed until the next look (`_doubt_hp`).\n\n### `health_check` and the stops\nAsked at every look of a fight, a trip and a hunt-loop pass: potions and pet food (`drink_if_low`), then it raises the\nfirst that's due: `TooStrong`, the safety stop (`HpWatch.due`: HP under her reserve, which `_reserve_check` rebuilds\nfrom the map's kinds, her level, DEF, max HP and measured touches), `OutOfMp` (the magician), `OutOfDarts` (or a\n`KeyDoubt` first with `STARS_CHECKED`), key doubts, `ChatDue`, `StatsDue`. With `STOP_ON_LOOK` the safety stop is also\nraised at whichever look or glance it falls due on (`_stop_now`, `_glanced`), once a hunt has asked and never while\nshe retreats.\n\n### A hunt's switches and her pages\n`checks_off` (gamelab.agent.build gives it a hunt session's [checks], at her build and at a resume's) turns off, for the rest of her run: `loot`, her pickups (`Looter.off`, `DropStore.off`, `Actions.picks`); `key_check`, her keys' doubts (`key_checks`: `_doubted` acts on none and `_pet_doubted` neither, and out of darts' stop comes with no key check first); `out_of_darts`, the out-of-darts and out-of-MP stops (`DartWatch.stops`, `MpWatch.stops`). Never the safety stop, the Lie Detector's handling or her pet's care. Her pages (her keys' doubts outside the hunt loop, the key check's, the stat window's) go to `page`: by default `safety.page_here`, at once at the PC on her thread (a dev command's); the agent's notifier for every hunter it builds, each kind by its [alerts] channels.\n\n### `_still`: the last look before a key\nWith `LAST_LOOK`, once her attack lock has run out, the feed's newest state is read if it is of a frame after her\nkeys' effect (`Senses.fresh_after`; nothing is waited for, and with no such frame the throw goes): her MP\n(`Attacks.glance`), the tracks, MISS popups, and the EXP events not yet drained. A gain naming a kind in the throw's way\n(as a copy of her meter reads it), or the target's track marked killed, drops the throw; the caller decides again.\n\n### Facing and the feed\n`_heading` reads which way the frame shows her facing (not on a rope) and hands it to `Actions.see`. A strong frame\nthat disagrees with her keys makes `_retell` tell the feed again, the other way, the throws since her last arrow, hit or\nagreeing look (`RETELL_S` 2.5 s back at most), so the tracker binds their kills on the right side.\n",
-   "lines": 1896,
+   "details_md": "### What it builds\n`Hunter.__init__` makes the whole agent: `Senses` (with the look band `LOOK_UP`..`LOOK_DOWN`, the perception `feed`\nand her profile's `Shape`), `Actions` (her keys), a `Looter`, a `Report`, `PetCare`, `DropStore` + `Ledger` + `Wounds`,\n`Memory`, `SpawnClock`, `Aggro`, `Attacks`, `DartWatch` (out of darts; the magician gets `MpWatch`, out of MP, instead), `RegularWatch` (her regular attack's key\ndoubted), a casts watch for Lucky Seven, `MoveWatch`, `HpWatch` (the safety stop), `HerStats` (max HP, level, DEF) and\n`Touches` (her measured touches). The attack mode is `attack` (`'choice'`, `'skill'`, `'regular'`); a non-thief\nprofile (the magician) gets her policy's default mode whatever was asked, and only she gets a `damage.Book`.\n\n### The listeners\nLook listeners, in order: `_vitals`, `_heading`, `_others`, `_publish`, `Ledger.on_look`, `DropStore.on_look`,\n`Looter.on_look`, `Wounds.on_look`, `Memory.on_look`, `_misses`, `Attacks.on_look`, `_chat_seen`, `_births`, `_aggro`;\nthen the check `_stop_now`. Throw listeners: `Ledger.on_throw`, `Wounds.on_throw`, `Memory.on_throw`, `Aggro.throw`,\n`Attacks.on_throw`, `_tell_feed`, `_key_pick`. The order matters: the ledger reads the gains `_vitals` just counted.\n\n### `_vitals`: EXP, HP and touches after every look\nWith the feed, a look carries the events since the last one. EXP readings (`feed_reads`) go through the `ExpMeter`;\neach `Gain` names the kinds its size fits (`kinds_of`: None, any kind, for a gain no kill explains); `_gained` counts each kill (`exp_events` for `kill()`, `told` for the ledger,\n`Report.exp_kills`) and restarts the out-of-darts stretch. HP number reads: a drop with nothing unread between is an\nexact touch (`_touched`, written to her touches file, its kind told by its size); a rise of `POTION_RISE_HP` (100) or\nmore is a potion (her pet drinks them). Touch popups (MISS or damage) go to `_touch_told`; one that took HP sets\n`knock_at`, and moves decided within `KNOCK_S` (0.45 s) wait (`fight.knocked_move`). Without a feed, an HP bar drop is a\ntouch. An HP read of 2% or less right after one of 30% or more isn't believed until the next look (`_doubt_hp`).\n\n### `health_check` and the stops\nAsked at every look of a fight, a trip and a hunt-loop pass: potions and pet food (`drink_if_low`), then it raises the\nfirst that's due: `TooStrong`, the safety stop (`HpWatch.due`: HP under her reserve, which `_reserve_check` rebuilds\nfrom the map's kinds, her level, DEF, max HP and measured touches), `OutOfMp` (the magician), `OutOfDarts` (or a\n`KeyDoubt` first with `STARS_CHECKED`), key doubts, `ChatDue`, `StatsDue`. With `STOP_ON_LOOK` the safety stop is also\nraised at whichever look or glance it falls due on (`_stop_now`, `_glanced`), once a hunt has asked and never while\nshe retreats.\n\n### A hunt's switches and her pages\n`checks_off` (gamelab.agent.build gives it a hunt session's [checks], at her build and at a resume's) turns off, for the rest of that hunt (till `checks_on`, every check on again as the hunt's hunter becomes her idle one: agent.supervisor's Supervisor._adopt): `loot`, her pickups (`Looter.off`, `DropStore.off`, `Actions.picks`); `key_check`, her keys' doubts (`key_checks`: `_doubted` acts on none and `_pet_doubted` neither, and out of darts' stop comes with no key check first); `out_of_darts`, the out-of-darts and out-of-MP stops (`DartWatch.stops`, `MpWatch.stops`). Never the safety stop, the Lie Detector's handling or her pet's care. Her pages (her keys' doubts outside the hunt loop, the key check's, the stat window's) go to `page`: by default `safety.page_here`, at once at the PC on her thread (a dev command's); the agent's notifier for every hunter it builds, each kind by its [alerts] channels.\n\n### `_still`: the last look before a key\nWith `LAST_LOOK`, once her attack lock has run out, the feed's newest state is read if it is of a frame after her\nkeys' effect (`Senses.fresh_after`; nothing is waited for, and with no such frame the throw goes): her MP\n(`Attacks.glance`), the tracks, MISS popups, and the EXP events not yet drained. A gain naming a kind in the throw's way\n(as a copy of her meter reads it), or the target's track marked killed, drops the throw; the caller decides again.\n\n### Facing and the feed\n`_heading` reads which way the frame shows her facing (not on a rope) and hands it to `Actions.see`. A strong frame\nthat disagrees with her keys makes `_retell` tell the feed again, the other way, the throws since her last arrow, hit or\nagreeing look (`RETELL_S` 2.5 s back at most), so the tracker binds their kills on the right side.\n",
+   "lines": 1912,
    "key_items": [
     {
      "name": "Hunter",
@@ -96,78 +96,85 @@
     {
      "name": "Hunter.look",
      "kind": "method",
-     "line": 487,
+     "line": 503,
      "signature": "def look(self, mobs: bool = True, wide: bool = False, loot: bool = False) -> Scene",
      "summary": "Every look of every part: checks the Lie Detector alarm, then Senses.look (drops limited to mesos when her item tabs are full).",
      "details_md": "Raises `client.LieDetectorAlarm` when the alarm is up, so a hunt that only looks also stops and retreats."
     },
     {
+     "name": "Hunter.checks_on",
+     "kind": "method",
+     "line": 491,
+     "signature": "def checks_on(self) -> None",
+     "summary": "Every check `checks_off` turned off on again, as a hunter built with none off has them, once the hunt is over (agent.supervisor's Supervisor._adopt: the session's hunter her idle one now)."
+    },
+    {
      "name": "Hunter.health_check",
      "kind": "method",
-     "line": 716,
+     "line": 732,
      "signature": "def health_check(self, s: Scene) -> None",
      "summary": "Potions and pet food, then raises the first stop that is due: too strong, the safety stop, out of MP, out of darts (or a key check first), key doubts, the chat box or stat window put off."
     },
     {
      "name": "Hunter._vitals",
      "kind": "method",
-     "line": 1427,
+     "line": 1443,
      "signature": "def _vitals(self, s: Scene) -> None",
      "summary": "After every look: HP (doubted, exact number, touches), level, unseen kinds, the safety watch, EXP gains into kills, and her touches."
     },
     {
      "name": "Hunter._still",
      "kind": "method",
-     "line": 1354,
+     "line": 1370,
      "signature": "def _still(self, side: str) -> bool",
      "summary": "The last look before a throw's key (LAST_LOOK): False drops the throw if a kill came in or its target is dead by its track."
     },
     {
      "name": "Hunter._reserve_check",
      "kind": "method",
-     "line": 653,
+     "line": 669,
      "signature": "def _reserve_check(self, t: float | None = None) -> None",
      "summary": "Rebuilds the safety stop's reserve when its inputs change (map, kinds, level, DEF, max HP, measured touches), says what changed, and finds a map too strong for her."
     },
     {
      "name": "Hunter._touch_told",
      "kind": "method",
-     "line": 1626,
+     "line": 1642,
      "signature": "def _touch_told(self, s: Scene, touch: dict) -> None",
      "summary": "A monster touched her (MISS or damage): her last touch and knock, the key watches told, counted, logged, telemetry 'touch'."
     },
     {
      "name": "Hunter._gained",
      "kind": "method",
-     "line": 1815,
+     "line": 1831,
      "signature": "def _gained(self, g: Gain, s: Scene) -> None",
      "summary": "One EXP gain: each kill it names counted (exp_events, told, report), the out-of-darts stretch restarted; odd gains logged."
     },
     {
      "name": "Hunter._heading",
      "kind": "method",
-     "line": 1682,
+     "line": 1698,
      "signature": "def _heading(self, s: Scene) -> None",
      "summary": "Her facing off the look's frame (not on a rope) for Actions.see; where her keys leave no doubt it teaches her pictures (Eyes.learn_heading); logs and keeps crops where it contradicts her last arrow; a strong contradiction re-tells recent throws to the feed (_retell)."
     },
     {
      "name": "Hunter.navigator",
      "kind": "method",
-     "line": 503,
+     "line": 519,
      "signature": "def navigator(self, fighting: bool = False, rng=None) -> Navigator",
      "summary": "A control.navigator.Navigator for her, with FightOnTheWay as escort when `fighting`, her memory, move watch, danger and rope-top price."
     },
     {
      "name": "Hunter._doubted",
      "kind": "method",
-     "line": 946,
+     "line": 962,
      "signature": "def _doubted(self, doubt) -> None",
      "summary": "Her keys doubted (regular attack, casts, moves, pet food): logged, regular presses held; KeyDoubt in the hunt loop, else a page once a run (`page`, alert key_check); none of it with a hunt's [checks] key_check off (`key_checks`: said once a run a kind)."
     },
     {
      "name": "Hunter._stop_now",
      "kind": "method",
-     "line": 1107,
+     "line": 1123,
      "signature": "def _stop_now(self, s: Scene) -> None",
      "summary": "The check after every look's listeners (Senses.checks): her hunt's stop asked (`stop_asked`: `ctl stop`, a session's Stop) raises StopAsked; with STOP_ON_LOOK the safety stop (or TooStrong) is raised at the very look it falls due, once a hunt has asked after her health and never while she retreats."
     },

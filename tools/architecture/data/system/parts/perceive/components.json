@@ -17,12 +17,12 @@
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2467,
+                 "line": 2480,
                  "symbol": "cmd_perceive"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2487,
+                 "line": 2500,
                  "symbol": "only_one"
                 },
                 {
@@ -77,7 +77,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1061,
+                 "line": 1072,
                  "symbol": "PERCEPTION_WAIT_S"
                 },
                 {
@@ -170,7 +170,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2543,
+       "line": 2556,
        "symbol": "svc.serve"
       },
       {
@@ -470,7 +470,7 @@
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 1428,
+                   "line": 1430,
                    "symbol": "Ring"
                   },
                   {
@@ -725,7 +725,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 2480,
+       "line": 2493,
        "symbol": "stop_on_event"
       },
       {
@@ -753,7 +753,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2523,
+       "line": 2536,
        "symbol": "Publisher"
       },
       {
@@ -801,7 +801,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2521,
+       "line": 2534,
        "symbol": "record_to"
       },
       {
@@ -839,7 +839,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2520,
+       "line": 2533,
        "symbol": "console_in_background"
       },
       {
@@ -882,7 +882,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2522,
+       "line": 2535,
        "symbol": "report_every"
       },
       {
@@ -1220,7 +1220,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2530,
+       "line": 2543,
        "symbol": "Together"
       },
       {
@@ -1341,7 +1341,7 @@
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 281,
+                   "line": 283,
                    "symbol": "move_lie_cursor"
                   },
                   {
@@ -1457,7 +1457,7 @@
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 325,
+       "line": 327,
        "symbol": "click_lie_ok"
       },
       {
@@ -1523,7 +1523,7 @@
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 333,
+                   "line": 335,
                    "symbol": "click_lie_answer"
                   },
                   {

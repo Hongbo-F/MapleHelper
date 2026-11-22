@@ -25,7 +25,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 122,
+                 "line": 133,
                  "symbol": "cmd_player"
                 },
                 {
@@ -88,22 +88,22 @@
      "evidence": [
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 122,
+                   "line": 133,
                    "symbol": "cmd_player"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 124,
+                   "line": 135,
                    "symbol": "elevate"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 125,
+                   "line": 136,
                    "symbol": "serve"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 133,
+                   "line": 144,
                    "symbol": "ShellExecuteW"
                   },
                   {
@@ -118,17 +118,17 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 129,
+                   "line": 140,
                    "symbol": "running"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 2958,
+                   "line": 2971,
                    "symbol": "_agent_refusal"
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 176,
+                   "line": 178,
                    "symbol": "check_alarm"
                   }
                  ]
@@ -211,17 +211,17 @@
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 406,
+                   "line": 408,
                    "symbol": "can_splice"
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 426,
+                   "line": 428,
                    "symbol": "player_up"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 180,
+                   "line": 191,
                    "symbol": "cmd_stop_player"
                   },
                   {
@@ -231,7 +231,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 819,
+                   "line": 830,
                    "symbol": "_window_recover"
                   }
                  ]
@@ -402,7 +402,7 @@
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 563,
+                   "line": 565,
                    "symbol": "cancel"
                   }
                  ]
@@ -503,22 +503,22 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 864,
+       "line": 875,
        "symbol": "recordings.screenshot"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 940,
+       "line": 951,
        "symbol": "client.submit"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 933,
+       "line": 944,
        "symbol": "recordings.record"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 812,
+       "line": 823,
        "symbol": "client.submit"
       },
       {
@@ -528,12 +528,12 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 428,
+       "line": 439,
        "symbol": "client.submit"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1390,
+       "line": 1403,
        "symbol": "client.submit"
       }
      ]
@@ -853,7 +853,7 @@
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 176,
+                   "line": 178,
                    "symbol": "check_alarm"
                   },
                   {
@@ -901,7 +901,7 @@
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 336,
+       "line": 345,
        "symbol": "_pc"
       }
      ]
@@ -989,7 +989,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 261,
+       "line": 272,
        "symbol": "cmd_clear_alarm"
       }
      ]
@@ -1033,7 +1033,7 @@
      "runs_as": "library code on the caller's thread (the watchdog's); each push then goes out on a thread of its own",
      "started_by": "serve, which creates it at start-up and hands it to the watchdog",
      "lives": "as long as the watchdog",
-     "does": "At an episode's first sight it sends an alert, 'Lie Detector up' with its form and the time. It sends one more if the Truth Booth shows ('Lie Detector missed'). The first two also go out as a text by mail. Its 'Lie Detector gone' at the episode's end goes where lab/settings.toml's [alerts] lie_detector_gone says as it is then (`gone_channels`): \"phone\" an ordinary push (the default), \"text\" a text, \"pc\" the PC's beeps and toast on a thread of its own (`pc-page`); none, nothing. It reads `lab/bark.json` and `lab/smtp.json` at each push; with no file, nothing is sent. The text never includes a screenshot, her name or the map.",
+     "does": "At an episode's first sight it sends an alert, 'Lie Detector up' with its form and the time. It sends one more if the Truth Booth shows ('Lie Detector missed'). The first two also go out as a text by mail. Its 'Lie Detector gone' at the episode's end goes where lab/settings.toml's [alerts] lie_detector_gone says as it is then (`gone_channels`): \"phone\" an ordinary push (the default), \"text\" a text, \"pc\" the PC's beeps and toast on a thread of its own (`pc-page`); none, nothing. Each channel goes in its own try, one that fails said in player.log and the others still sent, and the episode is closed before that push, so the next episode still gets its first-sight and Truth Booth alerts whatever came of it. It reads `lab/bark.json` and `lab/smtp.json` at each push; with no file, nothing is sent. The text never includes a screenshot, her name or the map.",
      "rate": "1-2 pushes, each with a text, per episode, and its end's by [alerts] lie_detector_gone (by default one push more)",
      "talks_to": [
       {
@@ -1060,22 +1060,22 @@
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 295,
+       "line": 301,
        "symbol": "Pusher.seen"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 311,
+       "line": 317,
        "symbol": "Pusher.ended"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 323,
+       "line": 332,
        "symbol": "gone_channels"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 336,
+       "line": 345,
        "symbol": "_pc"
       },
       {
@@ -1118,17 +1118,17 @@
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 280,
+       "line": 282,
        "symbol": "bark"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 281,
+       "line": 283,
        "symbol": "call"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 288,
+       "line": 291,
        "symbol": "go"
       },
       {
@@ -1166,7 +1166,7 @@
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 290,
+       "line": 293,
        "symbol": "mail"
       },
       {
@@ -1229,7 +1229,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 189,
+                   "line": 200,
                    "symbol": "PLAYER_LOG"
                   },
                   {

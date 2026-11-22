@@ -145,12 +145,12 @@
                 },
                 {
                  "path": "gamelab/control/client.py",
-                 "line": 246,
+                 "line": 248,
                  "symbol": "check_alarm"
                 },
                 {
                  "path": "gamelab/control/client.py",
-                 "line": 686,
+                 "line": 688,
                  "symbol": "plan_path.unlink"
                 },
                 {
@@ -309,12 +309,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 490,
+     "line": 501,
      "symbol": "lbutton"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 886,
+     "line": 897,
      "symbol": "rbutton"
     },
     {
@@ -382,17 +382,17 @@
                 },
                 {
                  "path": "gamelab/window.py",
-                 "line": 496,
+                 "line": 497,
                  "symbol": "wait"
                 },
                 {
                  "path": "gamelab/control/client.py",
-                 "line": 257,
+                 "line": 259,
                  "symbol": "focus"
                 },
                 {
                  "path": "gamelab/control/client.py",
-                 "line": 497,
+                 "line": 499,
                  "symbol": "focus"
                 },
                 {
@@ -402,7 +402,7 @@
                 },
                 {
                  "path": "gamelab/control/client.py",
-                 "line": 259,
+                 "line": 261,
                  "symbol": "held_back"
                 }
                ]
@@ -450,7 +450,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 812,
+     "line": 823,
      "symbol": "window_client"
     },
     {
@@ -463,27 +463,27 @@
   {
    "process": "hunt",
    "api": "Focus from an unelevated process: window.bring_to_front (ShowWindow SW_RESTORE, AttachThreadInput, BringWindowToTop, SetForegroundWindow; SwitchToThisWindow after half of a nonzero wait)",
-   "what": "Unelevated processes do bring the game forward, only while window.front_refused says nothing against it. A dev hunting command (hunt kill/clear, nav, nav --walk, tour) builds its hunter first: the eyes are made with restore (`_eyes` -> `_game_geometry(restore=True)`, which brings back a minimized game, as `_fit_start` does too), and a hunt that throws (hunt, tour) then collapses her chat and reads her stat window, whose plans carry focus. Then `_to_game` brings the game forward, waiting up to 3 s, and the command doesn't go on if the game doesn't come. During the hunt, Senses.look calls ServiceClient.bring_forward whenever a look has no state for a 'window' problem, and full_frame retries once after bringing the game forward. window_size._press brings it forward before every Alt+Enter (`_brought`: through the hard stop's gate, then window.come_to_front).",
+   "what": "Unelevated processes do bring the game forward, only while window.front_refused says nothing against it. A dev hunting command (hunt kill/clear, nav, nav --walk, tour) builds its hunter first: the eyes are made with restore (`_eyes` -> `_game_geometry(restore=True)`, which brings back a minimized game, as `_fit_start` does too: through the hard stop's gate, `client.while_open`, then window.come_to_front), and a hunt that throws (hunt, tour) then collapses her chat and reads her stat window, whose plans carry focus. Then `_to_game` brings the game forward, waiting up to 3 s, and the command doesn't go on if the game doesn't come. During the hunt, Senses.look calls ServiceClient.bring_forward whenever a look has no state for a 'window' problem, and full_frame retries once after bringing the game forward. window_size._press brings it forward before every Alt+Enter (`_brought`: through the hard stop's gate, then window.come_to_front).",
    "conditions": "_to_game: none of its own (main() refuses GAME_COMMANDS while the alarm file is up, or while the agent runs). bring_forward: only in a client that acts (hello.acts), only for a problem of kind 'window' (the game not in front, or another window over it; a minimized game too only with `restores`: the agent's segment), at most once a second (full_frame resets that), from Senses.look not while hands_off is true (her retreat or park: Hunter.retreating; a stop asked; the hard stop), and in one step with the hard stop's gate (`while_open`); full_frame's retry doesn't ask hands_off. window_size._press: not with the game minimized, the alarm up, a plan waiting or playing (client.busy), or the process's gate refusing it (asked with `own` after its own first press). Every bring_to_front asks window.front_refused at each look of its wait.",
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1459,
+                 "line": 1472,
                  "symbol": "_to_game"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1463,
+                 "line": 1476,
                  "symbol": "bring_to_front"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1516,
+                 "line": 1529,
                  "symbol": "_to_game"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1696,
+                 "line": 1709,
                  "symbol": "_to_game"
                 },
                 {
@@ -493,17 +493,17 @@
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 1515,
+                 "line": 1517,
                  "symbol": "ServiceClient.bring_forward"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 1519,
+                 "line": 1521,
                  "symbol": "restores"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 1543,
+                 "line": 1545,
                  "symbol": "_while_open"
                 },
                 {
@@ -543,7 +543,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1013,
+                 "line": 1024,
                  "symbol": "_eyes"
                 },
                 {
@@ -561,7 +561,7 @@
   {
    "process": "agent",
    "api": "Focus from the agent's process: window.bring_to_front through its own gate (Supervisor.front_refused), and plans with focus true that make the player bring the game forward",
-   "what": "A hunt's start in the agent brings a minimized game back and sets a wrong-sized client right (`_fit_start`), and her segment's looks bring the game back by the gate's quiet rule (a minimized game too: `restores`); a full frame's retry through a client that acts (her idle hunter's: her pet's panel reads, its PetWait's pictures) brings it forward once, with no key. Her pet's tend between hunts (its food tap, the double-click on her, the panel's click, Esc) goes out with focus true unless [pet] only_when_in_front (PetCare._feed, Actions.feed_pet, Actions.play), through the gate, whoever is at the keyboard. Between hunts the window fix's and her pet's PetWait's Alt+Enter tries never bring the game forward (`in_front_only`): they go only with it in front already, but for a game sent behind just before one of the PetWait's pictures, which that read brings forward once, with no key.",
+   "what": "A hunt's start in the agent brings a minimized game back (`_game_geometry`: its gate check and focus change one step, `client.while_open`, so the hard stop waits for one under way and none begins after it; its 3 s wait after it, window.come_to_front) and sets a wrong-sized client right (`_fit_start`), and her segment's looks bring the game back by the gate's quiet rule (a minimized game too: `restores`); a full frame's retry through a client that acts (her idle hunter's: her pet's panel reads, its PetWait's pictures) brings it forward once, with no key. Her pet's tend between hunts (its food tap, the double-click on her, the panel's click, Esc) goes out with focus true unless [pet] only_when_in_front (PetCare._feed, Actions.feed_pet, Actions.play), through the gate, whoever is at the keyboard. Between hunts the window fix's and her pet's PetWait's Alt+Enter tries never bring the game forward (`in_front_only`): they go only with it in front already, but for a game sent behind just before one of the PetWait's pictures, which that read brings forward once, with no key.",
    "conditions": "The gate refuses, in turn: the front held after a hunt taken over (until `ctl hunt`), the hard stop, the agent's end asked (Supervisor.stopping, whatever the state), the running session's stop that has nothing more of the agent's own sent for it (a held or a hard stop, the agent's end), a hunt's segment (never a plan's focus; her looks only with Windows telling the foreground, where it's known, and nobody's keyboard or mouse input for 10 s), and no key player up. The alarm's file refuses all of it first. The FixGate's tries need the game in front, the player up, nobody playing her and [checks] window_size_fix on.",
    "evidence": [
     {
@@ -576,12 +576,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1215,
+     "line": 1228,
      "symbol": "_fit_start"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1519,
+     "line": 1521,
      "symbol": "restores"
     },
     {
@@ -619,47 +619,47 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 786,
+     "line": 797,
      "symbol": "bring_to_front"
+    },
+    {
+     "path": "gamelab/__main__.py",
+     "line": 874,
+     "symbol": "bring_to_front"
+    },
+    {
+     "path": "gamelab/__main__.py",
+     "line": 939,
+     "symbol": "bring_to_front"
+    },
+    {
+     "path": "gamelab/__main__.py",
+     "line": 975,
+     "symbol": "bring_to_front"
+    },
+    {
+     "path": "gamelab/__main__.py",
+     "line": 1955,
+     "symbol": "bring_to_front"
+    },
+    {
+     "path": "gamelab/__main__.py",
+     "line": 1970,
+     "symbol": "bring_to_front"
+    },
+    {
+     "path": "gamelab/__main__.py",
+     "line": 379,
+     "symbol": "_to_game"
+    },
+    {
+     "path": "gamelab/__main__.py",
+     "line": 1306,
+     "symbol": "_to_game"
     },
     {
      "path": "gamelab/__main__.py",
      "line": 863,
-     "symbol": "bring_to_front"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 928,
-     "symbol": "bring_to_front"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 964,
-     "symbol": "bring_to_front"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1942,
-     "symbol": "bring_to_front"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1957,
-     "symbol": "bring_to_front"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 368,
-     "symbol": "_to_game"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 1293,
-     "symbol": "_to_game"
-    },
-    {
-     "path": "gamelab/__main__.py",
-     "line": 852,
      "symbol": "refit"
     },
     {
@@ -669,17 +669,17 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3454,
+     "line": 3467,
      "symbol": "check_alarm"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 363,
+     "line": 374,
      "symbol": "alarm_up"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1288,
+     "line": 1301,
      "symbol": "alarm_up"
     },
     {
@@ -840,7 +840,7 @@
                 },
                 {
                  "path": "gamelab/behavior/hunter.py",
-                 "line": 1322,
+                 "line": 1338,
                  "symbol": "Hunter.feed_pet_if_due"
                 },
                 {
@@ -850,7 +850,7 @@
                 },
                 {
                  "path": "gamelab/behavior/hunter.py",
-                 "line": 1329,
+                 "line": 1345,
                  "symbol": "check_alarm"
                 }
                ]
@@ -947,12 +947,12 @@
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 406,
+     "line": 408,
      "symbol": "can_splice"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 475,
+     "line": 477,
      "symbol": "splice"
     }
    ]
@@ -1059,7 +1059,7 @@
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 259,
+     "line": 261,
      "symbol": "RETREAT"
     }
    ]
@@ -1078,7 +1078,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2367,
+     "line": 2374,
      "symbol": "Supervisor._park_now"
     },
     {
@@ -1127,12 +1127,12 @@
                 },
                 {
                  "path": "gamelab/behavior/hunter.py",
-                 "line": 882,
+                 "line": 898,
                  "symbol": "run"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 378,
+                 "line": 389,
                  "symbol": "run"
                 }
                ]
@@ -1161,12 +1161,12 @@
     },
     {
      "path": "gamelab/behavior/hunter.py",
-     "line": 1040,
+     "line": 1056,
      "symbol": "run"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1300,
+     "line": 1313,
      "symbol": "_window"
     }
    ]
@@ -1195,7 +1195,7 @@
                 },
                 {
                  "path": "gamelab/behavior/hunter.py",
-                 "line": 807,
+                 "line": 823,
                  "symbol": "run"
                 }
                ]
@@ -1249,7 +1249,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 821,
+                 "line": 832,
                  "symbol": "refit"
                 },
                 {
@@ -1283,17 +1283,17 @@
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 281,
+     "line": 283,
      "symbol": "move_lie_cursor"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 289,
+     "line": 291,
      "symbol": "LIE_CURSOR"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2530,
+     "line": 2543,
      "symbol": "LieTracking"
     }
    ]
@@ -1317,17 +1317,17 @@
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 333,
+     "line": 335,
      "symbol": "click_lie_answer"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 339,
+     "line": 341,
      "symbol": "LIE_CURSOR"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 313,
+     "line": 315,
      "symbol": "_lie_click_events"
     }
    ]
@@ -1351,12 +1351,12 @@
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 325,
+     "line": 327,
      "symbol": "click_lie_ok"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 329,
+     "line": 331,
      "symbol": "LIE_OK"
     },
     {
@@ -1375,22 +1375,22 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 871,
+     "line": 882,
      "symbol": "parse_steps"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 925,
+     "line": 936,
      "symbol": "cmd_act"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 933,
+     "line": 944,
      "symbol": "record"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 940,
+     "line": 951,
      "symbol": "submit"
     }
    ]
@@ -1424,22 +1424,22 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 959,
+     "line": 970,
      "symbol": "action_events"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 966,
+     "line": 977,
      "symbol": "record"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1964,
+     "line": 1977,
      "symbol": "chain"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1969,
+     "line": 1982,
      "symbol": "record"
     }
    ]
@@ -1453,17 +1453,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1935,
+     "line": 1948,
      "symbol": "cmd_lock"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1945,
+     "line": 1958,
      "symbol": "_tap"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1946,
+     "line": 1959,
      "symbol": "record"
     }
    ]
@@ -1477,12 +1477,12 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 802,
+     "line": 813,
      "symbol": "cmd_window"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 812,
+     "line": 823,
      "symbol": "window_client"
     }
    ]
@@ -1516,7 +1516,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 911,
+     "line": 922,
      "symbol": "submit"
     },
     {
@@ -1535,32 +1535,32 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 428,
+     "line": 439,
      "symbol": "submit"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1390,
+     "line": 1403,
      "symbol": "submit"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1421,
+     "line": 1434,
      "symbol": "submit"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 385,
+     "line": 396,
      "symbol": "_stats_recorded"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 490,
+     "line": 501,
      "symbol": "recorded"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1362,
+     "line": 1375,
      "symbol": "_keys_recorded"
     }
    ]
@@ -1584,7 +1584,7 @@
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 650,
+     "line": 652,
      "symbol": "cut_running"
     },
     {
@@ -1594,7 +1594,7 @@
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 113,
+     "line": 114,
      "symbol": "stop_all"
     },
     {
@@ -1667,32 +1667,32 @@
    "process": "hunt",
    "path": "gamelab/control/client.py",
    "symbol": "check_alarm",
-   "line": 246,
+   "line": 248,
    "text": "client.send: a plan without a kind is refused while lab/ALARM.json exists (LieDetectorAlarm); in the agent's process every plan is refused once the hard stop has shut its gate (HardStopped), and a plan's focus is held back while the agent's gate refuses it. The plan becomes {events, capture, focus, kind}, is written as lab/inbox/<HHMMSS_name_xxxx>.tmp and renamed to .json, which is atomic.",
    "evidence": [
                 {
                  "path": "gamelab/control/client.py",
-                 "line": 246,
+                 "line": 248,
                  "symbol": "check_alarm"
                 },
                 {
                  "path": "gamelab/control/client.py",
-                 "line": 232,
+                 "line": 234,
                  "symbol": "send"
                 },
                 {
                  "path": "gamelab/control/client.py",
-                 "line": 257,
+                 "line": 259,
                  "symbol": "focus"
                 },
                 {
                  "path": "gamelab/control/client.py",
-                 "line": 277,
+                 "line": 279,
                  "symbol": "tmp.replace"
                 },
                 {
                  "path": "gamelab/control/client.py",
-                 "line": 269,
+                 "line": 271,
                  "symbol": "refuse_stopped"
                 }
                ]
@@ -1701,27 +1701,27 @@
    "process": "hunt",
    "path": "gamelab/control/client.py",
    "symbol": "result_path",
-   "line": 684,
+   "line": 686,
    "text": "client.wait polls lab/outbox/<id>.json every 10 ms. If the plan is still untaken in the inbox when the alarm file appears (and it has no kind), it withdraws it and raises; after the timeout (120 s) it raises 'is the player running?'.",
    "evidence": [
     {
      "path": "gamelab/control/client.py",
-     "line": 684,
+     "line": 686,
      "symbol": "result_path"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 670,
+     "line": 672,
      "symbol": "wait"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 685,
+     "line": 687,
      "symbol": "ALARM"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 690,
+     "line": 692,
      "symbol": "PlayerError"
     }
    ]
@@ -2048,17 +2048,17 @@
    "process": "hunt",
    "path": "gamelab/control/client.py",
    "symbol": "_read_result",
-   "line": 693,
+   "line": 695,
    "text": "client.wait reads the result (retrying for about 1 s), then deletes it and any leftover .cancel. An error raises PlayerError, or LieDetectorAlarm for a Lie Detector refusal (which starts her retreat in the Supervisor's end handler). Actions.play keeps the 'sent' times and marks the plan over (ended).",
    "evidence": [
     {
      "path": "gamelab/control/client.py",
-     "line": 693,
+     "line": 695,
      "symbol": "_read_result"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 704,
+     "line": 706,
      "symbol": "LIE_DETECTOR_ERROR"
     },
     {

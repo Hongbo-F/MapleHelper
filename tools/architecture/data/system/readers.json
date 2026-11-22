@@ -97,7 +97,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2512,
+     "line": 2525,
      "symbol": "screen_world"
     },
     {
@@ -242,12 +242,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2519,
+     "line": 2532,
      "symbol": "glimpse"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1190,
+     "line": 1203,
      "symbol": "_lie_detector_look"
     }
    ]
@@ -282,7 +282,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2526,
+     "line": 2539,
      "symbol": "Recording"
     },
     {
@@ -397,7 +397,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2530,
+     "line": 2543,
      "symbol": "LieTracking"
     },
     {
@@ -582,12 +582,12 @@
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 232,
+     "line": 234,
      "symbol": "send"
     },
     {
      "path": "gamelab/control/client.py",
-     "line": 253,
+     "line": 255,
      "symbol": "capture"
     },
     {
@@ -617,17 +617,17 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 862,
+     "line": 873,
      "symbol": "cmd_snap"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 812,
+     "line": 823,
      "symbol": "submit"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1390,
+     "line": 1403,
      "symbol": "submit"
     },
     {
@@ -702,17 +702,17 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1013,
+                 "line": 1024,
                  "symbol": "_eyes"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1066,
+                 "line": 1077,
                  "symbol": "_perception"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1167,
+                 "line": 1180,
                  "symbol": "_hunter"
                 },
                 {
@@ -752,12 +752,12 @@
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 1554,
+                 "line": 1556,
                  "symbol": "ServiceClient.frame_of"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 1305,
+                 "line": 1307,
                  "symbol": "ServiceClient._run"
                 },
                 {
@@ -787,12 +787,12 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1031,
+     "line": 1042,
      "symbol": "full_frames"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1565,
+     "line": 1567,
      "symbol": "ServiceClient.full_frame"
     },
     {
@@ -817,12 +817,12 @@
     },
     {
      "path": "gamelab/behavior/hunter.py",
-     "line": 1277,
+     "line": 1293,
      "symbol": "Hunter._messages"
     },
     {
      "path": "gamelab/behavior/hunter.py",
-     "line": 1245,
+     "line": 1261,
      "symbol": "Hunter._chat_line"
     },
     {
@@ -842,12 +842,12 @@
     },
     {
      "path": "gamelab/behavior/hunter.py",
-     "line": 738,
+     "line": 754,
      "symbol": "_hear_chat"
     },
     {
      "path": "gamelab/behavior/hunter.py",
-     "line": 740,
+     "line": 756,
      "symbol": "_messages"
     },
     {
@@ -872,12 +872,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1459,
+     "line": 1472,
      "symbol": "_to_game"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1215,
+     "line": 1228,
      "symbol": "_fit_start"
     },
     {
@@ -897,7 +897,7 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1500,
+     "line": 1502,
      "symbol": "ServiceClient.problem"
     }
    ]
@@ -917,7 +917,7 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1373,
+     "line": 1375,
      "symbol": "ServiceClient._not_its_server"
     },
     {
@@ -1017,32 +1017,32 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 736,
+     "line": 747,
      "symbol": "cmd_spot"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 745,
+     "line": 756,
      "symbol": "grab"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2231,
+     "line": 2244,
      "symbol": "cmd_bench_capture"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2246,
+     "line": 2259,
      "symbol": "Grabber"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2070,
+     "line": 2083,
      "symbol": "cmd_bench_look"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2092,
+     "line": 2105,
      "symbol": "Grabber"
     },
     {
@@ -1067,37 +1067,37 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 2360,
+     "line": 2373,
      "symbol": "cmd_watch"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2424,
+     "line": 2437,
      "symbol": "full_frame"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1569,
+     "line": 1582,
      "symbol": "_hunt_look"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 819,
+     "line": 830,
      "symbol": "_window_recover"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1253,
+     "line": 1266,
      "symbol": "cmd_keys"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1362,
+     "line": 1375,
      "symbol": "_keys_recorded"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1658,
+     "line": 1671,
      "symbol": "_perception"
     }
    ]
@@ -1112,17 +1112,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1885,
+     "line": 1898,
      "symbol": "_beside_game"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1892,
+     "line": 1905,
      "symbol": "client_rect"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1899,
+     "line": 1912,
      "symbol": "monitors"
     }
    ]
@@ -1242,17 +1242,17 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1035,
+                 "line": 1046,
                  "symbol": "_minimap_picture"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1028,
+                 "line": 1039,
                  "symbol": "detector_for"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2452,
+                 "line": 2465,
                  "symbol": "_heading_eyes"
                 }
                ]
@@ -1267,32 +1267,32 @@
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 743,
+                 "line": 754,
                  "symbol": "find_game"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2238,
+                 "line": 2251,
                  "symbol": "client_rect"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 838,
+                 "line": 849,
                  "symbol": "full_screen"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2082,
+                 "line": 2095,
                  "symbol": "foreground_title"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2452,
+                 "line": 2465,
                  "symbol": "_heading_eyes"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 863,
+                 "line": 874,
                  "symbol": "bring_to_front"
                 },
                 {
