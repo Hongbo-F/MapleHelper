@@ -39,17 +39,17 @@
                 },
                 {
                  "path": "gamelab/control/player.py",
-                 "line": 2027,
+                 "line": 2028,
                  "symbol": "_leash"
                 },
                 {
                  "path": "gamelab/control/player.py",
-                 "line": 1966,
+                 "line": 1967,
                  "symbol": "_serve_held"
                 },
                 {
                  "path": "gamelab/control/player.py",
-                 "line": 1895,
+                 "line": 1896,
                  "symbol": "_cut_already"
                 },
                 {
@@ -64,7 +64,7 @@
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 198,
+                 "line": 200,
                  "symbol": "stop_here"
                 },
                 {
@@ -84,7 +84,7 @@
                 },
                 {
                  "path": "gamelab/control/player.py",
-                 "line": 1942,
+                 "line": 1943,
                  "symbol": "serve"
                 },
                 {
@@ -104,7 +104,7 @@
                 },
                 {
                  "path": "gamelab/control/player.py",
-                 "line": 654,
+                 "line": 655,
                  "symbol": "Watchdog.run"
                 },
                 {
@@ -114,17 +114,17 @@
                 },
                 {
                  "path": "gamelab/control/player.py",
-                 "line": 1808,
+                 "line": 1809,
                  "symbol": "only_one"
                 },
                 {
                  "path": "gamelab/control/player.py",
-                 "line": 1831,
+                 "line": 1832,
                  "symbol": "running"
                 },
                 {
                  "path": "gamelab/control/player.py",
-                 "line": 2070,
+                 "line": 2071,
                  "symbol": "_telemetry"
                 },
                 {
@@ -144,7 +144,7 @@
                 },
                 {
                  "path": "gamelab/control/player.py",
-                 "line": 1795,
+                 "line": 1796,
                  "symbol": "_press"
                 }
                ]
@@ -297,7 +297,7 @@
                 },
                 {
                  "path": "gamelab/control/rolling.py",
-                 "line": 869,
+                 "line": 872,
                  "symbol": "Recorder.look"
                 },
                 {
@@ -325,7 +325,7 @@
    "reads_game": true,
    "sends_input": true,
    "summary": "Runs her hunts, parks, retreats and care between hunts in one process (the Supervisor's loop on its agent-controller thread, the only thread that sends plans, through the key player), and keeps perceive, the key player and the viewer running as its children, each in a Job object of its own. `ctl` steers it over its control pipe, verbs only. It calls SendInput itself only to let go of keys after its player ended uncleanly.",
-   "details_md": "**Its threads:** MainThread (its start, the Keeper's tick every second, its shutdown), `agent-controller` (the Supervisor's loop), `agent-ctl` (the control pipe, an `agent-ctl-<n>` thread a connection), `agent-desktop` (a hidden window: the session's end, the lock, the display, and a read-only WinEvent hook on the foreground's changes), its perception clients' receiver threads, and its notifier's.\n\n**Its children** (agent.children: `python -u -X utf8 -m gamelab <argv>`, no window, each in a Job): `perceive [--map M] [--no-record]` (stopped on an inherited event), `player` (its leash: the agent's process handle, inherited), and the viewer by [agent] viewer (`web --host 127.0.0.1 --port 8765`, or `minimap`). Restarted by policy; a lab/STOP the agent didn't write holds the player until `ctl resume` (the hard stop).\n\n**The hard stop** (`ctl stop --now`, `stop-player`, a lab/STOP by hand): the process's gate shut (control.client.stop_all), every plan cut at once, the alarm up too, what runs cancelled, she goes nowhere, the player held, HALTED(STOPPED) until `ctl resume`; it lasts while the agent runs.\n\n**Its reads of the game:** the service's states and frames through its hunters' clients (one that acts, her idle hunter `agent`; a session's; the window fix's viewer `agent-fit`, which doesn't), the game window directly (present, minimized, in front), the alarm file, and Windows' last input.\n\n**Refused beside it:** at its start the stack before it (a key player or perceive started by hand, a dev command that drives the game, the babysitter, a grind loop, a pet feeder: agent.oldstack); while it runs, any dev command that drives the game (`_agent_refusal`, owner question 46).",
+   "details_md": "**Its threads:** MainThread (its start, the Keeper's tick every second, its shutdown), `agent-controller` (the Supervisor's loop), `agent-ctl` (the control pipe, an `agent-ctl-<n>` thread a connection), `agent-desktop` (a hidden window: the session's end, the lock, the display, and a read-only WinEvent hook on the foreground's changes), its perception clients' receiver threads, and its notifier's.\n\n**Its children** (agent.children: `python -u -X utf8 -m gamelab <argv>`, no window, each in a Job): `perceive [--map M] [--no-record]` (stopped on an inherited event), `player` (its leash: the agent's process handle, inherited), and the viewer by [agent] viewer (`web --host 127.0.0.1 --port 8765`, or `minimap`). Restarted by policy; a lab/STOP the agent didn't write holds the player until `ctl resume` (the hard stop).\n\n**The hard stop** (`ctl stop --now`, `stop-player`, a lab/STOP by hand): the process's gate shut (control.client.stop_all), every plan cut at once, the alarm up too, what runs cancelled, she goes nowhere, the player held, HALTED(STOPPED) until `ctl resume`, no park wanted after it; it lasts while the agent runs. With the Lie Detector's alarm up it leaves the alarm up for `clear-alarm` (the player stopped with it, none to clear it): a `ctl resume` before that goes back to HALTED on the alarm, the player held until it's cleared.\n\n**Its reads of the game:** the service's states and frames through its hunters' clients (one that acts, her idle hunter `agent`; a session's; the window fix's viewer `agent-fit`, which doesn't), the game window directly (present, minimized, in front), the alarm file, and Windows' last input.\n\n**Refused beside it:** at its start the stack before it (a key player or perceive started by hand, a dev command that drives the game, the babysitter, a grind loop, a pet feeder: agent.oldstack); while it runs, any dev command that drives the game (`_agent_refusal`, owner question 46).",
    "evidence": [
     {
      "path": "gamelab/__main__.py",
@@ -429,12 +429,12 @@
     },
     {
      "path": "gamelab/agent/host.py",
-     "line": 188,
+     "line": 192,
      "symbol": "build_controller"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1265,
+     "line": 1269,
      "symbol": "Supervisor.loop"
     },
     {
@@ -530,12 +530,12 @@
                 },
                 {
                  "path": "gamelab/behavior/safety.py",
-                 "line": 384,
+                 "line": 401,
                  "symbol": "HuntStop.exit_code"
                 },
                 {
                  "path": "gamelab/control/client.py",
-                 "line": 228,
+                 "line": 232,
                  "symbol": "send"
                 },
                 {
@@ -734,22 +734,22 @@
    "evidence": [
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1407,
+     "line": 1423,
      "symbol": "write_part_apart"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1429,
+     "line": 1445,
      "symbol": "subprocess.Popen"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1402,
+     "line": 1418,
      "symbol": "APART_TIMEOUT_S"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1066,
+     "line": 1082,
      "symbol": "apart"
     },
     {
@@ -775,7 +775,7 @@
                   "hunt",
                   "tools"
                  ],
-   "how_started": "subprocess.Popen with CREATE_NO_WINDOW from control.alarm.page, not waited for (after the PC's beeps, winsound.MessageBeep). page() runs from raise_alarm (the player's watchdog on a Lie Detector, `watch --lie-detector`, the Alt+Enter size fix's Lie Detector look) and from the pages of a hunt's stops and key doubts, the key-binding check (`keys --read`, a hunt's start), the stat-window check (`stats --read`, a hunt's start), the agent's own pages whose kind's [alerts] channels include \"pc\" (through its notifier: a hunt's stop, a hunt failed, taken over or its Lie Detector unanswered) and, whatever [alerts] says, its pet's food doubts (PetCare._food_doubt calls page directly; the window fix's and her pet's Alt+Enter tries page a Lie Detector they see through raise_alarm, window_size._alarm). It runs with its parent's rights: elevated when the player starts it.",
+   "how_started": "subprocess.Popen with CREATE_NO_WINDOW from control.alarm.page, not waited for (after the PC's beeps, winsound.MessageBeep). page() runs from raise_alarm (the player's watchdog on a Lie Detector, `watch --lie-detector`, the Alt+Enter size fix's Lie Detector look) and from the pages of a hunt's stops and key doubts, the key-binding check (`keys --read`, a hunt's start), the stat-window check (`stats --read`, a hunt's start), the agent's own pages whose kind's [alerts] channels include \"pc\" (through its notifier: a hunt's stop, a hunt failed, taken over or its Lie Detector unanswered; its hunters' key check and stat window pages, and its PetCare's pet food doubt, by their kinds), the key player's 'Lie Detector gone' when [alerts] lie_detector_gone has \"pc\" (control.notify._pc, a thread of the player's own), and, whatever [alerts] says, a Lie Detector the window fix's and her pet's Alt+Enter tries see (raise_alarm, window_size._alarm). A dev command's hunt pages at once from its own thread (behavior.safety.page_here). It runs with its parent's rights: elevated when the player starts it.",
    "elevated": false,
    "single_instance": "",
    "lifetime": "Seconds.",
@@ -801,7 +801,7 @@
                 },
                 {
                  "path": "gamelab/control/player.py",
-                 "line": 362,
+                 "line": 613,
                  "symbol": "raise_alarm"
                 },
                 {
@@ -811,28 +811,33 @@
                 },
                 {
                  "path": "gamelab/control/window_size.py",
-                 "line": 186,
+                 "line": 188,
                  "symbol": "raise_alarm"
                 },
                 {
                  "path": "gamelab/agent/ports.py",
-                 "line": 162,
+                 "line": 164,
                  "symbol": "routed"
                 },
                 {
                  "path": "gamelab/behavior/keycheck.py",
-                 "line": 484,
+                 "line": 488,
                  "symbol": "page"
                 },
                 {
                  "path": "gamelab/behavior/statcheck.py",
-                 "line": 124,
+                 "line": 129,
                  "symbol": "page"
                 },
                 {
                  "path": "gamelab/behavior/pet.py",
-                 "line": 397,
-                 "symbol": "page"
+                 "line": 429,
+                 "symbol": "self.page"
+                },
+                {
+                 "path": "gamelab/control/notify.py",
+                 "line": 336,
+                 "symbol": "_pc"
                 }
                ]
   },
@@ -904,12 +909,12 @@
    "how_started": "Typed in a terminal by a person (or run by Claude): ordinary, non-elevated foreground processes.",
    "elevated": false,
    "single_instance": "",
-   "lifetime": "Each runs once and ends (seconds; `ctl stop` waits up to 300 s for her park, `ctl hunt --wait` and `tour --loop` follow their hunt to its end), except `watch`, until Ctrl+C or `--minutes`.",
+   "lifetime": "Each runs once and ends (seconds; `ctl stop` waits for her park, up to about 6 minutes (control.STOP_REPLY_S, 370 s; the agent answers within its STOP_SAY_S + REPLY_S, 360 s), `ctl hunt --wait` and `tour --loop` follow their hunt to its end), except `watch`, until Ctrl+C or `--minutes`.",
    "stops": "When done (exit 0/1/2; `ctl` 4 with no agent); 3 when the Lie Detector alarm is up for a command that sends input or brings the game forward (GAME_COMMANDS: refused before it starts) and for `clear-alarm` while the recording goes; refused while the agent runs for a command that drives the game (`_agent_refusal`); Ctrl+C.",
    "reads_game": true,
    "sends_input": false,
    "summary": "The commands a person types: steering the agent over its control pipe (`run`, `ctl`, and `stop`/`guard`, its aliases), the hard stop (`stop-player`), the alarm (`clear-alarm`), the recording's inbox; one-shot plans through the player when no agent runs (screenshots, calibration, a resize, the key bindings or stat window read, explore steps, the thief's lock and combo measurements); and read-only viewers, of the service or with a capture of their own. None calls SendInput.",
-   "details_md": "**Steering the agent (no game, its control pipe):**\n- `run`: the agent started elevated (the logon task, else one UAC prompt), or how it is; `--restart`, `--install-task`, `--remove-task`.\n- `ctl status|hunt|stop|park|guard|resume|start|check`: JSON over `\\\\.\\pipe\\gamelab-agent` (verbs, never keys); `stop` and `guard` are `ctl stop`'s and `ctl guard`'s two-line aliases (owner question 50); `tour --loop` is `ctl hunt --wait` holding its hunt.\n- `stop-player`: with the agent running, the hard stop (`ctl stop --now`, its answer waited for 2 s, else lab/STOP and every plan cut here: agent.ctl.stop_here); with none, lab/STOP touched and 'player stopped' waited for.\n- `clear-alarm` (removes `lab/ALARM.json`; the player then restarted by the agent's Keeper, or with no agent by `player --elevate`), `notify` (`lab/bark.json`, `lab/smtp.json`, test pushes), `character` (lab/settings.toml's [hunt] character), `save-recent` (the recording's file inbox, `lab/recorder/`; `--status` reads its status file), `lab-usage`.\n\n**One-shot in the game through the player** (refused while the agent runs: owner question 46):\n- `player --elevate` (the UAC launcher of `player`), `snap`, `calibrate`, `window WxH`, `window --recover`.\n- `keys --read`, `stats --read` (acting clients of the service: a few keys to open, read and close a window; each pages through the `toast` when the window may be left open or her keys moved).\n- `act`, `do`, `lock`, `combo` (the thief's measurements): key timelines with a recording, straight to the player, no service.\n\n**Viewers (read only, never bring the game forward):**\n- `watch`, `hunt look [--every S]`, `map`: clients of the service that send nothing (they start it if none runs and no agent does); `watch --lie-detector` checks a full frame twice a second and raises the alarm (file and toast) on a sighting.\n- `spot` (one mss screenshot of the client), `bench-look --live`, `bench-capture` (their own DXGI and mss grabbers, timed).\n\nWith `--frame` or `--calibrate`, `keys` and `stats` work on saved frames (`offline`).",
+   "details_md": "**Steering the agent (no game, its control pipe):**\n- `run`: the agent started elevated (the logon task, else one UAC prompt), or how it is; `--restart`, `--install-task`, `--remove-task`.\n- `ctl status|hunt|stop|park|guard|resume|start|check`: JSON over `\\\\.\\pipe\\gamelab-agent` (verbs, never keys); `stop` and `guard` are `ctl stop`'s and `ctl guard`'s two-line aliases (owner question 50); `tour --loop` is `ctl hunt --wait` holding its hunt.\n- `stop-player`: with the agent running, the hard stop (`ctl stop --now`, its answer waited for 2 s, else lab/STOP and every plan cut here: agent.ctl.stop_here); with none, lab/STOP touched and 'player stopped' waited for.\n- `clear-alarm` (removes `lab/ALARM.json`; the player then restarted by the agent's Keeper, after a hard stop only at `ctl resume` (or at the clear if `ctl resume` came first), or with no agent by `player --elevate`), `notify` (`lab/bark.json`, `lab/smtp.json`, test pushes), `character` (lab/settings.toml's [hunt] character), `save-recent` (the recording's file inbox, `lab/recorder/`; `--status` reads its status file), `lab-usage`.\n\n**One-shot in the game through the player** (refused while the agent runs: owner question 46):\n- `player --elevate` (the UAC launcher of `player`), `snap`, `calibrate`, `window WxH`, `window --recover`.\n- `keys --read`, `stats --read` (acting clients of the service: a few keys to open, read and close a window; each pages through the `toast` when the window may be left open or her keys moved).\n- `act`, `do`, `lock`, `combo` (the thief's measurements): key timelines with a recording, straight to the player, no service.\n\n**Viewers (read only, never bring the game forward):**\n- `watch`, `hunt look [--every S]`, `map`: clients of the service that send nothing (they start it if none runs and no agent does); `watch --lie-detector` checks a full frame twice a second and raises the alarm (file and toast) on a sighting.\n- `spot` (one mss screenshot of the client), `bench-look --live`, `bench-capture` (their own DXGI and mss grabbers, timed).\n\nWith `--frame` or `--calibrate`, `keys` and `stats` work on saved frames (`offline`).",
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
@@ -943,17 +948,17 @@
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 373,
+                 "line": 375,
                  "symbol": "cmd_ctl"
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 184,
+                 "line": 186,
                  "symbol": "hard_stop"
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 198,
+                 "line": 200,
                  "symbol": "stop_here"
                 },
                 {
@@ -1068,12 +1073,12 @@
                 },
                 {
                  "path": "gamelab/control/client.py",
-                 "line": 172,
+                 "line": 176,
                  "symbol": "check_alarm"
                 },
                 {
                  "path": "gamelab/control/client.py",
-                 "line": 646,
+                 "line": 650,
                  "symbol": "cut_running"
                 }
                ]
@@ -1347,31 +1352,31 @@
    "command": "the iPhone's Bark app (critical alerts over HTTPS) and a carrier's email-to-text address (SMTP)",
    "started_by": [],
    "how_started": "Not started; pushed to.",
-   "summary": "Where the Lie Detector, the guard's parks, her death and potions and a full backpack are pushed: a Bark request (urllib, lab/bark.json) and a mail through the user's own account (smtplib, lab/smtp.json), each on a thread of the process that pushes (the player, the agent by each alert's [alerts] channels: its guard, its parks, her vitals, a stop's page; a dev command's hunt; and `notify --test-bark|--test-sms`).",
+   "summary": "Where the Lie Detector, the guard's parks, her death and potions and a full backpack are pushed: a Bark request (urllib, lab/bark.json) and a mail through the user's own account (smtplib, lab/smtp.json), each on a thread of the process that pushes (the player, its 'Lie Detector gone' by [alerts] lie_detector_gone; the agent by each alert's [alerts] channels: its guard, its parks, her vitals, a stop's page, its hunts' backpack, key check, stat window and pet food pages; a dev command's hunt; and `notify --test-bark|--test-sms`).",
    "evidence": [
     {
      "path": "gamelab/control/notify.py",
-     "line": 176,
+     "line": 177,
      "symbol": "send_bark"
     },
     {
      "path": "gamelab/control/notify.py",
-     "line": 107,
+     "line": 108,
      "symbol": "smtplib.SMTP"
     },
     {
      "path": "gamelab/control/notify.py",
-     "line": 208,
+     "line": 209,
      "symbol": "phone"
     },
     {
      "path": "gamelab/agent/ports.py",
-     "line": 162,
+     "line": 164,
      "symbol": "routed"
     },
     {
      "path": "gamelab/agent/build.py",
-     "line": 164,
+     "line": 189,
      "symbol": "Vitals"
     },
     {
@@ -1707,12 +1712,12 @@
    "evidence": [
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1429,
+     "line": 1445,
      "symbol": "subprocess.Popen"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1066,
+     "line": 1082,
      "symbol": "apart"
     },
     {
@@ -1726,11 +1731,11 @@
    "parent": "player",
    "child": "toast",
    "how": "control.alarm.page: subprocess.Popen(powershell ... ToastNotificationManager), CREATE_NO_WINDOW, not waited for; it runs elevated, as its parent",
-   "when": "its watchdog sees a Lie Detector (raise_alarm)",
+   "when": "its watchdog sees a Lie Detector (raise_alarm), and, at a cycle's end, its 'Lie Detector gone' when [alerts] lie_detector_gone has \"pc\" (control.notify._pc, on a thread of its own)",
    "evidence": [
     {
      "path": "gamelab/control/player.py",
-     "line": 612,
+     "line": 613,
      "symbol": "raise_alarm"
     },
     {
@@ -1742,28 +1747,33 @@
      "path": "gamelab/control/alarm.py",
      "line": 325,
      "symbol": "subprocess.Popen"
+    },
+    {
+     "path": "gamelab/control/notify.py",
+     "line": 336,
+     "symbol": "_pc"
     }
    ]
   },
   {
    "parent": "hunt",
    "child": "toast",
-   "how": "control.alarm.page through the Supervisor's ports (run_once: LivePorts' notifier, its own thread) or the hunt's own pages: subprocess.Popen(powershell ...), CREATE_NO_WINDOW, not waited for",
+   "how": "control.alarm.page through the Supervisor's ports (run_once: LivePorts' notifier, its own thread) or the hunt's own pages (its hunter's `page`, at once on its thread: behavior.safety.page_here): subprocess.Popen(powershell ...), CREATE_NO_WINDOW, not waited for",
    "when": "a stop, paged before her retreat (the Supervisor's end handler), a doubt about her keys, the key-binding check moving her attack key, the stat window maybe left open, or a Lie Detector seen by the Alt+Enter size fix's look",
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 606,
+     "line": 622,
      "symbol": "notifier.page"
     },
     {
      "path": "gamelab/behavior/hunter.py",
-     "line": 943,
-     "symbol": "page"
+     "line": 979,
+     "symbol": "self.page"
     },
     {
      "path": "gamelab/control/window_size.py",
-     "line": 194,
+     "line": 196,
      "symbol": "raise_alarm"
     },
     {
@@ -1773,25 +1783,25 @@
     },
     {
      "path": "gamelab/behavior/keycheck.py",
-     "line": 1250,
-     "symbol": "page"
+     "line": 1254,
+     "symbol": "pager"
     },
     {
      "path": "gamelab/behavior/statcheck.py",
-     "line": 381,
-     "symbol": "page"
+     "line": 386,
+     "symbol": "pager"
     }
    ]
   },
   {
    "parent": "agent",
    "child": "toast",
-   "how": "control.alarm.page, through the agent's notifier (its own thread) for a page of the agent's own whose kind's [alerts] channels include \"pc\" (a hunt's stop by its kind; a hunt failed, taken over or its Lie Detector unanswered), or called directly on the controller thread whatever [alerts] says (her pet food in doubt: PetCare._food_doubt; a Lie Detector the window fix's or her pet's Alt+Enter try sees: window_size._alarm, control.alarm.raise_alarm, which writes lab/ALARM.json too): subprocess.Popen(powershell ...), CREATE_NO_WINDOW, not waited for; it runs elevated, as its parent",
-   "when": "a page of the agent's routed to the PC (a stop's, a hunt's end), her pet food doubted, or the window fix's or her pet's Alt+Enter try seeing a Lie Detector",
+   "how": "control.alarm.page, through the agent's notifier (its own thread) for a page of the agent's whose kind's [alerts] channels include \"pc\" (a hunt's stop by its kind; a hunt failed, taken over or its Lie Detector unanswered; its hunters' key check and stat window pages; her pet food in doubt, PetCare._food_doubt through PetCare.page), or called directly on the controller thread whatever [alerts] says (a Lie Detector the window fix's or her pet's Alt+Enter try sees: window_size._alarm, control.alarm.raise_alarm, which writes lab/ALARM.json too): subprocess.Popen(powershell ...), CREATE_NO_WINDOW, not waited for; it runs elevated, as its parent",
+   "when": "a page of the agent's routed to the PC (a stop's, a hunt's end, a hunt's own, her pet food doubted), or the window fix's or her pet's Alt+Enter try seeing a Lie Detector",
    "evidence": [
     {
      "path": "gamelab/agent/ports.py",
-     "line": 162,
+     "line": 164,
      "symbol": "routed"
     },
     {
@@ -1801,12 +1811,12 @@
     },
     {
      "path": "gamelab/behavior/pet.py",
-     "line": 397,
-     "symbol": "page"
+     "line": 429,
+     "symbol": "self.page"
     },
     {
      "path": "gamelab/control/window_size.py",
-     "line": 186,
+     "line": 188,
      "symbol": "raise_alarm"
     }
    ]
@@ -1824,18 +1834,18 @@
     },
     {
      "path": "gamelab/control/window_size.py",
-     "line": 194,
+     "line": 196,
      "symbol": "raise_alarm"
     },
     {
      "path": "gamelab/behavior/keycheck.py",
-     "line": 1118,
-     "symbol": "page"
+     "line": 1122,
+     "symbol": "pager"
     },
     {
      "path": "gamelab/behavior/statcheck.py",
-     "line": 589,
-     "symbol": "page"
+     "line": 594,
+     "symbol": "pager"
     },
     {
      "path": "gamelab/control/alarm.py",

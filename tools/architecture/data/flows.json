@@ -900,8 +900,8 @@
                  },
                  {
                    "module": "gamelab/agent/supervisor.py",
-                   "symbol": "Supervisor._park",
-                   "text": "The Supervisor's end handler parks her: behavior.retreat.retreat_to_safety by PARK (PARK_S = 180 s, 30 tries), its ports asked first (the alarm, the game in front, the player up); a park ended by the Lie Detector's alarm has her retreat from it follow.",
+                   "symbol": "Supervisor._after",
+                   "text": "The Supervisor's end handler (`_after`) parks her: behavior.retreat.retreat_to_safety by `why_of(stop)` (a StopAsked parks by PARK's terms: PARK_S = 180 s, 30 tries), its ports asked first (the alarm, the game in front, the player up); a park ended by the Lie Detector's alarm has her retreat from it follow. With no hunt running, the park of the agent's own goes by PARK itself (`_park`).",
                    "process": "agent"
                  },
                  {
@@ -919,7 +919,7 @@
                  {
                    "module": "gamelab/agent/care.py",
                    "symbol": "GuardFeature.tick",
-                   "text": "Between hunts, a pass every GUARD_S (0.5 s) on the controller thread: her vitals off the service's states (VitalsTap), settings.toml's [guard] mode, the park wanted; none while she hunts, parks or retreats, nor with the client unfit to read.",
+                   "text": "Between hunts, a pass every GUARD_S (0.5 s) on the controller thread: her vitals off the service's states (VitalsTap), settings.toml's [guard] mode (or `run --guard MODE`'s for that run, until `ctl guard` sets one: agent.host.GuardOver), the park wanted; none while she hunts, parks or retreats, nor with the client unfit to read.",
                    "process": "agent"
                  },
                  {
@@ -1037,7 +1037,7 @@
                  {
                    "module": "gamelab/behavior/pet.py",
                    "symbol": "PetCare.tend",
-                   "text": "Follows the fullness in time (follow: HUNGRY = 1 point per TICK_S = 55 s while the game is there). Never read yet, it is read first; under FOLLOW_FEED_BELOW = 60, a food is given. With the alarm up nothing is sent, said once.",
+                   "text": "Follows the fullness in time (follow: HUNGRY = 1 point per TICK_S = 55 s while the game is there). Never read yet, it is read first; under FOLLOW_FEED_BELOW = 60, a food is given. With the alarm up nothing is sent, said once. As [pet] is at each tend (`switches`, the agent's): care off, nothing; read_fullness off, no read.",
                    "process": "agent"
                  },
                  {
@@ -1079,7 +1079,7 @@
                  {
                    "module": "gamelab/behavior/hunter.py",
                    "symbol": "Hunter.feed_pet_if_due",
-                   "text": "During a hunt the hunter does the same at its health checks (PetCare.tend, a read only with no monster near), the one PetCare shared with the agent's (share_pet).",
+                   "text": "During a hunt the hunter does the same at its health checks (PetCare.tend, a read only with no monster near), the one PetCare shared with the agent's (share_pet), so by [pet] too.",
                    "process": "agent"
                  }
                ],

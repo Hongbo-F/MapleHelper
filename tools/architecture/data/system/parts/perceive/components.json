@@ -97,7 +97,7 @@
                 },
                 {
                  "path": "gamelab/control/rolling.py",
-                 "line": 1256,
+                 "line": 1272,
                  "symbol": "Recorder.close"
                 },
                 {
@@ -955,27 +955,27 @@
                   },
                   {
                    "path": "gamelab/control/rolling.py",
-                   "line": 740,
+                   "line": 743,
                    "symbol": "poll"
                   },
                   {
                    "path": "gamelab/control/rolling.py",
-                   "line": 758,
+                   "line": 761,
                    "symbol": "check_alarm"
                   },
                   {
                    "path": "gamelab/control/rolling.py",
-                   "line": 1030,
+                   "line": 1046,
                    "symbol": "read_inbox"
                   },
                   {
                    "path": "gamelab/control/rolling.py",
-                   "line": 811,
+                   "line": 814,
                    "symbol": "Recorder.check_sighting"
                   },
                   {
                    "path": "gamelab/control/rolling.py",
-                   "line": 858,
+                   "line": 861,
                    "symbol": "Recorder.stay_until"
                   }
                  ]
@@ -1018,27 +1018,27 @@
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 869,
+       "line": 872,
        "symbol": "Recorder.look"
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 202,
+       "line": 204,
        "symbol": "LOOK_S"
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 290,
+       "line": 292,
        "symbol": "key_player_up"
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 297,
+       "line": 299,
        "symbol": "Cycle"
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 207,
+       "line": 209,
        "symbol": "SIGHTED"
       }
      ]
@@ -1081,7 +1081,7 @@
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 702,
+       "line": 705,
        "symbol": "add"
       }
      ]
@@ -1109,42 +1109,42 @@
      "evidence": [
                   {
                    "path": "gamelab/control/rolling.py",
-                   "line": 660,
+                   "line": 663,
                    "symbol": "_save_loop"
                   },
                   {
                    "path": "gamelab/control/rolling.py",
-                   "line": 1071,
+                   "line": 1087,
                    "symbol": "_save_loop"
                   },
                   {
                    "path": "gamelab/control/rolling.py",
-                   "line": 1064,
+                   "line": 1080,
                    "symbol": "_write"
                   },
                   {
                    "path": "gamelab/control/rolling.py",
-                   "line": 1407,
+                   "line": 1423,
                    "symbol": "write_part_apart"
                   },
                   {
                    "path": "gamelab/control/rolling.py",
-                   "line": 1450,
+                   "line": 1466,
                    "symbol": "write_part"
                   },
                   {
                    "path": "gamelab/control/rolling.py",
-                   "line": 1148,
+                   "line": 1164,
                    "symbol": ""
                   },
                   {
                    "path": "gamelab/control/rolling.py",
-                   "line": 1171,
+                   "line": 1187,
                    "symbol": ""
                   },
                   {
                    "path": "gamelab/control/rolling.py",
-                   "line": 1104,
+                   "line": 1120,
                    "symbol": "Recorder._save_before"
                   }
                  ]
@@ -1167,12 +1167,12 @@
      "evidence": [
       {
        "path": "gamelab/control/rolling.py",
-       "line": 1429,
+       "line": 1445,
        "symbol": "Popen"
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 1402,
+       "line": 1418,
        "symbol": "APART_TIMEOUT_S"
       },
       {
@@ -1341,7 +1341,7 @@
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 277,
+                   "line": 281,
                    "symbol": "move_lie_cursor"
                   },
                   {
@@ -1457,7 +1457,7 @@
       },
       {
        "path": "gamelab/control/client.py",
-       "line": 321,
+       "line": 325,
        "symbol": "click_lie_ok"
       },
       {
@@ -1523,7 +1523,7 @@
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 329,
+                   "line": 333,
                    "symbol": "click_lie_answer"
                   },
                   {
@@ -1665,12 +1665,12 @@
    "evidence": [
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1407,
+     "line": 1423,
      "symbol": "write_part_apart"
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1429,
+     "line": 1445,
      "symbol": "Popen"
     },
     {
@@ -1690,7 +1690,7 @@
     },
     {
      "path": "gamelab/control/rolling.py",
-     "line": 1171,
+     "line": 1187,
      "symbol": ""
     }
    ],
@@ -1756,7 +1756,7 @@
      "evidence": [
       {
        "path": "gamelab/control/rolling.py",
-       "line": 1382,
+       "line": 1398,
        "symbol": "ThreadPoolExecutor"
       },
       {

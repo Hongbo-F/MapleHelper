@@ -788,7 +788,7 @@
      "name": "Asking the agent: `run`, `ctl`, and `stop`/`guard` (its aliases)",
      "runs_as": "library code on the caller's thread",
      "started_by": "cmd_run, cmd_ctl, cmd_stop, cmd_guard (main thread); `tour --loop` (_tour_loop)",
-     "lives": "seconds; `ctl stop` up to its park's end (300 s), `ctl hunt --wait` and `tour --loop` till their hunt ends",
+     "lives": "seconds; `ctl stop` up to its park's end (control.STOP_REPLY_S, 370 s at most), `ctl hunt --wait` and `tour --loop` till their hunt ends",
      "does": "Sends one JSON request over the agent's control pipe and says its reply: `ctl status`, `hunt`, `stop` (`--now`: the hard stop, its answer waited for 2 s, else done here: lab/STOP and every plan cut), `park`, `guard`, `resume`, `start` (the logon task), `check`. `stop` and `guard` are `ctl stop`'s and `ctl guard`'s two-line aliases (owner question 50: the grind loops' STOP file and lab/stop_hunt.json went with S1). With no agent: exit 4, but `ctl guard X` writes the mode for the agent's next start and `ctl start` runs its logon task. `run` starts the agent elevated (the logon task, else one UAC prompt) and waits for it to answer.",
      "talks_to": [
       {
@@ -830,22 +830,22 @@
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 373,
+       "line": 375,
        "symbol": "cmd_ctl"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 143,
+       "line": 145,
        "symbol": "request"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 184,
+       "line": 186,
        "symbol": "hard_stop"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 198,
+       "line": 200,
        "symbol": "stop_here"
       },
       {
@@ -861,7 +861,7 @@
      "runs_as": "library code on the caller's thread",
      "started_by": "their cmd_ functions (main thread)",
      "lives": "seconds",
-     "does": "`stop-player`: with no agent it touches `lab/STOP` and waits 10 s for `lab/player.log` to end with 'player stopped'; while the agent runs, the hard stop (`ctl stop --now` over its pipe: every plan cut at once, she goes nowhere, the player held until `ctl resume`), done here (lab/STOP, every plan cut) if the agent doesn't answer in 2 s. `clear-alarm` removes `lab/ALARM.json` (refused, exit 3, while the player's Lie Detector recording is still going); the player is then started again by the agent's Keeper (then `ctl resume [--map M]`), or with no agent by `player --elevate`. `character use ID` writes lab/settings.toml's [hunt] character for processes started after it. `notify --test-bark` / `--test-sms` send a test push or text from this thread. `lab-usage` says what `gamelab/lab` holds (`--prune-telemetry` deletes the oldest runs past 2 GB).",
+     "does": "`stop-player`: with no agent it touches `lab/STOP` and waits 10 s for `lab/player.log` to end with 'player stopped'; while the agent runs, the hard stop (`ctl stop --now` over its pipe: every plan cut at once, she goes nowhere, the player held until `ctl resume`), done here (lab/STOP, every plan cut) if the agent doesn't answer in 2 s. `clear-alarm` removes `lab/ALARM.json` (refused, exit 3, while the player's Lie Detector recording is still going); the player is then started again by the agent's Keeper (after the Truth Booth's, then `ctl resume [--map M]` lifts the agent's halt; after a hard stop only at `ctl resume`, or at the clear if `ctl resume` came first), or with no agent by `player --elevate`. `character use ID` writes lab/settings.toml's [hunt] character for processes started after it. `notify --test-bark` / `--test-sms` send a test push or text from this thread. `lab-usage` says what `gamelab/lab` holds (`--prune-telemetry` deletes the oldest runs past 2 GB).",
      "talks_to": [
                   {
                    "to": "player",
@@ -912,7 +912,7 @@
                   },
                   {
                    "path": "gamelab/agent/ctl.py",
-                   "line": 198,
+                   "line": 200,
                    "symbol": "stop_here"
                   }
                  ]
@@ -1097,18 +1097,18 @@
       },
       {
        "path": "gamelab/control/window_size.py",
-       "line": 194,
+       "line": 196,
        "symbol": "raise_alarm"
       },
       {
        "path": "gamelab/behavior/keycheck.py",
-       "line": 1118,
-       "symbol": "page"
+       "line": 1122,
+       "symbol": "pager"
       },
       {
        "path": "gamelab/behavior/statcheck.py",
-       "line": 381,
-       "symbol": "page"
+       "line": 386,
+       "symbol": "pager"
       }
      ]
     },
@@ -1129,17 +1129,17 @@
      "evidence": [
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 219,
+                   "line": 223,
                    "symbol": "submit"
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 666,
+                   "line": 670,
                    "symbol": "wait"
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 60,
+                   "line": 61,
                    "symbol": "PlayerError"
                   },
                   {
@@ -1159,7 +1159,7 @@
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1179,
+                   "line": 1180,
                    "symbol": "bring_to_front"
                   }
                  ]
@@ -1186,17 +1186,17 @@
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 1520,
+       "line": 1536,
        "symbol": "ask"
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 196,
+       "line": 198,
        "symbol": "ASK_TAKEN_S"
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 1561,
+       "line": 1577,
        "symbol": "status_lines"
       }
      ]

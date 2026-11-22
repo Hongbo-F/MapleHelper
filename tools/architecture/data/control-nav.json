@@ -71,12 +71,12 @@
    "tagline": "Gets her to a platform: plans, chains moves into one plan, watches, replans.",
    "summary": "The biggest file in the stack (4,437 lines). A trip (`go`, or `begin` then `step`) is a loop of passes: look, plan a route (motion.route.Planner), chain as many predictable moves as possible into one key plan (motion.flow.Flow.chain), deal with any monster in the way (shoot, go around, hop, wait, evade, or pass), send the chain and watch it about 15 times a second, cutting it, splicing in a replan, or queuing the next chain as she goes. Moves the chain can't predict go to the Mover.",
    "details_md": "**How the file is laid out.** Most of its length is tunables with the measurements behind them, and a few large\nprocedures. Line ranges:\n\n| Lines | Part | What's there |\n|---|---|---|\n| 1-41 | docstring | look -> plan -> chain -> one key plan -> check where she landed |\n| 78-775 | tunables | 167 module-level constants (tunables, feature flags, the mode names), most with the incident or A/B numbers behind them |\n| 778-1041 | types | `Escort` (what the fights on the way provide), `TopPrice`, `_Wait`, `Trip`, `KeyNames`, `_Running`, `_Ahead`, `Choice`, `TripState` |\n| 1043-1218 | trip API | `__init__`, `go`, `begin`, `step`, `leaves_at`, `fresh` |\n| 1220-1337 | `_pass` | one pass: the decision procedure |\n| 1341-1487 | the route | `_look`, `_plan`, `_route` (a way chosen and kept), `_way_through` (the loot chain), `_penalty`, `_made` |\n| 1488-1716 | monsters for a plan | `_chain_monsters`, `trip_monsters`, `remembered`, `hidden_tracks`, `_walking`, `_toucher`, `_ghost` |\n| 1717-2147 | meeting monsters | `_chain`, `_pricing`, `_clear_landing`, `_meet`, `_shoot_ahead`, `_last_shot`, `_regardless`, `_wait_for_monster`, `_worth_waiting` |\n| 2148-2475 | the evade step | `_evade_step`, `_refuge`, `_contact`, `_go_past`, `_within_window`, `_around` |\n| 2476-2877 | carrying out | `_carry_out_chain`, `_carry_out_move`, `_move_watch`, `_arrival_clear`, `_onto_platform`, `_rope_top`, `_immunity`, `_after_chain`, `_note_landing` |\n| 2878-3164 | the watch | `follow`, `_watch`, `_watching` (the glance loop), `_landing_calls` |\n| 3165-3500 | replanning | `_switch`, `_take_over`, `_splice_point`, `_stop_calls`, `_knock_landing`, `_keys_seen`, `_queued_meets` |\n| 3501-3981 | ropes | `_climb_on`, `_hang_check`, `_hang`, `_hang_judge`, `_walks_off`, `_take_now`, `_knock_cost` |\n| 3982-4255 | glance helpers, follow-ons | `_coming`, `_room_to_stop`, `_track_of`, `_placed`, `recover`, `_tail`, `_look_ahead`, `_queue_next` |\n| 4257-4437 | module helpers | `rope_at_top`, `standing`, `fresh_touch`, `_key`, `_arrow_at`, `_stood` |\n\n**Modes** (`go(mode=...)`). `avoid` (no escort): looks cover the whole screen and every chain keeps clear of every\nmonster. `hunt` (with an escort, the default then): before each chain she shoots what's in reach, at most\n`ON_WAY_TRIES` (5) times a platform, and what's in the way of a move along her platform (`MAX_FIGHTS`, 3 in a row).\n`transit` (the hunt loop's trips to its objectives, and its stand-by trip at the end): only what's in the way,\nwithout finishing what she hurt. With an\nescort a chain keeps clear only of kinds whose touch counts (`Escort.threat`); on a map where none counts (the first\nmap) chains are planned blind.\n\n**Monsters as the planner sees them.** A chain's monsters (`_chain_monsters`) are `MonsterTrack`s: every monster in the\nlook's state (the whole screen, 15 states a second), each walking the way perception says it heads at its kind's speed\nfrom the game data (a standing one either way for up to `STAND_UNSURE_S`, 1 s), plus those her memory saw on the chain's\nplatforms within `TRIP_MEMORY_S` (2 s) that the look missed, the feed's tracks out of sight, and the monster the last cut\nwas for. `flow.danger` checks her body's box against each one's box wherever it can be by then, every 0.05 s of each leg.\n\n**Her invulnerability.** After a touch she can't be touched for 1.45 s (`perception.touches.INVULNERABLE_S`). Chains are\nplanned with no touch counting before that ends, less `IMMUNE_MARGIN_S` (0.15 s), so she may pass a monster then\n(`IMMUNE`); the planning's own time is taken out again before a chain goes (`IMMUNE_RECHECK`). No fight starts and the\ntrip's `until` isn't asked during that window (`POST_HIT`): fighting from wherever a hit knocked her kept her there.\n\n**Feature flags.** Most behaviour since 2026-10-26 sits behind a module switch, each with its measurements: `TOUCH_CUTS`,\n`IMMUNE`, `POST_HIT`, `REACT`, `REPLAN`, `KNOCK_REPLAN`, `LANDING_CLEAR`, `MEET_WALK`, `EVADE` with the contact rule\n(`CONTACT`) and the evade review's R2-R7 (`WATCH_MOVES` R2, `STAND_WINDOW` R3, `AROUND_ALL` R4, `UNSEEN_AVOID` R5,\n`QUEUE_CHECK` R6, `TOUCHER_S` R7), `ROPE_TOP`, `ROPE_CUT`, `ROPE_DROP`, `DROP_RELOOK`, `ROPE_HANG`\nwith `HANG_LONGER` and `HANG_TAKE`, `ARRIVE_STAND`, `PASS_WINDOW`. Measured and left off: `BLOCK_MEMORY`, `PASS_AVOID`,\n`REFUGE_WORTH`, `TOUCHER_ALL`, `SAFE_PASS`, `QUEUE_SPREAD`.\n\n**Like a player, not the same way every time.** Each trip weighs every move by a random 1 to 1 + `variety`\n(`route.NOISE`, 0.35), kept through its replans, so near-equal routes take turns, and Flow varies where moves start.\nChoosing among whole ways (`route.ROUTES` over 1, `--ways 3`) is off by default: 3 ways made as much EXP but picked up\nfewer drops in the harness.\n\n**Chain length.** `Flow.chain` stops a chain after 5 legs or once it passes 3.5 s (`flow.MAX_LEGS`, `MAX_SECONDS`): it\nends 'long', and the watch plans the next one late in it (`_look_ahead`, `_queue_next`) so she runs on.\n\n**Small public helpers** others use: `leaves_at` (where the quickest way leaves her platform: the hunt loop),\n`first_clear` (the first of several walk goals that is clear of a look's monsters: behavior.targeting),\n`fresh_touch` and `rope_at_top` (behavior.hunter, behavior.fight).\n",
-   "lines": 4438,
+   "lines": 4444,
    "key_items": [
     {
      "name": "Navigator",
      "kind": "class",
-     "line": 1044,
+     "line": 1050,
      "signature": "class Navigator: def __init__(self, senses: Senses, actions: Actions, model: MapModel, *, log=print, health: Callable[[Scene], None] | None = None, escort: Escort | None = None, variety: float | None = None, rng: random.Random | None = None, memory=None, moves=None, danger: Callable[[], object] | None = None, price: Callable[[int, str], TopPrice | None] | None = None)",
      "summary": "Holds the route Planner, a Mover, a Flow (with her live key names: KeyNames), a monster Tracker and what persists between trips (when each move was last set off on, monsters already reacted to, the map's kinds whose touch counts). Each trip's random move weights live in its TripState.",
      "details_md": "Constructor hooks, all optional: `health(scene)` (the hunter's potions and safety stop), `escort` (behavior.fight.FightOnTheWay: fights on the way), `memory` (localization.memory: monsters seen anywhere), `moves` (behavior.keycheck.MoveWatch: told whether her jumps and runs moved her dot), `danger` (attack.danger model: breaks ties between refuge spots), `price(platform, kind)` (TopPrice: what her time up a rope is worth, for HANG_TAKE). `variety` defaults to route.NOISE (0.35); 0 for a retreat."
@@ -84,7 +84,7 @@
     {
      "name": "Navigator.go",
      "kind": "method",
-     "line": 1130,
+     "line": 1136,
      "signature": "def go(self, dst: int, x: float | None = None, seconds: float = 180, max_misses: int = 6, until: Callable[[Scene], bool] | None = None, *, mode: str | None = None, scene: Scene | None = None, keep_off=(), vary: bool = True, stand_until: float | None = None, evade_s: float | None = None, refuge_s: float | None = None, toucher: bool = False, deadline_pass: bool = True, arrive_waits: int = 0) -> Trip",
      "summary": "A whole trip onto platform dst (and to x on it): begin, then step until it's over; while looks fail (LookLost) she stands still until the deadline.",
      "details_md": "`until(scene)` is asked before every chain: True ends the trip 'in position'. `scene` lets the caller's last look serve the first pass if no key went since and it shows her standing. `keep_off` platforms cost route.KEEP_OFF_S (8 s) a move onto them. The Lie Detector retreat passes its own budget (`evade_s`, `refuge_s`, `deadline_pass`, False while it lingers at a refuge, `toucher`, `arrive_waits`). Results: 'arrived', 'in position', 'timeout', 'too many misses', 'lost: not on any platform', 'no route from platform A to B'."
@@ -92,7 +92,7 @@
     {
      "name": "Navigator._pass",
      "kind": "method",
-     "line": 1221,
+     "line": 1227,
      "signature": "def _pass(self, st: TripState) -> Trip | None",
      "summary": "One pass of a trip: the decision procedure from a look to a chain carried out.",
      "details_md": "In order, each pass:\n1. Ends the trip on its deadline (`timeout`, or `timeout (at a refuge)`) or after `max_misses` misses.\n2. Unless this is a retreat's trip (`actions.kind` set), `client.check_alarm()`: the Lie Detector stops the trip.\n3. Looks (`_look`: a fresh look kept from the last chain, else `Mover.locate(mobs=True, wide=not fight)`), calls\n   `health(s)` (her potions and the safety stop, which raises), and ends 'in position' if `until(s)` says so (not\n   while she's invulnerable after a touch).\n4. `_onto_platform`: in the air, waits to land (`FALL_LOOKS` looks); on a rope, `Mover.off_rope`. Nowhere: 'lost'.\n5. On the destination platform: shoots a monster between her and x (escort), checks the walk on (`_arrival_clear`),\n   `Mover.walk_to(x)`, 'arrived'.\n6. In hunt mode, shoots what's in reach here (`_shoot_on_the_way`) and looks again.\n7. Plans (`_plan` -> `_route`), clears the way to the first move (escort), picks the monsters (`_chain_monsters`) and\n   chains (`_chain` -> `Flow.chain`: legs, keys and why it ended: 'done', 'monster', 'long', 'unpredictable').\n8. Meets a monster blocking the first move: `_meet` with an escort, else `_wait_for_monster`; either may end the pass\n   (look again) or hand back a chain planned past it. With an escort and nothing to meet, `_clear_landing`\n   (`LANDING_CLEAR`) may shoot or wait out a monster that makes the chain's last landing dear.\n9. Drops the chain if planning ate into her invulnerability (`_immunity_spent`).\n10. Carries out the chain (`_carry_out_chain`, replanned as it runs) or, with nothing chained, the first move alone\n    (`_carry_out_move`: the Mover).\n11. Checks for a rope's top (`_rope_top`), notes where she landed (`_note_landing`): a miss counts only if she ended\n    elsewhere with no touch and no deliberate stop.\n"
@@ -100,7 +100,7 @@
     {
      "name": "Navigator._route",
      "kind": "method",
-     "line": 1383,
+     "line": 1389,
      "signature": "def _route(self, st: TripState, src: int, x: float, dst: int) -> tuple[list[Move] | None, tuple | None]",
      "summary": "The trip's route, weighed by its random weights and penalized (monster in the way, keep-off, can't); with route.ROUTES over 1 it chooses one of several ways and keeps it through replans.",
      "details_md": "Penalties (`_penalty`): `AVOID_SECONDS` (6 s) for a move a monster was in the way of within `AVOID_MEMORY_S` (4 s), route.KEEP_OFF_S for one onto a keep-off platform, `CANNOT_S` (60 s) for one the mover couldn't do. Choosing among ways happens only with `route.ROUTES` over 1 (default 1: the quickest by the weights) and a trip that varies (`vary`). A chosen way (`Choice`) is dropped once she has set off on its move, is past it, it costs more than the quickest by more than route.STRETCH of the quickest, or it would take her back onto a platform."
@@ -108,14 +108,14 @@
     {
      "name": "Navigator._chain_monsters",
      "kind": "method",
-     "line": 1521,
+     "line": 1527,
      "signature": "def _chain_monsters(self, st: TripState, s: Scene, path: list[Move], start: float | None = None) -> tuple[list, list | None]",
      "summary": "The monsters a chain keeps clear of (and those its run-on tail must avoid): the whole state's, walking as perception has them head, plus remembered, hidden and last-cut ones."
     },
     {
      "name": "Navigator._meet",
      "kind": "method",
-     "line": 1857,
+     "line": 1863,
      "signature": "def _meet(self, st: TripState, s: Scene, path: list[Move], monsters: list, legs: list[Leg], why: str, planned_at: float, looked: float)",
      "summary": "With an escort: what to do about a monster whose touch counts blocking the route (shoot, way around, hop, wait, evade, last shot, pass regardless).",
      "details_md": "With an escort, when a monster whose touch counts stopped the chain:\n1. Her chains have stopped short of such monsters for `MEET_S` (8 s) without a move that got her where it was going:\n   go regardless, blind (a backstop event).\n2. The chain got some legs and stopped at a later one: shoot that monster from here if a star reaches it\n   (`_shoot_ahead`), else carry out what chained.\n3. The first move is blocked: shoot it from where she stands (`Escort.clear_for`), or from along her platform within\n   `SHOOT_WALK` (150 units, `MEET_WALK`); at most `MAX_FIGHTS` (3) shots in a row.\n4. A way around: the move, and each move of the next way offered that the same monsters block, cost `AVOID_SECONDS`\n   (6 s) more for `AVOID_MEMORY_S` (4 s) (`_around`, `AROUND_TRIES` 8).\n5. A hop over it (a chain with `hops=True`).\n6. Wait `WAIT_S` (0.3 s), up to `WAIT_LOOKS` (6), only where she's safe standing (`_safe_to_stand`) and waiting can\n   clear the way (`_worth_waiting`: its walk not known, it stands, or walking as seen it clears within `WAIT_AHEAD`,\n   2.4 s).\n7. Not safe here: the evade step (`_evade_step`).\n8. A last look and shot at it (`LAST_SHOT`), then `_regardless`: the chain planned as if that monster weren't there,\n   the others still kept clear of (a backstop event `NO_WAIT` or `WAIT_LOOKS`, with its episode).\n"
@@ -123,14 +123,14 @@
     {
      "name": "Navigator._wait_for_monster",
      "kind": "method",
-     "line": 2071,
+     "line": 2077,
      "signature": "def _wait_for_monster(self, st: TripState, s: Scene, path: list[Move], monsters: list, legs: list[Leg], why: str, planned_at: float, looked: float = 0.0) -> bool",
      "summary": "Without an escort, a monster blocking the first move: where she can stand safely and waiting can clear the way, first a way around, then up to WAIT_LOOKS waits; otherwise the evade step and, failing that, a pass (_go_past)."
     },
     {
      "name": "Navigator._evade_step",
      "kind": "method",
-     "line": 2205,
+     "line": 2211,
      "signature": "def _evade_step(self, st: TripState, s: Scene, path: list[Move], monsters: list, looked: float) -> bool",
      "summary": "The contact rule, waiting at a refuge while it stays safe, or a new refuge, all within the blocked move's budget.",
      "details_md": "The contact rule (`CONTACT`): a monster seen live within `CONTACT_LIVE_S` (0.5 s) that touches her within `CONTACT_S` (0.25 s) whatever she does (standing, or running either way) is a touch taken as given: the chain is planned in the invulnerability window after it. A refuge (`_refuge`): the nearest spot along her platform within `EVADE_WALK` (150 units), at least `EVADE_STEP_MIN` (8) away and `EVADE_IN` (22) in from its ends, tried every `SPOT_STEP` (5), where the step and standing `EVADE_HOLD_S` (1.5 s) stay clear; else the quickest single move off her platform that chains clear and costs the trip at most `EVADE_MOVE_S` (1.5 s) more. Budget: `EVADE_S` (3.5 s) from the move's first block, `EVADE_REFUGES` (4), and not with `EVADE_DEADLINE_S` (4 s) or less left of the trip. Then `_go_past`: the chain planned without the blocking monster, one at a time, `PASS_TRIES` (3), else blind; with `PASS_WINDOW` left out only within the window its first touch would open."
@@ -138,7 +138,7 @@
     {
      "name": "Navigator._carry_out_move",
      "kind": "method",
-     "line": 2509,
+     "line": 2515,
      "signature": "def _carry_out_move(self, st: TripState, s: Scene, path: list[Move], monsters=()) -> tuple[list[Move], Platform, Scene]",
      "summary": "The route's first move alone through the Mover, watched (cut on a touch, HP drop, off the move, a rope top to hang under) and its run-ups checked against the monsters.",
      "details_md": "MoveCut -> `recover` and replan (a touch starts the POST_HIT window). MoveRefused -> the move costs AVOID_SECONDS and counts a refusal (after `REFUSALS`, 3, it goes unchecked). ValueError (a move it can't do from here) -> `CANNOT_S` for the rest of the trip."
@@ -146,7 +146,7 @@
     {
      "name": "Navigator.follow",
      "kind": "method",
-     "line": 2879,
+     "line": 2885,
      "signature": "def follow(self, legs, keys, hp: float, dst: int, why: str, trip: Trip, st: TripState | None = None, path: list[Move] | None = None, monsters=(), since: float | None = None, replan: bool = False) -> tuple[str, list]",
      "summary": "Sends a chain's plan and runs the watch; any exception (Ctrl+C included) cancels every plan it sent so no keys play on unwatched.",
      "details_md": "A chain cut off for length ('long') gets a tail (`_tail`): the plan keeps her running on with the arrow held (short of the next move by `RUN_ON_ROOM`, 50 units) or standing, long enough for a look to place her and the next chain to be planned. The plan goes out with `end_ms` = the predicted landing plus the tail, after `Actions.hold_back`, via `client.send` (name 'flow')."
@@ -154,7 +154,7 @@
     {
      "name": "Navigator._watching",
      "kind": "method",
-     "line": 2961,
+     "line": 2967,
      "signature": "def _watching(self, current, hp, dst, send, st, since, queued, sent, cut, stood, off_since, off_leg, ahead, over, first, moved, first_at, last_at, dot, glanced, top, checked, withdrawn) -> tuple[str, list]",
      "summary": "The glance loop while chains run: queue the next, check touches and the path, hang under a rope's top, react to monsters coming, replan, cut.",
      "details_md": "Each turn of the loop waits for the feed's next frame, `GLANCE_S` (30 ms) at most, and takes the newest state\n(perception gives 15 a second, each with the whole screen's monsters and their tracks):\n- **Follow-on.** `LOOK_AHEAD` (0.9 s) before the chain's last landing, `_look_ahead` looks around; then a look placing her\n  (`_check_at`: `CHECK_AFTER`, 0.05 s, after she's back on the ground for good, and no sooner than `CHECK_LEAD`, 0.25 s,\n  before the plan ends), from which `_queue_next` plans and sends the next chain.\n- **Its end.** With nothing to follow, a tail kept for a look is cut at the last leg's end; within `END_WATCH` (0.1 s) of\n  the end it polls every 5 ms (`END_POLL_S`).\n- **A glance** (`Senses.glance`: her minimap dot and HP), each with its frame's time.\n- **Splices**: whether the player took the spliced plan (`client.taken`); if not, she stops.\n- **Queue check** (`QUEUE_CHECK`): 2 glances before a queued chain whose first leg is a drop or a climb starts, its\n  flight against the newest tracks; a meeting withdraws it.\n- **Cuts**: a touch told since the look, or HP down by `HIT` (0.4%) -> 'touched'; standing `OFF_PATH_S` (0.109 s) off the\n  planned path, or `OFF_LEG_S` (0.046 s) where the leg doesn't go, or still at a run's start while the plan has her\n  `OFF_SPAN` (30 units) along -> 'off the path'; a landing the hunt wants to act on (`_landing_calls`); a climb whose way\n  up is blocked -> hang (`ROPE_HANG`).\n- **Monsters coming** (`REACT`): one the plan didn't know meets a leg ahead -> replan and splice (`_switch`), else stop\n  where there's room. Every `BETTER_EVERY_S` (5 states) a replan for a better way.\n- **On a cut**: cancel the running and queued plans, then hang, climb on after a touch on a rope (`_climb_on`), or wait\n  for the knock's landing (`_knock_landing`).\n"
@@ -162,7 +162,7 @@
     {
      "name": "Navigator._switch",
      "kind": "method",
-     "line": 3168,
+     "line": 3174,
      "signature": "def _switch(self, st: TripState | None, running: _Running, dst: int, why: str, kind: str) -> _Running | None",
      "summary": "REPLAN: the running chain replanned from where she'll be when new keys can act, against the newest state, and handed over (spliced) if it's worth it and not too late.",
      "details_md": "Only from the ground, where the state has her on the plan's platform within `SPLICE_DRIFT` (20 units) of where the plan has her. 'monster': taken if anything chains. 'better': taken where the running chain stops short and the new one goes on past, or the new route is `SWITCH_GAIN_S` (0.25 s) cheaper; never within `SWITCH_MIN_S` (0.5 s) of the last switch, never the same way again. Dropped if the player would take it more than `SPLICE_LATE_S` (0.05 s) past its start or after a takeoff key (measured replans: p99 36 ms, the most 51)."
@@ -170,7 +170,7 @@
     {
      "name": "Navigator._splice_point",
      "kind": "method",
-     "line": 3346,
+     "line": 3352,
      "signature": "def _splice_point(self, running: _Running, t: float) -> tuple[float, Body] | None",
      "summary": "Where the running plan can be taken over at its time t at the soonest: on a run or a stand, there (with the arrow the plan holds then); in or about to start a flight or climb, where it ends.",
      "details_md": "A leg with a flight or a climb can't be changed from `KEY_COMMIT_S` (68 ms) before its takeoff key on (the key is the flight's start less `KEY_LEAD`: a jump's 65 ms lag, a drop's 0.28 s, a walk-off's stop time): the game has that key before new keys could act, so from then the splice point is where the leg lands her. With `SPLICE_PHYSICS` her place on a run comes from flow's own physics (`_ground`), not the span's straight line (off by up to 18 units early in a run)."
@@ -178,7 +178,7 @@
     {
      "name": "Navigator._queue_next",
      "kind": "method",
-     "line": 4184,
+     "line": 4190,
      "signature": "def _queue_next(self, st: TripState, running: _Running, ahead: _Ahead, dst: int, send) -> _Running | None",
      "summary": "Looks until she stands on the running chain's last platform, plans the next chain from there and sends it to start the moment the running plan ends.",
      "details_md": "Planned from a real look, not the predicted end: a landing 12.5 units off made the next running jump leave 12.5 units early, and landing late the next chain's keys came while she was still in the air. Refused (she stops) when she isn't seen standing in time (by `SEND_S`, 0.03 s, before the end), nothing chains, a monster is in the way of the next move (escort), or a monster seen could get near the chain."
@@ -186,7 +186,7 @@
     {
      "name": "Navigator._hang",
      "kind": "method",
-     "line": 3725,
+     "line": 3731,
      "signature": "def _hang(self, rope: Rope, y: float, why: str) -> str",
      "summary": "ROPE_HANG: hang on the rope about 80 under its top until the way up clears, a touch is told, or the wait (HANG_S 2 s, longer for monsters predicted to walk off) is over; then climb the rest.",
      "details_md": "Judged at the start and every look (`_hang_judge`): `HANG_LONGER`: where every monster in the way is predicted to walk off, she hangs until that predicted clear plus `HANG_MARGIN_S` (0.3 s), if that is past `HANG_S` and at most `HANG_HORIZON_S` (3 s) from the hang's start; a monster that turns or stops puts it back to `HANG_S`; `HANG_TAKE` climbs at once where the rest of the wait, at what her time up there is worth (TopPrice.rate), costs more than the touch(es) and knock it avoids, and her HP stays over the safety reserve. Each hang is a 'rope_hang' telemetry event; a hang ending at HANG_S is a backstop event."
@@ -851,8 +851,8 @@
    "title": "Actions",
    "tagline": "Her actions as key plans: throws, jump throws, jump backs, walks, pick-ups, potions.",
    "summary": "Turns one action of hers at a time into a key plan and blocks until the player has played it. It never decides anything (attack and behavior do). It keeps the timing every plan must respect (her 730 ms attack lock, the 0.8 s arrow lock after an attack key) and which way she faces, by her keys and by the frame, which decides whether a throw taps the arrow to turn her first.",
-   "details_md": "**Plans.** `tap(t, key)` is a press at t ms and a release `TAP_MS` (40 ms) later. `play(events, name)` holds the plan\nback (`hold_back`), asks `before_play` (the hunter's stop check: its hunt's stop asked since the look), then\n`client.submit(events, lead_ms=0, focus=True)` and waits for the result; `ended()` then records when her last key went,\nso the next look waits for its effect.\n\n**Locks.** In the game a regular attack ignores jump and attack keys for 730 ms (`COMBAT.attack_lock_ms`), and an arrow\npressed within about 0.62 s of an attack key moves her only from about 0.79 s after it. `hold_back(events)` sleeps just\nlong enough that no jump or attack key in the plan comes before `lock_until`, and no arrow before `arrow_until`\n(`ARROW_LOCK_MS` = 800 ms after the attack key). Every plan that can press them goes through it: Actions' own, the\nmover's and the navigator's chains. A throw sets `lock_until` to 730 + 60 ms from the plan's end\n(`THROW_LOCK_EXTRA_MS`), a jump throw or jump back 730 + 160 (`JUMP_THROW_LOCK_EXTRA_MS`).\n\n**Throws.**\n- `throw(direction)`: wait out the lock (or `lock_watch`, which can call the attack off frame by frame), ask\n  `still(direction)` (a kill shown since the decision drops it), tap the arrow unless `faces(direction)`, then tap the\n  attack key `_attack_key` picks: the regular attack, Lucky Seven or Magic Claw with `skill`, or what `choose` says\n  (behavior.attacks).\n- `jump_throw(direction, key_ms, way)`: in the air the attack throws a star even point-blank, where on the ground the\n  claw only swipes (9-11 damage against 30-70). The attack key comes `key_ms` after the jump key (40 ms by default).\n  Turning, she taps the arrow in the air 60 ms after the jump key and attacks 120 ms after it at the soonest; with\n  `air_turn=False` the tap goes first and the jump waits until 205 ms into the plan (`physics.JUMP_THROW_TURN_MS`)\n  for the tap's walk to stop. `way` ±1 jumps forward (the arrow\n  held, the jump 40 ms on, the arrow let go 100 ms after the jump key). The magician (`ground_only`) throws from the\n  ground instead.\n- `jump_back(direction)`: at a monster too close, run away `JB_RUN_MS` (150 ms, past the kick's blind spot), jump, tap\n  toward it in mid-air at 210 ms and attack at 270 ms, so the star (about 520 ms after the key) leaves as she lands\n  about 90 units away. Never dropped.\n\n**Facing.** Her keys (`facing`: the way her last plan's arrow or throw turned her; None after any move) and the frame\n(`see`, given perception.heading's reading after every look). `heading` is the frame's when it's newer than her last\narrow, else her keys'. A frame isn't believed within `HEADING_SETTLE_S` (0.2 s) of her last arrow, while a navigator\nchain plays (its arrows aren't known here: `sent_at` blinds it until the navigator sets `facing`), or during her attack\nunless it's strong. `faces` lets a throw skip the turn tap only by her keys or a strong frame: a weak frame can add a tap\nbut never take one away (every frame read the wrong way on 2026-10-24 was weak, and a star the wrong way costs more\nthan a tap). A hit with no frame telling makes her heading unknown, so the next throw taps. `retap()` forces a tap after\nher throws stop landing. `keys_say(t)` tells perception.heading which way her keys say beyond doubt she faces in a\nframe (her last arrow `LEARN_AFTER_S`, 0.25 s, or more before it, no hit, no chain playing), so it can learn her\npictures; `ended()` records when her last key went (the looks wait for its effect), on the `moves_only` copy's parent too.\n\n**The rest.** `walk(direction, units)` holds the arrow `hold_ms(units)` with pick-up tapped every 150 ms and 200 ms\npast the release; `pick_here()` presses pick-up 4 times 120 ms apart (one item a press; a pig drops several);\n`drink()`, `feed_pet()` (a plan of no kind: refused with the alarm up, as any, since 2026-11-16), `nudge_mouse()` (the pointer moved inside the\ngame, never a click: a tooltip once hid the minimap). `moves_only()` makes her Lie Detector retreat's copy: arrows, jump,\nup and down only, every plan of kind `retreat`, the locks shared, her last key told to both.\n",
-   "lines": 656,
+   "details_md": "**Plans.** `tap(t, key)` is a press at t ms and a release `TAP_MS` (40 ms) later. `play(events, name)` holds the plan\nback (`hold_back`), asks `before_play` (the hunter's stop check: its hunt's stop asked since the look), then\n`client.submit(events, lead_ms=0, focus=True)` and waits for the result; `ended()` then records when her last key went,\nso the next look waits for its effect.\n\n**Locks.** In the game a regular attack ignores jump and attack keys for 730 ms (`COMBAT.attack_lock_ms`), and an arrow\npressed within about 0.62 s of an attack key moves her only from about 0.79 s after it. `hold_back(events)` sleeps just\nlong enough that no jump or attack key in the plan comes before `lock_until`, and no arrow before `arrow_until`\n(`ARROW_LOCK_MS` = 800 ms after the attack key). Every plan that can press them goes through it: Actions' own, the\nmover's and the navigator's chains. A throw sets `lock_until` to 730 + 60 ms from the plan's end\n(`THROW_LOCK_EXTRA_MS`), a jump throw or jump back 730 + 160 (`JUMP_THROW_LOCK_EXTRA_MS`).\n\n**Throws.**\n- `throw(direction)`: wait out the lock (or `lock_watch`, which can call the attack off frame by frame), ask\n  `still(direction)` (a kill shown since the decision drops it), tap the arrow unless `faces(direction)`, then tap the\n  attack key `_attack_key` picks: the regular attack, Lucky Seven or Magic Claw with `skill`, or what `choose` says\n  (behavior.attacks).\n- `jump_throw(direction, key_ms, way)`: in the air the attack throws a star even point-blank, where on the ground the\n  claw only swipes (9-11 damage against 30-70). The attack key comes `key_ms` after the jump key (40 ms by default).\n  Turning, she taps the arrow in the air 60 ms after the jump key and attacks 120 ms after it at the soonest; with\n  `air_turn=False` the tap goes first and the jump waits until 205 ms into the plan (`physics.JUMP_THROW_TURN_MS`)\n  for the tap's walk to stop. `way` ±1 jumps forward (the arrow\n  held, the jump 40 ms on, the arrow let go 100 ms after the jump key). The magician (`ground_only`) throws from the\n  ground instead.\n- `jump_back(direction)`: at a monster too close, run away `JB_RUN_MS` (150 ms, past the kick's blind spot), jump, tap\n  toward it in mid-air at 210 ms and attack at 270 ms, so the star (about 520 ms after the key) leaves as she lands\n  about 90 units away. Never dropped.\n\n**Facing.** Her keys (`facing`: the way her last plan's arrow or throw turned her; None after any move) and the frame\n(`see`, given perception.heading's reading after every look). `heading` is the frame's when it's newer than her last\narrow, else her keys'. A frame isn't believed within `HEADING_SETTLE_S` (0.2 s) of her last arrow, while a navigator\nchain plays (its arrows aren't known here: `sent_at` blinds it until the navigator sets `facing`), or during her attack\nunless it's strong. `faces` lets a throw skip the turn tap only by her keys or a strong frame: a weak frame can add a tap\nbut never take one away (every frame read the wrong way on 2026-10-24 was weak, and a star the wrong way costs more\nthan a tap). A hit with no frame telling makes her heading unknown, so the next throw taps. `retap()` forces a tap after\nher throws stop landing. `keys_say(t)` tells perception.heading which way her keys say beyond doubt she faces in a\nframe (her last arrow `LEARN_AFTER_S`, 0.25 s, or more before it, no hit, no chain playing), so it can learn her\npictures; `ended()` records when her last key went (the looks wait for its effect), on the `moves_only` copy's parent too.\n\n**The rest.** `walk(direction, units)` holds the arrow `hold_ms(units)` with pick-up tapped every 150 ms and 200 ms\npast the release; `pick_here()` presses pick-up 4 times 120 ms apart (one item a press; a pig drops several); with `picks` False (a hunt's [checks] loot off: behavior.hunter.Hunter.checks_off) no pick-up is pressed, walks and stands alike (`pickups`), and her chains tap none either (navigator.KeyNames gives no 'pick');\n`drink()`, `feed_pet()` (a plan of no kind: refused with the alarm up, as any, since 2026-11-16), `nudge_mouse()` (the pointer moved inside the\ngame, never a click: a tooltip once hid the minimap). `moves_only()` makes her Lie Detector retreat's copy: arrows, jump,\nup and down only, every plan of kind `retreat`, the locks shared, her last key told to both.\n",
+   "lines": 662,
    "key_items": [
     {
      "name": "Actions",
@@ -865,77 +865,77 @@
     {
      "name": "Actions.play",
      "kind": "method",
-     "line": 267,
+     "line": 270,
      "signature": "def play(self, events: list, name: str, kind: str | None = None) -> None",
      "summary": "Holds a plan back for her locks, asks before_play, sends it with client.submit and waits."
     },
     {
      "name": "Actions.hold_back",
      "kind": "method",
-     "line": 309,
+     "line": 312,
      "signature": "def hold_back(self, events: list) -> None",
      "summary": "Sleeps until no jump or attack key falls inside her attack lock and no arrow inside the arrow lock; records when the plan's last arrow goes (arrows_at)."
     },
     {
      "name": "Actions.throw",
      "kind": "method",
-     "line": 398,
+     "line": 401,
      "signature": "def throw(self, direction: str) -> bool",
      "summary": "Turn if needed, then one attack from the ground; False if dropped or no attack key."
     },
     {
      "name": "Actions.jump_throw",
      "kind": "method",
-     "line": 418,
+     "line": 421,
      "signature": "def jump_throw(self, direction: str, key_ms: int | None = None, way: int = 0, air_turn: bool = True, turn_key: int = AIR_TURN_ATTACK_MS) -> bool",
      "summary": "Jump and attack in mid-air (a star even point-blank), turning in the air if needed; or a jump forward."
     },
     {
      "name": "Actions.jump_back",
      "kind": "method",
-     "line": 470,
+     "line": 473,
      "signature": "def jump_back(self, direction: str, key_ms: int | None = None) -> bool",
      "summary": "Run away, jump, turn in mid-air and throw so the star leaves as she lands about 90 units away."
     },
     {
      "name": "Actions.see",
      "kind": "method",
-     "line": 334,
+     "line": 337,
      "signature": "def see(self, side: str | None, t: float, hit_at: float | None = None, strong: bool = False) -> str | None",
      "summary": "What a look's frame says of her facing, filtered by timing (settle after an arrow, chains playing, her attack playing)."
     },
     {
      "name": "Actions.heading",
      "kind": "method",
-     "line": 229,
+     "line": 232,
      "summary": "A property: which way she faces as best known, the frame's (`seen`) where it is newer than her last arrow, else her keys' (`facing`); None when unknown.",
      "signature": "def heading(self) -> str | None"
     },
     {
      "name": "Actions.faces",
      "kind": "method",
-     "line": 554,
+     "line": 557,
      "signature": "def faces(self, direction: str) -> bool",
      "summary": "Whether a throw may skip the turn tap: her keys say so, or a strong frame does."
     },
     {
      "name": "Actions.walk",
      "kind": "method",
-     "line": 586,
+     "line": 589,
      "signature": "def walk(self, direction: str, units: float) -> None",
      "summary": "Walk that far with pick-up pressed all the way, then wait out her slide."
     },
     {
      "name": "Actions.feed_pet",
      "kind": "method",
-     "line": 621,
+     "line": 627,
      "signature": "def feed_pet(self) -> bool",
      "summary": "One tap of the pet food key, a plan of no kind: refused with the Lie Detector alarm up, as any (decision 1, 2026-11-16)."
     },
     {
      "name": "Actions.moves_only",
      "kind": "method",
-     "line": 641,
+     "line": 647,
      "signature": "def moves_only(self) -> \"Actions\"",
      "summary": "A copy for the Lie Detector retreat: move keys only, every plan of kind retreat, locks shared."
     },
@@ -1136,123 +1136,123 @@
    "title": "Client",
    "tagline": "Mails key plans to the elevated player through lab/inbox; reads answers in lab/outbox.",
    "summary": "The only way the stack (in the agent's process, elevated, or a command's) gets keys into the game. `send` writes a plan as JSON into lab/inbox/<id>.json; the player claims it (renames it .running), plays it and writes lab/outbox/<id>.json; `wait` polls for that file every 10 ms. It also cuts plans short or withdraws them (`cancel`), hands over a replacement mid-play (`splice`), and sends nothing but the three allowed plan kinds while the Lie Detector alarm is up (no pet food since 2026-11-16; her window: `alarm_retreat`, or a refusal's). Under the agent it holds the process's two gates: the hard stop (`stop_all`: nothing handed over until `resume_all`) and the focus gate (a plan asks for the game in front only while window.front_refused lets it; one refused for the game behind is `GameBehind`).",
-   "details_md": "**The mailbox.** Everything is a file in `gamelab/lab/` (`paths.INBOX`, `paths.OUTBOX`), written atomically: a `.tmp`\nbeside the target, then `replace`.\n\n| File | Written by | Meaning |\n|---|---|---|\n| `inbox/<id>.json` | `send` | a plan waiting for the player |\n| `inbox/<id>.running` | the player | claimed (renamed): it can't be withdrawn now, only cut short |\n| `inbox/<id>.cancel` | `cancel`, `cut_running` (and the player's own leash) | stop pressing now and let go of every key |\n| `inbox/<running id>.splice` | `splice` | a plan to take over from the running one at its `at_ms` |\n| `outbox/<id>.json` | the player | the result: `sent` (each key as pressed, ms into the plan), `problems`, `error`, `trail` |\n| `outbox/<id>.npz` | the player | recorded frames and their times, if the plan asked for capture |\n\nA plan id is `HHMMSS_<name>_<4 hex>` (64 characters at most), its name cut to letters, digits, `-` and `_`, because the\nplayer keeps only those of the file name: a plan named \"pet food\" was answered as \"petfood\" and its result never found.\n\n**send, wait, submit.** `send` writes `{events, capture: {fps, duration_ms, scale, lead_ms[, crop]}, focus[, end_ms,\nwindow_client, kind]}` and returns the id at once. `end_ms` makes the plan last that long even past its last key: the\nnavigator queues its next chain this way, to start the moment the running one ends. `wait(id, timeout=120)` polls every\n`POLL_S` (10 ms); reads the result with up to 50 tries 20 ms apart (Windows can still hold a file just moved into place:\na sweep once crashed on PermissionError); deletes it and any cancel file left over; loads frames from the `.npz`; and\nraises `PlayerError` on an `error` (`LieDetectorAlarm` when it's the Lie Detector's). On timeout it deletes the\nunclaimed plan and says how to start the player (`python -m gamelab player --elevate`). `submit` is `send` then `wait`.\n\n**Cutting short.** `cancel(id)`: a plan still `.json` is deleted (withdrawn: True, no result will come); a `.running`\none gets a `.cancel` file and the player lets go of everything (False: wait for its result). A plan already over gets no\ncancel file, since one made then was never read and stayed in the inbox. `cut_running()` (the agent's `ctl stop` and hard stop, its Keeper as it stops the player, its start's orphan player; `stop-player` and `ctl stop --now` from their own processes) touches a cancel for every plan in the inbox, whoever sent it, listing it again until none is left uncut (`CUT_ROUNDS`). Cancelling a splice the player hasn't taken yet withdraws the `.splice` file and cuts the plan it was meant to take over from; one the player has claimed is followed to what comes of it (`_cancel_claimed`, `CLAIM_S`). `busy()` says whether any plan is waiting or playing.\nSmall helpers for other modules: `player_up()` (a player's pid in `lab/player.json` is alive), `started(pid)` (a\nprocess's creation time, so a reused pid isn't taken for the same process), `alarm_up()`, `alarm_age()` and `alarm_retreat()`.\n\n**Splices** (the navigator's replans, from 2026-10-30). `splice(running_id, events, at_ms, held, end_ms)` writes\n`<running_id>.splice`, not a `.json`, so the player never takes it as a plan of its own; a later splice into the same\nplan replaces one not taken yet. At `at_ms` on the running plan's clock the player drops the old plan's remaining keys,\nlets go of held keys not in `held`, presses those in `held` not held, and plays the new events; the old plan's result\ngets the problem `spliced`. `taken(id)` answers True, False (the old plan ended first: the splice is withdrawn) or None\n(not known yet). `can_splice()` reads `lab/player.json`, which the player writes as it starts (`splice: 1`, its pid), and\nchecks the pid is alive with `OpenProcess` and `GetExitCodeProcess` (never Windows' `os.kill`, which ends a process). A\nplayer started before splices existed writes none, and the navigator cuts and resends instead.\n\n**Plan to first key** (from 2026-11-17, S0). `send` and `splice` read `time.perf_counter()` as they're called and\nwrite it into the plan as `asked` (but the Lie Detector's `lie_cursor` and `lie_ok` plans, which stay as they were),\nkeeping what the record will say of it in `_SENT` (`_stamp`: name, kind, n, the first event's ms, lead, spliced).\nThe player hands back its `clock` in the result (`asked`; `taken`, when it claimed the file; `t0`, its timeline's\nstart; `first_key`, the first key's SendInput done), all on `perf_counter`, one clock for every process. `wait` pops\nthe entry as it starts and, once the result is read, emits a `plan` record (`_record`): `handoff_ms` (send to the\nplayer taking the file), `setup_ms`, `first_key_ms` (send to the first key; null with none), `key_overhead_ms`\n(that less the plan's lead and first event's ms: what S4 brings under 1 ms) and its problems. A plan withdrawn, a\nsplice withdrawn or never taken, or a wait with no result drops its entry and records nothing; a result with no\nclock (a refusal, an older player) records nothing. `analysis.budget` reads the records.\n\n**The Lie Detector.** `send` and `splice` call `check_alarm()` (raises while `lab/ALARM.json` exists) unless the plan has a `kind` from `alarm.PLAN_KINDS`: `retreat`, `lie_cursor`, `lie_ok` (any other kind is a ValueError, `pet_food` among them since 2026-11-16), which the player takes or refuses by its own rules and her window. Her window: `alarm_retreat()` reads it from the alarm file (s since the sighting, `retreat_s`, `seen_first`; None while the file can't be read whole, never a window of 0 s), and a refusal carries the player's own (`LieDetectorAlarm.alarm`: `age`, `retreat_s`, `seen_first`, `closed`), which can come before the file. `wait` withdraws a waiting plan without a kind as soon as the alarm appears. `move_lie_cursor`,\n`click_lie_answer` and `click_lie_ok` build the mouse-only plans for the mini-game, Violetta's quiz and the pass's OK\nbutton (a move, the left button down at 1,000 ms and up 80 ms later), withdrawing them if the round ends first. Retreat\nplans never bring the game to the front (`focus` False).\n\n**The agent's gates (S1).** The hard stop (`ctl stop --now`, `stop-player`, a lab/STOP the agent didn't write) shuts this process's gate before its cut (`stop_all`): from then until `ctl resume` (`resume_all`) every send, submit and splice of the agent's process is refused (`HardStopped`), whatever its kind (owner question 73). The gate is the process's own and only the agent's process shuts it (Supervisor._hard_posted, and as the agent ends): the Lie Detector cursor's and OK's plans, sent from the perception service's process, reach no player because the hard stop touches lab/STOP at once (the player stops within its step, and the Keeper holds it until `ctl resume`). A plan's check and its file's write are one step under the gate's lock (`_GATE`), so the cut after it finds every plan handed over before it; what acts on the game without a plan (the perception client's and the window fix's bring-forward) goes through `while_open`, its check and its act one step, and `stop_all` waits for one under way (`ACT_WAIT_S`, 0.5 s; one past it, a window not answering, is said). A plan asks for the game in front (`focus`) only while `window.front_refused(plan=True)` lets it (the agent's Supervisor: never while a hunt's segment runs, whose looks bring the game back once nobody has used the keyboard or mouse for 10 s, nor after a hunt taken over until `ctl hunt`); a plan so held back that the player refuses for another window in front (`NOT_IN_FRONT_ERROR`) is `GameBehind`, a LookLost: her hunt stands still until her looks bring the game back, where a PlayerError had ended it.\n",
-   "lines": 721,
+   "details_md": "**The mailbox.** Everything is a file in `gamelab/lab/` (`paths.INBOX`, `paths.OUTBOX`), written atomically: a `.tmp`\nbeside the target, then `replace`.\n\n| File | Written by | Meaning |\n|---|---|---|\n| `inbox/<id>.json` | `send` | a plan waiting for the player |\n| `inbox/<id>.running` | the player | claimed (renamed): it can't be withdrawn now, only cut short |\n| `inbox/<id>.cancel` | `cancel`, `cut_running` (and the player's own leash) | stop pressing now and let go of every key |\n| `inbox/<running id>.splice` | `splice` | a plan to take over from the running one at its `at_ms` |\n| `outbox/<id>.json` | the player | the result: `sent` (each key as pressed, ms into the plan), `problems`, `error`, `trail` |\n| `outbox/<id>.npz` | the player | recorded frames and their times, if the plan asked for capture |\n\nA plan id is `HHMMSS_<name>_<4 hex>` (64 characters at most), its name cut to letters, digits, `-` and `_`, because the\nplayer keeps only those of the file name: a plan named \"pet food\" was answered as \"petfood\" and its result never found.\n\n**send, wait, submit.** `send` writes `{events, capture: {fps, duration_ms, scale, lead_ms[, crop]}, focus[, end_ms,\nwindow_client, kind]}` and returns the id at once. `end_ms` makes the plan last that long even past its last key: the\nnavigator queues its next chain this way, to start the moment the running one ends. `wait(id, timeout=120)` polls every\n`POLL_S` (10 ms); reads the result with up to 50 tries 20 ms apart (Windows can still hold a file just moved into place:\na sweep once crashed on PermissionError); deletes it and any cancel file left over; loads frames from the `.npz`; and\nraises `PlayerError` on an `error` (`LieDetectorAlarm` when it's the Lie Detector's). On timeout it deletes the\nunclaimed plan and says how to start the player (`python -m gamelab player --elevate`). `submit` is `send` then `wait`.\n\n**Cutting short.** `cancel(id)`: a plan still `.json` is deleted (withdrawn: True, no result will come); a `.running`\none gets a `.cancel` file and the player lets go of everything (False: wait for its result). A plan already over gets no\ncancel file, since one made then was never read and stayed in the inbox. `cut_running()` (the agent's `ctl stop` and hard stop, its Keeper as it stops the player, its start's orphan player; `stop-player` and `ctl stop --now` from their own processes) touches a cancel for every plan in the inbox, whoever sent it, listing it again until none is left uncut (`CUT_ROUNDS`). Cancelling a splice the player hasn't taken yet withdraws the `.splice` file and cuts the plan it was meant to take over from; one the player has claimed is followed to what comes of it (`_cancel_claimed`, `CLAIM_S`). `busy()` says whether any plan is waiting or playing.\nSmall helpers for other modules: `player_up()` (a player's pid in `lab/player.json` is alive), `started(pid)` (a\nprocess's creation time, so a reused pid isn't taken for the same process), `alarm_up()`, `alarm_age()` and `alarm_retreat()`.\n\n**Splices** (the navigator's replans, from 2026-10-30). `splice(running_id, events, at_ms, held, end_ms)` writes\n`<running_id>.splice`, not a `.json`, so the player never takes it as a plan of its own; a later splice into the same\nplan replaces one not taken yet. At `at_ms` on the running plan's clock the player drops the old plan's remaining keys,\nlets go of held keys not in `held`, presses those in `held` not held, and plays the new events; the old plan's result\ngets the problem `spliced`. `taken(id)` answers True, False (the old plan ended first: the splice is withdrawn) or None\n(not known yet). `can_splice()` reads `lab/player.json`, which the player writes as it starts (`splice: 1`, its pid), and\nchecks the pid is alive with `OpenProcess` and `GetExitCodeProcess` (never Windows' `os.kill`, which ends a process). A\nplayer started before splices existed writes none, and the navigator cuts and resends instead.\n\n**Plan to first key** (from 2026-11-17, S0). `send` and `splice` read `time.perf_counter()` as they're called and\nwrite it into the plan as `asked` (but the Lie Detector's `lie_cursor` and `lie_ok` plans, which stay as they were),\nkeeping what the record will say of it in `_SENT` (`_stamp`: name, kind, n, the first event's ms, lead, spliced).\nThe player hands back its `clock` in the result (`asked`; `taken`, when it claimed the file; `t0`, its timeline's\nstart; `first_key`, the first key's SendInput done), all on `perf_counter`, one clock for every process. `wait` pops\nthe entry as it starts and, once the result is read, emits a `plan` record (`_record`): `handoff_ms` (send to the\nplayer taking the file), `setup_ms`, `first_key_ms` (send to the first key; null with none), `key_overhead_ms`\n(that less the plan's lead and first event's ms: what S4 brings under 1 ms) and its problems. A plan withdrawn, a\nsplice withdrawn or never taken, or a wait with no result drops its entry and records nothing; a result with no\nclock (a refusal, an older player) records nothing. `analysis.budget` reads the records.\n\n**The Lie Detector.** `send` and `splice` call `check_alarm()` (raises while `lab/ALARM.json` exists) unless the plan has a `kind` from `alarm.PLAN_KINDS`: `retreat`, `lie_cursor`, `lie_ok` (any other kind is a ValueError, `pet_food` among them since 2026-11-16), which the player takes or refuses by its own rules and her window. Her window: `alarm_retreat()` reads it from the alarm file (s since the sighting, `retreat_s`, `seen_first`; None while the file can't be read whole, never a window of 0 s), and a refusal carries the player's own (`LieDetectorAlarm.alarm`: `age`, `retreat_s`, `seen_first`, `closed`), which can come before the file. `wait` withdraws a waiting plan without a kind as soon as the alarm appears. `move_lie_cursor`,\n`click_lie_answer` and `click_lie_ok` build the mouse-only plans for the mini-game, Violetta's quiz and the pass's OK\nbutton (a move, the left button down at 1,000 ms and up 80 ms later), withdrawing them if the round ends first. Retreat\nplans never bring the game to the front (`focus` False).\n\n**The agent's gates (S1).** The hard stop (`ctl stop --now`, `stop-player`, a lab/STOP the agent didn't write) shuts this process's gate before its cut (`stop_all`): from then until `ctl resume` (`resume_all`) or the agent's end every send, submit and splice of the agent's process is refused (`HardStopped`), whatever its kind (owner question 73). The gate is the process's own and only the agent's process shuts it (Supervisor._hard_posted, and a hard stop asked as the agent ends: Supervisor.submit); the agent's end itself opens it again (Supervisor._end): the Lie Detector cursor's and OK's plans, sent from the perception service's process, reach no player because the hard stop touches lab/STOP at once (the player stops within its step, and the Keeper holds it until `ctl resume`). A plan's check and its file's write are one step under the gate's lock (`_GATE`), so the cut after it finds every plan handed over before it; what acts on the game without a plan (the perception client's and the window fix's bring-forward) goes through `while_open`, its check and its act one step: none begins once the gate is shut, and `stop_all` waits for one under way (`ACT_WAIT_S`, 0.5 s), returning as soon as none is; one still under way past it (a window not answering) may yet bring the game forward, and is said, its words returned for the agent's log. A plan asks for the game in front (`focus`) only while `window.front_refused(plan=True)` lets it (the agent's Supervisor: never while a hunt's segment runs, whose looks bring the game back once nobody has used the keyboard or mouse for 10 s, nor after a hunt taken over until `ctl hunt`); a plan so held back that the player refuses for another window in front (`NOT_IN_FRONT_ERROR`) is `GameBehind`, a LookLost: her hunt stands still until her looks bring the game back, where a PlayerError had ended it.\n",
+   "lines": 725,
    "key_items": [
     {
      "name": "send",
      "kind": "function",
-     "line": 228,
+     "line": 232,
      "signature": "def send(events=(), *, fps=0, duration_ms=0, crop=None, scale=1, focus=True, lead_ms=100, name=\"plan\", end_ms: int | None = None, window_client=None, kind: str | None = None) -> str",
      "summary": "Writes a plan into lab/inbox and returns its id without waiting; refused with the Lie Detector alarm up unless it has an allowed kind, and always while the hard stop's gate is shut (HardStopped); its `focus` held back while the agent's gate refuses it."
     },
     {
      "name": "wait",
      "kind": "function",
-     "line": 666,
+     "line": 670,
      "signature": "def wait(plan_id: str, timeout: float = 120) -> dict",
      "summary": "Polls lab/outbox every 10 ms for the result, cleans up, loads recorded frames, raises PlayerError, LieDetectorAlarm (with the player's window) or GameBehind (a plan held back refused for the game behind) on an error."
     },
     {
      "name": "submit",
      "kind": "function",
-     "line": 219,
+     "line": 223,
      "signature": "def submit(events=(), *, fps=0, duration_ms=0, crop=None, scale=1, focus=True, lead_ms=100, name=\"plan\", timeout=120, window_client=None, kind: str | None = None) -> dict",
      "summary": "send then wait: what Actions.play uses for every blocking plan."
     },
     {
      "name": "cancel",
      "kind": "function",
-     "line": 559,
+     "line": 563,
      "signature": "def cancel(plan_id: str) -> bool",
      "summary": "Withdraws a plan not yet taken (True) or makes the player stop and let go of every key (False: a result will still come)."
     },
     {
      "name": "splice",
      "kind": "function",
-     "line": 471,
+     "line": 475,
      "signature": "def splice(running_id: str, events=(), at_ms: int = 0, held=(), *, end_ms: int | None = None, name: str = \"plan\", kind: str | None = None) -> str",
      "summary": "Hands the player a plan that takes over from the running one at `at_ms` of its clock, the keys in `held` kept down."
     },
     {
      "name": "taken",
      "kind": "function",
-     "line": 515,
+     "line": 519,
      "signature": "def taken(plan_id: str) -> bool | None",
      "summary": "Whether a splice was taken (True), never will be (False, withdrawn), or isn't known yet (None)."
     },
     {
      "name": "can_splice",
      "kind": "function",
-     "line": 402,
+     "line": 406,
      "signature": "def can_splice() -> bool",
      "summary": "Whether the running player takes splices: lab/player.json says so and its process is alive (re-read when the file changes)."
     },
     {
      "name": "cut_running",
      "kind": "function",
-     "line": 646,
+     "line": 650,
      "signature": "def cut_running() -> None",
      "summary": "A cancel file for every plan in the inbox, whoever sent it, the inbox listed again until none is left uncut (CUT_ROUNDS): the agent's stops and its Keeper, `stop-player`, `ctl stop --now`."
     },
     {
      "name": "PlayerError",
      "kind": "class",
-     "line": 60,
+     "line": 61,
      "summary": "The player refused or failed a plan, or never answered it."
     },
     {
      "name": "LieDetectorAlarm",
      "kind": "class",
-     "line": 64,
+     "line": 65,
      "summary": "The Lie Detector was seen: no input goes out until the alarm is cleared. `alarm`: her window as the player's refusal carried it (Alarm.payload), ahead of the alarm file."
     },
     {
      "name": "move_lie_cursor",
      "kind": "function",
-     "line": 277,
+     "line": 281,
      "signature": "def move_lie_cursor(x: int, y: int, active, trail: list | None = None) -> bool",
      "summary": "A move-only mouse plan for the Lie Detector mini-game, withdrawn or cancelled once the round ends."
     },
     {
      "name": "_record",
      "kind": "function",
-     "line": 373,
+     "line": 377,
      "signature": "def _record(plan_id: str, sent: dict, result: dict) -> None",
      "summary": "The `plan` telemetry record of a played plan, from its result's clock: hand-off, setup, first key, key overhead."
     },
     {
      "name": "stop_all",
      "kind": "function",
-     "line": 112,
+     "line": 113,
      "signature": "def stop_all(by: str) -> str | None",
-     "summary": "The hard stop before its cut: every send, submit and splice of this process refused until `resume_all` (HardStopped), taken under the lock a plan's handing over holds; an act `while_open` let through before it waited for, ACT_WAIT_S at most."
+     "summary": "The hard stop before its cut: every send, submit and splice of this process refused until `resume_all` (HardStopped), taken under the lock a plan's handing over holds; no act of `while_open` begins after it, and one let through before it is waited for, ACT_WAIT_S at most (one still under way past that said: its words returned)."
     },
     {
      "name": "while_open",
      "kind": "function",
-     "line": 148,
+     "line": 150,
      "signature": "def while_open(act) -> bool",
      "summary": "`act()` done only while the gate is open, its check and the act one step, counted as under way until it's done (which `stop_all` waits for): the bring-forwards that aren't plans."
     },
     {
      "name": "HardStopped",
      "kind": "class",
-     "line": 75,
+     "line": 76,
      "signature": "class HardStopped(PlayerError)",
      "summary": "A plan refused as it's handed over: the agent's hard stop holds every input until `ctl resume`."
     },
     {
      "name": "GameBehind",
      "kind": "class",
-     "line": 79,
+     "line": 80,
      "signature": "class GameBehind(PlayerError, LookLost)",
      "summary": "A plan sent without the `focus` it asked for (the gate holding it back) that the player refused with another window in front: nothing sent. A LookLost too, so her hunt stands still."
     },
     {
      "name": "alarm_retreat",
      "kind": "function",
-     "line": 196,
+     "line": 200,
      "signature": "def alarm_retreat() -> tuple[float, float, str | None] | None",
      "summary": "Her retreat's window by the alarm file: (s since the sighting, `retreat_s`, `seen_first`); None with no alarm, or a file that can't be read whole at this instant."
     }
@@ -1761,7 +1761,7 @@
   {
    "name": "plan (inbox JSON)",
    "module": "gamelab/control/client.py",
-   "line": 253,
+   "line": 257,
    "summary": "One key plan for the elevated player, written by client.send as lab/inbox/<id>.json. Made by Actions, the Mover, the Navigator and behavior; consumed by control.player.",
    "fields": [
     {
@@ -1799,7 +1799,7 @@
   {
    "name": "splice (inbox JSON)",
    "module": "gamelab/control/client.py",
-   "line": 471,
+   "line": 475,
    "summary": "A plan that takes over from a running one, written by client.splice as lab/inbox/<running id>.splice for the navigator's replans; the player claims it and switches at at_ms.",
    "fields": [
     {
@@ -1837,7 +1837,7 @@
   {
    "name": "result (outbox JSON)",
    "module": "gamelab/control/client.py",
-   "line": 689,
+   "line": 693,
    "summary": "The player's answer, read and deleted by client.wait (frames loaded from the .npz beside it).",
    "fields": [
     {
@@ -1885,7 +1885,7 @@
   {
    "name": "TripState",
    "module": "gamelab/control/navigator.py",
-   "line": 937,
+   "line": 943,
    "summary": "A trip in progress (Navigator.begin, then step until over): where it goes, how it treats monsters, and what it carries from one look to the next. The hunt loop holds one per objective.",
    "fields": [
     {
@@ -1991,7 +1991,7 @@
   {
    "name": "_Running",
    "module": "gamelab/control/navigator.py",
-   "line": 894,
+   "line": 900,
    "summary": "A chain's key plan as sent to the player (running, or queued to start when the one before ends), as the watch loop tracks it.",
    "fields": [
     {
@@ -2044,7 +2044,7 @@
   {
    "name": "_Ahead",
    "module": "gamelab/control/navigator.py",
-   "line": 914,
+   "line": 920,
    "summary": "The look around late in a running chain, for the chain that may follow it (_look_ahead -> _queue_next).",
    "fields": [
     {
@@ -2067,7 +2067,7 @@
   {
    "name": "Choice",
    "module": "gamelab/control/navigator.py",
-   "line": 922,
+   "line": 928,
    "summary": "Which of the planner's ways a trip takes (route.choose at its first plan), kept through replans until she has set off on its move, is past it, or it got too dear.",
    "fields": [
     {
@@ -2172,7 +2172,7 @@
     {
      "name": "FIELDS",
      "type": "dict",
-     "meaning": "left, right, jump, up, down, and 'pick' -> GameKeys.pick_up"
+     "meaning": "left, right, jump, up, down, and 'pick' -> GameKeys.pick_up (no 'pick' while Actions.picks is False: a hunt's [checks] loot off)"
     }
    ]
   },

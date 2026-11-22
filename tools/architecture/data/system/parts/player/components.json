@@ -30,12 +30,12 @@
                 },
                 {
                  "path": "gamelab/control/player.py",
-                 "line": 1942,
+                 "line": 1943,
                  "symbol": "serve"
                 },
                 {
                  "path": "gamelab/control/player.py",
-                 "line": 1966,
+                 "line": 1967,
                  "symbol": "_serve_held"
                 },
                 {
@@ -55,7 +55,7 @@
                 },
                 {
                  "path": "gamelab/control/player.py",
-                 "line": 2027,
+                 "line": 2028,
                  "symbol": "_leash"
                 },
                 {
@@ -128,7 +128,7 @@
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 172,
+                   "line": 176,
                    "symbol": "check_alarm"
                   }
                  ]
@@ -176,17 +176,17 @@
      "evidence": [
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1942,
+                   "line": 1943,
                    "symbol": "serve"
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1966,
+                   "line": 1967,
                    "symbol": "_serve_held"
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1972,
+                   "line": 1973,
                    "symbol": "alarm_up"
                   },
                   {
@@ -196,7 +196,7 @@
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 2089,
+                   "line": 2090,
                    "symbol": "_serve"
                   },
                   {
@@ -206,17 +206,17 @@
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1930,
+                   "line": 1931,
                    "symbol": "_answer"
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 402,
+                   "line": 406,
                    "symbol": "can_splice"
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 422,
+                   "line": 426,
                    "symbol": "player_up"
                   },
                   {
@@ -226,7 +226,7 @@
                   },
                   {
                    "path": "gamelab/control/window_size.py",
-                   "line": 387,
+                   "line": 389,
                    "symbol": "client.submit"
                   },
                   {
@@ -274,17 +274,17 @@
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1119,
+                   "line": 1120,
                    "symbol": "Player.run"
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1774,
+                   "line": 1775,
                    "symbol": "Player._with_alarm"
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1735,
+                   "line": 1736,
                    "symbol": "Player._splice_refusal"
                   },
                   {
@@ -362,12 +362,12 @@
      "evidence": [
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1676,
+                   "line": 1677,
                    "symbol": "key-player"
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1487,
+                   "line": 1488,
                    "symbol": "Player.run.press_keys"
                   },
                   {
@@ -377,32 +377,32 @@
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1253,
+                   "line": 1254,
                    "symbol": "Player.run.splice_taken"
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1422,
+                   "line": 1423,
                    "symbol": "Player.run.switch"
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1178,
+                   "line": 1179,
                    "symbol": "foreground_title"
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1533,
+                   "line": 1534,
                    "symbol": "pointer_on"
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1795,
+                   "line": 1796,
                    "symbol": "_press"
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 559,
+                   "line": 563,
                    "symbol": "cancel"
                   }
                  ]
@@ -430,12 +430,12 @@
      "evidence": [
       {
        "path": "gamelab/control/player.py",
-       "line": 1677,
+       "line": 1678,
        "symbol": "key-releaser"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1633,
+       "line": 1634,
        "symbol": "Player.run.release"
       },
       {
@@ -478,22 +478,22 @@
      "evidence": [
       {
        "path": "gamelab/control/player.py",
-       "line": 1686,
+       "line": 1687,
        "symbol": "mss.MSS"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1689,
+       "line": 1690,
        "symbol": "_sleep_until"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1691,
+       "line": 1692,
        "symbol": "sct.grab"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1731,
+       "line": 1732,
        "symbol": "np.savez_compressed"
       },
       {
@@ -601,12 +601,12 @@
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1173,
+       "line": 1174,
        "symbol": "window.resize_client"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1179,
+       "line": 1180,
        "symbol": "window.bring_to_front"
       }
      ]
@@ -634,17 +634,17 @@
      "evidence": [
       {
        "path": "gamelab/control/player.py",
-       "line": 2027,
+       "line": 2028,
        "symbol": "_leash"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 2024,
+       "line": 2025,
        "symbol": "LEASH_ROUNDS"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 2061,
+       "line": 2062,
        "symbol": "_gone"
       },
       {
@@ -707,22 +707,22 @@
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 654,
+                   "line": 655,
                    "symbol": "Watchdog.run"
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 675,
+                   "line": 676,
                    "symbol": "Watchdog.tick"
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 900,
+                   "line": 901,
                    "symbol": "Watchdog._open_window"
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 955,
+                   "line": 956,
                    "symbol": "Watchdog._test_shown"
                   },
                   {
@@ -742,12 +742,12 @@
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1009,
+                   "line": 1010,
                    "symbol": "Watchdog._grab"
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 2097,
+                   "line": 2098,
                    "symbol": "watchdog.is_alive"
                   },
                   {
@@ -805,7 +805,7 @@
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 842,
+       "line": 843,
        "symbol": "_scores"
       }
      ]
@@ -853,7 +853,7 @@
                   },
                   {
                    "path": "gamelab/control/client.py",
-                   "line": 172,
+                   "line": 176,
                    "symbol": "check_alarm"
                   },
                   {
@@ -872,9 +872,9 @@
      "id": "toast",
      "name": "The Windows notification (a hidden PowerShell)",
      "runs_as": "child process",
-     "started_by": "page() on the watchdog thread, with subprocess.Popen (`powershell -NoProfile -NonInteractive -Command ...`, no window). It inherits the player's administrator rights.",
+     "started_by": "page() on the watchdog thread (at a cycle's end, when [alerts] lie_detector_gone has \"pc\", on a `pc-page` thread of its own: control.notify._pc), with subprocess.Popen (`powershell -NoProfile -NonInteractive -Command ...`, no window). It inherits the player's administrator rights.",
      "lives": "a few seconds, until it has shown the notification. Nobody waits for it.",
-     "does": "Shows a Windows notification without taking focus from the game. Its title and line of advice depend on the form seen first, each asking you to answer the test yourself (the mouse mini-game's: follow the figure with the mouse yourself, gamelab sending no input once the board shows): for example 'MapleStory image quiz in 30 s', or 'MapleStory Lie Detector on screen' with 'Answer it in the game yourself.'",
+     "does": "Shows a Windows notification without taking focus from the game. Its title and line of advice depend on the form seen first, each asking you to answer the test yourself (the mouse mini-game's: follow the figure with the mouse yourself, gamelab sending no input once the board shows): for example 'MapleStory image quiz in 30 s', or 'MapleStory Lie Detector on screen' with 'Answer it in the game yourself.' The one at a cycle's end says 'Lie Detector gone', the time, and how long since its first sight.",
      "rate": "once per page",
      "talks_to": [
       {
@@ -898,6 +898,11 @@
        "path": "gamelab/control/alarm.py",
        "line": 42,
        "symbol": "PAGE"
+      },
+      {
+       "path": "gamelab/control/notify.py",
+       "line": 336,
+       "symbol": "_pc"
       }
      ]
     },
@@ -969,17 +974,17 @@
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 1043,
+       "line": 1044,
        "symbol": "_start_recording"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 673,
+       "line": 674,
        "symbol": "rec.join"
       },
       {
        "path": "gamelab/control/rolling.py",
-       "line": 979,
+       "line": 995,
        "symbol": "cycle_end"
       },
       {
@@ -1028,8 +1033,8 @@
      "runs_as": "library code on the caller's thread (the watchdog's); each push then goes out on a thread of its own",
      "started_by": "serve, which creates it at start-up and hands it to the watchdog",
      "lives": "as long as the watchdog",
-     "does": "At an episode's first sight it sends an alert, 'Lie Detector up' with its form and the time. It sends one more if the Truth Booth shows ('Lie Detector missed'), and an ordinary one when the episode ends. The first two also go out as a text by mail. It reads `lab/bark.json` and `lab/smtp.json` at each push; with no file, nothing is sent. The text never includes a screenshot, her name or the map.",
-     "rate": "2-3 pushes per episode",
+     "does": "At an episode's first sight it sends an alert, 'Lie Detector up' with its form and the time. It sends one more if the Truth Booth shows ('Lie Detector missed'). The first two also go out as a text by mail. Its 'Lie Detector gone' at the episode's end goes where lab/settings.toml's [alerts] lie_detector_gone says as it is then (`gone_channels`): \"phone\" an ordinary push (the default), \"text\" a text, \"pc\" the PC's beeps and toast on a thread of its own (`pc-page`); none, nothing. It reads `lab/bark.json` and `lab/smtp.json` at each push; with no file, nothing is sent. The text never includes a screenshot, her name or the map.",
+     "rate": "1-2 pushes, each with a text, per episode, and its end's by [alerts] lie_detector_gone (by default one push more)",
      "talks_to": [
       {
        "to": "the Lie Detector watchdog",
@@ -1037,7 +1042,7 @@
        "what": "what it sees"
       },
       {
-       "to": "the Bark and mail threads",
+       "to": "the Bark, mail and PC page threads",
        "via": "a new thread per push",
        "what": "title and text"
       }
@@ -1045,32 +1050,42 @@
      "evidence": [
       {
        "path": "gamelab/control/notify.py",
-       "line": 252,
+       "line": 254,
        "symbol": "Pusher"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 265,
+       "line": 269,
        "symbol": "Pusher.from_lab"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 277,
+       "line": 295,
        "symbol": "Pusher.seen"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 293,
+       "line": 311,
        "symbol": "Pusher.ended"
       },
       {
+       "path": "gamelab/control/notify.py",
+       "line": 323,
+       "symbol": "gone_channels"
+      },
+      {
+       "path": "gamelab/control/notify.py",
+       "line": 336,
+       "symbol": "_pc"
+      },
+      {
        "path": "gamelab/control/player.py",
-       "line": 1987,
+       "line": 1988,
        "symbol": "notify.Pusher.from_lab"
       },
       {
        "path": "gamelab/control/player.py",
-       "line": 755,
+       "line": 756,
        "symbol": "self.pusher.seen"
       }
      ]
@@ -1081,7 +1096,7 @@
      "runs_as": "thread",
      "started_by": "the Pusher, one thread per alert (only if `lab/bark.json` holds a device key)",
      "lives": "one HTTPS request, which times out after 10 s; a daemon thread that never raises",
-     "does": "Sends an HTTPS GET to Bark's server (https://api.day.app unless the file names another), which pushes the alert to the iPhone. The first sight and the Truth Booth go as Bark's 'critical' level, which is meant to get through Do Not Disturb and the mute switch; with `\"ring\": true` in the file they also ring for 30 s. The episode's end goes as an ordinary push. A failure is logged, with the device key hidden.",
+     "does": "Sends an HTTPS GET to Bark's server (https://api.day.app unless the file names another), which pushes the alert to the iPhone. The first sight and the Truth Booth go as Bark's 'critical' level, which is meant to get through Do Not Disturb and the mute switch; with `\"ring\": true` in the file they also ring for 30 s. The episode's end goes as an ordinary push, when [alerts] lie_detector_gone has \"phone\" (its default). A failure is logged, with the device key hidden.",
      "rate": "per push",
      "talks_to": [
       {
@@ -1093,32 +1108,37 @@
      "evidence": [
       {
        "path": "gamelab/control/notify.py",
-       "line": 190,
+       "line": 191,
        "symbol": "bark"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 203,
+       "line": 204,
        "symbol": "threading.Thread"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 271,
+       "line": 280,
        "symbol": "bark"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 272,
+       "line": 281,
        "symbol": "call"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 47,
+       "line": 288,
+       "symbol": "go"
+      },
+      {
+       "path": "gamelab/control/notify.py",
+       "line": 48,
        "symbol": "BARK_SERVER"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 51,
+       "line": 52,
        "symbol": "SEND_TIMEOUT_S"
       }
      ]
@@ -1127,10 +1147,10 @@
      "id": "text-mail",
      "name": "A text by mail (`text-mail`)",
      "runs_as": "thread",
-     "started_by": "the Pusher, for the first sight and the Truth Booth only (only if `lab/smtp.json` is filled in)",
+     "started_by": "the Pusher, for the first sight and the Truth Booth, and for the episode's end when [alerts] lie_detector_gone has \"text\" (only if `lab/smtp.json` is filled in)",
      "lives": "one SMTP send (each network wait times out after 20 s); a daemon thread that never raises",
      "does": "Mails a short text through your own mail account to the addresses in `lab/smtp.json`, such as a carrier's email-to-text address.",
-     "rate": "1-2 per episode",
+     "rate": "1-3 per episode (the third at its end, by [alerts] lie_detector_gone)",
      "talks_to": [
       {
        "to": "phone",
@@ -1141,22 +1161,27 @@
      "evidence": [
       {
        "path": "gamelab/control/notify.py",
-       "line": 114,
+       "line": 115,
        "symbol": "mail"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 125,
+       "line": 290,
+       "symbol": "mail"
+      },
+      {
+       "path": "gamelab/control/notify.py",
+       "line": 126,
        "symbol": "threading.Thread"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 107,
+       "line": 108,
        "symbol": "smtplib.SMTP"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 50,
+       "line": 51,
        "symbol": "MAIL_TIMEOUT_S"
       }
      ]
@@ -1189,12 +1214,12 @@
      "evidence": [
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1858,
+                   "line": 1859,
                    "symbol": "_log"
                   },
                   {
                    "path": "gamelab/control/player.py",
-                   "line": 1872,
+                   "line": 1873,
                    "symbol": "_rotate_log"
                   },
                   {

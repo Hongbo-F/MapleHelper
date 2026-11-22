@@ -21,7 +21,7 @@
    "title": "The command line",
    "tagline": "`python -m gamelab`: 46 subcommands, the safety gates before them, and process glue",
    "summary": "The single entry point of gamelab: every process, from the agent and the elevated key player to the perception service, the dev commands and the mini-map, is started as `python -m gamelab <command>`. It checks who plays, whether the Lie Detector alarm is up and whether the agent runs before anything touches the game, wires a command's Hunter to the perception service and the key player (through agent.build), and turns how a command ended into an exit code.",
-   "details_md": "`gamelab/__main__.py` is the top of the stack: the only module allowed to import every layer. It imports what many commands share at the top; each command imports the other layers inside its own function, which keeps the elevated `python -m gamelab player` light.\n\n**`main(argv)`** is the same for all 46 subcommands:\n\n1. `build_parser()` parses the line. Every subcommand but `character` also takes `--character` after its own name (kept until the grind loops retire and S7a: owner question 49).\n2. `_agent_refusal` first: while the agent runs a command that drives the game (`_drives_game`: GAME_COMMANDS but `hunt look`, `hunt shots` and `tour --loop`, and `keys`/`stats --read`) is refused (exit 1: \"use `python -m gamelab ctl`\"), unless it's one of the agent's own children.\n3. **Who plays.** `_play_as` sets `GAMELAB_CHARACTER` for this process and its children, and refuses if her physics is already loaded as someone else. `_unnamed` makes an unnamed in-game command play the thief when only lab/settings.toml's [hunt] character or config.toml chose another (her bottom bar isn't read yet), except `perceive` and `run` (`FOLLOW_CHOICE`) and the attacking commands. `_refused_as` refuses a non-thief's `lock` and `combo` (exit 2, as `_play_as` does a character it can't set).\n4. DPI awareness on, then `client.check_alarm()` for `GAME_COMMANDS` (not for `tour --loop`: the agent answers it with the alarm up).\n5. The command's function runs. Its exceptions become exit codes: `LieDetectorAlarm` 3, `PlayerError` or `RuntimeError` 1, a `HuntStop` its own `exit_code`; `_close_perception` always runs.\n\n**The agent and its client.** `cmd_run` hands `run` to `gamelab.agent.main` with `_MainParts`, the helpers below looked up at call time (the agent layer may not import this module: conflict 40). `cmd_ctl` hands `ctl` to `gamelab.agent.ctl`. `stop` and `guard` are `ctl stop`'s and `ctl guard`'s two-line aliases (owner question 50). `stop-player` is the hard stop while the agent runs (`ctl stop --now`, its answer waited for STOP_PLAYER_ASK_S, else done here), lab/STOP with none. `tour --loop` (`_tour_loop`) is `ctl hunt --wait` holding its hunt: exit 2 with no agent.\n\n**Wiring a command that acts.** `_hunter(args, ...)` builds her hunter through `agent.build.hunter_for` with `_MainParts`: her keys, the map, `_perception` (a `ServiceClient` named for the command, waiting up to `PERCEPTION_WAIT_S`), `_size_fix` and `_fit_start` (a client of an uncalibrated size set right with Alt+Enter twice, `START_WAIT_S` at most), `_eyes` (on the service's frames, never capturing), the OCR warmed, her keys published for the player's Lie Detector allowance, and for a command that hunts her max HP waited for, her chat box and stat window checked and a map too strong refused. The agent builds its own hunters with the same parts.\n\n`_record(command, map)` starts a dev command's telemetry and writes its `session` record (lab/hunt.json's claim went in S1). `_freeze(what, hunter)` moves what `tour` and `nav` built into the permanent generation once warm. `_to_game` brings the game forward and waits `FRONT_WAIT_S` (3 s). A dev command's hunt runs as the Supervisor's activity (`Supervisor(LivePorts).run_once`, in place of `retreat.on_alarm`): on the Lie Detector or a stop she goes to a safe place before the exception reaches `main`.\n\n**The long-lived processes are started here too.** `cmd_player --elevate` relaunches `python -X utf8 -m gamelab player` through `ShellExecuteW(\"runas\")` with no agent running; the elevated copy runs `control.player.serve`. `cmd_perceive` takes the service's mutex, sets its priority and timers, hands `service.Service` its telemetry, the rolling `Recording` and the Lie Detector trackers, and with the agent's stop event (GAMELAB_STOP_EVENT) stops on it. `cmd_minimap` runs the web server and the tkinter window in one process.",
+   "details_md": "`gamelab/__main__.py` is the top of the stack: the only module allowed to import every layer. It imports what many commands share at the top; each command imports the other layers inside its own function, which keeps the elevated `python -m gamelab player` light.\n\n**`main(argv)`** is the same for all 46 subcommands:\n\n1. `build_parser()` parses the line. Every subcommand but `character` also takes `--character` after its own name (kept until the grind loops retire and S7a: owner question 49).\n2. `_agent_refusal` first: while the agent runs a command that drives the game (`_drives_game`: GAME_COMMANDS but `hunt look`, `hunt shots` and `tour --loop`, and `keys`/`stats --read`) is refused (exit 1: \"use `python -m gamelab ctl`\"), unless it's one of the agent's own children.\n3. **Who plays.** `_play_as` sets `GAMELAB_CHARACTER` for this process and its children, and refuses if her physics is already loaded as someone else. `_unnamed` makes an unnamed in-game command play the thief when only lab/settings.toml's [hunt] character or config.toml chose another (her bottom bar isn't read yet), except `perceive` and `run` (`FOLLOW_CHOICE`) and the attacking commands. `_refused_as` refuses a non-thief's `lock` and `combo` (exit 2, as `_play_as` does a character it can't set).\n4. DPI awareness on, then `client.check_alarm()` for `GAME_COMMANDS` (not for `tour --loop`: the agent answers it with the alarm up).\n5. The command's function runs. Its exceptions become exit codes: `LieDetectorAlarm` 3, `PlayerError` or `RuntimeError` 1, a `HuntStop` its own `exit_code`; `_close_perception` always runs.\n\n**The agent and its client.** `cmd_run` hands `run` to `gamelab.agent.main` with `_MainParts`, the helpers below looked up at call time (the agent layer may not import this module: conflict 40). `cmd_ctl` hands `ctl` to `gamelab.agent.ctl`. `stop` and `guard` are `ctl stop`'s and `ctl guard`'s two-line aliases (owner question 50). `stop-player` is the hard stop while the agent runs (`ctl stop --now`, its answer waited for STOP_PLAYER_ASK_S, else done here), lab/STOP with none. `tour --loop` (`_tour_loop`) is `ctl hunt --wait` holding its hunt: exit 2 with no agent.\n\n**Wiring a command that acts.** `_hunter(args, ...)` builds her hunter through `agent.build.hunter_for` with `_MainParts`: her keys, the map, `_perception` (a `ServiceClient` named for the command, waiting up to `PERCEPTION_WAIT_S`), `_size_fix` and `_fit_start` (a client of an uncalibrated size set right with Alt+Enter twice, `START_WAIT_S` at most), `_eyes` (on the service's frames, never capturing), the OCR warmed, her keys published for the player's Lie Detector allowance, and for a command that hunts her max HP waited for, her chat box and stat window checked and a map too strong refused. The agent builds its own hunters with the same parts.\n\n`_record(command, map)` starts a dev command's telemetry and writes its `session` record (lab/hunt.json's claim went in S1). `_freeze(what, hunter)` moves what `tour` and `nav` built into the permanent generation once warm. `_to_game` brings the game forward and waits `FRONT_WAIT_S` (3 s): the dev commands' alone (`hunt`, `nav`, `tour`, `keys --read`, `stats --read`), once their hunter is built (the agent's hunts never call it: their start restores a minimized game, `_fit_start`, and their looks bring a game behind forward through the agent's gate). A dev command's hunt runs as the Supervisor's activity (`Supervisor(LivePorts).run_once`, in place of `retreat.on_alarm`): on the Lie Detector or a stop she goes to a safe place before the exception reaches `main`.\n\n**The long-lived processes are started here too.** `cmd_player --elevate` relaunches `python -X utf8 -m gamelab player` through `ShellExecuteW(\"runas\")` with no agent running; the elevated copy runs `control.player.serve`. `cmd_perceive` takes the service's mutex, sets its priority and timers, hands `service.Service` its telemetry, the rolling `Recording` and the Lie Detector trackers, and with the agent's stop event (GAMELAB_STOP_EVENT) stops on it. `cmd_minimap` runs the web server and the tkinter window in one process.",
    "lines": 3480,
    "key_items": [
                  {
@@ -465,7 +465,7 @@
                   "why": "The user: \"perception should just always run and the other modules just work based on latest perception result\"; \"run one shared perception process at all times\"."
                  },
                  {
-                  "date": "",
+                  "date": "2026-10-25",
                   "what": "`pet --every` with no game window waits for one (`_wait_for_game`, every `GAME_POLL_S`, 5 s) instead of ending.",
                   "why": "It ended, and the babysitter started it again every 5 s."
                  },
@@ -586,7 +586,7 @@
                 {
                  "name": "plan",
                  "module": "gamelab/control/client.py",
-                 "line": 228,
+                 "line": 232,
                  "summary": "A key plan, written by `client.send` as `lab/inbox/<plan id>.json` and played by the elevated player. Plain data: the player runs no code it receives.",
                  "fields": [
                   {
@@ -624,7 +624,7 @@
                 {
                  "name": "result",
                  "module": "gamelab/control/player.py",
-                 "line": 1716,
+                 "line": 1717,
                  "summary": "The player's answer, `lab/outbox/<plan id>.json`, with the recorded frames beside it in `<plan id>.npz`; read and deleted by `client.wait`.",
                  "fields": [
                   {
@@ -869,19 +869,19 @@
              {
               "module": "gamelab/agent/main.py",
               "symbol": "Agent._post",
-              "text": "The agent's agent-ctl thread hands it to the controller, which makes a Hunt by lab/settings.toml's [hunt].",
+              "text": "The agent's agent-ctl thread hands it to the controller, which makes a Hunt by lab/settings.toml's [hunt] and its [checks] (policy_of).",
               "process": "agent"
              },
              {
               "module": "gamelab/agent/supervisor.py",
               "symbol": "Supervisor._start_hunt",
-              "text": "From IDLE the loop makes a HuntSession (its telemetry `tour`, its Stop in memory).",
+              "text": "From IDLE (or HALTED on an error: `_halt_refusal`) the loop makes a HuntSession (its telemetry `tour`, its Stop in memory).",
               "process": "agent"
              },
              {
               "module": "gamelab/agent/build.py",
               "symbol": "hunter_for",
-              "text": "Its stack built on a perception client of its own: her keys, the map, the client set right with Alt+Enter twice if needed, her eyes, the OCR warmed, her max HP waited for, her chat box and stat window checked.",
+              "text": "Its stack built on a perception client of its own: her keys, the map, the client set right with Alt+Enter twice if needed, her eyes, the OCR warmed, her max HP waited for, her chat box and stat window checked unless the hunt's [checks] turn them off; its pages through the agent's notifier (`page`).",
               "process": "agent"
              },
              {
@@ -1042,7 +1042,7 @@
               "Who plays isn't read off the game (her bottom bar): `character check` reads nothing yet, and a non-thief must be named for in-game commands other than `perceive` and the hunting commands.",
               "The agent doesn't restart itself in S1 (decision 6 is S3's): an agent that died leaves lab/session.json unclean for its next start, which wants her parked at once if it died while she hunted, parked or retreated: an urgent park, which the guard makes with its mode on, nobody playing her, the game in front and the key player up.",
               "The rolling recording lives in the service's memory: a service restart loses its last 5 minutes.",
-              "The guard is blind with the game behind another window or minimized, and with no map set ([hunt] map 0 and no hunt recorded).",
+              "The guard is blind with the game behind another window or minimized, and with no map set (no `run --map`, [hunt] map 0, no live hunt recorded and no perception service's map named).",
               "\"Played by hand\" can't be told for certain: where Windows won't tell her input the agent says it doesn't know and sends nothing of its own.",
               "`lock` and `combo` are the thief's only (`HERS_NOT_YET`)."
              ],
@@ -1320,7 +1320,7 @@
                 "elevated": false,
                 "lifetime": "Started by a person (or by Claude driving gamelab); each runs once and ends, but `watch` until Ctrl+C or `--minutes`.",
                 "summary": "The commands that steer or watch the long-lived processes: `run` and `ctl` (the agent: `stop` and `guard` are its aliases), `stop-player` (the hard stop), `clear-alarm`, `save-recent`, the viewers `watch`, `hunt look` and `map` (clients of the service that send nothing), and the offline tools (simulator, benches, analyses) that never touch the game.",
-                "details_md": "`ctl stop` asks the agent's hunt to stop and waits up to 300 s for her park; `ctl stop --now` and `stop-player` are the hard stop (with no answer in 2 s, done here: lab/STOP and every plan cut). With no agent, `stop-player` touches `lab/STOP` and waits 10 s for the player's log to say it stopped.",
+                "details_md": "`ctl stop` asks the agent's hunt to stop and waits for her park, up to about 6 minutes (control.STOP_REPLY_S, 370 s; the agent answers within its STOP_SAY_S + REPLY_S, 360 s, with what's going on if she isn't there by then); `ctl stop --now` and `stop-player` are the hard stop (with no answer in 2 s, done here: lab/STOP and every plan cut). With no agent, `stop-player` touches `lab/STOP` and waits 10 s for the player's log to say it stopped.",
                 "modules": [
                  "gamelab/__main__.py",
                  "gamelab/agent/ctl.py",
@@ -1360,9 +1360,10 @@
                  "gamelab/agent/care.py",
                  "gamelab/agent/ports.py",
                  "gamelab/agent/children.py",
-                 "gamelab/agent/host.py"
+                 "gamelab/agent/host.py",
+                 "gamelab/control/notify.py"
                 ],
-                "purpose": "gamelab's switches (S1): who plays, the map, the hunt's policy, her pet's care, the guard's mode, each alert's channels, the recording, the hunt's checks, the agent's viewer. Written a value at a time, its own lines kept (`ctl guard`, `character use`); read again whenever it changes."
+                "purpose": "gamelab's switches (S1): who plays, the map, the hunt's policy, her pet's care, the guard's mode, each alert's channels, the recording, the hunt's checks, the agent's viewer. Written a value at a time, its own lines kept (`ctl guard`, `character use`); read again whenever it changes, by each reader as it needs it (a hunt's [hunt] and [checks] as it's asked for, [pet] at each tend, [alerts] at each page and, in the key player, at each Lie Detector cycle's end)."
                },
                {
                 "path": "lab/session.json",
@@ -1789,7 +1790,7 @@
          },
          {
           "command": "clear-alarm",
-          "summary": "After a Lie Detector that reached the Truth Booth (an answered one's alarm the player clears itself): removes the alarm; refused (exit 3) while its recording goes on. The agent's Keeper starts the player again.",
+          "summary": "After a Lie Detector that reached the Truth Booth (an answered one's alarm a running player clears itself), or one whose alarm is still up after the player stopped (a hard stop, the agent's end): removes the alarm; refused (exit 3) while its recording goes on. The agent's Keeper starts the player again: after the Truth Booth once the player has stopped (then `ctl resume [--map M]` lifts the agent's halt), after the agent's end once an agent runs again, after a hard stop only at `ctl resume` (or at the clear if `ctl resume` came first). With no agent: `player --elevate`.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_clear_alarm",
           "line": 261,

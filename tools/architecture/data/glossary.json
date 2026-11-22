@@ -220,7 +220,7 @@
     },
     {
       "term": "Pet, pet food and potions",
-      "meaning": "Her pet drinks her HP and MP potions for her, but a hungry pet stops. `behavior/pet.py` reads the pet's fullness off her Character Info window. It feeds Pet Food (config.toml `pet_food`, U) under 70 until 80, then follows fullness in time (a point every 55 s) and feeds under 60: during a hunt at the hunter's health checks, between hunts by the agent's PetFeature on her idle hunter (lab/settings.toml [pet]). Since 2026-11-16 no pet food goes with the Lie Detector alarm up (decision 1).",
+      "meaning": "Her pet drinks her HP and MP potions for her, but a hungry pet stops. `behavior/pet.py` reads the pet's fullness off her Character Info window. It feeds Pet Food (config.toml `pet_food`, U) under 70 until 80, then follows fullness in time (a point every 55 s) and feeds under 60: during a hunt at the hunter's health checks, between hunts by the agent's PetFeature on her idle hunter; the agent's one PetCare, which its hunts share, goes by lab/settings.toml's [pet] as it is at each tend. Since 2026-11-16 no pet food goes with the Lie Detector alarm up (decision 1).",
       "see": [
                "gamelab/behavior/pet.py",
                "gamelab/agent/care.py",
@@ -658,7 +658,7 @@
     },
     {
       "term": "Alarm (ALARM.json and clear-alarm)",
-      "meaning": "lab/ALARM.json says the Lie Detector was seen (with the form seen first and her window, `retreat_s`). While it exists every command that sends keys or brings the game to the front refuses to run (exit code 3), and the player plays only the three allowed plan kinds, within her window. Since 2026-10-29 a Lie Detector answered without reaching the Truth Booth clears its own alarm 10 s after its last sight (`player.AUTO_RESUME`); `python -m gamelab clear-alarm` is for the Truth Booth's, refused while the cycle's recording still runs, and the player is started again after it by the agent's Keeper (then `ctl resume [--map M]`), or with no agent by `player --elevate`. Paging whoever is at the PC means 3 beeps 0.4 s apart and a Windows notification that doesn't take focus from the game (`alarm.page`), plus phone pushes through the Bark app (`control/notify.py`).",
+      "meaning": "lab/ALARM.json says the Lie Detector was seen (with the form seen first and her window, `retreat_s`). While it exists every command that sends keys or brings the game to the front refuses to run (exit code 3), and the player plays only the three allowed plan kinds, within her window. Since 2026-10-29 a Lie Detector answered without reaching the Truth Booth clears its own alarm 10 s after its last sight (`player.AUTO_RESUME`), with the key player running; `python -m gamelab clear-alarm` is for the Truth Booth's, and for one still up after the player stopped (a hard stop, the agent's end), refused while the cycle's recording still runs. The player is started again by the agent's Keeper: after the Truth Booth's, once the player has stopped (then `ctl resume [--map M]`), after a hard stop at `ctl resume` (or at the clear if `ctl resume` came first); with no agent (after its end), by `player --elevate` or the next agent's start. Paging whoever is at the PC means 3 beeps 0.4 s apart and a Windows notification that doesn't take focus from the game (`alarm.page`), plus phone pushes through the Bark app (`control/notify.py`).",
       "see": [
         "gamelab/control/alarm.py",
         "gamelab/control/player.py",
@@ -685,7 +685,7 @@
     },
     {
       "term": "Guard",
-      "meaning": "Since 2026-11-05 the guard (`behavior/guard.py`) watches her between hunts; since S1 it runs in the agent (`agent/care.py`'s GuardFeature, a pass every 0.5 s on its controller thread). It reads her vitals off the perception service's states and acts on two touches within 30 s or her HP under the safety stop's rule, by lab/settings.toml's [guard] mode (`ctl guard`): played by hand, it leaves her alone; else it pages and asks the Supervisor for a park, at most 3 times an episode, or says why it can't.",
+      "meaning": "Since 2026-11-05 the guard (`behavior/guard.py`) watches her between hunts; since S1 it runs in the agent (`agent/care.py`'s GuardFeature, a pass every 0.5 s on its controller thread). It reads her vitals off the perception service's states and acts on two touches within 30 s or her HP under the safety stop's rule, by lab/settings.toml's [guard] mode (`ctl guard`; `run --guard MODE` over it for that run): played by hand, it leaves her alone; else it pages and asks the Supervisor for a park, at most 3 times an episode, or says why it can't.",
       "see": [
                "gamelab/behavior/guard.py",
                "gamelab/agent/care.py"
@@ -995,7 +995,7 @@
     },
     {
       "term": "Supervisor (and its states)",
-      "meaning": "The agent's loop on its controller thread (`agent/supervisor.py`), the only thread that sends plans: WAITING (no game), IDLE (her idle hunter built, her care between hunts), HUNTING, PARKING, RETREATING and HALTED (the Lie Detector, a hard stop, an error). Every activity's end goes through its one end handler: a retreat, a park, a resume, a page.",
+      "meaning": "The agent's loop on its controller thread (`agent/supervisor.py`), the only thread that sends plans: WAITING (no game window, the game minimized, the desktop locked, or her idle hunter's build on the agent's map failed or put off), IDLE (her idle hunter built, her care between hunts; with no map to build it on, none: the guard blind, her pet not tended; after a hunt taken over, the front held till `ctl hunt`: her pet not tended, no Alt+Enter of its own, nothing bringing the game forward), HUNTING, PARKING, RETREATING and HALTED (the Lie Detector, the Truth Booth until its alarm is cleared and `ctl resume --map M`, a hard stop, an error). Every activity's end goes through its one end handler: a retreat, a park, a resume, a page.",
       "see": [
         "gamelab/agent/supervisor.py",
         "gamelab/agent/states.py"
@@ -1036,7 +1036,7 @@
     },
     {
       "term": "Hard stop",
-      "meaning": "`ctl stop --now`, `stop-player`, or a lab/STOP the agent didn't write: every plan cut at once, nothing more sent by the agent's process (its gate, `client.stop_all`), the player held, she goes nowhere; HALTED(STOPPED) until `ctl resume` or the agent's end, a new start being a fresh one (owner question 73).",
+      "meaning": "`ctl stop --now`, `stop-player`, or a lab/STOP the agent didn't write: every plan cut at once, nothing more sent by the agent's process (its gate, `client.stop_all`), the player held, she goes nowhere; HALTED(STOPPED) until `ctl resume` or the agent's end, a new start being a fresh one (owner question 73). With the Lie Detector's alarm up it leaves the alarm up for `clear-alarm`: a `ctl resume` before that goes back to HALTED on it.",
       "see": [
         "gamelab/agent/main.py",
         "gamelab/control/client.py",
