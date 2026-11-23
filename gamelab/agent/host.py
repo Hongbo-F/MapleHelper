@@ -8,7 +8,8 @@ sends every plan, behind an interface that keeps the process's code (agent.main,
   the agent didn't write; posted, not waited for), `snapshot()`, `notice(event)` and `foreground(front)` (the
   desktop's: the game now the foreground window, another, or not known),
   `perception_heard_at()` (when its perception client last heard from perceive: the Keeper kills a perceive silent too
-  long), `map_id()` (perceive's --map at each start), `page(title, text, critical)` and `shutdown(why)`.
+  long), `map_id()` (perceive's --map at each start), `page(title, text, critical)`, `flush(timeout)` (its pages so
+  far handed to their channels: the shutdown's last wait, agent.main.Agent._pages_out) and `shutdown(why)`.
 - `AgentPort`: what the controller may ask of the process: `restart(child, why)` (none asked yet: [AGT] 5.3's restart
   of a player whose plans keep timing out isn't wired), `quit(why)`, `children()` and `pid(name)` (its perceive's,
   which its clients' pipe must be: ServiceClient's server_pid).
@@ -67,6 +68,8 @@ class Controller(Protocol):
     def map_id(self) -> int | None: ...
 
     def page(self, title: str, text: str, critical: bool) -> None: ...
+
+    def flush(self, timeout: float) -> bool: ...
 
     def shutdown(self, why: str) -> None: ...
 
@@ -180,6 +183,11 @@ class SupervisorController:
     def page(self, title: str, text: str, critical: bool) -> None:
         self.supervisor.ports.notifier.page(title, text, critical, PAGE_KIND)
 
+    def flush(self, timeout: float) -> bool:
+        """Its notifier's pages so far handed to their channels, `timeout` s at most (Notifier.flush: the agent's
+        shutdown waits for them, agent.main.Agent._pages_out): whether each was, with none failing."""
+        return self.supervisor.ports.notifier.flush(timeout)
+
     def shutdown(self, why: str) -> None:
         self.supervisor.shutdown(why)
 
@@ -270,6 +278,11 @@ class GuardOver:
         features, mode = self.settings(), self.mode
         return features if mode is None else replace(features, guard=replace(features.guard, mode=mode))
 
+    def file(self):
+        """lab/settings.toml as `settings()` reads it, no mode over it: what the agent's next start reads (a `ctl stop
+        --quit`'s reply says whose park that start wants by it: Supervisor._next_guard_mode)."""
+        return self.settings()
+
     def drop(self) -> None:
         self.mode = None
 
@@ -332,6 +345,11 @@ class NullController:
     def page(self, title: str, text: str, critical: bool) -> None:
         from ..control import notify
         notify.phone(title, text, critical, log=self.log)
+
+    def flush(self, timeout: float) -> bool:
+        """No notifier of its own to wait for: its pages are handed to the phone's threads at once (`page`), which the
+        agent's shutdown waits for (control.notify.wait_sent)."""
+        return True
 
     def shutdown(self, why: str) -> None:
         self._stop.set()

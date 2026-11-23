@@ -103,6 +103,35 @@ only once the game is back with nothing in between: any halt drops it, said. Its
   `ctl stop` or a `ctl park` (said in its reply). A park a stop's or a park's reply leaves wanted (idle, waiting or
   hunting; not one cut short by hand, by a hunt asked or by a hard stop, which leaves none) is said to be the guard's,
   or with the guard off or on alert only that nothing parks her (`_wanted`, `_said_parked`).
+- `ctl stop --quit` (Stop's `quit`; `run --restart` asks it) parks her before the agent ends whenever she can be
+  parked (the owner's answer 2 of 2026-11-22): hunting, as `ctl stop` (her hunt's stop waits behavior.hunter.
+  STOP_WAIT_S for the game, nothing bringing it forward; asked as her stack is built, its start brings the game
+  forward as a hunt's start does, and she parks at its first look); parking or retreating, that goes on to its end,
+  neither stopped nor cut; idle or waiting with the game not in front (always so as it's typed in a console), the
+  loop waits up to QUIT_WAIT_S for the person to bring it there (`_quit_tick`: a park wanted meanwhile; no command
+  taken, no feature ticked and nothing of the agent's bringing the game forward, `front_refused`; a stop or a park
+  posted waits with it, a hunt is refused, and a plain `ctl stop` stops the park it makes, or her retreat from the
+  Lie Detector come meanwhile, where she is, as it stops any; waiting on her idle hunter's failed build, tried again
+  meanwhile, or on the desktop locked, she parks once that's over too), then she parks, or with none to be made none
+  (halted, the Lie Detector's alarm come among it; no idle hunter; no game window; a hard stop, HALTED(STOPPED); her
+  park failing; the agent's other ends); halted, none (`_halted_quit`: parked, where, when her retreat from the Lie
+  Detector in that cycle got her there). A park or retreat made or let run for it (its own, one running as it came,
+  her hunt's stop's, the park after a hunt that failed in that stop's wait) that comes out short for the game not in
+  front (blocked by it, its plans refused or its looks lost with the game behind; not one a stop, the alarm or the
+  agent's end ended) goes back into that wait, QUIT_WAIT_S from the quit's taking (`_quit_after`, `_quit_again`), and
+  she parks once the game is back in front. Its reply says how she came out (`_quit_answer`): not parked, plainly so
+  (why: the game not brought to the front, or what else the agent or her hunt's stop waited on; where she is: where
+  she was, or where the park or retreat made for it left her; and that nothing watches her until the agent starts
+  again, no park of the guard's promised), paged as the agent's own pages go ([alerts] guard; the agent's shutdown
+  waits for it: agent.main); no game running (no game window), nothing to park, said, nobody paged; from then on
+  nothing more of the agent's own starts or is sent (`stopping`: `_quit_said`) until its end, which agent.main asks
+  once the reply is in. The park still wanted is kept in the crash marker with the game's process it was first wanted
+  on (`_mark`: `_kept`, marker.wanted; one the loop drops once the game is another process, the guard stood down with
+  it, `_drop_relaunched`), and the next start after a clean end wants it again, as it was, on that same process and
+  map alone (`_start`: marker.carried; a game started again has her at login or in town, another map maybe on
+  another), the guard's by its mode (the reply says so, by the mode that start reads); none halted on the Truth Booth
+  (she may be on another map), none after a hard stop (owner question 73: none wanted after it, nor with its gate shut
+  at the end, `_end`, nor after one asked as the agent ends, `_unkeep`).
 - `tour --loop`'s end (Ctrl+C, Ctrl+Break, its console's close, no reply in time: agent.ctl._held) asks a held stop,
   which names the hunt it asked (Stop's and Hunt's `held`) and ends it alone with nothing of the agent's own sent for
   it, whoever ended the command maybe at the game: running, as `ctl stop` but with no park (StopAsked's `held`: she
@@ -134,7 +163,8 @@ What fails in the loop's own machinery halts it (HALTED(ERROR), paged; halted al
 fails: a `ctl resume` out of it doesn't make the next failure pass.
 Each transition is said through `log`, a telemetry event ("agent") and the crash marker (agent.marker,
 lab/session.json): its next start wants an urgent park (WantedPark by "crash"), the guard's to make, if it died
-hunting, parking or retreating. A session keeps the PC awake while it runs (the ports' desktop: window.keep_awake).
+hunting, parking or retreating, and after a clean end the park it still wanted then, on the same game and map (see
+`ctl stop --quit` above). A session keeps the PC awake while it runs (the ports' desktop: window.keep_awake).
 Each idle stretch and park of its own records to its own telemetry file when it's given `telemetry`
 (telemetry_activity: `pet`, `nav-park`; a segment, `tour`, the session's). How its last session ended is in its
 snapshot (`last_hunt`, with the exit code `tour --loop` had for that end: hunt_exit), which `ctl hunt --wait` follows.
@@ -162,6 +192,7 @@ from ..behavior.safety import HuntStop, SafetyStop, StopAsked
 from ..control import alarm, client
 from ..control.lie_recorder import TRUTH_BOOTH
 from . import marker
+from .control import QUIT_WAIT_S
 from .session import (FRONT_QUIET_S, SEGMENT, TAKEN_BY, Failed, Frames, FrontWatch, HuntPolicy, HuntSession,
                       HuntStopped, LieDetected, Over, SegmentEnd, Stopped, TakenOver, TimeUp)
 from .states import Halt, Reply, Snapshot, State, WantedPark  # (Reply: a command's answer, kept with the states)
@@ -189,15 +220,31 @@ LIE_DETECTOR_BY = "the Lie Detector"  # for whom a retreat from the Lie Detector
                                       # after it is by LIE_DETECTOR_WANTED, as after its clear (one spelling a cause)
 # --- the agent's loop's ---
 STOP_SAY_S = 300.0  # s a stop's or a park's reply waits at most for her park to end (`gamelab stop` waited as long
-                    # before it was `ctl stop`'s alias)
+                    # before it was `ctl stop`'s alias; `ctl stop --quit`'s wait for the game, QUIT_WAIT_S, and her
+                    # park's 180 s within it)
 REPLY_S = 60.0      # s any other command's reply is waited for at most (a hunt's start builds her stack: about 6 s)
 BUILD_AGAIN_S = 30.0  # s between tries at building her idle hunter after one failed (the client at a size her eyes
                       # aren't calibrated for, the perception service not up yet; not the game minimized: GameAway),
                       # or at once once a care feature has set right what failed it (`build_soon`)
 LOCK_LOOK_S = 5.0   # s between looks at whether the desktop is locked while a hunt's looks have nothing to act on
-LOCKED = "the desktop is locked"  # why it waits, in words (and why her hunt stands still)
+LOCKED = "the desktop is locked"  # why it waits, in words (and why her hunt stands still) ...
+LOCK_UNKNOWN = "whether the desktop is locked isn't known"  # ... and with the lock not known (fail closed)
 CTL_STOP, CTL_PARK, CTL_HUNT = "ctl stop", "ctl park", "ctl hunt"  # who asked (a command's `by`, the marker's)
 CTL_STOP_NOW = "ctl stop --now"  # who asked a hard stop that names nobody else
+# (`ctl stop --quit`, Stop's `quit`: the owner's answer 2 of 2026-11-22) the agent's end it asks, once answered
+# (`stopping`'s why); what a hunt asked while it waits for the game or parks her for it is told (a park waits with it,
+# and a stop while nothing of its runs yet); what nothing of the agent's brings the game forward for meanwhile
+# (`front_refused`); the page of a quit that leaves her not parked ([alerts] guard); and its reply with no game running
+# (no game window: none paged, the review of S1X-quit, her character in no game)
+CTL_STOP_QUIT = "ctl stop --quit"
+QUITTING = "the agent is stopping: `ctl stop --quit` parks her first once the game is in front, then it ends"
+QUIT_HOLDS = ("`ctl stop --quit` waits for the person to bring the game to the front so she can park: nothing of the "
+              "agent's brings it")
+QUIT_TITLE = "MapleStory: she isn't parked"
+NO_WINDOW = "no game window"  # (WAITING) why, in words: the game isn't running
+NOTHING_TO_PARK = f"no game is running ({NO_WINDOW}): nothing to park"
+# (a park wanted dropped once the game is another process: `_drop_relaunched`) for whom the guard is stood down then
+RELAUNCHED = "the game started again"
 FAILURE_BY = "the hunt's failure"  # for whom the park after a hunt that failed is (Outcome.by)
 IDLE_RECORD, PARK_RECORD = "pet", "nav-park"  # the telemetry names of an idle stretch and of a park of the agent's own
 RETREAT_NAME = "retreat"  # the activity name of a retreat from the Lie Detector with no hunt running
@@ -205,6 +252,9 @@ ALARM_UP = "the Lie Detector alarm is up: nothing moves her"  # (HALTED(LIE_DETE
 # alarm has cleared, while the agent waits before it goes on (RESUME_SETTLE_S, a test never seen in its cycle:
 # `_cleared`)
 ALARM_CLEARED = "the Lie Detector's alarm has cleared: nothing moves her until the agent goes on, shortly"
+# ... and as a `ctl stop --quit` taken then is told (the agent ends before it goes on: the review of 2a30a90b found
+# ALARM_CLEARED's "goes on, shortly" said of an agent that was ending)
+ALARM_CLEARED_ENDING = "the Lie Detector's alarm has cleared, but the agent ends before it goes on: nothing moves her"
 BY_HAND = "stopped by hand: `ctl resume` first"  # (HALTED(STOPPED)) what a hunt or a park asked for is told
 # (IDLE or WAITING, the Lie Detector come: `by_hand` answering None) why no retreat of its own is made, in words
 NOT_KNOWN = ("whether someone's playing her isn't known (her input not looked at all along lately, or hidden among the "
@@ -315,10 +365,14 @@ class Stop:
     `now` (`ctl stop --now`, `stop-player`): the hard stop, every plan cut at once, she goes nowhere, and nothing is
     sent until `ctl resume`. `by`: who asked (a hard stop's default: CTL_STOP_NOW; a held stop's: HELD_BY). `held`
     (`tour --loop` ended: agent.ctl._stop_held): the stop of the hunt so named alone, with no park of the agent's own
-    (`_held_posted`)."""
+    (`_held_posted`). `quit` (`ctl stop --quit`, `run --restart`'s: agent.main.Agent._post, which asks the agent's end
+    once it's answered): she parks first whenever she can be parked, the park or the retreat running let end, the
+    agent waiting for the game in front from IDLE or WAITING (`_on_quit`), and its reply says plainly what's left
+    (`_quit_answer`)."""
     now: bool = False
     by: str = CTL_STOP
     held: str | None = None
+    quit: bool = False
 
 
 @dataclass(frozen=True)
@@ -379,6 +433,22 @@ class Ticket:
         """Its reply, waited for `timeout` s at most; None if it has none yet."""
         self._done.wait(timeout)
         return self.reply
+
+
+@dataclass
+class _QuitWait:
+    """A `ctl stop --quit` taken IDLE or WAITING (Supervisor._on_quit), or waiting again once a park or retreat made or
+    let run for it came out short for the game not in front (`_quit_after`, `_quit_again`): its tickets (its own, and
+    each stop or park that waits with it: `_quit_posted`, and a plain `ctl stop` that stopped her park or retreat
+    inside it: `_stop_posted`), when its wait for the game in front is over (`until`, the ports' monotonic: QUIT_WAIT_S
+    from when the quit was taken, `_quit_at`), what its reply adds (`more`: a hunt asked for while the game was away
+    withdrawn), whether her park for it runs (`parking`), and how her last retreat or park had come out as it was taken
+    (`since`: the Supervisor's last_outcome then, so its reply tells one made since, `_left`)."""
+    tickets: list
+    until: float
+    more: str = ""
+    parking: bool = False
+    since: object = None
 
 
 # --- what it runs -----------------------------------------------------------------------------------------------
@@ -518,7 +588,10 @@ class Supervisor:
         self.on_outcome, self.log = on_outcome, log
         self.done: Done | None = None  # what the last activity's end came to (run_once)
         self.last_outcome: Outcome | None = None  # how her last retreat came out, with its wall time and for whom
-        self.wanted_park: WantedPark | None = None  # the park wanted since, if her last retreat didn't get her there
+        # the park wanted since, if her last retreat didn't get her there (`wanted_park`), and the game's process it was
+        # first wanted on (the loop's: its pid and when it started; None: no game window then, or not told)
+        self._wanted_park: WantedPark | None = None
+        self._wanted_on: tuple[int, int | None] | None = None
         self._part = ""  # (run_session) what part of a session runs now, for what fails in it: its log line
         self._on_build: Callable | None = None  # (run_session) told each stack a session builds: its hunter
         # --- the agent's loop's ---
@@ -541,6 +614,13 @@ class Supervisor:
         self._cancel: Cancel | None = None  # the running retreat's or park's (a session's own)
         self._hard: str | None = None       # a hard stop asked, by whom, not handled yet
         self._quit: str | None = None       # the agent's end asked (shutdown), why
+        self._quitting: _QuitWait | None = None  # a `ctl stop --quit` waiting for the game, or parking her for it
+        # (a `ctl stop --quit` taken: `_took_quit`) when, the ports' monotonic (its wait for the game is QUIT_WAIT_S
+        # from then, however much of it a park or retreat made or let run for it took) ...
+        self._quit_at: float | None = None
+        self._quit_since: Outcome | None = None  # ... and how her last retreat or park had come out then
+        self._quit_said: str | None = None  # a `ctl stop --quit` answered: the agent's end next (`stopping`), by whom
+        self._mark_lock = threading.Lock()  # (the crash marker's writes of the park kept: `_mark`, `_unkeep`)
         self._stood_down: str | None = None  # a park stopped by `ctl stop`, by whom: the guard stood down at its end
         self._park_stopped: str | None = None  # who stopped her last park by hand (`ctl stop`, a hunt asked), if anyone
         self._park_wanted: str | None = None  # a park asked for (request_park), by whom
@@ -570,6 +650,9 @@ class Supervisor:
         self._frozen = False                # (`agent`) its objects frozen for the garbage collector, once
         self._locked_told = False           # the desktop locked, paged (once a lock)
         self._lock_look_at = float("-inf")  # (a hunt) when the desktop may be looked at again (monotonic)
+        # (a hunt) what her hunt stands still for, while it does (`_hunt_waits`: the desktop locked, the game away, in
+        # GAME_AWAY's words; None once a look passes): what a stop asked of it waits on (`_stop_waited_on`)
+        self._stood_for: str | None = None
         self._recording: str | None = None  # the telemetry file the loop started last (its name)
         self._kept_awake = False            # the PC kept awake (a session running: _awake)
         self._said: set = set()             # (failures said once a kind)
@@ -583,6 +666,24 @@ class Supervisor:
         # (a hunt queued in WAITING that lifted the front's hold: `_on_hunt`) its ticket and the hold's words, put back
         # if it never starts (`_put_back`)
         self._released: tuple[Ticket, str] | None = None
+
+    @property
+    def wanted_park(self) -> WantedPark | None:
+        """The park wanted since, if her last retreat or park didn't get her there (WantedPark; None: none), the guard's
+        to make (agent.care: its note), whoever set it."""
+        return self._wanted_park
+
+    @wanted_park.setter
+    def wanted_park(self, park: WantedPark | None) -> None:
+        """A park wanted, or none, set by anyone (the loop, the guard's want and its note done, a hunt's start): in the
+        loop, the game's process asked as it's first wanted (`_game_process`: its pid and when it started; None with
+        no game window, or ports that don't tell), which the crash marker keeps with it for the agent's next start
+        (`_kept`: marker.wanted) and the loop drops it on once the game is another (`_drop_relaunched`): the review of
+        S1X-quit found the marker stamping the game's process at each write, a park wanted before a relaunch carried to
+        the next start on the new game, where she's at login or in town."""
+        if park is not self._wanted_park:
+            self._wanted_on = self._game_process() if park is not None and self._looping else None
+        self._wanted_park = park
 
     # --- one activity and its end ----------------------------------------------------------------------------------
 
@@ -771,7 +872,9 @@ class Supervisor:
         the front held after a takeover (FrontWatch.held); the hard stop (client.stopped); the agent's end asked, or a
         hard stop whose gate isn't shut yet (`stopping`: `shutdown`'s, which shuts no gate, in any state, IDLE and
         WAITING too, where no session's stop carries it: her pet's panel read under way as Ctrl+C came had the game
-        brought in front of the console it was pressed in, the review of S1U-agent's fixes); the running session's stop,
+        brought in front of the console it was pressed in, the review of S1U-agent's fixes; and once a `ctl stop --quit`
+        is answered, its end next); a `ctl stop --quit` waiting for the game in front (QUIT_HOLDS: the person brings it
+        there, so she can park); the running session's stop,
         once it has nothing more of the agent's own sent for its hunt (agent.session.Stop.stopping: a held stop, `tour
         --loop`'s end, or one asked `now`; the session the loop made known as running, from before its build, or the one
         run_session drives), so a whole frame's read under way as it came (agent.session.Frames asks it before a read
@@ -797,6 +900,8 @@ class Supervisor:
             return stopped
         if (ending := self.stopping()) is not None:  # (the agent's end asked: in any state, a session running or not)
             return ending
+        if (wait := self._quitting) is not None and not wait.parking:  # (its wait for the game: the person brings it)
+            return QUIT_HOLDS
         session = self.session if self.session is not None else self._hunting
         if session is not None and (stopping := session.stop.stopping()) is not None:
             return stopping
@@ -1364,9 +1469,17 @@ class Supervisor:
         once, but where it ends an activity of that hunt's: its session's, or the agent's after it); a hunt sets a
         running park's cancel (the hunt's next). A hunt or a park the state refuses (a hunt running, stopped by hand,
         another hunt asked for first, a held one whose stop came first) is answered at once; the rest wait for the
-        loop. Once the agent's end is asked (`shutdown`) every command is answered so at once, but a hard stop still
-        shuts the gate and cuts every plan first (the alarm up too: the agent's end cuts nothing with it up), what runs
-        cancelled as the end has it. A `ctl resume` waits for the loop only with a halt to lift (`_resume_posted`)."""
+        loop. While a `ctl stop --quit` waits for the game (`_quitting`), a stop or a park waits with it, answered as it
+        is, and a hunt is refused at once (QUITTING: `_quit_posted`); while its park runs, or her retreat from the Lie
+        Detector come in its wait, a park waits so too, but a plain `ctl stop` stops that park or retreat where she is
+        at her next look, as it stops any (`_stops_quits_own`, `_stop_posted`: answered with the quit; the review of
+        S1X-quit found it held back with the quit, her park run whole). Once the agent's end is asked (`shutdown`, or a
+        `ctl stop --quit` answered: `_quit_said`) every command is answered so at once, but a hard stop still shuts the
+        gate and cuts every plan first (the alarm up too: the agent's end cuts nothing with it up), what runs cancelled
+        as the end has it, and leaves no park wanted, none kept for the agent's next start either, its crash marker
+        written so after the cut (`_unkeep`: owner question 73; the review of S1X-quit found one asked as the agent
+        shut down, after its loop's end, leaving the park kept). A `ctl resume` waits for the loop only with a halt to
+        lift (`_resume_posted`)."""
         ticket = Ticket(cmd)
         if isinstance(cmd, Status):
             ticket.answer(Reply(True, self._state_text(), self.snapshot().as_dict()))
@@ -1374,24 +1487,28 @@ class Supervisor:
         if isinstance(cmd, Guard):
             ticket.answer(self._guard(cmd.mode))
             return ticket
-        cut, with_alarm, ending, said = False, False, None, None
+        cut, with_alarm, ending, said, late = False, False, None, None, False
         hard = isinstance(cmd, HardStop) or (isinstance(cmd, Stop) and cmd.now)
         by = CTL_STOP_NOW if isinstance(cmd, Stop) and cmd.by == CTL_STOP else getattr(cmd, "by", None)
         with self._lock:
-            if self._quit is not None:
-                ending = Reply(hard, ("every plan cut; " if hard else "") + f"the agent is stopping ({self._quit})")
+            ended = self._quit or self._quit_said
+            if ended is not None:
+                ending = Reply(hard, ("every plan cut; " if hard else "") + f"the agent is stopping ({ended})")
                 if hard:  # (the person asked for every input to stop: so it is, the agent's end or not)
                     if self.session is not None:
-                        self.session.stop.ask(f"the agent stopping ({self._quit})", now=True)
+                        self.session.stop.ask(f"the agent stopping ({ended})", now=True)
                     if self._cancel is not None:
                         self._cancel.set()
                     said = client.stop_all(by)  # (before the cut: nothing handed over after it)
-                    cut = with_alarm = True
+                    cut = with_alarm = late = True
+                    self.wanted_park = None  # (none after a hard stop: nor for its next start, `_unkeep`)
             elif hard:
                 said = self._hard_posted(ticket, by)
                 cut, with_alarm = True, True  # (the person asked for every input to stop)
             elif isinstance(cmd, Stop) and cmd.held is not None:
                 cut, said = self._held_posted(ticket, cmd)
+            elif self._quitting is not None and isinstance(cmd, (Stop, Park, Hunt)) and not self._stops_quits_own(cmd):
+                self._quit_posted(ticket)
             elif isinstance(cmd, Stop):
                 cut = self._stop_posted(ticket, cmd.by)
             elif isinstance(cmd, Hunt):
@@ -1406,6 +1523,8 @@ class Supervisor:
             self.log(f"agent: {said}")
         if cut:
             self._cut(with_alarm)
+        if late:
+            self._unkeep()
         if ending is not None:
             ticket.answer(ending)
         return ticket
@@ -1482,35 +1601,80 @@ class Supervisor:
         and sets the session's cancel with it (Stop.ask), so a retreat or park of its session's that begins after it
         never starts (asked HUNTING as her time up's park was about to begin, the review of S1T-agent found that park
         run whole); a park running at its end is stopped where she is with the guard not stood down: the park stays
-        wanted."""
+        wanted. A quitting stop (`ctl stop --quit`, Stop's `quit`) is a hunt's as `ctl stop`'s (her hunt's stop waits
+        for the game as ever: behavior.hunter.STOP_WAIT_S; asked as its stack is built, its start goes on as any hunt's
+        start does, bringing the game forward, and she parks at its first look), its reply promising no park of the
+        guard's (`_said_hunt_quit`); parking or retreating, that park or retreat goes on to its end, neither stopped
+        nor cut (she parks whenever she can be parked: the owner's answer 2 of 2026-11-22; a session's retreat its
+        last, no resume after it); answered, as each at its end, by `_quit_answer`, or waiting for the game again where
+        that park came out short for it with time left of the quit's wait (`_ended`: `_quit_after`; the wait is
+        QUIT_WAIT_S from the quit's taking, `_took_quit`); a hunt's wait on the Lie Detector, as a quit halted on it is
+        answered (`_said_wait_quit`). A plain `ctl stop` that stops the park or the retreat run inside a `ctl stop
+        --quit` (its park, her retreat from the Lie Detector come in its wait: `_stops_quits_own`) waits for the quit's
+        reply (its tickets: the agent ends next)."""
         state, session, running = self.state, self.session, self._cancel
+        quit_ = getattr(ticket.cmd, "quit", False)
+        if quit_:
+            self._took_quit()
+        hunt_said = self._said_hunt_quit if quit_ else self._said_hunt_stopped
         if state is State.HUNTING and session is not None:
             session.stop.ask(by, park=park)
-            self._end_tickets.append((ticket, self._said_hunt_stopped))
+            self._end_tickets.append((ticket, hunt_said))
             return True
         if state is State.PARKING and running is not None:
+            if quit_:  # (her park goes on: how it came out, at its end)
+                self._end_tickets.append((ticket, self._said_outcome))
+                return False
             running.set()
             self._park_stopped = by
             if park:
                 self._stood_down = by
-            self._end_tickets.append((ticket, self._said_park_stopped if park else self._said_park_left))
+            self._answered_at_end(ticket, self._said_park_stopped if park else self._said_park_left)
             return True
         if state is State.RETREATING and running is not None:  # (her retreat's plans are the player's to cut by its
             if session is not None:                          # window: none here)
                 session.stop.ask(by, park=park)
+            if quit_:  # (her retreat goes on, within her window: how it came out, at its end)
+                self._end_tickets.append((ticket, self._said_retreat_quit))
+                return False
             running.set()
-            self._end_tickets.append((ticket, lambda: self._withdrawing(self._said_retreat_stopped())))
+            self._answered_at_end(ticket, lambda: self._withdrawing(self._said_retreat_stopped()))
             return False
         if session is not None and state is State.HALTED:  # (on the Lie Detector inside it: its wait ends it)
             session.stop.ask(by, park=park)
-            self._end_tickets.append((ticket, self._said_wait_stopped))
+            self._end_tickets.append((ticket, self._said_wait_quit if quit_ else self._said_wait_stopped))
             return False
         if session is not None:  # (a hunt's, its HUNTING not said yet: as one)
             session.stop.ask(by, park=park)
-            self._end_tickets.append((ticket, self._said_hunt_stopped))
+            self._end_tickets.append((ticket, hunt_said))
             return True
         self._queue.append(ticket)
         return False
+
+    def _quit_posted(self, ticket: Ticket) -> None:
+        """(the lock held) A command posted while a `ctl stop --quit` waits for the game or parks her for it
+        (`_quitting`): a stop or a park waits with it, its reply the quit's (`_quit_answer`: the agent ends next), but
+        a plain stop of the park or retreat run inside it (`_stops_quits_own`: `_stop_posted`'s); a hunt refused at once
+        (QUITTING)."""
+        if isinstance(ticket.cmd, Hunt):
+            return ticket.answer(Reply(False, QUITTING))
+        self._quitting.tickets.append(ticket)
+
+    def _stops_quits_own(self, cmd) -> bool:
+        """(the lock held, a `ctl stop --quit` waiting: `_quitting`) Whether `cmd` is a plain `ctl stop` posted while a
+        park or a retreat of the loop's own runs inside it (its park, her retreat from the Lie Detector come in its
+        wait: its cancel held), which it stops where she is at her next look, as it stops any (`_stop_posted`)."""
+        return (isinstance(cmd, Stop) and not cmd.quit and self._cancel is not None
+                and self.state in (State.PARKING, State.RETREATING))
+
+    def _answered_at_end(self, ticket: Ticket, said: Callable[[], Reply]) -> None:
+        """(the lock held) The ticket of a stop of a running park or retreat answered as it ends (`_end_tickets`, by
+        `said`), or, run inside a `ctl stop --quit` (`_quitting`: its park, her retreat come in its wait), with the
+        quit's reply (its tickets: `_quit_answer`, the agent's end next)."""
+        if self._quitting is not None:
+            self._quitting.tickets.append(ticket)
+        else:
+            self._end_tickets.append((ticket, said))
 
     def _held_posted(self, ticket: Ticket, cmd: Stop) -> tuple[bool, str | None]:
         """A held stop (Stop's `held`: the command that asked the hunt so named and held it, `tour --loop`, ended by
@@ -1668,41 +1832,71 @@ class Supervisor:
             return Reply(False, f"{head}{made[-2][1].said()}; then her retreat from the Lie Detector: {out.said()}")
         return Reply(out.there, head + out.said())
 
-    def _said_hunt_stopped(self) -> Reply:
+    def _said_hunt_stopped(self, quit: bool = False) -> Reply:
         """A hunt's `ctl stop` answered at its end: how her park came out, and the park wanted if she isn't there (the
         guard's; once the game is back after a stop for later, the game away, that made no retreat: `_wanted`; a held
-        stop's made none either, the park the guard's)."""
+        stop's made none either, the park the guard's). `quit` (`ctl stop --quit`'s: `_said_hunt_quit`): no park
+        promised, the guard ending with the agent (`_quit_answer` says what's left), a stop for later saying what her
+        hunt's stop waited on, behavior.hunter.STOP_WAIT_S, QUIT_WAIT_S's length (`_stop_waited_on`: the game not
+        brought to the front, or the desktop locked)."""
         reply = self._said_outcome()
-        if reply.ok or self.wanted_park is None:
+        if reply.ok or (self.wanted_park is None and not quit):
             return reply
         done = self.done
         later = (done is not None and done.retreat is None and isinstance(done.end, StopAsked)
                  and bool(getattr(done.end, "later", False)) and not getattr(done.end, "held", False))
+        if quit:
+            return Reply(False, reply.said + (f" ({self._stop_waited_on()})" if later else ""))
         return Reply(False, f"{reply.said}; {self._wanted('once the game is back' if later else '')}")
+
+    def _stop_waited_on(self) -> str:
+        """(a `ctl stop --quit`'s hunt's stop for later: STOP_WAIT_S of looks with nothing to act on, no retreat) What
+        it waited on, in words, by what her hunt stood still for (`_stood_for`, `_hunt_waits`): the game not brought to
+        the front (behind another window, minimized; not known), else what bringing it there doesn't mend (the desktop
+        locked, the client at another size, the game partly off the screen), as `_waiting_not_on_the_game` says it for
+        idle and waiting. The review of 2a30a90b found the desktop locked all through (a quit from a remote shell, the
+        game in front behind the lock) said as the game not brought to the front."""
+        stood = self._stood_for
+        if stood is None or stood in (GAME_AWAY["window"], GAME_AWAY["minimized"]):
+            return f"the game wasn't brought to the front in {QUIT_WAIT_S:g} s"
+        return stood
+
+    def _said_hunt_quit(self) -> Reply:
+        return self._said_hunt_stopped(quit=True)
+
+    def _said_retreat_quit(self) -> Reply:
+        """A `ctl stop --quit` asked as she retreated from the Lie Detector, answered at its end: how her retreat came
+        out (her park none: nothing moves her with the alarm up)."""
+        return self._said_outcome("her retreat from the Lie Detector: ")
 
     def _said_parked(self) -> Reply:
         """A `ctl stop`'s or a `ctl park`'s reply once her park from IDLE (or, `ctl park`'s, halted on an error) is
         over: how it came out, and the park it left wanted if she isn't there (`_wanted`: the guard's, or that nothing
         parks her), as a hunt's stop says it; not for a park cut short by hand or by a hunt asked (`_park_stopped`: the
-        guard stood down, or the hunt next), nor by a hard stop or the agent's end: none is left for the guard then."""
+        guard stood down, or the hunt next), nor by a hard stop or the agent's end, nor once a `ctl stop --quit` is
+        taken (`_quit_at`: the agent ends after it, the guard with it, and its own reply says what's left): none is left
+        for the guard then."""
         reply = self._said_outcome()
         if (reply.ok or self.wanted_park is None or self._park_stopped is not None or self._hard is not None
-                or self._quit is not None):
+                or self._quit is not None or self._quit_at is not None):
             return reply
         return Reply(False, f"{reply.said}; {self._wanted('')}")
 
-    def _wanted(self, when: str) -> str:
+    def _wanted(self, when: str, next_start: bool = False) -> str:
         """A park wanted, in words, as a stop's or a park's reply says it: the guard's (`when`: once the game is back),
         or with the guard off or on alert only (lab/settings.toml's [guard] mode as the agent reads it now) that
         nothing parks her (on alert it pages and makes no moves: behavior.guard.Guard.act), as `gamelab stop` said it
         then (behavior.guard.later, gone with `nav --park`, its last caller): no park promised that the guard won't make
-        (turned on, it makes it)."""
-        mode = self._guard_mode()
+        (turned on, it makes it). `next_start` (a `ctl stop --quit`'s reply, the park kept for the agent's next start:
+        `_quit_answer`): as that start wants it, on this game and map alone (marker.carried), its guard's by the mode
+        that start reads (`_next_guard_mode`)."""
+        mode = self._next_guard_mode() if next_start else self._guard_mode()
+        head = "its next start wants her parked, on this game and map" if next_start else "a park wanted"
         if mode == "off":
-            return "a park wanted, but the guard is off: nothing parks her then"
+            return f"{head}, but the guard is off: nothing parks her then"
         if mode == "alert":
-            return "a park wanted, but the guard is on alert only: it pages, and nothing parks her then"
-        return "a park wanted, the guard's" + (f" {when}" if when else "")
+            return f"{head}, but the guard is on alert only: it pages, and nothing parks her then"
+        return (f"{head}: its guard's" if next_start else f"{head}, the guard's") + (f" {when}" if when else "")
 
     def _withdraw(self) -> str:
         """A hunt asked for while the game was away (`_queued_hunt`) withdrawn, as a `ctl stop` or a `ctl park` since
@@ -1757,14 +1951,31 @@ class Supervisor:
             return Reply(True, f"{head}; {ALARM_CLEARED}")
         return Reply(True, f"{head}: nothing moves her with its alarm up")
 
+    def _said_wait_quit(self) -> Reply:
+        """A `ctl stop --quit` of a hunt waiting on the Lie Detector (HALTED inside its session), answered at its end,
+        as a quit halted on it is (`_halted_quit`): her retreat from it there (no park wanted), parked, where; else not
+        parked, nothing moving her with its alarm up, or, cleared by then, the agent ending before it goes on
+        (ALARM_CLEARED_ENDING: the review of 2a30a90b found ALARM_CLEARED's "goes on, shortly" said of an agent that was
+        ending)."""
+        head = "the hunt is over (stopped while it waited on the Lie Detector)"
+        out = self.last_outcome
+        if out is not None and out.there and self.wanted_park is None:
+            return Reply(True, f"{head}; {_whose(out)}{out.said()}")
+        if self.ports.alarm.info() is None:
+            return Reply(False, f"not parked: {head}; {ALARM_CLEARED_ENDING}")
+        return Reply(False, f"not parked: {head}: nothing moves her with its alarm up")
+
     # --- the loop's ticks ---------------------------------------------------------------------------------------
 
     def _start(self) -> None:
         """The loop's start: the map it watches between hunts if it wasn't given one (`_resolve_map`), the crash marker
-        of the agent before (an urgent park wanted if it died hunting, parking or retreating: marker.left_behind), the
-        features' `on_start(marker)`, the gc report started once (with telemetry), then HALTED on the Lie Detector if
-        its alarm is up, else WAITING, said and marked (a hard stop the agent before was in ended with it: owner
-        question 73's "while the agent runs")."""
+        of the agent before (an urgent park wanted if it died hunting, parking or retreating: marker.left_behind; after
+        its clean end the park it still wanted then, as it was, on the game's same process alone and on the map it
+        watched: marker.carried, a game started again since having her at login or in town, another map maybe her on
+        another; said with whose it is by the guard's mode, `_wanted`, or why it's dropped), the features'
+        `on_start(marker)`, the gc report started once (with
+        telemetry), then HALTED on the Lie Detector if its alarm is up, else WAITING, said and marked (a hard stop the
+        agent before was in ended with it: owner question 73's "while the agent runs")."""
         clock = self.ports.clock
         self._created, self._started = client.started(self._pid), clock.time()
         if not self.map_id:
@@ -1774,6 +1985,14 @@ class Supervisor:
         if left is not None:
             self.wanted_park = left
             self.log(f"agent: {left.why}: an urgent park wanted, the guard's")
+        else:
+            kept, dropped = marker.carried(previous, self._game_process, self.map_id)
+            if kept is not None:
+                self.wanted_park = kept
+                self.log(f"agent: the park the agent before still wanted as it ended ({kept.why}): "
+                         f"{self._wanted('once the game is in front')}")
+            elif dropped is not None:
+                self.log(f"agent: the park the agent before still wanted as it ended isn't wanted now: {dropped}")
         self._hook("on_start", previous)
         if self.telemetry is not None:
             gcstats.report_every(telemetry.emit, when=telemetry.to_file)
@@ -1813,22 +2032,27 @@ class Supervisor:
                                                                  f"({type(e).__name__}: {e}); it goes on")
 
     def _tick(self) -> None:
-        """One tick: the alarm read first (whatever else follows), the features drained, a hard stop asked halts it,
-        the state's own (halted: the alarm cleared, its Truth Booth; the alarm come: her retreat if she may, then
-        halted; else the game window, WAITING or IDLE), then one command; with neither an activity nor a command, IDLE
-        or WAITING, the features' tick, then a park asked for (neither once a hard stop or the agent's end is asked,
-        meanwhile too)."""
+        """One tick: the alarm read first (whatever else follows), the features drained, a hard stop asked halts it, a
+        `ctl stop --quit` answered (`_quit_said`) has nothing more (the agent ends next), the state's own (halted: the
+        alarm cleared, its Truth Booth; the alarm come: her retreat if she may, then halted; else the game window,
+        WAITING or IDLE), then a `ctl stop --quit`'s wait for the game (`_quit_tick`) with nothing else meanwhile, else
+        one command; with neither an activity nor a command, IDLE or WAITING, the features' tick, then a park asked for
+        (neither once a hard stop or the agent's end is asked, meanwhile too)."""
         self._ran = False
         info = self.ports.alarm.info()  # (first, at every tick)
         self._drain()  # (it sends nothing: halted too)
         if self._hard is not None:
             return self._halt_stopped()
+        if self._quit_said is not None:
+            return
         if self.state is State.HALTED:
             self._halted_tick(info)
         elif info is not None:
             self._alarm_came(info)
         else:
             self._ready_tick()
+        if self._quitting is not None:
+            return self._quit_tick()
         if self._ran or self.stopping():
             return
         with self._lock:
@@ -1841,11 +2065,12 @@ class Supervisor:
             self._park_asked()
 
     def stopping(self) -> str | None:
-        """Why nothing more is started or sent now, if a hard stop (by whom) or the agent's end (why) has been asked,
-        from any thread, and not handled yet; None: neither. The care features ask it before each plan and each
-        Alt+Enter of theirs (agent.care), as what they send may take seconds, and the process's gate before anything
-        brings the game forward (`front_refused`: a read under way as the agent's end came, between hunts too)."""
-        hard, quit_ = self._hard, self._quit
+        """Why nothing more is started or sent now, if a hard stop (by whom) or the agent's end (why: `shutdown`'s, or a
+        `ctl stop --quit` answered, its end next) has been asked, from any thread, and not handled yet; None: neither.
+        The care features ask it before each plan and each Alt+Enter of theirs (agent.care), as what they send may take
+        seconds, and the process's gate before anything brings the game forward (`front_refused`: a read under way as
+        the agent's end came, between hunts too)."""
+        hard, quit_ = self._hard, self._quit or self._quit_said
         if hard is not None:
             return f"a hard stop ({hard})"
         return None if quit_ is None else f"the agent stopping ({quit_})"
@@ -1950,7 +2175,9 @@ class Supervisor:
         over, the front held till `ctl hunt` (its words: FRONT_HELD); IDLE, a hunt asked for while the game wasn't there
         starts, asked (the snapshot's `hunt_asked`) until its session is known as running (`_start_hunt`: in the same
         hold of the lock) or it's refused (the front's hold its queueing lifted put back: `_put_back`): `ctl hunt
-        --wait` never looks between the two."""
+        --wait` never looks between the two. A park wanted on a game started again since is dropped first
+        (`_drop_relaunched`)."""
+        self._drop_relaunched()
         why = self._why_waiting()
         if why is None and self.hunter is None:
             why = self._idle_hunter()
@@ -1985,7 +2212,7 @@ class Supervisor:
         w = self.ports.window
         present = w.present()
         if present is not True:
-            return "no game window" if present is False else "whether the game window is there isn't known"
+            return NO_WINDOW if present is False else "whether the game window is there isn't known"
         minimized = w.minimized()
         if minimized is not False:
             return "the game is minimized" if minimized else "whether the game is minimized isn't known"
@@ -2010,24 +2237,27 @@ class Supervisor:
             self._page("MapleStory: the desktop is locked",
                        "the desktop is locked: " + ("her hunt stands still" if hunting else "the guard can't see her")
                        + " until it's unlocked", False, "hunt_stop" if hunting else "guard")
-        return LOCKED if locked else "whether the desktop is locked isn't known"
+        return LOCKED if locked else LOCK_UNKNOWN
 
     def _hunt_waits(self, problem) -> None:
         """(a session's hunter's Senses.waits: a look with nothing to act on, her hunt about to stand still in its
         segment) the desktop looked at, LOCK_LOOK_S apart: locked, paged once; the status "waiting for the game" (owner
         question 44) while the desktop is locked or the game is away (GAME_AWAY: a fault of the window's own), till a
-        look passes (`_hunt_saw`)."""
+        look passes (`_hunt_saw`); which, kept (`_stood_for`: what a stop asked of her hunt waits on)."""
         now = self.ports.clock.monotonic()
         if now >= self._lock_look_at:
             self._lock_look_at = now + LOCK_LOOK_S
             if self._desktop_check(hunting=True) == LOCKED:
+                self._stood_for = LOCKED
                 return self._standing(f"waiting for the game ({LOCKED})")
         away = GAME_AWAY.get(getattr(problem, "kind", None))
         if away is not None:
+            self._stood_for = away
             self._standing(f"waiting for the game ({away})")
 
     def _hunt_saw(self, scene) -> None:
         """(a session's hunter's Senses.listeners: a look that passed) her hunt standing still no more."""
+        self._stood_for = None
         if self.why is not None:
             self._standing(None)
 
@@ -2309,8 +2539,10 @@ class Supervisor:
     def _on_stop(self, ticket: Ticket) -> None:
         """`ctl stop` with no hunt or activity running: IDLE, she parks now (the park it leaves wanted said:
         `_said_parked`); WAITING, a park wanted once the game is back; halted, nothing moves her (said); a hunt asked
-        for while the game was away withdrawn (`_withdrawing`)."""
+        for while the game was away withdrawn (`_withdrawing`). A quitting one (`ctl stop --quit`): `_on_quit`."""
         by, clock = ticket.cmd.by, self.ports.clock
+        if getattr(ticket.cmd, "quit", False):
+            return self._on_quit(ticket)
         if self.state is State.IDLE:
             self._park_now(by)
             ticket.answer(self._said_parked())
@@ -2319,12 +2551,326 @@ class Supervisor:
             self.wanted_park = WantedPark(f"`{by}` with no hunt running ({self.why})", False, clock.time(), by)
             wanted = self._wanted("once it's back")
             return ticket.answer(self._withdrawing(Reply(True, f"no hunt is running; {self.why}: {wanted}")))
-        said = {Halt.LIE_DETECTOR: "no hunt is running, and with the Lie Detector alarm up nothing moves her"
-                if self._cleared_at is None else f"no hunt is running; {ALARM_CLEARED}",
+        ticket.answer(self._withdrawing(Reply(True, self._halted_said())))
+
+    def _halted_said(self, ending: bool = False) -> str:
+        """(HALTED with no hunt running) Why nothing moves her, as a `ctl stop` is told; `ending` (a `ctl stop
+        --quit`'s: `_halted_quit`), in words for an agent that's ending: nothing of its going on after the alarm's clear
+        (ALARM_CLEARED_ENDING), no `ctl resume` advice (the review of 2a30a90b)."""
+        if self.halt is Halt.LIE_DETECTOR and self._cleared_at is not None:
+            return f"no hunt is running; {ALARM_CLEARED_ENDING if ending else ALARM_CLEARED}"
+        return {Halt.LIE_DETECTOR: "no hunt is running, and with the Lie Detector alarm up nothing moves her",
                 Halt.TRUTH_BOOTH: "halted on the Truth Booth: nothing moves her",
-                Halt.ERROR: "halted on an error: nothing moves her (`ctl resume` first)",
-                Halt.STOPPED: "stopped already: nothing is sent until `ctl resume`"}.get(self.halt, self._state_text())
-        ticket.answer(self._withdrawing(Reply(True, said)))
+                Halt.ERROR: "halted on an error: nothing moves her" + ("" if ending else " (`ctl resume` first)"),
+                Halt.STOPPED: "stopped already by a hard stop: nothing is sent" if ending else
+                "stopped already: nothing is sent until `ctl resume`"}.get(self.halt, self._state_text())
+
+    # --- `ctl stop --quit`: she parks, then the agent ends (the owner's answer 2 of 2026-11-22) ----------------------
+
+    def _on_quit(self, ticket: Ticket) -> None:
+        """`ctl stop --quit` taken by the loop with no hunt or activity running (`run --restart` asks it too): a hunt
+        asked for while the game was away withdrawn first (said in its reply); halted, no park (`_quit_answer`: as
+        `_halted_quit` has it, parked where her retreat from the Lie Detector in that cycle got her there); else its
+        wait (`_quitting`: a stop or park queued behind it waits with it, a hunt refused, as from then on:
+        `_quit_posted`) and at once its first look (`_quit_tick`): the game in front, she parks now; no park to be made,
+        none; else it waits up to QUIT_WAIT_S from its posting (`_quit_at`) for the person to bring the game to the
+        front (the console it was typed in is in front: always so then), nothing of the agent's bringing it there, said
+        in the log (and by the command at once: agent.ctl), a park wanted meanwhile unless one is already; WAITING on
+        what the game in front doesn't mend (`_waiting_not_on_the_game`: her idle hunter's failed build, tried again
+        meanwhile; the desktop locked), she parks once that's over too, as said."""
+        more = self._withdraw()  # (before her park: none starts at its end)
+        with self._lock:
+            self._took_quit()  # (taken as it was posted: `_stop_posted`)
+        since = self._quit_since  # (how she came out before it: one made since is its, `_left`)
+        if self.state is State.HALTED:
+            return self._quit_answer([ticket], self._halted_quit(), more, since)
+        with self._lock:  # (what's queued behind it as it would be posted from now: `_quit_posted`)
+            queued, self._queue = self._queue, deque()
+            self._quitting = _QuitWait([ticket], self._quit_at + QUIT_WAIT_S, more, since=since)
+            for t in queued:
+                if isinstance(t.cmd, (Stop, Park, Hunt)):
+                    self._quit_posted(t)
+                else:
+                    self._queue.append(t)
+        self._quit_tick()
+        if self._quitting is None or self.last_outcome is not since:  # (answered, or a park made and said: its own)
+            return
+        why = self.why if self.state is State.WAITING and self.why else "the game isn't in front"
+        if self.wanted_park is None:  # (one wanted already, a crash's or a Lie Detector's, kept as it is)
+            self.wanted_park = WantedPark(f"`{CTL_STOP_QUIT}` with no hunt running ({why})", False,
+                                          self.ports.clock.time(), ticket.cmd.by)
+        when = ("once that's over and the game is in front" if self._waiting_not_on_the_game() is not None else
+                "once the game is brought to the front")
+        self.log(f"agent: `{CTL_STOP_QUIT}`: {why}: she parks {when}, within {QUIT_WAIT_S:g} s (nothing of the "
+                 "agent's brings it there), then the agent ends")
+
+    def _quit_tick(self) -> None:
+        """(each tick while a `ctl stop --quit` waits: `_quitting`, IDLE or WAITING, nothing else of the loop's taken or
+        ticked meanwhile) Her park once she can be parked: IDLE, her idle hunter built and the game in front (the
+        person brings it there: `front_refused` holds the agent's own back), made (`_park_now`, urgent if the park
+        wanted is: a hunt's failure's; a hard stop asked as it ran is why she isn't parked, then; one that fails, said
+        so, the loop's failure after it as any: `_broke`), how it came out its reply, unless it came out short for the
+        game not in front with time left of the wait (`_quit_again`: the person had clicked back on the console, say;
+        its wait goes on); none, said, as soon as none can be made (halted, `_halted_quit`: the Lie Detector's alarm
+        come, nothing moving her with it up, or her retreat from it there, parked; IDLE with no idle hunter; no game
+        window: the game isn't running) or once the wait is over (`until`, QUIT_WAIT_S from the quit's taking; why: the
+        game not brought to the front, or what else the agent still waits on, `_waiting_not_on_the_game`). Either way,
+        then the agent's end (`_quit_over`: `_quit_answer`; a hard stop asked meanwhile halts first: `_halt_stopped`,
+        which answers it)."""
+        wait = self._quitting
+        why = None
+        if self.state is State.HALTED:
+            return self._quit_over(wait, self._halted_quit())
+        if self.state is State.IDLE and self.hunter is None:
+            why = "no idle hunter to drive her with"
+        elif self.state is State.WAITING and self.why == NO_WINDOW:
+            why = NO_WINDOW
+        elif self.state is State.IDLE and self.ports.window.in_front() is True:
+            with self._lock:
+                wait.parking = True
+            by = next((t.cmd.by for t in wait.tickets if getattr(t.cmd, "quit", False)), CTL_STOP)
+            want = self.wanted_park
+            try:
+                self._park_now(by, urgent=want is not None and want.urgent)
+            except BaseException as e:  # (answered all the same, its end next: the review of S1X-quit found it left
+                # unanswered, the agent halted on the error taking a `ctl hunt` till agent.main gave up on its reply)
+                self._quit_over(wait, Reply(False, f"not parked: her park failed ({type(e).__name__}: {e})"))
+                raise
+            hard = self._hard
+            reply = self._said_outcome() if hard is None else Reply(False, f"not parked: stopped by {hard}")
+            if not self._quit_again(wait, reply):
+                self._quit_over(wait, reply)
+            return self._go_on()
+        elif self.ports.clock.monotonic() >= wait.until:
+            why = self._waiting_not_on_the_game() or f"the game wasn't brought to the front in {QUIT_WAIT_S:g} s"
+        if why is not None:
+            self._quit_over(wait, Reply(False, f"not parked: {why}"))
+
+    def _took_quit(self) -> None:
+        """(the lock held: a `ctl stop --quit` posted, `_stop_posted`, or taken by the loop, `_on_quit`) When it was
+        taken (the ports' monotonic) and how her last retreat or park had come out then (`_quit_at`, `_quit_since`),
+        unless a quit taken before it is still to be answered: its wait for the game is QUIT_WAIT_S from the first
+        (`_on_quit`, `_quit_after`), and a park or retreat come out since is the one made or let run for it
+        (`_short_for_the_game`, `_left`)."""
+        if self._quit_at is None:
+            self._quit_at, self._quit_since = self.ports.clock.monotonic(), self.last_outcome
+
+    def _quit_after(self, tickets: list, reply: Reply, more: str = "", since=None) -> None:
+        """A `ctl stop --quit`'s tickets (its own, and each stop or park that waits with it) once the park or retreat
+        made or let run for it is over (her hunt's stop's park, a park or retreat running as it came, the park after a
+        hunt that failed in its stop's wait: `_ended`, `_failed_quit`), `reply` how she came out: answered
+        (`_quit_answer`), but where that park came out short for the game not in front (`_short_for_the_game`) with time
+        left of the quit's wait (QUIT_WAIT_S from its taking: `_quit_at`), its wait for the game again (`_quitting`,
+        `_quit_tick`: nothing of the agent's bringing the game there, the park it left wanted), said, so she parks once
+        the person brings the game back to the front. The review of 2a30a90b found a park cut short as the console the
+        quit was typed in came to the front (one running as it came, the park after a hunt that failed in its stop's
+        wait, its own once the person clicked back on the console) answering the quit at once: not parked, paged, the
+        agent ended, the minute not waited, and nothing parking her once the game was back."""
+        until = None if self._quit_at is None else self._quit_at + QUIT_WAIT_S
+        if until is not None and self.ports.clock.monotonic() < until and self._short_for_the_game(reply):
+            with self._lock:
+                self._quitting = _QuitWait(list(tickets), until, more, since=since)
+            return self._waits_again(reply, until)
+        self._quit_answer(tickets, reply, more, since)
+
+    def _quit_again(self, wait: _QuitWait, reply: Reply) -> bool:
+        """(her park for a `ctl stop --quit` over, its wait's: `_quit_tick`; `reply` how she came out) Whether its wait
+        goes on: that park came out short for the game not in front (`_short_for_the_game`) with time left of it
+        (`until`): its park no longer running (`parking`), said (`_waits_again`)."""
+        if self.ports.clock.monotonic() >= wait.until or not self._short_for_the_game(reply):
+            return False
+        with self._lock:
+            wait.parking = False
+        self._waits_again(reply, wait.until)
+        return True
+
+    def _waits_again(self, reply: Reply, until: float) -> None:
+        """A `ctl stop --quit`'s wait for the game again (`_quit_after`, `_quit_again`), said."""
+        left = max(0.0, until - self.ports.clock.monotonic())
+        self.log(f"agent: `{CTL_STOP_QUIT}`: her park came out short with the game not in front ({reply.said}): she "
+                 f"parks once it's brought to the front again, within {left:.0f} s (nothing of the agent's brings it "
+                 "there), then the agent ends")
+
+    def _short_for_the_game(self, reply: Reply) -> bool:
+        """(a park or retreat made or let run for a `ctl stop --quit` over, `reply` how she came out) Whether she isn't
+        there for the game not in front: her last outcome a park's or a stop's retreat's come since the quit was taken
+        (not `_quit_since`: none made by a takeover's end, nor by her hunt's stop for later), blocked or run, not there,
+        and nothing else ended it (a `ctl stop` or a hunt asked, `_park_stopped`, its cancel; a hard stop, its gate; the
+        agent's end; the Lie Detector, its alarm up or her retreat from it the last: nothing moves her with it, nor
+        after it; a halt), with the game window there now but minimized, behind another window, behind the desktop's
+        lock or not known to be in front (the ports'): blocked by it, its plans refused or its looks lost with the game
+        behind. Not one that failed with the game in front (her place not sure, a move the mover can't make, a park
+        that raised): no other try then; nor with no game window (nothing to park: `_quit_answer`)."""
+        out = self.last_outcome
+        if reply.ok or out is None or out.there or out is self._quit_since or out.by == LIE_DETECTOR_BY:
+            return False
+        if out.retreat is None and not out.outcome.startswith("blocked: "):  # (none made: a stop for later, a failure)
+            return False
+        if out.outcome in ("cancelled", "blocked: cancelled") or self._park_stopped is not None:
+            return False
+        if self._quit is not None or self._hard is not None or client.stopped() is not None:
+            return False
+        if self.state is State.HALTED:
+            return False
+        try:
+            if self.ports.alarm.info() is not None:
+                return False
+            window_port = self.ports.window
+            present = window_port.present()
+            if present is not True:
+                return present is not False
+            if window_port.minimized() is not False or window_port.in_front() is not True:
+                return True
+            desktop = getattr(self.ports, "desktop", None)
+            return desktop is not None and desktop.locked() is not False
+        except Exception:  # (the ports can't tell: answered as it came out)
+            return False
+
+    def _halted_quit(self) -> Reply:
+        """(a `ctl stop --quit` halted: `_on_quit`, `_quit_tick`) How she is, as its reply says it: halted on the Lie
+        Detector with her last retreat or park there (her retreat from it in that cycle, or the park it came at the end
+        of), no park wanted and none dropped for that cycle (`_no_park_after`: a hunt taken over, the alarm left
+        unanswered), parked, where (as a quit posted during that retreat is told: `_said_retreat_quit`); else not
+        parked, why nothing moves her in words for an agent that's ending (`_halted_said`'s `ending`: no "goes on,
+        shortly" after the alarm's clear, no `ctl resume` advice). The review of 2a30a90b found her own retreat's safe
+        platform answered "not parked", exit 1 and paged, and the halt's words promising what the ending agent
+        wouldn't do."""
+        out = self.last_outcome
+        if (self.halt is Halt.LIE_DETECTOR and self._no_park_after is None and self.wanted_park is None
+                and out is not None and out.there):
+            return Reply(True, _whose(out) + out.said())
+        return Reply(False, f"not parked: {self._halted_said(ending=True)}")
+
+    def _waiting_not_on_the_game(self) -> str | None:
+        """(a `ctl stop --quit`'s wait) What the agent waits on (WAITING) that the person bringing the game to the front
+        doesn't mend, in words: her idle hunter's failed build (`idle_build_failed`: tried again meanwhile,
+        BUILD_AGAIN_S apart; the perception service not up yet, say, or a client size her eyes aren't calibrated for,
+        which the window fix, a feature, doesn't set right while it waits), the desktop locked or not known to be
+        unlocked; None: the game away (minimized, not known to be there or not), or not WAITING. The review of S1X-quit
+        found the wait's end saying the game wasn't brought to the front with the game in front all along, her build
+        failing."""
+        if self.state is not State.WAITING or not self.why:
+            return None
+        if self.idle_build_failed() is not None or self.why in (LOCKED, LOCK_UNKNOWN):
+            return self.why
+        return None
+
+    def _quit_over(self, wait: _QuitWait, reply: Reply) -> None:
+        """A `ctl stop --quit`'s wait over (`wait`, `_quitting` no more), its tickets answered by how she came out
+        (`reply`: `_quit_answer`, what it ran since it was taken known by its `since`)."""
+        with self._lock:
+            if self._quitting is wait:
+                self._quitting = None
+            tickets = list(wait.tickets)
+        self._quit_answer(tickets, reply, wait.more, wait.since)
+
+    def _quit_answer(self, tickets: list, reply: Reply, more: str = "", since=None) -> None:
+        """A `ctl stop --quit`'s end, and of each stop or park that waited with it (`_quit_posted`): `reply`, how she
+        came out (its park's, her hunt's stop's, the park or the retreat it let end; with none made, why), `more` its
+        words after it (a hunt asked for while the game was away withdrawn). Parked (ok, no park wanted): so. No game
+        running (no game window: her character in no game), nothing to park, ok, said, nobody paged (NOTHING_TO_PARK:
+        the review of S1X-quit found a push for nothing at such an end, a common one). Not: said plainly, where she is
+        (`_left`: where the park or retreat made for it left her, one come since `since`; else where she was) and that
+        nothing watches her until the agent starts again (no park of the guard's promised: the guard ends with the
+        agent), with the park its next start wants when one is kept for it (`_kept_for_next`: on this game and map, as
+        marker.carried has it; whose, by the guard's mode as that start reads it, `_wanted`'s words: off or on alert
+        only, nothing parks her then; the review of 2a30a90b found "on this game" said of a park another map's start
+        drops, and the guard's mode not said), in the log and in a page as the agent's own go ([alerts] guard, not
+        critical, as the guard's push for a stop's note: whoever typed it may have walked away; the agent's shutdown
+        waits for it, agent.main). From then on nothing more of the agent's own starts or is sent (`_quit_said`:
+        `stopping`, `_tick`) until its end, which agent.main asks once the reply is in."""
+        if reply.ok and self.wanted_park is None:
+            said = Reply(True, reply.said + more)
+        elif self._no_game():
+            said = Reply(True, NOTHING_TO_PARK + more)
+            self.log(f"agent: `{CTL_STOP_QUIT}`: {said.said}")
+        else:
+            left = self._left(since)
+            text = f"{reply.said}{more}; {left}, and nothing watches her until the agent starts again" + (
+                f" ({self._wanted('once the game is in front', next_start=True)})" if self._kept_for_next() else "")
+            said = Reply(False, text)
+            self.log(f"agent: `{CTL_STOP_QUIT}`: {text}")
+            self._page(QUIT_TITLE, f"`{CTL_STOP_QUIT}`: {reply.said}. The agent is ending: {left}, and nothing "
+                                   "watches her until it starts again", False, "guard")
+        with self._lock:
+            if self._quit_said is None:
+                self._quit_said = CTL_STOP_QUIT
+        for ticket in tickets:
+            ticket.answer(said)
+
+    def _left(self, since=None) -> str:
+        """Where a `ctl stop --quit` that didn't park her leaves her, in words: where her park or her retreat from the
+        Lie Detector left her, when one ran for it (her last outcome, come since `since`, has its record: it drove her,
+        or set out to), else where she was (the review of S1X-quit: "she's where she was" after a park or retreat that
+        moved her and fell short)."""
+        out = self.last_outcome
+        if out is None or out is since or out.retreat is None:
+            return "she's where she was"
+        return f"she's where her {'retreat from the Lie Detector' if out.by == LIE_DETECTOR_BY else 'park'} left her"
+
+    def _no_game(self) -> bool:
+        """Whether no game runs: the ports' window says there's none (no game window); not where it can't be told."""
+        try:
+            return self.ports.window.present() is False
+        except Exception:
+            return False
+
+    def _kept_for_next(self) -> bool:
+        """Whether the park wanted now is kept for the agent's next start (`_kept`, as the crash marker has it)."""
+        return self._kept() is not None
+
+    def _kept(self) -> dict | None:
+        """The park wanted now as the crash marker keeps it for the agent's next start (marker.wanted: with the game's
+        process it was first wanted on, `wanted_park`'s), or None: none wanted, or none on a game process known (no
+        game window as it was wanted, ports that don't tell), no game window now (she's in no game: nothing to park),
+        halted on the Truth Booth (she may be on another map, as a session's Truth Booth has it dropping its park: the
+        review of S1X-quit found the agent's own kept and wanted by the next start with no `ctl resume --map M`), or
+        the hard stop's gate shut (none wanted after a hard stop: owner question 73)."""
+        want = self.wanted_park
+        if (want is None or (self.state is State.HALTED and self.halt is Halt.TRUTH_BOOTH)
+                or client.stopped() is not None or self._game_process() is None):
+            return None
+        return marker.wanted(want, self._wanted_on)
+
+    def _unkeep(self) -> None:
+        """(a hard stop taken once the agent's end was asked: `submit`) No park kept in the crash marker for the agent's
+        next start (the loop's end may have written its own already: none after a hard stop, owner question 73), the
+        write after any `_mark` under way (`_mark_lock`); none by a Supervisor whose loop never started."""
+        if self._started is None:
+            return
+        try:
+            with self._mark_lock:
+                marker.update(wanted=None)
+        except OSError as e:
+            self._say_once(("marker", type(e)), f"agent: the crash marker not written ({type(e).__name__}: {e})")
+
+    def _drop_relaunched(self) -> None:
+        """(IDLE or WAITING, each tick: `_ready_tick`) The park wanted dropped once the game is another process than the
+        one it was first wanted on (`_wanted_on`: the game started again since has her at login or in town, marker.
+        same_game), said, and the guard stood down with it (`on_stood_down`, RELAUNCHED: an episode its note set off,
+        pending while it couldn't park yet, ended, so only touches or her HP seen after it set it off again; the review
+        of 2a30a90b found that episode kept pending with no cause left, its next pass on the new game paging "she's
+        being touched" as critical and parking her there); kept while that can't be told (no game window now, ports
+        that don't tell, none known as it was wanted)."""
+        on, want = self._wanted_on, self.wanted_park
+        if on is None or want is None:
+            return
+        now = self._game_process()
+        if now is not None and not marker.same_game(on, now):
+            self.log(f"agent: the park wanted ({want.why}) dropped: the game was started again since: she's at login "
+                     "or in town")
+            self.wanted_park = None
+            self._hook("on_stood_down", RELAUNCHED)
+
+    def _game_process(self) -> tuple[int, int | None] | None:
+        """The game's process now (the ports' window `process`: its pid and when Windows says it started, a game
+        started again being another); None with no game window, where it can't be told, or ports that don't say."""
+        ask = getattr(self.ports.window, "process", None)
+        try:
+            got = None if ask is None else ask()
+        except Exception:
+            return None
+        return None if not got else (got[0], got[1])
 
     def _on_park(self, ticket: Ticket) -> None:
         """`ctl park`, the loop's: IDLE (or halted on an error), she parks now (the park it leaves wanted said:
@@ -2412,25 +2958,37 @@ class Supervisor:
         self._record(PARK_RECORD)
         return self._run(ParkActivity(self.hunter, by, urgent), by)
 
-    def _ended(self) -> None:
+    def _ended(self, keep_quits: bool = False) -> list:
         """The running activity over: what waited on its end answered (a stop's, a park's reply), and the guard stood
-        down if `ctl stop` stopped a park (`on_stood_down`, on this thread)."""
+        down if `ctl stop` stopped a park (`on_stood_down`, on this thread). With a `ctl stop --quit` among them, each
+        is answered as it is (`_quit_answer`: the agent ends next, so no park of the guard's is promised to any), by
+        how the first quit's says it came out, or, that park come out short for the game not in front with time left of
+        the quit's wait, waits with it for the game again (`_quit_after`); `keep_quits` (a hunt that failed:
+        `_session_over`), none answered, their tickets returned, for its park after the failure to come first."""
         with self._lock:
             tickets, self._end_tickets = self._end_tickets, []
             stood, self._stood_down = self._stood_down, None
             self._cancel = None
-        for ticket, said in tickets:
-            ticket.answer(said())
+        quit_said = next((said for ticket, said in tickets if getattr(ticket.cmd, "quit", False)), None)
+        if quit_said is None:
+            for ticket, said in tickets:
+                ticket.answer(said())
+        elif not keep_quits:
+            self._quit_after([ticket for ticket, _ in tickets], quit_said(), since=self._quit_since)
         if stood is not None:
             self._hook("on_stood_down", stood)
+        return [ticket for ticket, _ in tickets] if quit_said is not None and keep_quits else []
 
     def _go_on(self) -> None:
-        """After a park of the loop's: the agent's end, nothing more; a hard stop asked meanwhile, HALTED(STOPPED);
-        else `_settle`, as after a park (`_parked_on`: not one stopped by hand)."""
+        """After a park of the loop's: the agent's end, nothing more; a hard stop asked meanwhile, HALTED(STOPPED); a
+        `ctl stop --quit` answered (`_quit_said`), nothing more: the agent ends next; else `_settle`, as after a park
+        (`_parked_on`: not one stopped by hand)."""
         if self._quit is not None:
             return
         if self._hard is not None:
             return self._halt_stopped()
+        if self._quit_said is not None:
+            return
         self._settle(parked=self._parked_on())
 
     def _parked_on(self) -> bool:
@@ -2517,6 +3075,7 @@ class Supervisor:
             if self._held_ended(ticket.cmd):  # (its command's stop came first: it never starts)
                 return ticket.answer(Reply(False, HELD_GONE))
             self.last_outcome = self.wanted_park = self.done = self._park_stopped = None  # (only for one that starts)
+            self._stood_for = None
             self.session, self.command, self._session_held = session, CTL_HUNT, getattr(ticket.cmd, "held", None)
             ticket.hunt = self.hunts + 1  # (its number: the sessions run one at a time, counted as each is over)
             if self._queued_hunt is ticket:  # (asked no more as it's known as running: the snapshot sees one)
@@ -2525,7 +3084,8 @@ class Supervisor:
             for queued in self._queue:  # (a stop asked before the session was known: it stops this hunt)
                 if isinstance(queued.cmd, Stop) and not queued.cmd.now:
                     session.stop.ask(queued.cmd.by)
-                    self._end_tickets.append((queued, self._said_hunt_stopped))
+                    self._end_tickets.append((queued, self._said_hunt_quit if queued.cmd.quit else
+                                              self._said_hunt_stopped))
                 elif isinstance(queued.cmd, Hunt):  # (asked for again before this one started: one at a time)
                     queued.answer(Reply(False, ONE_HUNT))
                 elif isinstance(queued.cmd, Resume):  # (posted halted, this hunt taken first: no halt left for it,
@@ -2597,7 +3157,9 @@ class Supervisor:
         HALTED on the alarm if it's up, else IDLE or WAITING, the front held till `ctl hunt`; else the alarm first (up
         at the end of her last park, her retreat from it), then IDLE or WAITING. All of it is still its hunt's for a
         held stop (`_ended_held`: none of the agent's own begins once it has come, one running stopped where she
-        is)."""
+        is). A `ctl stop --quit` asked of it is answered at its end (`_ended`), then nothing more (the agent ends
+        next: `_quit_said`), but for a hunt that failed: answered once the park after the failure is over
+        (`_failed_quit`)."""
         over = session.over
         handed, self._handed = self._handed, None
         if not ticket.answered:
@@ -2607,11 +3169,15 @@ class Supervisor:
             self.map_id = session.policy.map_id
             self._adopt(session.hunter, self.map_id)
             self._recording = SEGMENT  # (its telemetry the last segment's)
-        self._ended()
+        kept = self._ended(keep_quits=error is not None and over not in (Over.GAME_GONE, Over.BUILD_FAILED))
+        if kept:
+            return self._failed_quit(session, error, kept)
         if self._quit is not None:
             return
         if self._hard is not None or session.stop.now:
             return self._halt_stopped(session.stop.by)
+        if self._quit_said is not None:
+            return
         if error is not None:
             if over is Over.GAME_GONE:
                 self.log("agent: the game window gone for a minute: the hunt is over, no park")
@@ -2636,6 +3202,22 @@ class Supervisor:
             return self._settle()
         self._no_park_after = UNANSWERED_NO_PARK if over is Over.UNANSWERED else None
         self._settle(parked=self._parked_on())
+
+    def _failed_quit(self, session: HuntSession, error: Exception, kept: list) -> None:
+        """A hunt that failed with a `ctl stop --quit` asked of it (`kept`: its tickets, and each stop's that waited
+        with it): the failure as any (`_failed`: said, paged, her park after it, urgent), unless the agent's end has
+        come, or a hard stop (HALTED(STOPPED)); then their reply, how that park came out (`_quit_answer`: she parks
+        before the agent ends whenever she can be parked), or, blocked or cut short by the game not in front (the
+        console the quit was typed in, as her hunt's stop waited for the game) with time left of the quit's wait, the
+        quit's wait for the game again, its park once it's back (`_quit_after`)."""
+        try:
+            if self._quit is not None:
+                return
+            if self._hard is not None or session.stop.now:
+                return self._halt_stopped(session.stop.by)
+            self._failed(session, error)
+        finally:
+            self._quit_after(kept, self._said_outcome(), since=self._quit_since)
 
     def _failed(self, session: HuntSession, error: Exception) -> None:
         """A hunt that failed (Over.ERROR): said with its traceback, paged ("she's parking"), she parks at once (urgent:
@@ -2688,18 +3270,23 @@ class Supervisor:
         down as for a park stopped by `ctl stop` (`on_stood_down`: an episode of its own left pending, the game away or
         the player down as it took that park wanted, ended, so after `ctl resume` only touches or her HP set it off
         again: the audit of S1 found it parking her then on that episode alone, paged as "she's being touched"); its
-        replies."""
+        replies, and a `ctl stop --quit` waiting for the game's, no park made (`_quit_answer`: the agent ends next)."""
         with self._lock:
             by = self._hard or by or "a hard stop"
             self._hard = None
             tickets, self._hard_tickets = self._hard_tickets, []
             self._park_wanted = self.wanted_park = None
             self.command = by
+            wait, self._quitting = self._quitting, None
+            waited = [] if wait is None else list(wait.tickets)
         self._to(State.HALTED, Halt.STOPPED, why=f"stopped by {by}: nothing is sent until `ctl resume`")
         self._hook("on_stood_down", by)
         for ticket in tickets:
             ticket.answer(Reply(True, f"stopped ({by}): every plan cut, she stays where she is; nothing is sent until "
                                       "`ctl resume`"))
+        if wait is not None:
+            self._quit_answer(waited, Reply(False, f"not parked: stopped by {by}: every plan cut"), wait.more,
+                              wait.since)
 
     def _broke(self, error: Exception) -> None:
         """What failed in the loop's own machinery: its traceback said once a kind (a failure at every tick says it
@@ -2721,14 +3308,25 @@ class Supervisor:
             self.log(f"agent: its halt failed too ({type(e).__name__}: {e})")
 
     def _end(self) -> None:
-        """The loop's end: what still waits answered (the agent is stopping), the hard stop's gate open again (the
+        """The loop's end: what still waits answered (the agent is stopping; a `ctl stop --quit`'s, waiting for the game
+        or not taken yet, not parked: `_quit_answer`), no park left wanted with the hard stop's gate shut (one asked as
+        the agent ends: none for its next start either, owner question 73), the hard stop's gate open again (the
         agent's end: nothing of the loop's sends after it) and its own gate on bringing the game forward dropped, the
-        crash marker written as it's left, the PC let sleep again."""
+        crash marker written as it's left (the park still wanted with it, for the next start: `_mark`), the PC let
+        sleep again."""
         with self._lock:
-            tickets = [*self._queue, *self._hard_tickets, *(t for t, _ in self._end_tickets)]
+            wait, self._quitting = self._quitting, None
+            tickets = [*self._queue, *self._hard_tickets, *(t for t, _ in self._end_tickets),
+                       *([] if wait is None else wait.tickets)]
             self._queue.clear()
             self._hard_tickets, self._end_tickets = [], []
             why = self._quit or "its loop ended"
+            if client.stopped() is not None:
+                self.wanted_park = None
+        quits = [t for t in tickets if getattr(t.cmd, "quit", False) or (wait is not None and t in wait.tickets)]
+        if quits:
+            self._quit_answer(quits, Reply(False, f"not parked: the agent is stopping ({why})"),
+                              "" if wait is None else wait.more, self.last_outcome if wait is None else wait.since)
         client.resume_all()
         window.set_front_gate(None)
         for ticket in tickets:
@@ -2746,8 +3344,9 @@ class Supervisor:
     def _to(self, state: State, halt: Halt | None = None, why: str | None = None, *, cancel: Cancel | None = None,
             activity: str | None = None, force: bool = False) -> None:
         """The agent's state now (`why` it waits or is halted, in words; `cancel` the running retreat's or park's;
-        `activity` what runs, its telemetry name). A cancel taken after a hard stop or the agent's end was asked is set
-        at once: what it ends sends nothing; so is one taken after a hunt's end (`_session_over`: the park after its
+        `activity` what runs, its telemetry name). A cancel taken after a hard stop or the agent's end was asked
+        (`stopping`: a `ctl stop --quit` answered too) is set at once: what it ends sends nothing; so is one taken after
+        a hunt's end (`_session_over`: the park after its
         failure, her retreat from the Lie Detector at its end) once its held stop has come (`_held_came`: nothing more
         of the agent's own begins for it, the stop come between `_failed`'s look at it and its park's start too). Any
         halt drops a hunt asked for while the game was away (DROPPED, said: it never starts on its own after a Lie
@@ -2758,7 +3357,7 @@ class Supervisor:
         with self._lock:
             was = (self.state, self.halt, self.why)
             self.state, self.halt, self.why, self._cancel, self.activity = state, halt, why, cancel, activity
-            if cancel is not None and (self._hard is not None or self._quit is not None or self._held_came()):
+            if cancel is not None and (self.stopping() is not None or self._held_came()):
                 cancel.set()
             if (state, halt) != was[:2]:
                 self._broke_told = False
@@ -2784,11 +3383,17 @@ class Supervisor:
         return text + (f": {self.why}" if self.why else "")
 
     def _mark(self) -> None:
-        """The crash marker written (agent.marker): the process, the state, what runs and who asked, the map."""
+        """The crash marker written (agent.marker): the process, the state, what runs and who asked, the map, and the
+        park wanted now as it's kept for the agent's next start (`wanted`: `_kept`, with the game's process it was first
+        wanted on; none with no game window then, halted on the Truth Booth, or with the hard stop's gate shut), which
+        that start after a clean end wants again on that same process and map (`_start`: marker.carried); one write at a
+        time with `_unkeep`'s (`_mark_lock`)."""
         try:
-            marker.update(pid=self._pid, created=self._created, started=self._started, state=self.state.value,
-                          halt=None if self.halt is None else self.halt.value, activity=self.activity,
-                          command=self.command, map=self._map_now(), t=self.ports.clock.time())
+            with self._mark_lock:
+                marker.update(pid=self._pid, created=self._created, started=self._started, state=self.state.value,
+                              halt=None if self.halt is None else self.halt.value, activity=self.activity,
+                              command=self.command, map=self._map_now(), t=self.ports.clock.time(),
+                              wanted=self._kept())
         except OSError as e:
             self._say_once(("marker", type(e)), f"agent: the crash marker not written ({type(e).__name__}: {e})")
 
@@ -2836,10 +3441,25 @@ class Supervisor:
         except Exception:
             return None
 
+    def _next_guard_mode(self) -> str | None:
+        """The guard's mode as the agent's next start reads it: lab/settings.toml's [guard] mode, not this run's `run
+        --guard` over it (agent.host.GuardOver's `file`: this run's alone); None: can't be read."""
+        read = getattr(self.settings, "file", None) or self.settings or settings_file.current
+        try:
+            return read().guard.mode
+        except Exception:
+            return None
+
     def _say_once(self, key, line: str) -> None:
         if key not in self._said:
             self._said.add(key)
             self.log(line)
+
+
+def _whose(out: Outcome) -> str:
+    """(a `ctl stop --quit`'s reply, halted with her there: `_halted_quit`, `_said_wait_quit`) What got her there, in
+    words before how it came out: her retreat from the Lie Detector, or nothing for a park (its words say it)."""
+    return "her retreat from the Lie Detector: " if out.by == LIE_DETECTOR_BY else ""
 
 
 def _test_seen(info: dict | None) -> str | None:

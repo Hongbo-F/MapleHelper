@@ -1,7 +1,7 @@
 {
  "code": {
   "code_id": null,
-  "commit": "4b41483ea099877c2cc27ca27c46ec31d47a9ccf"
+  "commit": "a350da2de9b6b9fe1b26fc37f630c056eb89199c"
  },
  "config_toml": {
   "capture.fence": true,
@@ -162,7 +162,7 @@
    "means": "no push or text from the lab's own files (tests/conftest.py sets it)",
    "name": "GAMELAB_NO_PUSH",
    "read_at": [
-    "gamelab/control/notify.py:62"
+    "gamelab/control/notify.py:63"
    ]
   },
   {

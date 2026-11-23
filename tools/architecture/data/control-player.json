@@ -694,110 +694,117 @@
    "tagline": "Bark critical alerts to the iPhone and email-to-SMS texts, never in the player's way",
    "summary": "Pages the user's phone without ever blocking the player: `Pusher` (owned by the player's Watchdog) sends a critical Bark alert and an email-to-SMS text at a Lie Detector's first sight, again once if it turns into the Truth Booth, and when it's gone a push to lab/settings.toml's [alerts] lie_detector_gone channels (the phone's by default: `gone_channels`). `phone` sends the other pushes, critical or regular: her potions and death (behavior.vitals), and the agent's pages to the phone (agent.ports.routed, by lab/settings.toml's [alerts]: a hunt's stop, the guard, a park that failed); `BackpackPush` a regular one when her backpack is full (a dev command's to the phone; the agent's hunts' through its notifier, by [alerts] backpack, as their vitals by [alerts] vitals). Config lives in git-ignored `lab/bark.json` and `lab/smtp.json`, read again at every push.",
    "details_md": "The PC's own beeps and toast (control.alarm.page) stay; this module adds the phone, because a push sent by whoever drove gamelab came late (the user, 2026-10-29: \"I need a better notification method, I didn't catch the notification in time to solve this\").\n\n### Bark (iPhone)\n`bark_url` builds Bark's GET form, `{server}/{key}/{title}/{body}?level=...&group=gamelab`, with `volume=10` at level `critical` and `sound=alarm` unless the caller passes none (the regular pushes of `phone` and `BackpackPush` use the phone's own sound; Pusher's \"gone\" push keeps `alarm`) (Bark's critical alerts are documented to ignore silent and Do Not Disturb modes; ntfy's iOS app, used before, couldn't). `call=1` (its sound repeated for 30 s) only if the file says `\"ring\": true`. A Bark answer must have code 200 (or none). Timeout 10 s.\n\n### Text (SMS by email)\n`send_mail` sends through the user's own SMTP account with STARTTLS (port 587 by default) to the addresses in `lab/smtp.json` (a carrier's email-to-text gateway), timeout 20 s, kept short (gateways keep about 160 characters). `setup_mail` (`notify --setup-sms`) makes the file with the login left empty for the user to fill in themselves.\n\n### The Lie Detector's pushes: `Pusher`\n| When | Title | Level | Text too |\n|---|---|---|---|\n| a cycle's first sight | \"Lie Detector up\" (or \"Lie Detector missed\" if first seen as the Truth Booth, noting an unknown cause) | critical | yes |\n| the Truth Booth later in the cycle, once | \"Lie Detector missed\" | critical | yes |\n| the cycle's end (by [alerts] lie_detector_gone: by default an ordinary push, no text) | \"Lie Detector gone\" | active | no |\n\nThe cycle's end goes to lab/settings.toml's [alerts] lie_detector_gone channels as they are then (`from_lab`'s `gone_fn`, `gone_channels`: the player reads the settings at each cycle's end; its default the phone's, the ordinary push above): \"phone\" that push, \"text\" a mail, \"pc\" the PC's beeps and toast on a thread of its own (`_pc`: the watchdog's looks never wait for them); none, nothing. Each channel goes in its own try, its failure said through `log` (the player's log: \"the Lie Detector's gone push: not sent to <channel> (...)\") and the others still sent, as agent.ports.routed sends a page's; and `ended` closes the cycle (`t0`, `missed`) before its push, so one that raises (the Watchdog's `_pushed` says it) leaves no cycle open: the next sight is a new cycle's, its first-sight and Truth Booth pushes sent. The first sight and the Truth Booth read no setting: no switch weakens the Lie Detector's own. There is no repeated \"still up\" reminder (removed on 2026-11-04). The text holds only the form, the time and how long it has been up: never a screenshot, her name or the map.\n\n### Never in the way\nEach push and each mail runs on its own daemon thread with a timeout, and never raises: failures are logged with the Bark key replaced by `<key>`. No config file, nothing sent; each file is read at each push, so one set up while a player runs is used without a restart. Under `GAMELAB_NO_PUSH` (set by the tests' conftest) the lab's files are never read: on 2026-10-29 a test run in the main checkout had texted the user a Lie Detector from a test's fake screen.",
-   "lines": 358,
+   "lines": 385,
    "key_items": [
     {
      "name": "Pusher",
      "kind": "class",
-     "line": 254,
+     "line": 281,
      "signature": "class Pusher",
      "summary": "A Lie Detector cycle's pushes as the Watchdog's looks tell it: `seen` at each look that sees one, `ended` at its end. `push` is injectable for tests."
     },
     {
      "name": "Pusher.seen",
      "kind": "method",
-     "line": 301,
+     "line": 328,
      "signature": "def seen(self, now: float, form: str | None, cause: str | None = None) -> None",
      "summary": "First sight in a cycle: \"Lie Detector up\" (or \"missed\" for the Truth Booth), urgent with a text; the Truth Booth later in the cycle: \"missed\", high with a text, once."
     },
     {
      "name": "Pusher.from_lab",
      "kind": "method",
-     "line": 269,
+     "line": 296,
      "signature": "def from_lab(cls, log=None, mail_path: Path | None = None, bark_path: Path | None = None) -> \"Pusher\"",
      "summary": "A Pusher sending to lab/bark.json's iPhone (urgent and high as critical) and, for `text_too`, a mail through lab/smtp.json, each file read at each push; the cycle's end by [alerts] lie_detector_gone (`gone_channels`), each channel in its own try, a failure said and the others still sent."
     },
     {
      "name": "Pusher.ended",
      "kind": "method",
-     "line": 317,
+     "line": 344,
      "signature": "def ended(self, now: float) -> None",
      "summary": "The cycle's end: the cycle closed first (`t0`, `missed`: the next sight a new cycle's), then \"Lie Detector gone\" through `gone_fn` (from_lab's: [alerts] lie_detector_gone's channels), else an ordinary push, no text; a push that raises leaves no cycle open."
     },
     {
      "name": "bark",
      "kind": "function",
-     "line": 191,
+     "line": 220,
      "signature": "def bark(cfg: dict | None, title: str, text: str, level: str = \"critical\", call: bool = False, log=None, sound: str | None = BARK_SOUND) -> threading.Thread | None",
      "summary": "`send_bark` on a thread of its own; failure logged (key masked), never raised; None without config."
     },
     {
      "name": "bark_url",
      "kind": "function",
-     "line": 162,
+     "line": 191,
      "signature": "def bark_url(cfg: dict, title: str, text: str, level: str = \"critical\", call: bool = False, sound: str | None = BARK_SOUND) -> str",
      "summary": "The Bark push's URL: level, group gamelab, sound, volume 10 at critical, call for a 30 s ring."
     },
     {
      "name": "send_bark",
      "kind": "function",
-     "line": 177,
+     "line": 206,
      "signature": "def send_bark(cfg: dict, title: str, text: str, level: str = \"critical\", call: bool = False, sound: str | None = BARK_SOUND) -> None",
      "summary": "One Bark push now, on this thread; raises on failure or a non-200 code."
     },
     {
      "name": "mail",
      "kind": "function",
-     "line": 115,
+     "line": 116,
      "signature": "def mail(cfg: dict | None, subject: str, text: str, log=None) -> threading.Thread | None",
      "summary": "`send_mail` on a thread of its own; failure logged, never raised."
     },
     {
+     "name": "wait_sent",
+     "kind": "function",
+     "line": 148,
+     "signature": "def wait_sent(timeout: float) -> bool",
+     "summary": "Waits a bound at most in all for the pushes and mails this process handed threads of their own (`bark`, `mail`: daemons, which die with it), as a process about to end does (the agent's shutdown): whether none is left."
+    },
+    {
      "name": "send_mail",
      "kind": "function",
-     "line": 103,
+     "line": 104,
      "signature": "def send_mail(cfg: dict, subject: str, text: str) -> None",
      "summary": "One text's mail through SMTP with STARTTLS and login, on this thread."
     },
     {
      "name": "load_bark",
      "kind": "function",
-     "line": 131,
+     "line": 160,
      "signature": "def load_bark(path: Path | None = None) -> dict | None",
      "summary": "lab/bark.json's server, key and `ring`, or None (no file, no key, or GAMELAB_NO_PUSH)."
     },
     {
      "name": "load_mail",
      "kind": "function",
-     "line": 65,
+     "line": 66,
      "signature": "def load_mail(path: Path | None = None) -> dict | None",
      "summary": "lab/smtp.json's account and addresses, or None if anything needed is missing."
     },
     {
      "name": "BackpackPush",
      "kind": "class",
-     "line": 216,
+     "line": 243,
      "signature": "class BackpackPush",
      "summary": "Her backpack full as a regular push (level active, no ring, no text), once a tab until it's seen clear again; the agent's hunts' through its notifier (`push_fn`: [alerts] backpack)."
     },
     {
      "name": "phone",
      "kind": "function",
-     "line": 209,
+     "line": 236,
      "signature": "def phone(title: str, text: str, critical: bool = False, log=None) -> None",
      "summary": "A push to the iPhone, critical or regular: her vitals' (potions, death) and the agent's pages routed to the phone (agent.ports.routed; agent.main.Agent.page with no controller)."
     },
     {
      "name": "NO_PUSH_ENV",
      "kind": "constant",
-     "line": 54,
+     "line": 55,
      "signature": "NO_PUSH_ENV = \"GAMELAB_NO_PUSH\"",
      "summary": "Set by the tests: no push or text from the lab's own files, ever."
     },
     {
      "name": "gone_channels",
      "kind": "function",
-     "line": 332,
+     "line": 359,
      "signature": "def gone_channels(log=None) -> tuple[str, ...]",
      "summary": "[alerts] lie_detector_gone as it is now (gamelab.settings.current), the channels the Lie Detector's gone push goes to; its default, the phone's, if it can't be read."
     }
@@ -828,7 +835,7 @@
      "what": "the mail account and addresses; written by `notify --setup-sms`"
     }
    ],
-   "concurrency": "Each push (`bark-push`) and mail (`text-mail`) on a daemon thread of its own with a timeout (10 s, 20 s), and the PC's page at a Lie Detector cycle's end with \"pc\" in [alerts] lie_detector_gone (control.alarm.page on a `pc-page` daemon thread: `_pc`); callers never wait.",
+   "concurrency": "Each push (`bark-push`) and mail (`text-mail`) on a daemon thread of its own with a timeout (10 s, 20 s), and the PC's page at a Lie Detector cycle's end with \"pc\" in [alerts] lie_detector_gone (control.alarm.page on a `pc-page` daemon thread: `_pc`); callers never wait, but a process about to end waits a bound at most for the pushes and mails still going (`wait_sent`: the agent's shutdown).",
    "tunables": [
     {
      "name": "BARK_SERVER",

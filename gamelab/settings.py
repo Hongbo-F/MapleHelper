@@ -497,7 +497,8 @@ _LAYOUT = (
         ("hunt_stop", "out of darts, out of MP, too strong, HP not read"),
         ("key_check",), ("stat_window",), ("pet_food",),
         ("guard", "the guard's pushes, and the agent's own: perceive restarting again",
-         "and again, its control pipe failed, its start failed, the desktop locked"),
+         "and again, its control pipe failed, its start failed, the desktop locked,",
+         "`ctl stop --quit` ending it with her not parked"),
         ("park",), ("vitals",), ("backpack",),
     )),
     ("recording", None, (

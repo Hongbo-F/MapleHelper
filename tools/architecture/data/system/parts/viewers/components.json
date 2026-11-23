@@ -60,7 +60,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3265,
+       "line": 3272,
        "symbol": "map_args"
       }
      ]
@@ -344,12 +344,12 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3252,
+       "line": 3259,
        "symbol": ""
       },
       {
        "path": "gamelab/README.md",
-       "line": 1846,
+       "line": 1848,
        "symbol": ""
       }
      ]
@@ -659,7 +659,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3265,
+                 "line": 3272,
                  "symbol": "map_args"
                 },
                 {
@@ -674,7 +674,7 @@
                 },
                 {
                  "path": "gamelab/README.md",
-                 "line": 1846,
+                 "line": 1848,
                  "symbol": ""
                 },
                 {
@@ -716,7 +716,7 @@
      "evidence": [
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3444,
+                   "line": 3451,
                    "symbol": "main"
                   },
                   {
@@ -726,12 +726,12 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3480,
+                   "line": 3487,
                    "symbol": "check_alarm"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 2975,
+                   "line": 2979,
                    "symbol": "_agent_refusal"
                   },
                   {
@@ -830,27 +830,27 @@
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 378,
+       "line": 396,
        "symbol": "cmd_ctl"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 148,
+       "line": 166,
        "symbol": "request"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 189,
+       "line": 207,
        "symbol": "hard_stop"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 203,
+       "line": 221,
        "symbol": "stop_here"
       },
       {
        "path": "gamelab/agent/control.py",
-       "line": 61,
+       "line": 62,
        "symbol": "VERBS"
       }
      ]
@@ -912,7 +912,7 @@
                   },
                   {
                    "path": "gamelab/agent/ctl.py",
-                   "line": 203,
+                   "line": 221,
                    "symbol": "stop_here"
                   }
                  ]
@@ -1055,7 +1055,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3229,
+       "line": 3236,
        "symbol": ""
       }
      ]
@@ -1290,7 +1290,7 @@
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3444,
+                 "line": 3451,
                  "symbol": "main"
                 },
                 {
@@ -1320,7 +1320,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2975,
+                 "line": 2979,
                  "symbol": "_agent_refusal"
                 },
                 {
@@ -1692,7 +1692,7 @@
                 },
                 {
                  "path": "gamelab/README.md",
-                 "line": 1872,
+                 "line": 1874,
                  "symbol": ""
                 },
                 {

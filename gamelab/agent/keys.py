@@ -7,8 +7,9 @@ gate). Never after a clean end: the player's own `finally` let go of what it hel
 person's (owner question 75).
 
 Each sender is looked up as `release_held` is called (`down` None: `async_down`; `send_key`, `send_button` None:
-maplehelper.win32's), never bound as a default when this module is imported: a test module imports it at collection,
-before tests/conftest.py's `offline` puts its refusals in their place.
+maplehelper.win32's; `locked` None: gamelab.window.desktop_locked), never bound as a default when this module is
+imported: a test module imports it at collection, before tests/conftest.py's `offline` puts its refusals in their
+place.
 """
 
 import ctypes
@@ -16,8 +17,27 @@ from collections.abc import Callable, Mapping
 
 from maplehelper import win32
 
+from .. import window
+
 VK_BUTTONS = {"lbutton": 0x01, "rbutton": 0x02}  # the player's mouse buttons (control.player.MOUSE_BUTTONS), by VK
 DOWN = 0x8000  # GetAsyncKeyState's bit: the key is down now
+
+
+class Released(list):
+    """What `release_held` let go of: the names (a list, in order), with those Windows refused a key-up for (`failed`)
+    and whether Windows could tell which were down (`read`: the desktop that takes input the user's as they were read;
+    off it, the PC locked or a UAC prompt up, GetAsyncKeyState says every key is up and SendInput is refused; not known
+    counts as not). `whole`: every key and button Windows said was down let go of, and its word to go by (agent.main's
+    `_keys_after_a_death` marks a dead agent's keys handled only then: the review of 2a30a90b found a key-up Windows
+    refused, or none read off the input desktop, marked handled all the same, and a later start sending none)."""
+
+    def __init__(self, names=(), failed=(), read: bool = True):
+        super().__init__(names)
+        self.failed, self.read = list(failed), read
+
+    @property
+    def whole(self) -> bool:
+        return self.read and not self.failed
 
 
 def async_down(vk: int) -> bool:
@@ -26,25 +46,28 @@ def async_down(vk: int) -> bool:
 
 
 def release_held(log: Callable[[str], None] = print, *, keys: Mapping | None = None, down=None, send_key=None,
-                 send_button=None) -> list[str]:
+                 send_button=None, locked=None) -> Released:
     """A key-up sent for each of the player's keys (`keys`: name -> maplehelper.keys.Key; None, its whole allowance:
     control.player.allowed_keys, every key config.toml can name, her bound ones among them) and both its mouse buttons
     that Windows says are down (`down(vk)`: async_down), through maplehelper.win32 (`send_key(key, False)`,
-    `send_button(name, False)`); each looked up now. The names let go of, said through `log`. A send Windows refuses
-    is said and the rest go; anything else raised goes on (a test's refusal among them)."""
+    `send_button(name, False)`); each looked up now. A send Windows refuses is said and the rest go; anything else
+    raised goes on (a test's refusal among them). Then whether that word of Windows' was the input desktop's
+    (`locked()`: window.desktop_locked; False, the user's; raising OSError, not known), said when it wasn't. What was
+    let go of (Released: the names, said through `log`; those refused, `failed`; whether it was read, `read`)."""
     if keys is None:
         from ..control import player
         keys = player.allowed_keys()
     down = async_down if down is None else down
     send_key = win32.send_key if send_key is None else send_key
     send_button = win32.send_mouse_button if send_button is None else send_button
-    released = []
+    released, failed = [], []
     for name, key in keys.items():
         if down(key.vk):
             try:
                 send_key(key, False)
             except OSError as e:
                 log(f"keys: {name} not let go of ({type(e).__name__}: {e})")
+                failed.append(name)
                 continue
             released.append(name)
     for name, vk in VK_BUTTONS.items():
@@ -53,7 +76,15 @@ def release_held(log: Callable[[str], None] = print, *, keys: Mapping | None = N
                 send_button(name, False)
             except OSError as e:
                 log(f"keys: {name} not let go of ({type(e).__name__}: {e})")
+                failed.append(name)
                 continue
             released.append(name)
-    log("keys: let go of " + (", ".join(released) if released else "nothing (none was down)"))
-    return released
+    try:
+        read = (window.desktop_locked if locked is None else locked)() is False
+    except OSError:
+        read = False
+    log("keys: let go of " + (", ".join(released) if released else "nothing" if failed or not read else
+                              "nothing (none was down)")
+        + ("" if read else ": which were down isn't known (the desktop that takes input isn't the user's, or can't be "
+                           "told: the PC locked or a UAC prompt up, where Windows says none is)"))
+    return Released(released, failed, read)

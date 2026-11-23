@@ -943,7 +943,7 @@
         "gamelab/behavior/pet.py",
         "gamelab/behavior/vitals.py"
       ],
-      "summary": "The agent's care features on a fake world: one Vitals fed every state (VitalsTap), the guard in the agent (GuardFeature, its park the Supervisor's, stood down by `ctl stop` and the hard stop), her pet between hunts (PetFeature, its PetWait by the FixGate), the window fix between hunts (WindowFeature); the one PetCare's [pet] and pages reaching her hunts' looks too.",
+      "summary": "The agent's care features on a fake world: one Vitals fed every state (VitalsTap), the guard in the agent (GuardFeature, its park the Supervisor's, stood down by `ctl stop`, the hard stop and a park wanted dropped at a relaunch of the game), her pet between hunts (PetFeature, its PetWait by the FixGate), the window fix between hunts (WindowFeature); the one PetCare's [pet] and pages reaching her hunts' looks too.",
       "slow": false
     },
     {
@@ -983,7 +983,7 @@
         "gamelab/agent/desktop.py",
         "gamelab/agent/keys.py"
       ],
-      "summary": "The agent's process: `run` relaunched elevated through one UAC prompt or the logon task (faked), one agent at a time, the stack before it refused, an agent that died followed (its keys let go of, its orphan player adopted, before a bad settings file or a character who can't play refuses the start), its shutdown's order, the desktop's foreground hook on a fake user32.",
+      "summary": "The agent's process: `run` relaunched elevated through one UAC prompt or the logon task (faked), one agent at a time, the stack before it refused, an agent that died followed (its keys let go of, once a death and only all of them, its orphan player adopted, before a bad settings file or a character who can't play refuses the start), its shutdown's order, the desktop's foreground hook on a fake user32.",
       "slow": false
     },
     {

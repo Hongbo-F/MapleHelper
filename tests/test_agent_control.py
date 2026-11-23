@@ -908,14 +908,19 @@ def test_the_keepers_hard_stop_is_counted_so_a_resume_under_way_starts_no_player
 
 
 def test_ctl_stop_quit_stops_the_agent_after_the_parks_reply():
-    """`ctl stop --quit`: the stop's reply first (her park over), then the agent's end asked ([AGT] 11); `--now --quit`:
-    the hard stop's (no park), then its end."""
+    """`ctl stop --quit`: the stop's reply first (her park over), then the agent's end asked ([AGT] 11), the stop posted
+    to the controller as the quitting one (Stop's `quit`: the Supervisor parks her first, waiting for the game, and
+    says what's left: the audit of S1 found it asked only after the reply, so the Supervisor parked as for a plain
+    stop and promised the guard's park); `--now --quit`: the hard stop's (no park), then its end."""
     events = []
     agent = _routed(events)
     real = agent.request_stop
     agent.request_stop = lambda why, fast=False: events.append(("end", why)) or real(why, fast)
     assert agent._post(Stop(), {"quit": True}) == Reply(True, "Stop done; the agent stops now (ctl stop --quit)")
-    assert events == [("post", Stop()), ("end", "ctl stop --quit")] and agent._stop.is_set()
+    assert events == [("post", Stop(quit=True)), ("end", "ctl stop --quit")] and agent._stop.is_set()
+    events.clear()
+    agent = _routed(events)
+    assert agent._post(Stop(), {"quit": False}) == Reply(True, "Stop done") and events == [("post", Stop())]
     events.clear()
     agent = _routed(events)
     real = agent.request_stop
@@ -1628,6 +1633,66 @@ def test_ctl_stop_while_hunting_parks_her_and_says_where(monkeypatch, capsys):
         assert not [s for s in world.sent if s[1] == "hunt" and s[0] > 1011.5]
 
 
+@windows
+def test_ctl_stop_quit_typed_in_a_console_parks_her_once_the_game_is_in_front_then_the_agent_ends(monkeypatch,
+                                                                                                capsys):
+    """`python -m gamelab ctl stop --quit` typed in a console (the console in front: the game isn't), over the agent's
+    control pipe (Agent._post on the pipe's thread, the Supervisor's loop on its own, on test_supervisor's fake world):
+    what to do is said at once, as the agent is reached (ctl.QUIT_ASKED: bring the game to the front within
+    control.QUIT_WAIT_S), the agent waits for it, nothing of its own brings it there; brought there, she parks, the
+    reply where, exit 0, then the agent's end asked (Agent.request_stop, by `ctl stop --quit`). Not brought there: the
+    reply says she isn't parked and nothing watches her, exit 1, the agent's end asked all the same, and its real
+    shutdown (Agent.shutdown: the marker clean) keeps the park for its next start, which wants it (the audit of S1:
+    none was kept, and the reply promised the guard's park as the agent ended)."""
+    from test_supervisor import KEPT, UNPARKED, WENT, World, _agent, _grinds, _moves, _run
+    for back, code, said in ((1030.0, 0, WENT.said()),
+                             (None, 1, f"not parked: the game wasn't brought to the front in 60 s; {UNPARKED}{KEPT}")):
+        _grinds(monkeypatch, world := World())
+        went = _moves(monkeypatch, world)
+        sup = _agent(world)
+        world.front = False  # (the console in front)
+        if back is not None:
+            world.at(back, lambda: setattr(world, "front", True))  # (the person clicks the game)
+        agent = main.Agent(cli.build_parser().parse_args(["run", "--foreground"]), None)
+        agent.controller = host.SupervisorController(sup, settings.current, log=lambda line: None)
+        agent._marked = True  # (its start wrote its own fields: its shutdown marks the marker clean)
+        agent._console = False  # (its lines in lab/agent.log alone: this console is `ctl`'s)
+        submitted, threads, codes, real_submit = threading.Event(), [], [], sup.submit
+
+        def submit(cmd, real_submit=real_submit, submitted=submitted):  # (the world waits for the pipe's post)
+            ticket = real_submit(cmd)
+            if isinstance(cmd, Stop):
+                submitted.set()
+            return ticket
+        sup.submit = submit
+
+        def stop(threads=threads, codes=codes, submitted=submitted):  # (`ctl stop --quit`, from a console)
+            thread = threading.Thread(target=lambda: codes.append(cli.main(["ctl", "stop", "--quit"])),
+                                      name="gamelab-ctl", daemon=True)
+            threads.append(thread)
+            thread.start()
+            assert submitted.wait(5.0)
+        world.at(1002.0, stop)
+        with agent_running(), served(agent._post, []):
+            try:
+                _run(sup, world, 1100.0)
+            finally:
+                for thread in threads:
+                    thread.join(10.0)
+        assert threads and not any(thread.is_alive() for thread in threads)
+        out = capsys.readouterr().out.splitlines()
+        assert codes == [code] and out == [ctl.QUIT_ASKED, f"{said}; the agent stops now (ctl stop --quit)"]
+        assert agent._stop.is_set() and agent._why == "ctl stop --quit"
+        assert ([w[1:] for w in went] == [("PARK", "park", "there")]) is (back is not None)
+        assert not [s for s in world.sent if s[0] < (back or 2000.0)]  # (nothing before the game was in front)
+        agent.shutdown(agent._why)  # (its main thread's, once its end is asked: the controller's end, the marker)
+        record = marker.read()
+        assert record["clean"] is True and (record["wanted"] is None) is (back is not None)
+        nxt = _agent(world := World(t=3000.0), previous=record)
+        _run(nxt, world, 3005.0)
+        assert (nxt.wanted_park is None) is (back is not None)
+
+
 # --- run: its status, --restart, and the wait for the agent it started -------------------------------------------
 
 @windows
@@ -1657,18 +1722,32 @@ def test_run_restart_stops_the_agent_then_starts_one(monkeypatch, capsys):
     """`run --restart`: `ctl stop --quit` to the agent running, then, once it took it (its end asked, or under way),
     its mutex waited for (RESTART_WAIT_S at most), then started as `run` does (here the logon task); not answered, not
     taken (busy, or the agent failed to take it: said at once, with no wait) or not gone, not restarted (1); with no
-    agent running, started at once."""
+    agent running, started at once. Once the agent is reached, what to do for her park is said at once
+    (ctl.QUIT_ASKED: the console it's typed in is in front, so she parks only once the person brings the game there,
+    within control.QUIT_WAIT_S, and leaves it there until she's parked: the review of 2a30a90b found the words saying
+    nothing of it, a click back on the console ending her park), before the reply."""
     asked, ran = [], []
     running = iter([True, True, False])  # (asked once, then looked at as it ends)
     monkeypatch.setattr(winsec, "agent_running", lambda: next(running, False))
-    monkeypatch.setattr(ctl, "request", lambda verb, args=None, timeout=None, **kw: asked.append((verb, args, timeout))
-                        or Reply(True, "she parked; the agent stops now (ctl stop --quit)"))
+
+    def request(verb, args=None, timeout=None, seen=None, **kw):  # (its connection made: `seen`, then its reply)
+        asked.append((verb, args, timeout))
+        if seen is not None:
+            seen(object())
+        print("(the reply comes)")
+        return Reply(True, "she parked; the agent stops now (ctl stop --quit)")
+    monkeypatch.setattr(ctl, "request", request)
     monkeypatch.setattr(main.task, "installed", lambda: True)
     monkeypatch.setattr(main.task, "start", lambda: ran.append("task") or 0)
     monkeypatch.setattr(main.elevate, "wait_until_up", lambda timeout: {"agent": {"pid": 77}})
     assert main.cmd_run(cli.build_parser().parse_args(["run", "--restart"]), None) == 0
     assert asked == [("stop", {"quit": True}, control.STOP_REPLY_S)] and ran == ["task"]
     out = capsys.readouterr().out
+    assert out.splitlines()[:2] == [ctl.QUIT_ASKED, "(the reply comes)"]
+    assert ctl.QUIT_ASKED == ("`ctl stop --quit`: she parks, then the agent ends. With the game not in front (as when "
+                              "this console is), bring it to the front within 60 s so she can park, and leave it there "
+                              "until she's parked: nothing brings it there for you but a hunt's start under way. Past "
+                              "that, or with no park to be made, the agent ends with her where she is, and says so")
     assert "the agent: she parked; the agent stops now (ctl stop --quit)" in out
     assert "the agent has ended: starting it again" in out and "the agent: pid 77" in out
     assert main.cmd_run(cli.build_parser().parse_args(["run", "--restart"]), None) == 0  # (none running: started)

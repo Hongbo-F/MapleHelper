@@ -1,9 +1,10 @@
 """What the agent knows of the world outside a hunt, as ports: the game's window (`window`: present, minimized,
-in_front), the Lie Detector alarm (`alarm.info`: its record, None while it isn't up), the key player (`input`: up, and
-cut_running), the clock (`clock`: monotonic, time, sleep), whoever is paged (`notifier`: page, flush), and the desktop
-(`desktop`: locked, keep_awake, input_age). The Supervisor (agent.supervisor) pages through them, and the parker it runs
-(behavior.retreat.retreat_to_safety) asks them before it sends anything; the input's `cut_running` and the desktop are
-the agent's loop's alone (a stop's cut; the desktop locked, the PC kept awake while she hunts). LivePorts are the live
+in_front, process), the Lie Detector alarm (`alarm.info`: its record, None while it isn't up), the key player (`input`:
+up, and cut_running), the clock (`clock`: monotonic, time, sleep), whoever is paged (`notifier`: page, flush), and the
+desktop (`desktop`: locked, keep_awake, input_age). The Supervisor (agent.supervisor) pages through them, and the parker
+it runs (behavior.retreat.retreat_to_safety) asks them before it sends anything; the input's `cut_running`, the window's
+`process` (the park it wants kept for its next start on that game's process alone) and the desktop are the agent's
+loop's alone (a stop's cut; the desktop locked, the PC kept awake while she hunts). LivePorts are the live
 ones, for the game window's title; the simulator's are sim.fakes.SimPorts (duck-typed: the simulator imports nothing
 of the agent for them, and never runs the loop).
 
@@ -36,13 +37,17 @@ KINDS = frozenset(f.name for f in fields(settings.Alerts))  # the kinds of alert
 
 
 class WindowPort(Protocol):
-    """The game's window: there, minimized, the window in front; None where it couldn't be told."""
+    """The game's window: there, minimized, the window in front; None where it couldn't be told. `process` (the agent's
+    loop's: Supervisor._mark, _start): the game's process, its pid and when Windows says it started (a game started
+    again is another), None with no game window or where it couldn't be told; a port without it tells none."""
 
     def present(self) -> bool | None: ...
 
     def minimized(self) -> bool | None: ...
 
     def in_front(self) -> bool | None: ...
+
+    def process(self) -> tuple[int, int | None] | None: ...
 
 
 class AlarmPort(Protocol):
@@ -221,6 +226,15 @@ class _GameWindow:
             return window.foreground_title() == self.title
         except OSError:
             return None
+
+    def process(self) -> tuple[int, int | None] | None:
+        """The game's process: its window's pid, and when Windows says it started (control.client.started: None if it
+        won't say); None with no game window, or where Windows couldn't tell."""
+        try:
+            pid = window._process(window.find_game(self.title))
+        except (RuntimeError, OSError):
+            return None
+        return (pid, client.started(pid)) if pid else None
 
 
 class _Alarm:

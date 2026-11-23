@@ -123,7 +123,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 2975,
+                   "line": 2979,
                    "symbol": "_agent_refusal"
                   },
                   {
@@ -901,7 +901,7 @@
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 345,
+       "line": 372,
        "symbol": "_pc"
       }
      ]
@@ -1050,32 +1050,32 @@
      "evidence": [
       {
        "path": "gamelab/control/notify.py",
-       "line": 254,
+       "line": 281,
        "symbol": "Pusher"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 269,
+       "line": 296,
        "symbol": "Pusher.from_lab"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 301,
+       "line": 328,
        "symbol": "Pusher.seen"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 317,
+       "line": 344,
        "symbol": "Pusher.ended"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 332,
+       "line": 359,
        "symbol": "gone_channels"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 345,
+       "line": 372,
        "symbol": "_pc"
       },
       {
@@ -1108,37 +1108,37 @@
      "evidence": [
       {
        "path": "gamelab/control/notify.py",
-       "line": 191,
+       "line": 220,
        "symbol": "bark"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 204,
+       "line": 233,
        "symbol": "threading.Thread"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 282,
+       "line": 309,
        "symbol": "bark"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 283,
+       "line": 310,
        "symbol": "call"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 291,
+       "line": 318,
        "symbol": "go"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 48,
+       "line": 49,
        "symbol": "BARK_SERVER"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 52,
+       "line": 53,
        "symbol": "SEND_TIMEOUT_S"
       }
      ]
@@ -1161,27 +1161,27 @@
      "evidence": [
       {
        "path": "gamelab/control/notify.py",
-       "line": 115,
+       "line": 116,
        "symbol": "mail"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 293,
+       "line": 320,
        "symbol": "mail"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 126,
+       "line": 128,
        "symbol": "threading.Thread"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 108,
+       "line": 109,
        "symbol": "smtplib.SMTP"
       },
       {
        "path": "gamelab/control/notify.py",
-       "line": 51,
+       "line": 52,
        "symbol": "MAIL_TIMEOUT_S"
       }
      ]

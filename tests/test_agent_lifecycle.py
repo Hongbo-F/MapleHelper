@@ -316,7 +316,7 @@ def test_a_command_line_never_keeps_the_agent_from_its_start_nor_a_dead_agents_k
     monkeypatch.setattr("gamelab.control.player.running", lambda name=None: False)
     monkeypatch.setattr(service, "running", lambda name=service.MUTEX: False)
     monkeypatch.setattr(oldstack, "command_lines", lambda images=oldstack.IMAGES: OTHER_WHITESPACE)
-    monkeypatch.setattr(keys, "release_held", lambda log: released.append(True) or [])
+    monkeypatch.setattr(keys, "release_held", lambda log: released.append(True) or keys.Released())
     monkeypatch.setattr(client, "_alive", lambda pid: False)  # (the agent before gone, its player too)
     monkeypatch.setattr(main.Agent, "page", lambda self, title, text, critical=False: pages.append((title, text)))
     real = oldstack.driving
@@ -423,7 +423,7 @@ def test_an_unclean_marker_releases_keys_and_adopts_an_orphan_player(monkeypatch
     events = []
     made = _startable(monkeypatch, events)
     released, adopted = [], []
-    monkeypatch.setattr(keys, "release_held", lambda log: released.append(True) or [])
+    monkeypatch.setattr(keys, "release_held", lambda log: released.append(True) or keys.Released())
     real_adopt = oldstack.adopt_orphan_player
     monkeypatch.setattr(oldstack, "adopt_orphan_player", lambda previous, log, **kw: adopted.append(previous) or
                         real_adopt(previous, log=log, release=lambda log: released.append("adopted"), **kw))
@@ -485,7 +485,7 @@ def test_an_unclean_start_lets_go_of_the_keys_only_after_its_player_ended_unclea
     events = []
     _startable(monkeypatch, events)
     let_go = []
-    monkeypatch.setattr(keys, "release_held", lambda log: let_go.append(True) or [])
+    monkeypatch.setattr(keys, "release_held", lambda log: let_go.append(True) or keys.Released())
     monkeypatch.setattr(client, "_alive", lambda pid: False)  # (the agent before is gone, its player too)
     monkeypatch.setattr(client, "alarm_up", lambda: alarm)
     stopped = ["player started; ...", "ran hunt_1: ok", "the agent has gone: stopping", "player stopped"]
@@ -516,7 +516,7 @@ def test_a_start_refused_for_its_settings_or_who_plays_lets_go_of_a_dead_players
     said in lab/agent.log after them, paged, its mutex let go of, the dead agent's marker kept for the next start."""
     events, released, pages = [], [], []
     _startable(monkeypatch, events)
-    monkeypatch.setattr(keys, "release_held", lambda log: released.append(True) or [])
+    monkeypatch.setattr(keys, "release_held", lambda log: released.append(True) or keys.Released())
     monkeypatch.setattr(client, "_alive", lambda pid: False)  # (the agent before gone, its player too)
     monkeypatch.setattr(winsec, "is_elevated", lambda: True)
     monkeypatch.setattr("maplehelper.win32.enable_dpi_awareness", lambda: None)
@@ -548,6 +548,101 @@ def test_a_start_refused_for_its_settings_or_who_plays_lets_go_of_a_dead_players
     assert not winsec.agent_running() and (marker.read()["pid"], marker.read()["clean"]) == (4242, False)
 
 
+def test_each_start_after_a_death_lets_go_of_its_keys_once_until_one_starts(monkeypatch):
+    """The review of S1W-audit: a start refused after an agent that died (a lab/settings.toml that doesn't validate,
+    who plays unable to play) keeps the dead agent's marker for the next, and each start let go of every key and
+    button Windows said was down again, until one started: whatever the person held then (Shift as they typed, an
+    arrow in the game). The keys of a death are let go of once: the start that does it marks whose they were (the
+    marker's `keys_let_go`, the dead agent's pid and created), a refused start keeps that, and the next lets go of none
+    again for it, said; one that starts writes its own record, none of that kept. Its orphan player's adoption is tried
+    again all the same (one still running stopped, its keys let go of after an unclean end): the first start here
+    stops it and lets go of its keys, the next finds none and lets go of nothing."""
+    events, released, pages = [], [], []
+    _startable(monkeypatch, events)
+    monkeypatch.setattr(keys, "release_held", lambda log: released.append("start") or keys.Released())
+    monkeypatch.setattr(main.Agent, "page", lambda self, title, text, critical=False: pages.append(title))
+    good = settings.template()
+    paths.PLAYER_LOG.write_text("12:00:00 player started; ...\n12:00:01 ran tour_17: walking right\n", encoding="utf-8")
+    death = {"pid": 4242, "created": 1}
+    real_adopt = oldstack.adopt_orphan_player
+    monkeypatch.setattr(oldstack, "adopt_orphan_player", lambda previous, log, **kw: real_adopt(
+        previous, log=log, release=lambda log: released.append("adoption"), **kw))
+    monkeypatch.setattr(client, "started", lambda pid: 9)
+    monkeypatch.setattr(client, "cut_running", lambda: None)
+    for orphan in (False, True):
+        released.clear()
+        paths.SETTINGS.write_text(good.replace("care = true", "care = False", 1), encoding="utf-8")  # (not TOML)
+        paths.STOP.unlink(missing_ok=True)
+        # (the agent before gone; its player, with `orphan`, running until its STOP: an adoption stops it)
+        monkeypatch.setattr(client, "_alive", lambda pid, orphan=orphan: orphan and pid == 77
+                            and not paths.STOP.exists())
+        marker.update(**death, clean=False, state="hunting", keys_let_go=None,
+                      children={"player": {"pid": 77, "created": 9}})
+        codes = []
+        for _ in range(2):
+            codes.append(main.Agent(_args("run", "--foreground"), Parts()).startup())
+            record = marker.read()
+            assert (record["pid"], record["clean"], record["keys_let_go"]) == (4242, False, death)
+        paths.SETTINGS.write_text(good, encoding="utf-8")
+        agent = main.Agent(_args("run", "--foreground"), Parts())
+        try:
+            codes.append(agent.startup())
+        finally:
+            agent.shutdown("the test's end")
+        assert codes == [1, 1, None] and not winsec.agent_running()
+        assert released == (["adoption"] if orphan else ["start"]), orphan
+        log = paths.AGENT_LOG.read_text(encoding="utf-8")  # (both rounds': the second start and the third each)
+        assert log.count("agent: the keys of the agent before (pid 4242) let go of by a start since (it refused): not "
+                         "again") == (4 if orphan else 2)
+        assert marker.read()["keys_let_go"] is None and marker.read()["pid"] == os.getpid()
+        assert pages.count("MapleStory: the agent didn't start") == (4 if orphan else 2)
+
+
+@pytest.mark.parametrize("why", ["a key-up refused", "off the input desktop"])
+def test_a_dead_agents_keys_not_all_let_go_of_are_tried_again_by_the_next_start(monkeypatch, why):
+    """The review of 2a30a90b: a start after an agent that died marked that death handled (`keys_let_go`) whatever the
+    real agent.keys.release_held managed, so the next start, after this one refused (a lab/settings.toml that doesn't
+    validate), sent no key-up and the dead player's key stayed down: a key-up Windows refused (SendInput, the desktop
+    switched), or which were down not told (off the input desktop, the PC locked or a UAC prompt up, where
+    GetAsyncKeyState says none is). Not all let go of, the death isn't marked, said, and the next start lets go of
+    them again; once one has, it's marked, and the start after that lets go of none again for it."""
+    from maplehelper import win32
+
+    from gamelab import window
+    from gamelab.control import player
+    events, sent, pages = [], [], []
+    _startable(monkeypatch, events)
+    monkeypatch.setattr(main.Agent, "page", lambda self, title, text, critical=False: pages.append(title))
+    monkeypatch.setattr(client, "_alive", lambda pid: False)  # (the agent before gone, no orphan player)
+    held = next(iter(player.allowed_keys().values()))  # (one key of the dead player's down)
+    bad = {"now": True}  # (Windows refusing the key-up, or the input desktop not the user's: till the second start)
+    locked = why == "off the input desktop"
+    monkeypatch.setattr(keys, "async_down", lambda vk: vk == held.vk and not (locked and bad["now"]))
+
+    def send_key(key, press):
+        if not locked and bad["now"]:
+            raise OSError("SendInput refused (the desktop switched)")
+        sent.append((key.name, press))
+    monkeypatch.setattr(win32, "send_key", send_key)
+    monkeypatch.setattr(win32, "send_mouse_button", lambda name, press: sent.append((name, press)))
+    monkeypatch.setattr(window, "desktop_locked", lambda: locked and bad["now"])
+    paths.SETTINGS.write_text(settings.template().replace("care = true", "care = False", 1), encoding="utf-8")
+    paths.PLAYER_LOG.write_text("12:00:00 player started; ...\n12:00:01 ran tour_17: walking right\n", encoding="utf-8")
+    marker.update(pid=4242, created=1, clean=False, state="idle", children={})
+    codes = [main.Agent(_args("run", "--foreground"), Parts()).startup()]
+    assert codes == [1] and sent == [] and marker.read().get("keys_let_go") is None
+    log = paths.AGENT_LOG.read_text(encoding="utf-8")
+    assert ("agent: the keys of the agent before (pid 4242) not all let go of: not marked, the next start tries them "
+            "again") in log
+    bad["now"] = False  # (Windows takes key-ups again, on the user's desktop: the key still down)
+    codes.append(main.Agent(_args("run", "--foreground"), Parts()).startup())
+    assert codes == [1, 1] and sent == [(held.name, False)]
+    assert marker.read().get("keys_let_go") == {"pid": 4242, "created": 1}
+    codes.append(main.Agent(_args("run", "--foreground"), Parts()).startup())  # (marked: none again for it)
+    assert codes == [1, 1, 1] and sent == [(held.name, False)]
+    assert pages.count("MapleStory: the agent didn't start") == 3 and not winsec.agent_running()
+
+
 def test_run_unelevated_with_who_plays_unable_to_play_starts_the_agent_to_let_go_of_keys_or_refuses(monkeypatch,
                                                                                                     capsys):
     """The audit of S1: `run` (unelevated) raised in gamelab.__main__.main when who plays can't play (a [hunt]
@@ -555,8 +650,10 @@ def test_run_unelevated_with_who_plays_unable_to_play_starts_the_agent_to_let_go
     starts the agent all the same, through the logon task or the UAC prompt with no --character (the agent reads the
     file itself as it starts, lets go of those keys and refuses her: test_a_start_refused_..., where her --character
     would be refused before its start with nothing said under pythonw). Refused at once instead (2), nothing started
-    or stopped: `run --restart` (the agent running kept) and a character named here (GAMELAB_CHARACTER, not carried
-    across the prompt: never started as another)."""
+    or stopped: `run --restart` with an agent running (that agent kept: the one started after it would refuse) and a
+    character named here (GAMELAB_CHARACTER, not carried across the prompt: never started as another). `run
+    --restart` with none running goes on as `run` does (the review of S1W-audit: it said "the agent running isn't
+    stopped" with none running, and started none to let go of a dead key player's keys)."""
     from maplehelper.config import ConfigError
 
     def cant():
@@ -582,11 +679,22 @@ def test_run_unelevated_with_who_plays_unable_to_play_starts_the_agent_to_let_go
     assert cli.main(["run"]) == 0
     assert [a[3] for a in shell] == ["-X utf8 -m gamelab run --foreground"]  # (no --character magican)
     capsys.readouterr()
+    real_restart = main._restart
     monkeypatch.setattr(main, "_restart", lambda: pytest.fail("the agent running stopped"))
+    monkeypatch.setattr(winsec, "agent_running", lambda: True)  # (an agent runs: kept)
     assert cli.main(["run", "--restart"]) == 2
-    assert "error: no character 'magican'" in capsys.readouterr().out
+    assert ("error: no character 'magican': known ['magician', 'thief'] (config.toml [characters.<id>] names more) "
+            "(who plays: lab/settings.toml [hunt] character (`gamelab character use`)): the agent running isn't "
+            "stopped (mend who plays first)") in capsys.readouterr().out
+    monkeypatch.setattr(winsec, "agent_running", lambda: False)  # (none runs: `run`'s way, its start lets go of keys)
+    monkeypatch.setattr(main, "_restart", real_restart)
+    assert cli.main(["run", "--restart"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("no agent runs: starting one\n") and "isn't stopped" not in out
+    assert "the agent's start lets go of the keys a dead key player left down, then refuses to go on" in out
+    assert [a[3] for a in shell] == ["-X utf8 -m gamelab run --foreground"] * 2  # (no --character magican)
     monkeypatch.setenv(character.ENV, "magican")
-    assert cli.main(["run"]) == 2 and len(shell) == 1 and len(calls) == 2
+    assert cli.main(["run"]) == 2 and cli.main(["run", "--restart"]) == 2 and len(shell) == 2 and len(calls) == 2
     assert capsys.readouterr().out.startswith("error: no character 'magican'")
 
 
@@ -706,7 +814,7 @@ def test_a_hard_stop_ends_with_the_agent_and_the_next_start_is_a_fresh_one(monke
     made = _startable(monkeypatch, events)
     spawns = _keeping(monkeypatch, tmp_path, events, made, clock)
     monkeypatch.setattr(client, "_alive", lambda pid: False)  # (the agent before is gone)
-    monkeypatch.setattr(keys, "release_held", lambda log: events.append("keys let go of") or [])
+    monkeypatch.setattr(keys, "release_held", lambda log: events.append("keys let go of") or keys.Released())
     paths.STOP.touch()  # (the person's `stop-player`, touched again by that agent's shutdown)
     before = {"pid": 4242, "created": 1, "clean": clean, "state": "halted", "halt": "stopped", "command": "lab/STOP",
               "activity": None, "map": 10002073, "started": 5.0, "t": 9.0, "children": {}}
@@ -751,7 +859,7 @@ def test_a_stop_by_hand_while_the_agent_starts_holds_its_player_and_tells_the_co
     events, clock = [], Clock(0.0)
     made = _startable(monkeypatch, events)
     spawns = _keeping(monkeypatch, tmp_path, events, made, clock)
-    monkeypatch.setattr(keys, "release_held", lambda log: events.append("keys let go of") or [])
+    monkeypatch.setattr(keys, "release_held", lambda log: events.append("keys let go of") or keys.Released())
     monkeypatch.setattr(oldstack, "POLL_S", 0.01)
     paths.STOP.touch()  # (the agent before's: there as this one takes its mutex, not by hand)
     by_hand = not when.startswith("none")
@@ -1083,6 +1191,47 @@ def test_the_shutdown_order(monkeypatch, tmp_path):
     assert events.count("controller.shutdown") == 1
 
 
+def test_the_shutdown_waits_for_its_pages_and_their_pushes_before_the_process_ends(monkeypatch, tmp_path):
+    """Its pages so far let go before the process ends (`_pages_out`, PAGES_OUT_S at most), after the marker's clean
+    write and before its mutex is let go of: its controller's notifier flushed (SupervisorController.flush: each page
+    handed to its channels), then the pushes and texts those started on threads of their own (control.notify.
+    wait_sent). The review of S1X-quit found `ctl stop --quit`'s "she isn't parked", for someone who may have walked
+    away, still pending as the agent's loop returned, on daemon threads that die with the process. A fast shutdown
+    (Windows' session ending: END_SESSION_S) waits for none."""
+    import time
+
+    from gamelab.agent.ports import Notifier
+    from gamelab.agent.supervisor import Supervisor
+    from gamelab.control import notify
+    for fast in (False, True):
+        agent, events, clock = _running(monkeypatch, tmp_path)
+        pushed = []
+
+        def push(cfg, title, text, level="critical", call=False, pushed=pushed, events=events, **kw):
+            time.sleep(0.4)  # (the network: Bark's answer)
+            pushed.append(title)
+            events.append("pushed")
+        monkeypatch.setattr(notify, "send_bark", push)
+
+        def send(title, text, critical, kind, events=events):  # (as `routed` sends a page: the PC's, then the phone's
+            time.sleep(0.4)                                   # push on a thread of its own)
+            notify.bark({"server": "https://api.day.app", "key": "k"}, title, text, "active")
+            events.append("handed")
+            return True
+        sup = Supervisor(SimpleNamespace(notifier=Notifier(send, log=lambda line: None)), log=lambda line: None)
+        agent.controller = host.SupervisorController(sup, log=lambda line: None)
+        sup.ports.notifier.page("MapleStory: she isn't parked", "the agent is ending", False, "guard")
+        try:
+            agent.shutdown("Windows' session is ending" if fast else "ctl stop --quit", fast=fast)
+            if not fast:
+                assert pushed == ["MapleStory: she isn't parked"]
+                assert events.index("marker clean") < events.index("pushed") < events.index("mutex closed")
+            else:
+                assert pushed == [] and "handed" not in events and events[-1] == "mutex closed"
+        finally:  # (its page's threads over before the test's teardown: see _ended_by_now)
+            assert sup.ports.notifier.flush(5.0) and notify.wait_sent(5.0)
+
+
 def test_shutdown_with_the_alarm_up_cuts_nothing(monkeypatch, tmp_path):
     agent, events, clock = _running(monkeypatch, tmp_path, alarm=True)
     agent.shutdown("Ctrl+C")
@@ -1189,6 +1338,11 @@ def test_a_session_end_during_a_tick_stops_the_player_that_tick_started(monkeypa
 # --- the keys it lets go of -----------------------------------------------------------------------------------------
 
 def test_release_held_lets_go_only_of_keys_windows_says_are_down():
+    """release_held sends a key-up for each of the player's keys and buttons Windows says is down, and says which it let
+    go of (keys.Released: the names), which Windows refused (`failed`: said, the rest sent all the same), and whether
+    Windows could tell which were down (`read`: the desktop that takes input the user's; off it, the PC locked or a UAC
+    prompt up, GetAsyncKeyState says none is, said; not known counts as not), `whole` only with every one let go of and
+    read (the review of 2a30a90b: a start marked a dead agent's keys handled whatever this managed)."""
     held = {Key("left", 0x25, True), Key("alt", 0xA4, False)}
     keymap = {k.name: k for k in (Key("left", 0x25, True), Key("alt", 0xA4, False), Key("a", 0x41, False))}
     down, sent, said = {0x25, 0xA4, 0x02}, [], []
@@ -1198,25 +1352,46 @@ def test_release_held_lets_go_only_of_keys_windows_says_are_down():
             raise OSError("SendInput refused")
         sent.append((key.name, is_down))
     released = keys.release_held(said.append, keys=keymap, down=lambda vk: vk in down, send_key=send_key,
-                                 send_button=lambda name, is_down: sent.append((name, is_down)))
+                                 send_button=lambda name, is_down: sent.append((name, is_down)), locked=lambda: False)
     assert released == ["left", "rbutton"] and sent == [("left", False), ("rbutton", False)]
     assert said == ["keys: alt not let go of (OSError: SendInput refused)", "keys: let go of left, rbutton"]
+    assert (released.failed, released.read, released.whole) == (["alt"], True, False)
     assert held  # (Key is hashable: the player's allowance's own)
+    # All of them let go of, read on the user's desktop: whole; none down, whole too.
+    for down in ({0x25, 0x02}, set()):
+        del said[:]
+        got = keys.release_held(said.append, keys=keymap, down=lambda vk: vk in down, send_key=lambda k, d: None,
+                                send_button=lambda n, d: None, locked=lambda: False)
+        assert got.whole and got.failed == [] and got == (["left", "rbutton"] if down else [])
+        assert said == ["keys: let go of left, rbutton" if down else "keys: let go of nothing (none was down)"]
+    # Off the user's desktop (locked), or that not known (None, or OSError): not read, said, not whole, whatever was
+    # sent (GetAsyncKeyState says every key is up there).
+    def unknown():
+        raise OSError("the input desktop not opened")
+    for locked in (lambda: True, lambda: None, unknown):
+        del said[:]
+        got = keys.release_held(said.append, keys=keymap, down=lambda vk: False, send_key=lambda k, d: None,
+                                send_button=lambda n, d: None, locked=locked)
+        assert got == [] and not got.read and not got.whole
+        assert said == ["keys: let go of nothing: which were down isn't known (the desktop that takes input isn't the "
+                        "user's, or can't be told: the PC locked or a UAC prompt up, where Windows says none is)"]
     # By default, the player's whole allowance: every key config.toml can name, and both buttons.
     asked = []
-    keys.release_held(lambda line: None, down=lambda vk: asked.append(vk) or False)
+    keys.release_held(lambda line: None, down=lambda vk: asked.append(vk) or False, locked=lambda: False)
     assert {0x01, 0x02, 0x25, 0xA4, 0x41} <= set(asked)
 
 
 def test_release_held_with_its_defaults_meets_the_conftest_refusal():
     """Each sender is looked up as release_held is called, never bound at import: with its defaults it meets
-    tests/conftest.py's refusals, and nothing real is read or sent."""
+    tests/conftest.py's refusals, and nothing real is read or sent, nor the input desktop asked."""
     with pytest.raises(AssertionError, match="gamelab.agent.keys.async_down"):
         keys.release_held()
     with pytest.raises(AssertionError, match="maplehelper.win32.send_key"):
         keys.release_held(down=lambda vk: True)
     with pytest.raises(AssertionError, match="maplehelper.win32.send_mouse_button"):
         keys.release_held(keys={}, down=lambda vk: True)
+    with pytest.raises(AssertionError, match="gamelab.window.desktop_locked"):
+        keys.release_held(keys={}, down=lambda vk: False)
 
 
 def test_the_agents_priority_and_console_handler_meet_the_conftest_refusal(monkeypatch):

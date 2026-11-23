@@ -114,7 +114,7 @@ def test_the_templates_head_and_rows_say_what_is_read_at_the_agents_start_alone(
     assert agent + "start)" in lines
     assert host.PAGE_KIND == "guard" and said("guard") == (
         "the guard's pushes, and the agent's own: perceive restarting again and again, its control pipe failed, its "
-        "start failed, the desktop locked")
+        "start failed, the desktop locked, `ctl stop --quit` ending it with her not parked")
 
 
 def test_the_imported_table_is_said_written_with_the_file_by_whatever_writes_it_first(tmp_path):

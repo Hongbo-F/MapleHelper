@@ -145,6 +145,39 @@ def test_a_bark_push_that_fails_or_is_refused_is_said_and_never_raised(monkeypat
         notify.send_bark({"server": "https://api.day.app", "key": "k"}, "t", "x")
 
 
+def test_a_process_about_to_end_waits_for_its_pushes_and_texts_still_going(monkeypatch):
+    """`wait_sent` (the agent's shutdown, agent.main: a page's last words may be for someone who has walked away, the
+    review of S1X-quit): every push and text this process handed a thread of its own (`bark`, `mail`: daemons, which
+    die with the process) waited for, a bound at most in all, and whether none is left; one still going past the bound
+    is left to itself, not waited for longer."""
+    import threading
+    import time
+    sent, go = [], threading.Event()
+
+    def slow_bark(cfg, title, text, level="critical", call=False, **kw):
+        time.sleep(0.3)
+        sent.append(("push", title))
+
+    def slow_mail(cfg, subject, text):
+        time.sleep(0.3)
+        sent.append(("text", subject))
+    monkeypatch.setattr(notify, "send_bark", slow_bark)
+    monkeypatch.setattr(notify, "send_mail", slow_mail)
+    notify.bark({"server": "https://api.day.app", "key": "k"}, "MapleStory: she isn't parked", "x", "active")
+    notify.mail({"to": ["someone"]}, "MapleStory: she isn't parked", "x")
+    assert notify.wait_sent(5.0) is True
+    assert sorted(sent) == [("push", "MapleStory: she isn't parked"), ("text", "MapleStory: she isn't parked")]
+    monkeypatch.setattr(notify, "send_bark", lambda *a, **k: go.wait(5.0))  # (one that outlasts the bound)
+    t = notify.bark({"server": "https://api.day.app", "key": "k"}, "t", "x")
+    try:
+        began = time.monotonic()
+        assert notify.wait_sent(0.2) is False and time.monotonic() - began < 2.0
+    finally:
+        go.set()
+        t.join(5.0)
+    assert notify.wait_sent(1.0) is True
+
+
 def test_the_watchdog_pushes_a_cycle_from_its_first_sight_to_its_end(tmp_path):
     screen = Screen()
     p, sent = pusher()

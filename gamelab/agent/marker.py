@@ -6,16 +6,26 @@ hunt's lab/hunt.json before S1).
 
 Its fields, the union of the specs' (one file, one writer at a time): `pid` and `created` (the agent's process, and
 when Windows says it started: a pid given again later isn't it), `started` (the agent's start, wall time), `state` and
-`halt` (agent.states' values), `activity` (what runs: its telemetry name) and `command` (who asked for it), `map`, and
-`t` (the write's wall time); and the process's own, which `python -m gamelab run` writes (agent.main, [AGT] 6.2):
-`elevated`, `clean` (false from its start, true once its shutdown is over), `children` ({name: {pid, created}}, at each
-child's start) and `character`; at its start it writes the Supervisor's fields afresh too (none of the agent before's
-kept: an agent's start is a fresh one, a hard stop lasting while the agent runs). `update` merges fields into what's
-there and puts the file in place whole (os.replace: a reader never sees half of it); `read` gives it (None: none, or one
-that can't be read). An agent whose marker isn't clean and whose process is gone died (`died`): its next start adopts
-the key player it left running (agent.oldstack) or lets go of the keys its player may have held (agent.keys), and its
-Supervisor wants her parked if it died hunting, parking or retreating (`left_behind`)."""
+`halt` (agent.states' values), `activity` (what runs: its telemetry name) and `command` (who asked for it), `map`, `t`
+(the write's wall time) and `wanted` (the park the Supervisor wants, with the game's process it was first wanted on:
+`wanted`; none: none wanted, none kept, or no game window then); and the process's own, which `python -m gamelab
+run` writes (agent.main, [AGT] 6.2): `elevated`, `clean` (false from its start, true once its shutdown is over),
+`children` ({name: {pid, created}}, at each child's start), `character` and `keys_let_go` (after an agent that died,
+whose keys a start let go of: that dead agent's {pid, created}, kept by a start that refused after it, so the next
+lets go of none again for that death); at its start it writes the Supervisor's fields afresh too (none of the agent
+before's kept: an agent's start is a fresh one, a hard stop lasting while the agent runs). `update` merges fields
+into what's there and puts the file in place whole (os.replace: a reader never sees half of it); `read` gives it
+(None: none, or one that can't be read). An agent whose marker isn't clean and whose process is gone died (`died`):
+its next start adopts the key player it left running (agent.oldstack) or lets go of the keys its player may have held
+(agent.keys), once a death (`keys_let_go`), and its Supervisor wants her parked if it died hunting, parking or
+retreating (`left_behind`). After an end that was clean, its next start wants the park it still wanted then, on the
+game's same process alone (`carried`: the owner's answer 2 of 2026-11-22, `ctl stop --quit` with the game behind the
+console it was typed in; a game started again since has her at login or in town) and on the same map (another may
+have her elsewhere); none after a hard stop, nor halted on the Truth Booth (she may be on another map), whose
+Supervisor keeps none (owner question 73); the game's process with it is the one the park was first wanted on (the
+Supervisor's `wanted_park`), not the one at the write."""
 
+import dataclasses
 import json
 import os
 import threading
@@ -96,3 +106,47 @@ def left_behind(record: dict | None = None, now: float | None = None) -> WantedP
     activity = record.get("activity")
     return WantedPark(f"the agent ended while she was {record['state']}" + (f" ({activity})" if activity else ""),
                       True, time.time() if now is None else now, CRASH)
+
+
+def wanted(park: WantedPark | None, game) -> dict | None:
+    """A park wanted (the Supervisor's wanted_park) as the marker keeps it (`wanted`): its fields, and the game's
+    process it was first wanted on (`game`: its pid and when Windows says it started, as agent.ports' window `process`
+    gives them; a game started again is another); None with none wanted, or with the game's process not known (no game
+    window then: she was in no game for a park)."""
+    if park is None or not game:
+        return None
+    return {**dataclasses.asdict(park), "game": [game[0], game[1]]}
+
+
+def same_game(was, now) -> bool:
+    """Whether the game's process `now` (its pid and when Windows says it started, as agent.ports' window `process`
+    gives them) is the one `was` names: the same pid, started the same (or not known when `was` didn't know it, as
+    `alive` has it); a game started again is another."""
+    return now[0] == was[0] and (was[1] is None or now[1] == was[1])
+
+
+def carried(record: dict | None, game, map_id: int | None) -> tuple[WantedPark | None, str | None]:
+    """The park the agent before still wanted as it ended cleanly (`record`'s `wanted`, the marker as it was before this
+    agent wrote its own), wanted again as it was: (it, None) on the game's same process now (`game()`: its pid and when
+    it started, asked only then: `same_game`) and the map this agent watches between hunts (`map_id`, the record's
+    `map`, where its idle hunter parks her); (None, why not) on another process, with no game window now (a game
+    started again has her at login or in town), on another map (she may be on another: the review of S1X-quit found
+    it built on the new map's model), or with a `wanted` that can't be read; (None, None) with none, or after an end
+    that wasn't clean (its park is `left_behind`'s)."""
+    if not isinstance(record, dict) or record.get("clean") is not True or record.get("wanted") is None:
+        return None, None
+    kept = record["wanted"]
+    try:
+        park = WantedPark(str(kept["why"]), bool(kept["urgent"]), float(kept["t"]), str(kept["by"]))
+        pid, created = kept["game"]
+    except (KeyError, TypeError, ValueError):
+        return None, f"its record can't be read ({kept!r})"
+    if record.get("map") != map_id:
+        return None, (f"the agent before watched map {record.get('map')}, this one map {map_id}: she may be on "
+                      "another")
+    now = game()
+    if not now:
+        return None, "no game window now: a game started again has her at login or in town"
+    if not same_game((pid, created), now):
+        return None, "the game was started again since: she's at login or in town"
+    return park, None

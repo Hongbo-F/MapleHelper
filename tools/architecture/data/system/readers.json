@@ -942,7 +942,7 @@
     },
     {
      "path": "gamelab/agent/host.py",
-     "line": 46,
+     "line": 47,
      "symbol": "FIT_NAME"
     }
    ]
@@ -957,17 +957,17 @@
    "evidence": [
     {
      "path": "gamelab/agent/ports.py",
-     "line": 204,
+     "line": 209,
      "symbol": "_GameWindow.present"
     },
     {
      "path": "gamelab/agent/ports.py",
-     "line": 213,
+     "line": 218,
      "symbol": "_GameWindow.minimized"
     },
     {
      "path": "gamelab/agent/ports.py",
-     "line": 219,
+     "line": 224,
      "symbol": "_GameWindow.in_front"
     },
     {
@@ -1002,7 +1002,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1982,
+     "line": 2209,
      "symbol": "Supervisor._why_waiting"
     }
    ]

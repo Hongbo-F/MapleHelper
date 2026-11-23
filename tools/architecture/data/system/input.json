@@ -566,7 +566,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 767,
+     "line": 868,
      "symbol": "Supervisor.front_refused"
     },
     {
@@ -669,7 +669,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3480,
+     "line": 3487,
      "symbol": "check_alarm"
     },
     {
@@ -736,16 +736,16 @@
    "process": "agent",
    "api": "SendInput, key-ups and button-ups alone (maplehelper.win32.send_key and send_mouse_button, looked up at call time)",
    "what": "After its key player ended uncleanly (killed, a non-zero exit, no 'player stopped' in its log since its start), or at its start after an agent that died, a key-up for each of the player's keys and buttons Windows says is down (GetAsyncKeyState): the only input the agent's process sends itself, and only releases.",
-   "conditions": "Never after a clean player end (a key still down then is the person's: owner question 75); the alarm up or not.",
+   "conditions": "Never after a clean player end (a key still down then is the person's: owner question 75); the alarm up or not; at a start, once a death (a start that lets go of a dead agent's keys and then refuses marks it in the crash marker, `keys_let_go`, and the next lets go of none again for it; marked only with every one let go of, none refused and their state read on the user's desktop, else the next tries again).",
    "evidence": [
     {
      "path": "gamelab/agent/keys.py",
-     "line": 28,
+     "line": 48,
      "symbol": "release_held"
     },
     {
      "path": "gamelab/agent/keys.py",
-     "line": 23,
+     "line": 43,
      "symbol": "async_down"
     },
     {
@@ -755,7 +755,7 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 481,
+     "line": 500,
      "symbol": "Agent._keys_after_a_death"
     }
    ]
@@ -1029,7 +1029,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 606,
+     "line": 707,
      "symbol": "Supervisor._after"
     },
     {
@@ -1073,12 +1073,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 414,
+     "line": 484,
      "symbol": "ParkActivity"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2400,
+     "line": 2946,
      "symbol": "Supervisor._park_now"
     },
     {
@@ -1574,12 +1574,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1475,
+     "line": 1594,
      "symbol": "Supervisor._stop_posted"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1637,
+     "line": 1801,
      "symbol": "Supervisor._cut"
     },
     {
@@ -1589,7 +1589,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1455,
+     "line": 1574,
      "symbol": "Supervisor._hard_posted"
     },
     {

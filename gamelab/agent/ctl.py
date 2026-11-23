@@ -21,8 +21,15 @@ no character and loads nothing of the stack.
   and with none by then (the agent hung, its pipe failing or not the agent's) or one that says it wasn't done, the hard
   stop done here as `stop-player` does (`stop_here`): 0 once it's done; with `--quit`, 1 unless the agent's answer
   says its end was asked (agent.main.quit_taken: the hard stop done here and its end not known to be asked, said, with
-  `ctl stop --quit` to ask it once it answers). `--quit`: then the agent's end (after her park; with `--now`, no park).
-  `--no-wait`: asked, its reply not waited for.
+  `ctl stop --quit` to ask it once it answers). `--quit`: then the agent's end, she parked first whenever she can be
+  (the owner's answer 2 of 2026-11-22): typed here, this console is in front, not the game, so what to do is said at
+  once as the agent is reached (QUIT_ASKED: the game brought to the front within agent.control.QUIT_WAIT_S and left
+  there till she's parked, nothing of the agent's bringing it there but a hunt's start under way), the agent waiting
+  that long for it idle or waiting, as her hunt's stop does hunting, and again within it after a park the game sent
+  behind cut short; its reply 0 she's parked (or no game runs: nothing to park), else 1, saying plainly
+  where she is and that nothing watches her until the agent starts again (paged; the park kept for its next start, on
+  the same game and map: agent.supervisor); with `--now`, no park, none kept. `--no-wait`: asked, its reply not
+  waited for.
 - `ctl park [--no-wait]`: she parks now (or once the game is back).
 - `ctl guard [off|alert|on]`: the guard's mode set (lab/settings.toml [guard] mode, through the agent), or said.
 - `ctl resume [--map M]`: out of a hard stop (the key player started again), an error's halt, or the Truth Booth's
@@ -81,6 +88,17 @@ HELD_STOP_S = 2.0       # s `tour --loop` ending before its hunt gives its held 
 HELD_ASKED = ("`ctl stop` asked: the hunt ends with `tour --loop`, where she is (running: no park of the agent's own, "
               "a park wanted, the guard's to make, unless it's off or on alert only; not started yet: withdrawn, "
               "nothing wanted; `ctl status` says how it came out)")
+# What `ctl stop --quit` and `run --restart` say at once, as they reach the agent (the owner's answer 2 of 2026-11-22):
+# the console it's typed in is in front, so she can park only once the person brings the game there, which nothing of
+# the agent's does (agent.supervisor's `_quit_tick`; a hunt's stop waits as long for it: behavior.hunter.STOP_WAIT_S)
+# but a hunt's start under way as it comes (her stack being built brings the game forward as any hunt's start does,
+# then she parks at its first look: the review of S1X-quit found the words saying nothing would), and left there till
+# she's parked (a park the game sent behind cuts short waits for it again within that time: the review of 2a30a90b
+# found the words saying nothing of it, whoever clicked back on the console to watch for the reply ending her park)
+QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends. With the game not in front (as when this console "
+              f"is), bring it to the front within {control.QUIT_WAIT_S:g} s so she can park, and leave it there until "
+              "she's parked: nothing brings it there for you but a hunt's start under way. Past that, or with no park "
+              "to be made, the agent ends with her where she is, and says so")
 CTRL_C_EVENT, CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT = 0, 1, 2, 5, 6
 # (`console_ends`' events, in words; Windows calls no handler for a logoff or a shutdown in a process that has user32
 # loaded, as gamelab's have, ending it with the session: theirs are words alone)
@@ -402,8 +420,9 @@ def cmd_ctl(args, character: str | None = None) -> int:
     if verb == "stop" and getattr(args, "now", False):
         return _hard_stop(bool(getattr(args, "quit", False)))
     if verb in ("stop", "park"):
-        asked = {"quit": True} if verb == "stop" and getattr(args, "quit", False) else {}
-        reply, code = _ask(verb, asked, control.STOP_REPLY_S, wait=not args.no_wait)
+        quit_ = verb == "stop" and getattr(args, "quit", False)
+        reply, code = _ask(verb, {"quit": True} if quit_ else {}, control.STOP_REPLY_S, wait=not args.no_wait,
+                           seen=(lambda conn: print(QUIT_ASKED, flush=True)) if quit_ else None)
         return code if reply is None else _said(reply)
     if verb == "guard":
         reply, code = _ask("guard", {} if args.mode is None else {"mode": args.mode}, control.STATUS_S)

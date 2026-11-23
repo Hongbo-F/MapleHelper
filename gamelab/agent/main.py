@@ -6,16 +6,18 @@ sends plans) on a thread of its own.
 `cmd_run` (gamelab.__main__'s `run`, unelevated or not): refused off Windows and with GAMELAB_PERCEIVE=saved (the agent
 is live only); with an agent up, says how it is (its control pipe's `ctl status`: agent.ctl; its crash marker while
 the pipe doesn't answer: elevate.status_now), unless `--restart`, which stops it first (`ctl stop --quit`: she parks,
-then it shuts down) and, once the agent has taken that, waits RESTART_WAIT_S for it to be gone (a reply that it
+then it shuts down; with the game not in front, as with this console in front, the agent waits agent.control.
+QUIT_WAIT_S for it, said here at once, agent.ctl.QUIT_ASKED, and the park it couldn't make is the new agent's to want
+on the same game and map) and, once the agent has taken that, waits RESTART_WAIT_S for it to be gone (a reply that it
 didn't, busy or failed: not restarted, at once); `--foreground` runs it here (this process must be
 elevated); else it starts it through the logon task when there's one and neither a flag nor a character named
 (--character, GAMELAB_CHARACTER) asks for anything the task's fixed arguments don't (agent.task: no prompt), or
 relaunches itself elevated under pythonw through one UAC prompt (agent.elevate), and waits AGENT_UP_WAIT_S for it to
 answer `ctl status`; either way it says the GAMELAB_* switches set here that the agent won't have. Who plays can't play
-(`_cant_play`: a [hunt] character naming no one): `--restart` refused, the agent running kept, and so with a character
-named here; else the agent started all the same, no --character passed across the prompt, its start letting go of a
-dead player's keys before it refuses her (`Agent._startup`). `--install-task`, `--remove-task`: the logon task
-(elevated: a prompt from an unelevated shell).
+(`_cant_play`: a [hunt] character naming no one): `--restart` with an agent running refused, that agent kept (with
+none, as `run`), and so with a character named here; else the agent started all the same, no --character passed
+across the prompt, its start letting go of a dead player's keys before it refuses her (`Agent._startup`).
+`--install-task`, `--remove-task`: the logon task (elevated: a prompt from an unelevated shell).
 
 Its threads: MainThread (`Agent.run`: its start, then the Keeper's tick every KEEP_S, then its shutdown: the only
 thread that changes the children), agent-controller (`controller.run`), agent-ctl (agent.control.ControlServer: the
@@ -32,7 +34,8 @@ controller has resumed, starts it again (Keeper.unhold: the lab/STOP there as it
 since, a hard stop of its own); each hard stop counted with its post and hold, the Keeper's too, and a resume's look
 at that count with its post, under one lock, so a hard stop asked while a resume is under way wins; the rest, the
 controller's; `quit` (`ctl stop --quit`, `ctl stop --now --quit`), the agent's end once its reply is in (STOPS_NOW in
-it: `run --restart` waits for the agent's end only then).
+it: `run --restart` waits for the agent's end only then), `ctl stop --quit`'s stop posted as the quitting one (the
+Supervisor's Stop `quit`: she parks first whenever she can be parked, the agent waiting for the game in front).
 
 `Agent.startup` ([AGT] 6): its mutex (another agent's: it ends, 0), then lab/STOP's time read (`_stop_known`: a STOP
 there then is the agent before's, deleted before its player starts; one touched since, while it starts, is by hand:
@@ -41,7 +44,10 @@ it); its log (lab/agent.log, moved to .1 past 5 MB; under pythonw the stack's pr
 the stack before it refused (agent.oldstack: it pages what runs and how to stop each, and ends, 1); after an agent that
 died (lab/session.json unclean, its process gone), its orphan player adopted (its keys let go of unless it stopped
 cleanly: agent.oldstack), or with none the keys let go of unless its player's log says it stopped cleanly and none
-served since (`_keys_after_a_death`; the Lie Detector's alarm up or not: owner question 75); only then
+served since (`_keys_after_a_death`; the Lie Detector's alarm up or not: owner question 75), once a death (the
+marker's `keys_let_go`, kept by a start refused after it: the next lets go of none again for it, its orphan player's
+adoption tried again all the same; not marked while a key-up was refused or which were down wasn't told, the input
+desktop not the user's: the next tries again); only then
 lab/settings.toml (gamelab.settings.ensure: a bad file and it doesn't start, logged and paged) and who plays
 (character.active: a [hunt] character naming no one, or a [characters] table that can't play, and it doesn't start, so
 said; gamelab.__main__.main lets `run --foreground` come this far for it), so a refusal for either comes after a dead
@@ -51,7 +57,8 @@ hard stop lasting while the agent runs, owner question 73); the controller made 
 this agent's), the children started (perceive first: its first state comes about 2 s later), the controller's thread,
 the control pipe's (agent-ctl: one that can't be served is said and paged, `ctl` can't reach the agent then and
 `stop-player` stops the player itself) and the desktop's. Its main loop ticks the Keeper and writes the marker's
-children when one starts or ends.
+children when one starts or ends. (The controller's Supervisor reads the marker as it was too: after a clean end, the
+park the agent before still wanted then, wanted again on the same game and map: agent.marker.carried.)
 
 `Agent.shutdown(why, fast)` ([AGT] 11), once, on the main thread as its loop ends (Ctrl+C there; `ctl stop --quit`,
 the console's close and Windows' session end ask it from their own threads, `request_stop`, and the last two wait for
@@ -60,12 +67,14 @@ controller's end, its thread joined (CONTROLLER_STOP_S; overdue, said, and the p
 the player stopped (lab/STOP, its plans cut unless the alarm is up, a wait, else its Job killed and its keys let go
 of); the viewer killed; perceive stopped on its event (its recording's saves written), killed past PERCEIVE_STOP_S;
 the control pipe's and the desktop's threads ended; every Job handle closed (perceive's and the viewer's kill what's
-left); the marker clean, the mutex let go of. The player goes before perceive (the controller needs perception until
-its end, the player doesn't), perceive last (its recording's queued saves). `fast` fits END_SESSION_S: Windows gives
-WM_ENDSESSION about 5 s.
+left); the marker clean; its pages so far let go (PAGES_OUT_S at most: its controller's notifier's, and the pushes and
+texts they started, `_pages_out`); the mutex let go of. The player goes before perceive (the controller needs
+perception until its end, the player doesn't), perceive last (its recording's queued saves). `fast` fits
+END_SESSION_S: Windows gives WM_ENDSESSION about 5 s (no wait for its pages then).
 """
 
 import ctypes
+import dataclasses
 import os
 import sys
 import threading
@@ -85,14 +94,19 @@ CONTROLLER_STOP_S = 15.0   # s the controller's thread is given to end at the sh
 PLAYER_STOP_S = 35.0       # ... the player (agent.children.PLAYER_STOP_S)
 PERCEIVE_STOP_S = 30.0     # ... perceive (agent.children.PERCEIVE_STOP_S)
 THREADS_STOP_S = 2.0       # ... the desktop's thread
+# ... its pages so far, at its end: its controller's notifier's (a page's beeps 1.2 s) and the pushes and texts they
+# started (control.notify: a push's 10 s, a text's 20 s at most), which die with the process (`_pages_out`)
+PAGES_OUT_S = 20.0
 END_SESSION_S = 4.0        # what a fast shutdown fits (WM_ENDSESSION gets about 5 s)
 NORMAL = {"controller": CONTROLLER_STOP_S, "player": PLAYER_STOP_S, "perceive": PERCEIVE_STOP_S,
-          "threads": THREADS_STOP_S}
-FAST = {"controller": 1.0, "player": 2.5, "perceive": 0.0, "threads": 0.25}  # (within END_SESSION_S in all, the
-                                                     # player's last poll's overshoot too; perceive's Job's close kills it)
+          "threads": THREADS_STOP_S, "pages": PAGES_OUT_S}
+# (within END_SESSION_S in all, the player's last poll's overshoot too; perceive's Job's close kills it; no wait for
+# its pages)
+FAST = {"controller": 1.0, "player": 2.5, "perceive": 0.0, "threads": 0.25, "pages": 0.0}
 AGENT_UP_WAIT_S = 30.0     # s `run` waits for the agent it started to be up
-# s `run --restart` waits for the agent it asked to stop (`ctl stop --quit`) to be gone: her park, 180 s at most
-# (behavior.retreat), then its shutdown's waits ([AGT] 4.1)
+# s `run --restart` waits for the agent it asked to stop (`ctl stop --quit`) to be gone: its wait for the game in front
+# (agent.control.QUIT_WAIT_S, 60 s; a hunt's stop as long: behavior.hunter.STOP_WAIT_S), her park, 180 s at most
+# (behavior.retreat), then its shutdown's waits ([AGT] 4.1: 80 s at most, and its pages' PAGES_OUT_S)
 RESTART_WAIT_S = 420.0
 TASK_WAIT_S = 30.0         # s an unelevated `run --install-task` waits for its elevated self to register it
 HELD_NOW = "stopped by `ctl stop --now`: held until `ctl resume`"  # the key player's why while the hard stop holds it
@@ -125,9 +139,9 @@ def run_flags(args) -> list[str]:
 def _cant_play() -> str | None:
     """(`run` unelevated) Why who plays can't play here (character.active's ConfigError: a [hunt] character naming no
     one, a [characters] table that can't play; gamelab.__main__.main let `run` come this far for it), with what named
-    her; None: she can. `run --restart` is refused then, the agent running kept; a character named here
-    (GAMELAB_CHARACTER: it isn't carried) too; else the agent is started all the same, its start letting go of a dead
-    player's keys before it refuses her (Agent._startup)."""
+    her; None: she can. `run --restart` with an agent running is refused then, that agent kept (with none, it goes on
+    as `run` does); a character named here (GAMELAB_CHARACTER: it isn't carried) too; else the agent is started all the
+    same, its start letting go of a dead player's keys before it refuses her (Agent._startup)."""
     from maplehelper.config import ConfigError
     try:
         character.active()
@@ -167,7 +181,7 @@ def cmd_run(args, parts) -> int:
         return _task(bool(getattr(args, "install_task", False)))
     cant = None if getattr(args, "foreground", False) else _cant_play()
     if getattr(args, "restart", False):
-        if cant is not None:  # (the agent running kept: the one started after it would refuse)
+        if cant is not None and winsec.agent_running():  # (that agent kept: the one started after it would refuse)
             print(f"error: {cant}: the agent running isn't stopped (mend who plays first)")
             return 2
         code = _restart()
@@ -246,17 +260,19 @@ def quit_taken(reply) -> bool:
 
 def _restart(*, clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) \
         -> int | None:
-    """`run --restart`: the agent running asked to stop (`ctl stop --quit`: she parks, then it shuts down) and, once it
-    has taken that (`quit_taken`), waited for RESTART_WAIT_S at most to be gone (its mutex let go of, looked at every
-    elevate.POLL_S), on `clock` and `sleep`; None to start one then, as `run` does, else the exit code (it didn't
-    answer, didn't take it, or hasn't ended). None at once with no agent running."""
+    """`run --restart`: the agent running asked to stop (`ctl stop --quit`: she parks, then it shuts down; what to do
+    for her park said at once, as `ctl stop --quit` says it: agent.ctl.QUIT_ASKED) and, once it has taken that
+    (`quit_taken`), waited for RESTART_WAIT_S at most to be gone (its mutex let go of, looked at every elevate.POLL_S),
+    on `clock` and `sleep`; None to start one then, as `run` does, else the exit code (it didn't answer, didn't take
+    it, or hasn't ended). None at once with no agent running."""
     if not winsec.agent_running():
         print("no agent runs: starting one")
         return None
     from . import control, ctl
     start = clock()
     try:
-        reply = ctl.request("stop", {"quit": True}, min(control.STOP_REPLY_S, RESTART_WAIT_S))
+        reply = ctl.request("stop", {"quit": True}, min(control.STOP_REPLY_S, RESTART_WAIT_S),
+                            seen=lambda conn: print(ctl.QUIT_ASKED, flush=True))
     except ctl.NoAgent:
         reply = None
     if reply is None:
@@ -435,8 +451,10 @@ class Agent:
             return 1
         if marker.died(previous):
             self.log(f"agent: the agent before (pid {previous.get('pid')}) ended without its shutdown")
-            if not oldstack.adopt_orphan_player(previous, log=self.log, touch=self._touch_stop):
-                self._keys_after_a_death()
+            if oldstack.adopt_orphan_player(previous, log=self.log, touch=self._touch_stop):
+                self._keys_handled(previous)
+            else:
+                self._keys_after_a_death(previous)
         # lab/settings.toml and who plays after the agent before's keys (the audit of S1: a bad file, or a [hunt]
         # character naming no one, refused the start before them, a dead player's key left down until it was mended)
         try:
@@ -456,11 +474,12 @@ class Agent:
             self._let_go()
             return 1
         normal_priority(self.log)
-        # Its own record: none of the agent before's Supervisor's fields (what it did, its map, a hard stop it was in)
-        # kept: its Supervisor writes them at its loop's start.
+        # Its own record: none of the agent before's Supervisor's fields (what it did, its map, a hard stop it was in,
+        # the park it still wanted: `previous`, read before this, takes that to its Supervisor) kept, nor whose keys
+        # were let go of: its Supervisor writes them at its loop's start.
         marker.update(pid=self.process_id, created=_created(self.process_id), elevated=self.elevated,
                       character=self.character, clean=False, children={}, started=self.started, state=None, halt=None,
-                      activity=None, command=None, map=None, t=None)
+                      activity=None, command=None, map=None, t=None, wanted=None, keys_let_go=None)
         self._marked = True
         try:
             self.title = self.parts.setup()[0].game_window_title
@@ -478,22 +497,49 @@ class Agent:
         self._thread("agent-desktop", self._desktop.run)
         return None
 
-    def _keys_after_a_death(self) -> None:
-        """After an agent that died, no player of its left running: the keys let go of (agent.keys), as its player may
-        have ended with some held (killed with the agent, crashed), the Lie Detector's alarm up or not (owner question
-        75: an unclean agent start; [AGT] 7.2: a key or button someone holds then is let go of too, as after the
-        player died), but not if its log says its last player stopped cleanly and none served since
-        (children.none_served_since_a_clean_end: "player stopped", as its leash stops it once the agent's gone, its
-        own `finally` letting go of what it held, with no "player started" after it: only refusals to start, as when
-        the agent before started during a Lie Detector, whose player took no plan, the Keeper's own rule), so what's
-        down is the person's (the mouse button on the test's answer, say)."""
+    def _keys_after_a_death(self, previous: dict) -> None:
+        """After an agent that died (`previous`: its marker), no player of its left running: the keys let go of
+        (agent.keys), as its player may have ended with some held (killed with the agent, crashed), the Lie Detector's
+        alarm up or not (owner question 75: an unclean agent start; [AGT] 7.2: a key or button someone holds then is
+        let go of too, as after the player died), but not if its log says its last player stopped cleanly and none
+        served since (children.none_served_since_a_clean_end: "player stopped", as its leash stops it once the agent's
+        gone, its own `finally` letting go of what it held, with no "player started" after it: only refusals to start,
+        as when the agent before started during a Lie Detector, whose player took no plan, the Keeper's own rule), so
+        what's down is the person's (the mouse button on the test's answer, say); nor once a start since has handled
+        that very death (its marker's `keys_let_go`, that dead agent's pid and created: a start refused after it, a bad
+        lab/settings.toml or who plays unable to play, keeps it), so a key or button the person holds at a later
+        start isn't let go of again (the review of S1W-audit: each start until one succeeded let go of them all again).
+        Handled, so marked (`_keys_handled`), but where they weren't all let go of (agent.keys.Released's `whole`: a
+        key-up Windows refused, or which were down not told, the input desktop not the user's): not marked, said, so
+        the next start tries them again (the review of 2a30a90b found those marked handled all the same, and the key
+        left down once that start refused)."""
+        if previous.get("keys_let_go") == _death(previous):
+            self.log(f"agent: the keys of the agent before (pid {previous.get('pid')}) let go of by a start since (it "
+                     "refused): not again")
+            return
         from .children import none_served_since_a_clean_end, tail
         if none_served_since_a_clean_end(tail(paths.PLAYER_LOG)):
             self.log("agent: the keys not let go of: its player stopped cleanly, and none served since (what's down "
                      "is the person's)")
-            return
-        from .keys import release_held
-        release_held(self.log)
+        else:
+            from .keys import release_held
+            if not release_held(self.log).whole:
+                self.log(f"agent: the keys of the agent before (pid {previous.get('pid')}) not all let go of: not "
+                         "marked, the next start tries them again")
+                return
+        self._keys_handled(previous)
+
+    def _keys_handled(self, previous: dict) -> None:
+        """A dead agent's keys handled by this start (let go of by its orphan player's adoption, agent.oldstack, or by
+        `_keys_after_a_death`; or found the person's): its marker's `keys_let_go` set to that death (`previous`'s pid
+        and created), kept if this start refuses, so the next lets go of none again for it (its orphan player's
+        adoption tried again all the same: one left running is stopped, and its keys let go of after an unclean end).
+        One not written is said, and stops nothing."""
+        try:
+            marker.update(keys_let_go=_death(previous))
+        except OSError as e:
+            self.log(f"agent: whose keys were let go of not marked ({type(e).__name__}: {e}): a start after a refused "
+                     "one lets go of them again")
 
     def _touch_stop(self) -> None:
         """lab/STOP touched by the agent itself as it starts (an orphan player's adoption: agent.oldstack), the time
@@ -571,7 +617,9 @@ class Agent:
         other refused but the hard stop, which still cuts and holds; the hard stop (`_stop_now`); `ctl resume`
         (`_resume`); the rest, the controller's (a hunt's flags made its Hunt there, agent.host). With `quit` (`ctl stop
         --quit`, `--now --quit`), the agent's end asked once the reply is in ([AGT] 11: after her park, or none), said
-        in it (STOPS_NOW)."""
+        in it (STOPS_NOW); `ctl stop --quit`'s stop posted as the quitting one (Stop's `quit`), so the Supervisor parks
+        her first whenever she can be parked, waiting for the game in front from idle or waiting (agent.control.
+        QUIT_WAIT_S), and its reply says what's left (the owner's answer 2 of 2026-11-22)."""
         from .states import Reply
         from .supervisor import Resume, Status, Stop
         if isinstance(cmd, Status):
@@ -585,6 +633,8 @@ class Agent:
         elif isinstance(cmd, Resume):
             reply = self._resume(cmd)
         else:
+            if flags.get("quit") and isinstance(cmd, Stop) and cmd.held is None:
+                cmd = dataclasses.replace(cmd, quit=True)
             reply = self.controller.post(cmd)
         if flags.get("quit"):
             why = "ctl stop --now --quit" if now else "ctl stop --quit"
@@ -744,10 +794,29 @@ class Agent:
                 self._step("its Jobs' close", self.keeper.close)
             if self._marked:  # (a start that failed before it: the marker before is left as it was, for the next)
                 self._step("the marker", lambda: marker.update(clean=True, children={}))
+            self._step("its pages", lambda: self._pages_out(waits["pages"]))
         finally:
             self._let_go()
             self.log("agent stopped")
             self._done.set()
+
+    def _pages_out(self, timeout: float) -> None:
+        """(its shutdown's last step) Its pages so far let go before the process ends, `timeout` s at most in all
+        (none when `fast`): its controller's notifier's, each handed to its channels (its `flush`: the PC's beeps and
+        toast made, the phone's and the text's handed to threads of their own), then those pushes and texts
+        (control.notify.wait_sent); daemon threads all, they'd die with the process, a page's last words with them:
+        `ctl stop --quit`'s "she isn't parked" is for someone who may have walked away (the review of S1X-quit found it
+        pending as the loop returned, nothing waiting for it). Any still going past it is said, and goes with the
+        process."""
+        if timeout <= 0:
+            return
+        from ..control import notify
+        end = self.clock() + timeout
+        flush = getattr(self.controller, "flush", None)
+        handed = True if flush is None else flush(timeout)
+        sent = notify.wait_sent(max(0.0, end - self.clock()))
+        if not (handed and sent):
+            self.log(f"agent: its pages not all sent in {timeout:g} s (what's left goes with the process)")
 
     def _step(self, what: str, fn: Callable[[], object]) -> None:
         try:
@@ -885,6 +954,12 @@ def _created(pid: int) -> int | None:
     """When Windows says process `pid` started (control.client.started: a pid given again later isn't it)."""
     from ..control import client
     return client.started(pid)
+
+
+def _death(record: dict) -> dict:
+    """A dead agent as its marker names it (`record`), for whose keys were let go of (the marker's `keys_let_go`): its
+    pid and when Windows said it started."""
+    return {"pid": record.get("pid"), "created": record.get("created")}
 
 
 def _trace(e: BaseException) -> str:

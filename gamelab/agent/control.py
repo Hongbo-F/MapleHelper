@@ -12,7 +12,8 @@ and the command it becomes (agent.supervisor's):
   and `held`, the name a command that holds the hunt gives it (`tour --loop`'s: agent.ctl._held; HELD, letters,
   digits and dashes, 64 at most): HuntAsk, which the controller makes a Hunt (agent.host);
 - stop: `now` and `quit`, true or false (false by default), and `held`: Stop(now, held), `now` the hard stop (`ctl
-  stop --now`, `stop-player`); `quit`, kept here, the agent's end once it's answered (`ctl stop --quit`); `held` the
+  stop --now`, `stop-player`); `quit`, kept here, the agent's end once it's answered (`ctl stop --quit`: agent.main
+  posts its stop as the quitting one, Stop's `quit`, so she parks first, the agent waiting for the game); `held` the
   stop of that command's end, which ends the hunt so named alone (agent.supervisor's held stop: no park of the agent's
   own, and a hunt that comes after it never starts);
 - park, status: nothing: Park(), Status();
@@ -64,9 +65,15 @@ MAX_REPLY = 1 << 20      # a reply's bytes at most (a status: the agent, its con
 READ_S = 2.0             # s a client is given to send its request once connected
 MAX_CONNECTIONS = 8      # connections answered at once; the next is told it's busy
 # What a client waits for its reply: `ctl stop` and `ctl park` (and the hard stop) till her park is over, the
-# Supervisor's STOP_SAY_S (300) and REPLY_S (60), with a margin; any other command the Supervisor's REPLY_S (a hunt's
-# start builds her stack: about 6 s), with a margin; a status at once.
+# Supervisor's STOP_SAY_S (300) and REPLY_S (60), with a margin (`ctl stop --quit`: QUIT_WAIT_S for the game, then her
+# park's 180 s at most, within them); any other command the Supervisor's REPLY_S (a hunt's start builds her stack: about
+# 6 s), with a margin; a status at once.
 STOP_REPLY_S = 370.0
+# (`ctl stop --quit`, `run --restart`'s; the owner's answer 2 of 2026-11-22) s the agent waits, idle or waiting for the
+# game, for the person to bring the game to the front so she can park before it ends (agent.supervisor's `_quit_tick`;
+# nothing of the agent's brings it there), as long as a hunt's stop waits for it (behavior.hunter.STOP_WAIT_S); said at
+# once in the console that asks it (agent.ctl.QUIT_ASKED)
+QUIT_WAIT_S = 60.0
 REPLY_S = 70.0
 STATUS_S = 10.0
 MAX_MINUTES = 1440.0     # a hunt's minutes at most (a day)

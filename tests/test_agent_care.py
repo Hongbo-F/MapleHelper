@@ -36,7 +36,7 @@ from gamelab.perception.framecheck import Problem
 
 from test_pet import _Actions, _Eyes, _Game, _in_play
 from test_pet import state, waiting  # noqa: F401 (fixtures: her pet's file, a PetWait on a fake window)
-from test_supervisor import EPOCH, MAP, WENT, World, _grinds, _run, _seq, _spans, states  # noqa: F401 (states)
+from test_supervisor import EPOCH, GAME, MAP, WENT, World, _grinds, _run, _seq, _spans, states  # noqa: F401 (states)
 from test_window_size import BACK, MONITOR, Game
 
 TITLE = "MapleStory"
@@ -1110,6 +1110,53 @@ def test_a_hard_stop_ends_the_guards_episode_left_pending_so_ctl_resume_leaves_i
     assert 1132.0 <= began <= 1133.0 and (kind, how) == ("park", "there")
     page = next(p for p in world.pages if p[1] == "Parking her")
     assert page[0] >= 1132.0 and page[2].startswith("she's being touched (HP 90%)")
+
+
+def test_a_park_carried_to_a_new_start_then_dropped_at_a_relaunch_leaves_the_guard_none_to_make(monkeypatch, desk,
+                                                                                                  states):
+    """With the real guard (care.install's GuardFeature): the park the agent before still wanted as it ended cleanly
+    (`ctl stop --quit` with the console in front: the crash marker's `wanted`, on game process GAME), wanted at the next
+    start (`run --restart`'s new agent) on that same game, is taken by the guard as an episode of its own while it
+    can't park yet (the console still in front: "She can't park yet"); the game closed and started again before it's
+    brought to the front (another process: she's at login or in town), the agent drops that park and stands the guard
+    down with it (`_drop_relaunched`: on_stood_down, said), so the new game in front and left alone gets no park and no
+    "Parking her" push. The review of 2a30a90b found the episode kept pending with no cause left, its next pass paging
+    "she's being touched" as critical and parking her on the relaunched game. Touches after it set the guard off as
+    ever, with its own words."""
+    monkeypatch.setattr(g.window, "bring_to_front", lambda *a, **k: pytest.fail("nothing brings the game forward"))
+    world = desk.world = World()
+    feed = Feed(world)
+    went = _trips(monkeypatch, world)
+    world.front, desk.front = False, "Windows PowerShell"  # (the console in front, as after `run --restart`)
+    kept = {"why": "`ctl stop --quit` with no hunt running (the game isn't in front)", "urgent": False,
+            "t": EPOCH + 900.0, "by": "ctl stop", "game": list(GAME)}
+    previous = {"pid": 4242, "created": 1, "clean": True, "state": "idle", "map": MAP, "wanted": kept}
+    sup = _agent(world, feed, previous=previous)
+    seen = {}
+    world.at(1005.0, lambda: seen.update(before=(sup.wanted_park, sup.guard.status())))
+    world.at(1025.0, lambda: seen.update(after=(sup.wanted_park, sup.guard.status())))
+    world.at(1010.0, lambda: setattr(world, "present", False))  # (the game closed ...)
+    world.at(1020.0, lambda: (setattr(world, "present", True), setattr(world, "game", (9999, 222))))  # (... again)
+
+    def front() -> None:  # (the new game brought to the front, nobody at it)
+        world.front, desk.front = True, TITLE
+    world.at(1030.0, front)
+    world.at(1080.0, feed.touched)
+    world.at(1082.0, feed.touched)
+    _run(sup, world, 1100.0)
+    want, guard = seen["before"]
+    assert want is not None and want.why == kept["why"] and guard["pending"] and guard["told"] == ["wait"]
+    want, guard = seen["after"]
+    assert want is None and guard["pending"] is False
+    assert ("agent: the park wanted (`ctl stop --quit` with no hunt running (the game isn't in front)) dropped: the "
+            "game was started again since: she's at login or in town") in sup.said
+    assert "guard: stood down (the game started again): no park until something sets it off again" in sup.said
+    assert [w for w in went if w[0] < 1080.0] == [] and not [s for s in world.sent if s[0] < 1080.0]
+    assert [p[1] for p in world.pages if p[0] < 1080.0] == ["She can't park yet"]
+    (began, _, kind, how, _), = went  # (the touches after it: the guard's park, by its own words)
+    assert 1082.0 <= began <= 1083.0 and (kind, how) == ("park", "there")
+    page = next(p for p in world.pages if p[1] == "Parking her")
+    assert page[0] >= 1082.0 and page[2].startswith("she's being touched (HP 90%)")
 
 
 def test_the_guards_start_line_names_run_guard_when_its_mode_holds_over_the_file(monkeypatch, desk, states):

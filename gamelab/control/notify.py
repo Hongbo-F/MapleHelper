@@ -28,7 +28,8 @@ No file, nothing sent (a checkout without them). Each file is read at each push,
 used without a start again. Under NO_PUSH_ENV (the tests' conftest) the lab's own files are never read for one: the
 suite run in the main checkout on 2026-10-29 ~05:35, the game closed, texted the user a Lie Detector from a test's fake
 screen through the real lab files. Each push goes on a thread of its own, its timeout at most, and never raises: the
-player's looks and locks never wait for the network."""
+player's looks and locks never wait for the network. A process about to end waits for the ones still going, a bound
+at most (`wait_sent`: the agent's shutdown, whose last page may be for someone who has walked away)."""
 from __future__ import annotations
 
 import json
@@ -113,7 +114,8 @@ def send_mail(cfg: dict, subject: str, text: str) -> None:
 
 
 def mail(cfg: dict | None, subject: str, text: str, log=None) -> threading.Thread | None:
-    """`send_mail` on a thread of its own, its failure said through `log` (if given), never raised; None without `cfg`."""
+    """`send_mail` on a thread of its own, its failure said through `log` (if given), never raised; None without `cfg`.
+    Its thread is kept for `wait_sent` while it runs."""
     if cfg is None:
         return None
 
@@ -123,9 +125,36 @@ def mail(cfg: dict | None, subject: str, text: str, log=None) -> threading.Threa
         except Exception as e:  # (no network, a login refused: the alert and the PC's beeps still go)
             if log is not None:
                 log(f"the text's mail failed: {type(e).__name__}: {e}")
-    t = threading.Thread(target=go, name="text-mail", daemon=True)
-    t.start()
+    return _sending(go, "text-mail")
+
+
+# The pushes' and texts' threads this process started (`bark`, `mail`), kept while they may run, so a process about to
+# end can wait for them (`wait_sent`): daemons all, they'd die with it, a page's last words with them
+_SENDING: list[threading.Thread] = []
+_SENDING_LOCK = threading.Lock()
+
+
+def _sending(go, name: str) -> threading.Thread:
+    """`go` started on a daemon thread of its own named `name`, kept for `wait_sent` (the ones over dropped), started
+    as it's kept: `wait_sent` joins none not started yet."""
+    t = threading.Thread(target=go, name=name, daemon=True)
+    with _SENDING_LOCK:
+        _SENDING[:] = [s for s in _SENDING if s.is_alive()]
+        _SENDING.append(t)
+        t.start()
     return t
+
+
+def wait_sent(timeout: float) -> bool:
+    """Waits `timeout` s at most in all for every push and text this process has handed a thread of its own (`bark`,
+    `mail`) and not yet sent or failed, as a process about to end does (the agent's shutdown, agent.main: a page's last
+    words may be for someone who has walked away, `ctl stop --quit`'s "she isn't parked"): whether none is left."""
+    end = time.monotonic() + max(0.0, timeout)
+    with _SENDING_LOCK:
+        threads = list(_SENDING)
+    for t in threads:
+        t.join(max(0.0, end - time.monotonic()))
+    return not any(t.is_alive() for t in threads)
 
 
 def load_bark(path: Path | None = None) -> dict | None:
@@ -191,7 +220,7 @@ def send_bark(cfg: dict, title: str, text: str, level: str = "critical", call: b
 def bark(cfg: dict | None, title: str, text: str, level: str = "critical", call: bool = False,
          log=None, sound: str | None = BARK_SOUND) -> threading.Thread | None:
     """`send_bark` on a thread of its own, its failure said through `log` (if given), never raised; None without
-    `cfg`."""
+    `cfg`. Its thread is kept for `wait_sent` while it runs."""
     if cfg is None:
         return None
 
@@ -201,9 +230,7 @@ def bark(cfg: dict | None, title: str, text: str, level: str = "critical", call:
         except Exception as e:  # (no network, a key Bark doesn't know: the text and the PC's beeps still go)
             if log is not None:  # (an exception may quote the URL: never the key)
                 log(f"the Bark push failed: {type(e).__name__}: {str(e).replace(cfg['key'], '<key>')}")
-    t = threading.Thread(target=go, name="bark-push", daemon=True)
-    t.start()
-    return t
+    return _sending(go, "bark-push")
 
 
 def phone(title: str, text: str, critical: bool = False, log=None) -> None:
