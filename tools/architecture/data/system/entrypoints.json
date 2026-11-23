@@ -167,7 +167,7 @@
    "stops": "The agent's stop event (its shutdown: the recording's queued saves written; killed past 30 s), its Job killed with the agent's handle; Ctrl+C; `--minutes`; its own watchdog ending the process (os._exit(3)) when the frame loop hasn't gone round for 10 s (60 s while it builds a run): the agent's Keeper restarts it at once (EXIT_STUCK), and kills one up 90 s whose client has been silent as long; with no agent, a client's ensure starts another.",
    "reads_game": true,
    "sends_input": false,
-   "summary": "Looks at the game 15 times a second (DXGI desktop duplication through the process's one grabber) and hands the newest world state to every attached command over a named pipe, the frames through shared-memory rings; no other command captures the game for its looks. It also writes the telemetry the mini-map follows, keeps the rolling 5-minute recording, and while the Lie Detector alarm is up follows the mini-game and the Violetta game, sending the player the cursor's moves and the answers' and the pass's OK clicks, which it refuses once the countdown has run out or a test shows (every input stops, owner question 34: the person at the PC answers by hand). Its recording looks for the Lie Detector itself while no key player is up, for the record alone. It never calls SendInput and never brings the game forward.",
+   "summary": "Looks at the game 15 times a second (DXGI desktop duplication through the process's one grabber) and hands the newest world state to every attached command over a named pipe, the frames through shared-memory rings; no other command captures the game for its looks. It also writes the telemetry the mini-map follows, keeps the rolling 5-minute recording, and while the Lie Detector alarm is up follows the mini-game and the Violetta game, sending the player the cursor's moves and the answers' and the pass's OK clicks, which it refuses while the alarm is up once the countdown has run out or a test shows (every input stops, owner question 34: the person at the PC answers by hand); a pass's OK click once the alarm has cleared, its dialog still up, is played (the owner's answer 1 of 2026-11-22). Its recording looks for the Lie Detector itself while no key player is up, for the record alone. It never calls SendInput and never brings the game forward.",
    "details_md": "**Its clients.** Each command's `ServiceClient` (the agent's hunters and its window fix's viewer among them, each checking the pipe's server is the agent's perceive before it unpickles a thing: `server_pid`) connects to `\\\\.\\pipe\\gamelab-perceive` (multiprocessing.connection, the authkey from `lab/perceive.json`), says `hello` (name, pid, whether it acts, throws, its map), then `ask`, `throw`, `full`, `status`, `bye`; states come down pickled from a writer thread per client (the newest 64 kept), frames are read out of shared-memory rings (16 look frames, 2 full size). A command that hunts holds the map; a second one on another map is refused.\n\n**What else runs in it** (threads): the publisher of `lab/telemetry/<time>-perceive.jsonl`, the rolling recording (`control.recording`, unless `--no-record`: the only recorder since S0; since S1 its own Lie Detector looks every 0.25 s while no key player is up, `perceive-recording-looks`, which write no alarm and send nothing), `LieTracking` and `VioletaLive` (a YOLO model) while the alarm is up, and the `perceive-watchdog`.\n\n**Its children:** `lie-tracker` (while the alarm is up), `partwriter` (one per recording save), and `native-build` if the native DLL isn't built yet.\n\n**`perceive --frames DIR`**: the same loop on saved PNGs, offline, at `\\\\.\\pipe\\gamelab-perceive-saved` with `lab/perceive-saved.json`; a command reaches it with `GAMELAB_PERCEIVE=saved`, and `ensure` never starts it.\n\n**Hardening (S1, owner question 69).** Its pipe, rings and mutex are made for this user, SYSTEM and the administrators alone, remote clients rejected (gamelab.winsec), and what it unpickles from a client is a request of 64 KB at most with no class but an ask's (`inbound`).",
    "evidence": [
                 {
@@ -325,7 +325,7 @@
    "reads_game": true,
    "sends_input": true,
    "summary": "Runs her hunts, parks, retreats and care between hunts in one process (the Supervisor's loop on its agent-controller thread, the only thread that sends plans, through the key player), and keeps perceive, the key player and the viewer running as its children, each in a Job object of its own. `ctl` steers it over its control pipe, verbs only. It calls SendInput itself only to let go of keys after its player ended uncleanly.",
-   "details_md": "**Its threads:** MainThread (its start, the Keeper's tick every second, its shutdown), `agent-controller` (the Supervisor's loop), `agent-ctl` (the control pipe, an `agent-ctl-<n>` thread a connection), `agent-desktop` (a hidden window: the session's end, the lock, the display, and a read-only WinEvent hook on the foreground's changes), its perception clients' receiver threads, and its notifier's.\n\n**Its children** (agent.children: `python -u -X utf8 -m gamelab <argv>`, no window, each in a Job): `perceive [--map M] [--no-record]` (stopped on an inherited event), `player` (its leash: the agent's process handle, inherited), and the viewer by [agent] viewer (`web --host 127.0.0.1 --port 8765`, or `minimap`). Restarted by policy; a lab/STOP the agent didn't write holds the player until `ctl resume` (the hard stop).\n\n**The hard stop** (`ctl stop --now`, `stop-player`, a lab/STOP by hand): the process's gate shut (control.client.stop_all), every plan cut at once, the alarm up too, what runs cancelled, she goes nowhere, the player held, HALTED(STOPPED) until `ctl resume`, no park wanted after it but the Lie Detector's (below); it lasts while the agent runs. With the Lie Detector's alarm up it leaves the alarm up for `clear-alarm` (the player stopped with it, none to clear it): a `ctl resume` before that goes back to HALTED on the alarm, the player held until it's cleared, and at its clear a park is wanted for the guard, as after any Lie Detector with no hunt to resume, unless her last retreat or park got her to a safe place (Supervisor._on_resume, `_cleared`); a cycle naming the Truth Booth goes to HALTED(TRUTH_BOOTH) instead, paged, and after its clear waits for another `ctl resume [--map M]`. Cleared before `ctl resume`, no park is wanted, and a cycle naming the Truth Booth isn't halted on again (`ctl resume --map M` names the map she's on).\n\n**Its reads of the game:** the service's states and frames through its hunters' clients (one that acts, her idle hunter `agent`; a session's; the window fix's viewer `agent-fit`, which doesn't), the game window directly (present, minimized, in front), the alarm file, and Windows' last input.\n\n**Refused beside it:** at its start the stack before it (a key player or perceive started by hand, a dev command that drives the game, the babysitter, a grind loop, a pet feeder: agent.oldstack); while it runs, any dev command that drives the game (`_agent_refusal`, owner question 46).",
+   "details_md": "**Its threads:** MainThread (its start, the Keeper's tick and a look at lab/settings.toml every second, its shutdown), `agent-controller` (the Supervisor's loop), `agent-ctl` (the control pipe, an `agent-ctl-<n>` thread a connection), `agent-desktop` (a hidden window: the session's end, the lock, the display, and a read-only WinEvent hook on the foreground's changes), its perception clients' receiver threads, and its notifiers' (its controller's, and its own PC page's).\n\n**lab/settings.toml:** read at its start (a bad file and it doesn't start); looked at every second by its main thread: a version that can't be taken is said in lab/agent.log and paged on the PC at once (its beeps and a toast that takes no focus), whatever [alerts] says, once a version, every reader keeping the values read before (the owner's answer 4 of 2026-11-23).\n\n**Its children** (agent.children: `python -u -X utf8 -m gamelab <argv>`, no window, each in a Job): `perceive [--map M] [--no-record]` (stopped on an inherited event), `player` (its leash: the agent's process handle, inherited), and the viewer by [agent] viewer (`web --host 127.0.0.1 --port 8765`, or `minimap`). Restarted by policy; a lab/STOP the agent didn't write holds the player until `ctl resume` (the hard stop).\n\n**The hard stop** (`ctl stop --now`, `stop-player`, a lab/STOP by hand): the process's gate shut (control.client.stop_all), every plan cut at once, the alarm up too, what runs cancelled, she goes nowhere, the player held, HALTED(STOPPED) until `ctl resume`, no park wanted after it but the Lie Detector's (below); it lasts while the agent runs. With the Lie Detector's alarm up it leaves the alarm up for `clear-alarm` (the player stopped with it, none to clear it): a `ctl resume` before that goes back to HALTED on the alarm, the player held until it's cleared, and at its clear a park is wanted for the guard, as after any Lie Detector with no hunt to resume, unless her last retreat or park got her to a safe place (Supervisor._on_resume, `_cleared`); a cycle naming the Truth Booth goes to HALTED(TRUTH_BOOTH) instead, paged, and after its clear waits for another `ctl resume [--map M]`. Cleared before `ctl resume`, no park is wanted, and a cycle naming the Truth Booth isn't halted on again (`ctl resume --map M` names the map she's on).\n\n**Its reads of the game:** the service's states and frames through its hunters' clients (one that acts, her idle hunter `agent`; a session's; the window fix's viewer `agent-fit`, which doesn't), the game window directly (present, minimized, in front), the alarm file, and Windows' last input.\n\n**Refused beside it:** at its start the stack before it (a key player or perceive started by hand, a dev command that drives the game, the babysitter, a grind loop, a pet feeder: agent.oldstack); while it runs, any dev command that drives the game (`_agent_refusal`, owner question 46).",
    "evidence": [
     {
      "path": "gamelab/__main__.py",
@@ -334,12 +334,12 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 170,
+     "line": 174,
      "symbol": "cmd_run"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 226,
+     "line": 230,
      "symbol": "relaunch_elevated"
     },
     {
@@ -369,37 +369,37 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 410,
+     "line": 422,
      "symbol": "Agent.startup"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 386,
+     "line": 396,
      "symbol": "Agent.run"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 773,
+     "line": 785,
      "symbol": "Agent.shutdown"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 497,
+     "line": 509,
      "symbol": "agent-controller"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 500,
+     "line": 512,
      "symbol": "agent-desktop"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 602,
+     "line": 614,
      "symbol": "Agent._serve_ctl"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 653,
+     "line": 665,
      "symbol": "Agent._stop_now"
     },
     {
@@ -775,7 +775,7 @@
                   "hunt",
                   "tools"
                  ],
-   "how_started": "subprocess.Popen with CREATE_NO_WINDOW from control.alarm.page, not waited for (after the PC's beeps, winsound.MessageBeep). page() runs from raise_alarm (the player's watchdog on a Lie Detector, `watch --lie-detector`, the Alt+Enter size fix's Lie Detector look) and from the pages of a hunt's stops and key doubts, the key-binding check (`keys --read`, a hunt's start), the stat-window check (`stats --read`, a hunt's start), the agent's own pages whose kind's [alerts] channels include \"pc\" (through its notifier: a hunt's stop, a hunt failed, taken over or its Lie Detector unanswered; its hunters' key check and stat window pages, and its PetCare's pet food doubt, by their kinds), the key player's 'Lie Detector gone' when [alerts] lie_detector_gone has \"pc\" (control.notify._pc, a thread of the player's own), and, whatever [alerts] says, a Lie Detector the window fix's and her pet's Alt+Enter tries see (raise_alarm, window_size._alarm). A dev command's hunter pages at once from its own thread (behavior.safety.page_here: her key doubts, the stat window); its stop pages go through its own LivePorts notifier, each kind by its [alerts] channels (agent.ports.routed), on that notifier's thread. It runs with its parent's rights: elevated when the player starts it.",
+   "how_started": "subprocess.Popen with CREATE_NO_WINDOW from control.alarm.page, not waited for (after the PC's beeps, winsound.MessageBeep). page() runs from raise_alarm (the player's watchdog on a Lie Detector, `watch --lie-detector`, the Alt+Enter size fix's Lie Detector look) and from the pages of a hunt's stops and key doubts, the key-binding check (`keys --read`, a hunt's start), the stat-window check (`stats --read`, a hunt's start), the agent's own pages whose kind's [alerts] channels include \"pc\" (through its notifier: a hunt's stop, a hunt failed, taken over or its Lie Detector unanswered; its hunters' key check and stat window pages, and its PetCare's pet food doubt, by their kinds), the key player's 'Lie Detector gone' when [alerts] lie_detector_gone has \"pc\" (control.notify._pc, a thread of the player's own), and, whatever [alerts] says, a Lie Detector the window fix's and her pet's Alt+Enter tries see (raise_alarm, window_size._alarm) and a lab/settings.toml that can't be taken while the agent runs, once a version (agent.main.Agent._settings_look, on a notifier of its own). A dev command's hunter pages at once from its own thread (behavior.safety.page_here: her key doubts, the stat window); its stop pages go through its own LivePorts notifier, each kind by its [alerts] channels (agent.ports.routed), on that notifier's thread. It runs with its parent's rights: elevated when the player starts it.",
    "elevated": false,
    "single_instance": "",
    "lifetime": "Seconds.",
@@ -1570,7 +1570,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/main.py",
-     "line": 170,
+     "line": 174,
      "symbol": "cmd_run"
     },
     {

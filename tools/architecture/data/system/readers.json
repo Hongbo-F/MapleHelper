@@ -452,7 +452,7 @@
    "what": "pixels",
    "how": "No capture of its own: VioletaLive.saw queues the frame loop's frames (45 at most, the oldest dropped) for its `violetta` thread, which takes only frames of the game's own 1366x768: before a game it looks for the game's countdown window (LieDetectorSpotter.over_play); during a game (from that window's first sight until it has been gone 3 s, 150 s at most) it runs a YOLO model (perception.violetta.Detector, on the GPU, loaded as the alarm goes up) on every frame; all along it looks for the pass dialog's OK.",
    "rate": "every frame (15 a second) through the YOLO model during a game; the countdown window looked for every 0.25 s before the game and every 1 s during it; the OK dialog every 0.5 s",
-   "purpose": "The Lie Detector's Violetta game: which slot is the made-up one each round, its answer and OK clicks sent to the elevated player, which refuses them once the test shows (owner question 34: the person answers by hand).",
+   "purpose": "The Lie Detector's Violetta game: which slot is the made-up one each round, its answer and OK clicks sent to the elevated player, which refuses them while the alarm is up (owner question 34: the person answers by hand); an OK click once the alarm has cleared, its dialog still up, is played (the owner's answer 1 of 2026-11-22).",
    "when": "while the alarm is up, during a game, and for 90 s after the alarm has gone (AFTER_S)",
    "evidence": [
     {
@@ -937,7 +937,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 961,
+     "line": 963,
      "symbol": "WindowFeature._picture"
     },
     {

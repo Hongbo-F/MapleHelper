@@ -374,6 +374,13 @@ def _write(info: dict) -> None:
         tmp.unlink(missing_ok=True)
 
 
+_QUOTES = "'\u2018\u2019\u201a\u201b"  # what PowerShell ends a single-quoted string at: ' and the curly ones
+
+
 def _ps(s: str) -> str:
-    """`s` quoted for a single-quoted PowerShell string."""
-    return s.replace("'", "''")
+    """`s` quoted for a single-quoted PowerShell string: each of the characters PowerShell takes for a single quote
+    (the apostrophe, and U+2018 to U+201B: a pasted smart one) doubled, which PowerShell reads as that one character.
+    (With the apostrophe alone doubled, a curly one in a page's words ended its string there: a value of
+    lab/settings.toml repeated in the agent's page of it, the toast's script no longer parsed and no notification
+    showed, and a crafted one could have run what followed it: the review of S1X-settings.)"""
+    return "".join(c + c if c in _QUOTES else c for c in s)

@@ -1,6 +1,7 @@
 """gamelab.settings: lab/settings.toml as one Features, its reader (`current`: read again when the file changes, the last
-good one kept), its validator, its writer (`save`: the file's own lines, comments and order kept), the first start's
-imports (`ensure`) and the map a hunt takes when none is named (`resolve_map`)."""
+good one kept), the agent's look at it (`Watch`: each version that can't be taken told once), its validator, its writer
+(`save`: the file's own lines, comments and order kept), the first start's imports (`ensure`) and the map a hunt takes
+when none is named (`resolve_map`)."""
 
 import ast
 import json
@@ -85,21 +86,31 @@ def test_the_templates_shortest_segment_says_what_a_resume_short_of_it_does():
     assert lines[at + 2].startswith("attack = ") and "park and end" not in text
 
 
-def test_the_templates_head_and_rows_say_what_is_read_at_the_agents_start_alone():
+def test_the_templates_head_and_rows_say_when_each_part_is_read_and_what_a_bad_edit_does():
     """The file the person edits says when each part is read (the audit of S1: its head had said the whole file was
     read again whenever it changed and that a change of character relaunched the agent, which nothing does): the
     alerts, the guard's mode, [pet], [checks] window_size_fix and a hunt's policy as they're read again, the guard's
     mode not followed while `run --guard` holds over it (agent.host.GuardOver, until `ctl guard MODE`), and [hunt]
-    character and map, [recording] and [agent] at the agent's start alone, each with a restart, as the README's
-    Settings say; [alerts] guard naming the agent's own pages it carries (agent.host.PAGE_KIND)."""
+    character and map, [recording] and [agent] at the agent's start, each with a restart, as the README's Settings
+    say, perceive's --map and a minimap viewer's reading [hunt] map again at their starts while the agent has none
+    (agent.host.SupervisorController.map_id, which agent.children.specs asks at each start: the review of S1W-audit
+    found "at the agent's start alone"); what a hand edit that breaks the file does (the owner's answer 4 of
+    2026-11-23: paged on the PC whatever [alerts] says, the values read before kept: test_agent_lifecycle); [alerts]
+    guard naming the agent's own pages it carries (agent.host.PAGE_KIND: its start failed once its controller was
+    made, the refusals before it going to the phone alone, agent.main.Agent.page, as the review of S1W-audit found);
+    and [hunt] low_hp what a value other than 0 does (the owner's answer 5 of 2026-11-23: kept as it is, said)."""
     from gamelab.agent import host
     text = settings.template()
     lines = text.splitlines()
     head = " ".join(line[2:] for line in lines[:lines.index(f"version = {settings.VERSION}")])
-    assert "relaunch" not in text and "again whenever this file changes" in head
-    assert ("[hunt] character and map, [recording] and [agent] are read at the agent's start alone: restart it after "
-            "changing them (`python -m gamelab run --restart`" in head)
+    assert "relaunch" not in text and "again whenever this file changes" in head and "alone" not in head
+    assert ("[hunt] character and map, [recording] and [agent] are read at the agent's start: restart it after "
+            "changing them (`python -m gamelab run --restart`; one character per process until S7a; perceive's --map, "
+            "and a minimap viewer's, read [hunt] map again at their starts while the agent has none)" in head)
     assert "unless `run --guard` set one for that run: then this file's isn't followed until `ctl guard MODE`" in head
+    assert head.endswith("Hand edits are fine: one that breaks the file (not TOML, or a value it can't hold) is paged "
+                         "on the PC at once while the agent runs, whatever [alerts] says, and the values read before "
+                         "are kept until it's mended.")
 
     def said(key: str) -> str:  # (a key's comment, its lines joined)
         at = next(i for i, line in enumerate(lines) if line.startswith(f"{key} = "))
@@ -114,7 +125,12 @@ def test_the_templates_head_and_rows_say_what_is_read_at_the_agents_start_alone(
     assert agent + "start)" in lines
     assert host.PAGE_KIND == "guard" and said("guard") == (
         "the guard's pushes, and the agent's own: perceive restarting again and again, its control pipe failed, its "
-        "start failed, the desktop locked, `ctl stop --quit` ending it with her not parked")
+        "start failed once its controller was made, the desktop locked, `ctl stop --quit` ending it with her not "
+        "parked")
+    assert said("low_hp") == (
+        "the safety stop. 0: her reserve (her profile's hits of the map's largest touch); 1 or under: a share of her "
+        "max HP; over 1: HP. Other than 0 it replaces her reserve (not added to it), turns the too-strong refusal off, "
+        "and as a share skips the wait for her max HP (as --low-hp)")
 
 
 def test_the_imported_table_is_said_written_with_the_file_by_whatever_writes_it_first(tmp_path):
@@ -224,6 +240,67 @@ def test_current_reads_a_file_again_when_it_changes_and_keeps_the_last_good_one(
     assert settings.current(f, said.append) is DEFAULT and len(said) == 1
     never = _file(tmp_path, "not toml", "never.toml")  # bad from the first read: the defaults
     assert settings.current(never, said.append) is DEFAULT and said[-1].endswith(": the defaults kept")
+
+
+def _version(f: Path, text: str, n: int) -> Path:
+    """`text` as `f`'s version `n`, its modification time set n s on from the others' (two saves of one size within one
+    tick of the file system's clock read as one version)."""
+    f.write_bytes(text.encode("utf-8"))
+    ns = 1_700_000_000_000_000_000 + n * 1_000_000_000
+    os.utime(f, ns=(ns, ns))
+    return f
+
+
+def test_a_watch_tells_each_version_that_cant_be_taken_once_whichever_reader_reads_it_first(tmp_path, capsys):
+    """The owner's answer 4 of 2026-11-23 ("I would do C": the last good values kept as now, plus a PC alert as soon as
+    the file breaks): the agent's look at the file (Watch, its main loop's every KEEP_S, which pages it on the PC:
+    test_agent_lifecycle) tells a version that can't be taken once, with what's wrong (the line and column where TOML
+    gives them, else the table and key) and what every reader keeps meanwhile (`current`'s last good), whichever
+    reader read that version first: a look again, or a reader's read, tells nothing more; another bad version, the
+    same text saved again among them, tells its own; the file taken again (mended, or gone: the defaults), MENDED
+    once, and a bad version after it was gone keeping the defaults, as after none was taken (the review of
+    S1X-settings found that branch untried). What `current` says of a version the look reads first is the look's to
+    tell (nothing on stderr); a reader that reads one first says it once through its own log as before (a dev
+    command's: on its console, stderr)."""
+    f = _version(tmp_path / "settings.toml", '[guard]\nmode = "off"\n\n[pet]\ncare = true\n', 1)
+    watch, said = settings.Watch(f), []
+    assert watch.look() is None and settings.current(f, said.append).guard.mode == "off"
+    _version(f, '[guard]\nmode = "off"\n\n[pet]\ncare = True\n', 2)  # (a hand edit's Python capital: not TOML)
+    told = watch.look()
+    assert (told.why, told.kept) == (f"{f}: not TOML (Invalid value (at line 5, column 8))", "the settings read before")
+    assert watch.look() is None and settings.current(f, said.append).pet.care is True and said == []  # (once)
+    # Another bad version, a reader's read first (said through its log): the look tells it all the same, once
+    _version(f, '[guard]\nmode = "of"\n', 3)
+    assert settings.current(f, said.append).guard.mode == "off"
+    why = f"{f}: [guard] mode must be one of on | alert | off, got \"of\""
+    assert said == [f"{why}: the settings read before kept"]
+    told = watch.look()
+    assert (told.why, told.kept) == (why, "the settings read before") and watch.look() is None
+    _version(f, '[guard]\nmode = "of"\n', 4)  # (the same text saved again: another version)
+    again = watch.look()
+    assert again.why == why and again != told and watch.look() is None and len(said) == 1
+    _version(f, '[guard]\nmode = "alert"\n', 5)  # mended
+    assert watch.look() is settings.MENDED and watch.look() is None and settings.current(f).guard.mode == "alert"
+    # Bad from its first read: the defaults kept, and still the defaults for the bad versions after it; gone, the
+    # defaults taken
+    never = _version(tmp_path / "never.toml", "not toml", 6)
+    watch = settings.Watch(never)
+    assert watch.look().kept == "the defaults" and watch.look() is None
+    _version(never, "[guard]\nmode = 1\n", 7)
+    assert watch.look().kept == "the defaults" and settings.current(never) is DEFAULT
+    never.unlink()
+    assert watch.look() is settings.MENDED and watch.look() is None and settings.current(never) is DEFAULT
+    # ... and bad again once it's gone: the defaults kept, what's read since it went (not "the settings read before")
+    _version(never, '[pet]\ncare = "yes"\n', 8)
+    told = watch.look()
+    assert (told.why, told.kept) == (f'{never}: [pet] care must be true or false, got "yes"', "the defaults")
+    assert settings.current(never) is DEFAULT and watch.look() is None
+    assert capsys.readouterr().err == ""
+    # A dev command's read (no log): said on its console, once a version
+    _version(f, "[guard]\nmode = on\n", 9)
+    assert settings.current(f).guard.mode == "alert" and settings.current(f).guard.mode == "alert"
+    assert capsys.readouterr().err == (f"settings: {f}: not TOML (Invalid value (at line 2, column 8)): the settings "
+                                       "read before kept\n")
 
 
 def test_the_readers_file_is_paths_settings_at_the_call(tmp_path, monkeypatch):

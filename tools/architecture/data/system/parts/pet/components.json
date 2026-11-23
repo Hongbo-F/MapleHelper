@@ -15,7 +15,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/main.py",
-     "line": 170,
+     "line": 174,
      "symbol": "cmd_run"
     },
     {
@@ -35,12 +35,12 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 386,
+     "line": 396,
      "symbol": "Agent.run"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 976,
+     "line": 978,
      "symbol": "install"
     },
     {
@@ -56,8 +56,8 @@
      "runs_as": "main thread",
      "started_by": "`python -m gamelab run --foreground` (Agent.run)",
      "lives": "as long as the process",
-     "does": "Its start in order (Agent.startup): the agent's mutex (another agent: it ends), lab/STOP's time, its log (lab/agent.log), the stack before it refused (agent.oldstack), a dead agent's orphan player adopted or its keys let go of (once a death), lab/settings.toml (gamelab.settings.ensure) and who plays (character.active: either refusing it only after those keys), normal priority, the crash marker's process fields, the controller, its children (perceive first), the controller's, control pipe's and desktop's threads. Then the Keeper's tick every second until its end is asked (`ctl stop --quit`, Ctrl+C, the console's close, Windows' session end), then its shutdown, once: the controller's end, the player stopped (lab/STOP), the viewer killed, perceive stopped on its event, the threads ended, every Job closed, the marker clean, its pages let go (20 s at most), the mutex let go of.",
-     "rate": "a Keeper tick every KEEP_S (1 s)",
+     "does": "Its start in order (Agent.startup): the agent's mutex (another agent: it ends), lab/STOP's time, its log (lab/agent.log), the stack before it refused (agent.oldstack), a dead agent's orphan player adopted or its keys let go of (once a death), lab/settings.toml (gamelab.settings.ensure) and who plays (character.active: either refusing it only after those keys), normal priority, the crash marker's process fields, the controller, its children (perceive first), the controller's, control pipe's and desktop's threads. Then, every second until its end is asked (`ctl stop --quit`, Ctrl+C, the console's close, Windows' session end), the Keeper's tick and a look at lab/settings.toml (Agent._settings_look: a version that can't be taken said and paged on the PC at once, whatever [alerts] says, once a version: the owner's answer 4 of 2026-11-23), then its shutdown, once: the controller's end, the player stopped (lab/STOP), the viewer killed, perceive stopped on its event, the threads ended, every Job closed, the marker clean, its pages let go (20 s at most), the mutex let go of.",
+     "rate": "a Keeper tick and a look at lab/settings.toml every KEEP_S (1 s)",
      "talks_to": [
       {
        "to": "keeper",
@@ -78,28 +78,33 @@
      "evidence": [
       {
        "path": "gamelab/agent/main.py",
-       "line": 386,
+       "line": 396,
        "symbol": "Agent.run"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 410,
+       "line": 422,
        "symbol": "Agent.startup"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 426,
+       "line": 438,
        "symbol": "Agent._startup"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 773,
+       "line": 785,
        "symbol": "Agent.shutdown"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 92,
+       "line": 95,
        "symbol": "KEEP_S"
+      },
+      {
+       "path": "gamelab/agent/main.py",
+       "line": 955,
+       "symbol": "Agent._settings_look"
       },
       {
        "path": "gamelab/agent/oldstack.py",
@@ -108,7 +113,7 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 503,
+       "line": 515,
        "symbol": "Agent._keys_after_a_death"
       }
      ]
@@ -567,12 +572,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 545,
+       "line": 547,
        "symbol": "PetFeature"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 594,
+       "line": 596,
        "symbol": "PetFeature.tick"
       },
       {
@@ -620,17 +625,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 824,
+       "line": 826,
        "symbol": "WindowFeature"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 726,
+       "line": 728,
        "symbol": "FixGate"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 737,
+       "line": 739,
        "symbol": "FixGate.why_not"
       },
       {
@@ -673,7 +678,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/main.py",
-       "line": 602,
+       "line": 614,
        "symbol": "Agent._serve_ctl"
       },
       {
@@ -688,12 +693,12 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 622,
+       "line": 634,
        "symbol": "Agent._post"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 653,
+       "line": 665,
        "symbol": "Agent._stop_now"
       }
      ]
@@ -736,7 +741,7 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 860,
+       "line": 873,
        "symbol": "Agent._foreground"
       },
       {

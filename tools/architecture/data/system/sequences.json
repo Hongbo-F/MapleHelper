@@ -20,7 +20,7 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 170,
+       "line": 174,
        "symbol": "cmd_run"
       },
       {
@@ -48,7 +48,7 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 106,
+       "line": 109,
        "symbol": "AGENT_UP_WAIT_S"
       }
      ]
@@ -61,17 +61,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/main.py",
-       "line": 410,
+       "line": 422,
        "symbol": "Agent.startup"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 426,
+       "line": 438,
        "symbol": "Agent._startup"
       },
       {
        "path": "gamelab/settings.py",
-       "line": 804,
+       "line": 859,
        "symbol": "ensure"
       },
       {
@@ -275,7 +275,7 @@
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 594,
+       "line": 596,
        "symbol": "PetFeature.tick"
       }
      ]
@@ -321,7 +321,7 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 622,
+       "line": 634,
        "symbol": "Agent._post"
       },
       {
@@ -1275,7 +1275,7 @@
      "from": "perceive",
      "to": "player",
      "channel": "plan-inbox",
-     "what": "The service's mini-game tracker and Violetta solver see the alarm; their cursor moves and clicks are refused once the countdown has run out or a test is on screen (every input stops: owner question 34), and the tracker turns its cursor off at the first refusal.",
+     "what": "The service's mini-game tracker and Violetta solver see the alarm; their cursor moves and clicks are refused while it's up once the countdown has run out or a test is on screen (every input stops: owner question 34), and the tracker turns its cursor off at the first refusal. The solver tries the pass's OK while its dialog stays (for 90 s once the alarm is down): once the player has cleared the alarm (below) with the dialog still up, a try is played, the pointer moved onto its OK and one click, the first about 61 s after the dialog appeared (the owner's answer 1 of 2026-11-22).",
      "evidence": [
       {
        "path": "gamelab/__main__.py",
@@ -1286,6 +1286,11 @@
        "path": "gamelab/control/player.py",
        "line": 100,
        "symbol": "INPUT_CLOSED"
+      },
+      {
+       "path": "gamelab/control/violetta_live.py",
+       "line": 278,
+       "symbol": "VioletaLive._look_for_ok"
       }
      ]
     },
@@ -1424,7 +1429,7 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 622,
+       "line": 634,
        "symbol": "Agent._post"
       }
      ]
@@ -1733,7 +1738,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 594,
+       "line": 596,
        "symbol": "PetFeature.tick"
       },
       {
@@ -1784,7 +1789,7 @@
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 679,
+       "line": 681,
        "symbol": "PetFeature._gate"
       }
      ]
@@ -2121,7 +2126,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/main.py",
-       "line": 653,
+       "line": 665,
        "symbol": "Agent._stop_now"
       },
       {
@@ -2226,7 +2231,7 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 733,
+       "line": 745,
        "symbol": "Agent._hard_stop_told"
       }
      ]
@@ -2239,7 +2244,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/main.py",
-       "line": 695,
+       "line": 707,
        "symbol": "Agent._resume"
       },
       {
@@ -2292,7 +2297,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 824,
+       "line": 826,
        "symbol": "WindowFeature"
       },
       {
@@ -2310,12 +2315,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 737,
+       "line": 739,
        "symbol": "FixGate.why_not"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 772,
+       "line": 774,
        "symbol": "FixGate.stopped"
       }
      ]
@@ -2369,7 +2374,7 @@
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 895,
+       "line": 897,
        "symbol": "WindowFeature._gave_up"
       }
      ]

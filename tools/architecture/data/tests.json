@@ -983,7 +983,7 @@
         "gamelab/agent/desktop.py",
         "gamelab/agent/keys.py"
       ],
-      "summary": "The agent's process: `run` relaunched elevated through one UAC prompt or the logon task (faked), one agent at a time, the stack before it refused, an agent that died followed (its keys let go of, once a death and only all of them, its orphan player's adoption's release too, its orphan player adopted, before a bad settings file or a character who can't play refuses the start), its shutdown's order, the desktop's foreground hook on a fake user32.",
+      "summary": "The agent's process: `run` relaunched elevated through one UAC prompt or the logon task (faked), one agent at a time, the stack before it refused, an agent that died followed (its keys let go of, once a death and only all of them, its orphan player's adoption's release too, its orphan player adopted, before a bad settings file or a character who can't play refuses the start), its shutdown's order, lab/settings.toml gone bad while it runs (paged on the PC once a version whatever [alerts] says, its words whole in the toast's script, its mending or deletion said), the desktop's foreground hook on a fake user32.",
       "slow": false
     },
     {
@@ -1001,7 +1001,7 @@
         "gamelab/control/player.py",
         "gamelab/perception/lie_detector.py"
       ],
-      "summary": "Lie Detector auto-stop: spotting it, stopping the player, her window by the form seen first (three kinds, no pet food, closed when a test shows), refusing to run until cleared.",
+      "summary": "Lie Detector auto-stop: spotting it, stopping the player, her window by the form seen first (three kinds, no pet food, closed when a test shows), refusing to run until cleared; a PC page's words reaching its toast's script whole whatever quotes they hold.",
       "slow": false
     },
     {
@@ -2001,7 +2001,7 @@
       "covers": [
         "gamelab/settings.py"
       ],
-      "summary": "lab/settings.toml as one Features: read again when the file changes (the last good one kept), validated, written with its comments and order kept, the first start's imports, the template's head and rows saying what's read when, and the map a hunt takes when none is named.",
+      "summary": "lab/settings.toml as one Features: read again when the file changes (the last good one kept, each version that can't be taken told once to the agent's look: Watch), validated, written with its comments and order kept, the first start's imports, the template's head and rows saying what's read when, and the map a hunt takes when none is named.",
       "slow": false
     },
     {

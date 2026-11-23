@@ -511,7 +511,9 @@ class GuardFeature:
         return hunter is not None and self.low(hunter, st)
 
     def _mode(self) -> str:
-        """[guard] mode as lab/settings.toml has it now: on unless it says off or alert (on if it can't be read)."""
+        """[guard] mode as lab/settings.toml has it now (or `run --guard`'s over it for that run: agent.host.GuardOver):
+        on unless it says off or alert. A file gone bad keeps its last good mode (gamelab.settings.current; the agent
+        pages that version on the PC: agent.main.Agent._settings_look); on only if reading the settings raises."""
         try:
             mode = _settings(self.supervisor).guard.mode
         except Exception:

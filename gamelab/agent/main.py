@@ -57,8 +57,11 @@ hard stop lasting while the agent runs, owner question 73); the controller made 
 this agent's), the children started (perceive first: its first state comes about 2 s later), the controller's thread,
 the control pipe's (agent-ctl: one that can't be served is said and paged, `ctl` can't reach the agent then and
 `stop-player` stops the player itself) and the desktop's. Its main loop ticks the Keeper and writes the marker's
-children when one starts or ends. (The controller's Supervisor reads the marker as it was too: after a clean end, the
-park the agent before still wanted then, wanted again on the same game and map: agent.marker.carried.)
+children when one starts or ends, and looks at lab/settings.toml (`_settings_look`, every KEEP_S, whatever the
+controller does): a version that can't be taken, its last good values kept for the readers (gamelab.settings.current),
+is paged on the PC at once, whatever [alerts] says, once a version (the owner's answer 4 of 2026-11-23), and its
+mending said. (The controller's Supervisor reads the marker as it was too: after a clean end, the park the agent
+before still wanted then, wanted again on the same game and map: agent.marker.carried.)
 
 `Agent.shutdown(why, fast)` ([AGT] 11), once, on the main thread as its loop ends (Ctrl+C there; `ctl stop --quit`,
 the console's close and Windows' session end ask it from their own threads, `request_stop`, and the last two wait for
@@ -67,10 +70,10 @@ controller's end, its thread joined (CONTROLLER_STOP_S; overdue, said, and the p
 the player stopped (lab/STOP, its plans cut unless the alarm is up, a wait, else its Job killed and its keys let go
 of); the viewer killed; perceive stopped on its event (its recording's saves written), killed past PERCEIVE_STOP_S;
 the control pipe's and the desktop's threads ended; every Job handle closed (perceive's and the viewer's kill what's
-left); the marker clean; its pages so far let go (PAGES_OUT_S at most: its controller's notifier's, and the pushes and
-texts they started, `_pages_out`); the mutex let go of. The player goes before perceive (the controller needs
-perception until its end, the player doesn't), perceive last (its recording's queued saves). `fast` fits
-END_SESSION_S: Windows gives WM_ENDSESSION about 5 s (no wait for its pages then).
+left); the marker clean; its pages so far let go (PAGES_OUT_S at most: its controller's notifier's and its own PC
+page's, and the pushes and texts they started, `_pages_out`); the mutex let go of. The player goes before perceive
+(the controller needs perception until its end, the player doesn't), perceive last (its recording's queued saves).
+`fast` fits END_SESSION_S: Windows gives WM_ENDSESSION about 5 s (no wait for its pages then).
 """
 
 import ctypes
@@ -89,7 +92,7 @@ from . import elevate, marker, task
 if sys.platform == "win32":
     import _winapi
 
-KEEP_S = 1.0               # s between the Keeper's ticks
+KEEP_S = 1.0               # s between the Keeper's ticks (each with a look at lab/settings.toml)
 CONTROLLER_STOP_S = 15.0   # s the controller's thread is given to end at the shutdown
 PLAYER_STOP_S = 35.0       # ... the player (agent.children.PLAYER_STOP_S)
 PERCEIVE_STOP_S = 30.0     # ... perceive (agent.children.PERCEIVE_STOP_S)
@@ -114,6 +117,7 @@ HELD_NOW = "stopped by `ctl stop --now`: held until `ctl resume`"  # the key pla
 STOP_SINCE = "lab/STOP touched since `ctl resume` was asked: a stop by hand, the key player held until `ctl resume`"
 STOPS_NOW = "the agent stops now"   # (`ctl stop --quit`'s reply, its end asked: `run --restart` waits for it then)
 STOPPING = "the agent is stopping"  # (any reply but the hard stop's while it stops)
+SETTINGS_BROKEN = "MapleStory: lab/settings.toml is broken"  # (the PC's page of a version that can't be taken)
 LOG_MAX_BYTES = 5 * 1024 * 1024
 NOT_UP = f"the agent hasn't answered in {AGENT_UP_WAIT_S:g} s: see lab/agent.log"
 IDLE_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS = 0x40, 0x4000, 0x20
@@ -365,6 +369,12 @@ class Agent:
         self._said: set = set()
         self._marked = False  # its own fields in the crash marker (only then is its end marked clean)
         self._stop_known: int | None = None  # lab/STOP's time as it took its mutex, then its own touch's (its Keeper's)
+        self._settings = settings.Watch()  # (lab/settings.toml as its main loop looks at it: `_settings_look`)
+        from ..control import alarm
+        from .ports import Notifier
+        pc = alarm.page  # (the PC's sender as the agent is made, as agent.ports.routed's: a page its thread sends after
+                         # a test's end goes to that test's fake or refusal, never to the PC)
+        self._pc = Notifier(lambda title, text, critical, kind: pc(title, text), log=self.log)  # (the PC's alone)
 
     # --- the controller's AgentPort --------------------------------------------------------------------------------
 
@@ -384,9 +394,10 @@ class Agent:
     # --- its life --------------------------------------------------------------------------------------------------
 
     def run(self) -> int:
-        """Its start, then its console handler and the Keeper's tick every KEEP_S until its end is asked (Ctrl+C too),
-        then its shutdown, whatever ended them (a console handler that raised too). Its exit code: 0, or its start's
-        (another agent: 0; the stack before it, a bad settings file, a character who can't play: 1)."""
+        """Its start, then its console handler and, every KEEP_S until its end is asked (Ctrl+C too), the Keeper's tick
+        and a look at lab/settings.toml (`_settings_look`), then its shutdown, whatever ended them (a console handler
+        that raised too). Its exit code: 0, or its start's (another agent: 0; the stack before it, a bad settings file,
+        a character who can't play: 1)."""
         code = self.startup()
         if code is not None:
             return code
@@ -398,6 +409,7 @@ class Agent:
                         self._mark_children()
                 except Exception as e:  # (said once a kind: the children are left as they are)
                     self._say_once(("tick", type(e)), "agent: the Keeper's tick failed: " + _trace(e))
+                self._settings_look()
                 self._stop.wait(KEEP_S)
         except KeyboardInterrupt:
             self.request_stop("Ctrl+C")
@@ -811,17 +823,18 @@ class Agent:
     def _pages_out(self, timeout: float) -> None:
         """(its shutdown's last step) Its pages so far let go before the process ends, `timeout` s at most in all
         (none when `fast`): its controller's notifier's, each handed to its channels (its `flush`: the PC's beeps and
-        toast made, the phone's and the text's handed to threads of their own), then those pushes and texts
-        (control.notify.wait_sent); daemon threads all, they'd die with the process, a page's last words with them:
-        `ctl stop --quit`'s "she isn't parked" is for someone who may have walked away (the review of S1X-quit found it
-        pending as the loop returned, nothing waiting for it). Any still going past it is said, and goes with the
-        process."""
+        toast made, the phone's and the text's handed to threads of their own), and its own PC page's (`_pc`: a
+        lab/settings.toml gone bad), then those pushes and texts (control.notify.wait_sent); daemon threads all, they'd
+        die with the process, a page's last words with them: `ctl stop --quit`'s "she isn't parked" is for someone who
+        may have walked away (the review of S1X-quit found it pending as the loop returned, nothing waiting for it). Any
+        still going past it is said, and goes with the process."""
         if timeout <= 0:
             return
         from ..control import notify
         end = self.clock() + timeout
         flush = getattr(self.controller, "flush", None)
         handed = True if flush is None else flush(timeout)
+        handed = self._pc.flush(max(0.0, end - self.clock())) and handed
         sent = notify.wait_sent(max(0.0, end - self.clock()))
         if not (handed and sent):
             self.log(f"agent: its pages not all sent in {timeout:g} s (what's left goes with the process)")
@@ -938,6 +951,30 @@ class Agent:
                 notify.phone(title, text, critical, log=self.log)
         except Exception as e:
             self.log(f"agent: page not sent ({type(e).__name__}: {e}): {title}")
+
+    def _settings_look(self) -> None:
+        """(its main loop's, every KEEP_S, whatever the controller does: idle, waiting, hunting, parking, halted)
+        lab/settings.toml looked at (gamelab.settings.Watch: read again as its readers read it, whichever of them reads
+        a version first). A version that can't be taken (not TOML, not UTF-8, a value it can't hold, not read), its
+        readers keeping the settings read before (gamelab.settings.current), is said in lab/agent.log and paged on the
+        PC at once (the owner's answer 4 of 2026-11-23, "I would do C"): its beeps and a Windows notification that
+        takes no focus from the game (control.alarm.page, on a notifier of its own, `_pc`: no key, no click, nothing
+        brought forward), whatever [alerts] says (it'd be read from that very file), with what's wrong (the line and
+        column where TOML gives them, else the table and key) and that the change isn't applied; once a version, not at
+        each read of it, a new bad version paged again. Once it's taken again, said. A look that fails is said once a
+        kind, and stops nothing (its main loop goes on)."""
+        try:
+            told = self._settings.look()
+            if told is settings.MENDED:
+                self.log("settings: lab/settings.toml reads well again: what it says is taken"
+                         if paths.SETTINGS.exists() else "settings: lab/settings.toml is gone: the defaults taken")
+            elif told is not None:
+                what = told.why.removeprefix(f"{paths.SETTINGS}: ")  # (load's: the file named first)
+                text = f"{what}: your change isn't applied ({told.kept} are kept)"
+                self.log(f"settings: {told.why}: your change isn't applied ({told.kept} are kept): paged on the PC")
+                self._pc.page(SETTINGS_BROKEN, text, False)
+        except Exception as e:  # (said once a kind)
+            self._say_once(("settings", type(e)), "agent: its look at lab/settings.toml failed: " + _trace(e))
 
     def status(self) -> dict:
         """The agent now ([AGT] 9.1): itself, its controller's snapshot and its children."""

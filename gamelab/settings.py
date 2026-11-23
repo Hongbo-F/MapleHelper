@@ -15,7 +15,9 @@ behaviour wherever no decision of 2026-11-16 changes it, so a hunt with the defa
   values out of their sets are refused (SettingsError, naming the table and key, as maplehelper.config's ConfigError).
 - `current` is the readers': a file's last good Features, read again whenever its size or modification time changes (as
   control.alarm.AlarmKeys reads lab/alarm_keys.json); a file gone bad is said once and its last good Features kept
-  (none yet: DEFAULT). This module reads nothing as it's imported; motion.physics resolves who plays at its import
+  (none yet: DEFAULT). `Watch` is the agent's look at it (agent.main, every KEEP_S): each version that can't be taken
+  told once, whichever reader read it first (the agent pages it on the PC: the owner's answer 4 of 2026-11-23), and
+  its mending. This module reads nothing as it's imported; motion.physics resolves who plays at its import
   (character.active), which reads [hunt] character only when neither GAMELAB_CHARACTER nor GAMELAB_FIXED_STATS is
   set: the tests set the latter before gamelab is imported (tests/conftest.py), so none of theirs reads the live lab's;
   the goldens and the harness run their scenarios in a child they restart with it, the process that launches it
@@ -75,7 +77,8 @@ class SettingsError(ValueError):
 @dataclass(frozen=True)
 class HuntPolicy:
     """[hunt]: how the agent hunts (a change applies at the next hunt's ask; `character` and `map` at the agent's next
-    start alone: one character per process until S7a, and owner question 56)."""
+    start: one character per process until S7a, and owner question 56; perceive's --map and a minimap viewer's read
+    `map` again at their starts while the agent has none, agent.host.SupervisorController.map_id)."""
     character: str = ""                    # "": config.toml's [characters] default (the thief)
     map: int = 0                           # 0: the last hunt's map (resolve_map)
     minutes: float = 0                     # wall-clock minutes a hunt lasts; 0: until stopped
@@ -348,7 +351,22 @@ def load(path=None) -> Features:
         raise SettingsError(f"{path}: {e}") from None
 
 
-_HELD: dict[str, tuple[object, Features]] = {}  # a file (its normcased path) -> (its stamp as read, its last good)
+@dataclass(frozen=True)
+class Trouble:
+    """A version of a settings file that can't be taken (`load`'s SettingsError), as `current` read it: `why`, what's
+    wrong (the file named first, then the line and column where TOML gives them, else the table and key), what its
+    readers keep meanwhile (`kept`: "the settings read before", or "the defaults" with none taken before), and which
+    version it is (`stamp`: its modification time and size as read)."""
+    why: str
+    kept: str
+    stamp: object
+
+
+MENDED = "mended"  # (Watch.look's) the file taken again after a version that couldn't be
+
+
+# a file (its normcased path) -> (its stamp as read, its last good, the Trouble of that version: None, it was taken)
+_HELD: dict[str, tuple[object, Features, Trouble | None]] = {}
 _LOCK = threading.Lock()
 
 
@@ -371,9 +389,9 @@ def current(path=None, log=None) -> Features:
     """The settings as the readers take them (paths.SETTINGS by default, looked up at the call): the file read again
     only when its size or modification time changed since it was last read; none, DEFAULT. A file that can't be read,
     isn't TOML or doesn't validate is said once (`log`; stderr by default), and the last good Features read from it
-    kept (none yet: DEFAULT)."""
+    kept (none yet, or none there before it: DEFAULT); that version's Trouble held with it (`Watch`)."""
     path = _path(path)
-    key, stamp, said = _key(path), _stamp(path), None
+    key, stamp, trouble = _key(path), _stamp(path), None
     with _LOCK:
         held = _HELD.get(key)
         if held is not None and held[0] == stamp:
@@ -385,11 +403,42 @@ def current(path=None, log=None) -> Features:
                 features = load(path)
             except SettingsError as e:
                 features = DEFAULT if held is None else held[1]
-                said = f"{e}: {'the defaults' if held is None else 'the settings read before'} kept"
-        _HELD[key] = (stamp, features)
-    if said is not None:  # (said with the lock let go: a log that reads the settings doesn't wait on itself)
-        (log or _say)(said)
+                kept = ("the defaults" if held is None or held[0] is None else  # (a bad one before kept what it kept)
+                        held[2].kept if held[2] is not None else "the settings read before")
+                trouble = Trouble(str(e), kept, stamp)
+        _HELD[key] = (stamp, features, trouble)
+    if trouble is not None:  # (said with the lock let go: a log that reads the settings doesn't wait on itself)
+        (log or _say)(f"{trouble.why}: {trouble.kept} kept")
     return features
+
+
+def _quiet(line: str) -> None:
+    pass
+
+
+class Watch:
+    """A settings file (`path`; paths.SETTINGS by default, looked up at each look) watched by a reader that must hear
+    at once of a version that can't be taken, whichever reader reads it first (the agent's main loop, every
+    agent.main.KEEP_S: its PC page, the owner's answer 4 of 2026-11-23). `look()` reads it as `current` does (what
+    `current` would say of a version gone bad, if this look reads it first, is the look's to tell) and tells what's
+    new since the last look: that version's Trouble, once a version (a look again at the same one, whoever read it
+    since, tells nothing; another bad version tells its own), MENDED once the file is taken again after one (it reads
+    well, or it's gone: the defaults), else None."""
+
+    def __init__(self, path=None):
+        self.path = path
+        self.trouble: Trouble | None = None  # the version last told that can't be taken (None: none since)
+
+    def look(self) -> Trouble | str | None:
+        path = _path(self.path)
+        current(path, _quiet)
+        with _LOCK:
+            held = _HELD.get(_key(path))
+        trouble = None if held is None else held[2]
+        if trouble == self.trouble:
+            return None
+        self.trouble = trouble
+        return MENDED if trouble is None else trouble
 
 
 # --- the last hunt and the map ----------------------------------------------------------------------------------------
@@ -454,10 +503,13 @@ _HEAD = (
     "# the alerts at each page, the guard's mode at each pass (unless `run --guard` set one for that run: then this",
     "# file's isn't followed until `ctl guard MODE`), [pet] at each tend, [checks] window_size_fix before each",
     "# Alt+Enter of the agent's own, the rest of [hunt] and [checks] as each hunt is asked for. [hunt] character and",
-    "# map, [recording] and [agent] are read at the agent's start alone: restart it after changing them (`python -m",
-    "# gamelab run --restart`; one character per process until S7a). Her keys, timing and stats stay in config.toml.",
-    "# `gamelab character use`, `gamelab ctl` and the GUI write this file through gamelab.settings.save: only the",
-    "# values they change are rewritten, and your comments and order stay. Hand edits are fine.",
+    "# map, [recording] and [agent] are read at the agent's start: restart it after changing them (`python -m gamelab",
+    "# run --restart`; one character per process until S7a; perceive's --map, and a minimap viewer's, read [hunt] map",
+    "# again at their starts while the agent has none). Her keys, timing and stats stay in config.toml. `gamelab",
+    "# character use`, `gamelab ctl` and the GUI write this file through gamelab.settings.save: only the values they",
+    "# change are rewritten, and your comments and order stay. Hand edits are fine: one that breaks the file (not",
+    "# TOML, or a value it can't hold) is paged on the PC at once while the agent runs, whatever [alerts] says, and",
+    "# the values read before are kept until it's mended.",
 )
 # Each table: its name, its header's comment, and its keys in order, each with its comment's lines (none: no comment).
 _LAYOUT = (
@@ -473,7 +525,9 @@ _LAYOUT = (
          "her retreat left her (a park wanted, the guard's, unless she's on a safe place)"),
         ("attack", "choice | skill | regular (today's --attack)"),
         ("low_hp", "the safety stop. 0: her reserve (her profile's hits of the map's",
-         "largest touch); 1 or under: a share of her max HP; over 1: HP"),
+         "largest touch); 1 or under: a share of her max HP; over 1: HP. Other",
+         "than 0 it replaces her reserve (not added to it), turns the too-strong",
+         "refusal off, and as a share skips the wait for her max HP (as --low-hp)"),
         ("focus_losses", "the game sent behind (another window brought to the front, the game",
          "minimized) this many times within focus_loss_window_s while she hunts ends",
          "the hunt: someone is using the PC. Till then it's brought back once nobody",
@@ -497,8 +551,9 @@ _LAYOUT = (
         ("hunt_stop", "out of darts, out of MP, too strong, HP not read"),
         ("key_check",), ("stat_window",), ("pet_food",),
         ("guard", "the guard's pushes, and the agent's own: perceive restarting again",
-         "and again, its control pipe failed, its start failed, the desktop locked,",
-         "`ctl stop --quit` ending it with her not parked"),
+         "and again, its control pipe failed, its start failed once its controller",
+         "was made, the desktop locked, `ctl stop --quit` ending it with her not",
+         "parked"),
         ("park",), ("vitals",), ("backpack",),
     )),
     ("recording", None, (
@@ -749,7 +804,7 @@ def save(changes: dict, path=None, log=None) -> Features:
         except OSError as e:  # (a read-only file Windows won't replace, a folder that can't be written: as refused)
             raise SettingsError(f"{path} can't be written ({type(e).__name__}: {e}): nothing written") from None
         with _LOCK:
-            _HELD[_key(path)] = (_stamp(path), features)
+            _HELD[_key(path)] = (_stamp(path), features, None)
         return features
 
 

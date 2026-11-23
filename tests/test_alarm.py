@@ -1,9 +1,11 @@
 """Lie Detector auto-stop: spotting it, stopping the player, and refusing to run until cleared."""
 
 import json
+import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -18,6 +20,7 @@ from gamelab.control.player import (INPUT_CLOSED, LIE_DETECTOR_ERROR, RETREAT_CL
                                     _sleep_until)
 
 FIXTURES = Path(__file__).parent / "fixtures"
+REAL_PAGE = alarm.page  # (the real one, before conftest's refusal takes its place: `toasts` fakes what it starts)
 
 
 def img(name):
@@ -818,6 +821,78 @@ def test_every_lie_detector_page_asks_the_person_to_answer_it():
                                                   "the figure with the mouse yourself: gamelab sends no input once "
                                                   "the board shows.")
     assert alarm.PAGED["mini-game"][1] == "gamelab stopped all input. Follow the figure with the mouse yourself."
+
+
+SINGLE_QUOTES = "'\u2018\u2019\u201a\u201b"  # what PowerShell's tokenizer takes for a single quote
+TOAST_APP = "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe"  # (the toast's app id)
+
+
+def powershell_read(script: str) -> tuple[list[str], str]:
+    """A PowerShell script's single-quoted strings as PowerShell reads them, and its code around them (each string
+    there as ''): a string from a single quote (any of SINGLE_QUOTES) to the next one not doubled, a doubled one read
+    as its second, as PowerShell's tokenizer does (checked against its own parser, offline, for each of the five); one
+    left open raises. (Double-quoted strings aren't read: control.alarm.page's script has none of its own.)"""
+    strings, code, i, n = [], [], 0, len(script)
+    while i < n:
+        if script[i] not in SINGLE_QUOTES:
+            code.append(script[i])
+            i += 1
+            continue
+        i, s = i + 1, []
+        while True:
+            if i >= n:
+                raise ValueError(f"a string left open in the script: {''.join(s)!r}")
+            if script[i] in SINGLE_QUOTES:
+                if i + 1 < n and script[i + 1] in SINGLE_QUOTES:
+                    s.append(script[i + 1])
+                    i += 2
+                    continue
+                i += 1
+                break
+            s.append(script[i])
+            i += 1
+        strings.append("".join(s))
+        code.append("''")
+    return strings, "".join(code)
+
+
+def toasts(monkeypatch) -> list:
+    """control.alarm.page's beeps and the start of its toast's PowerShell faked (nothing sounds, nothing runs): the
+    scripts it would start (`powershell ... -Command <script>`), kept in the list returned."""
+    started = []
+
+    def popen(argv, **kw):
+        assert argv[:4] == ["powershell", "-NoProfile", "-NonInteractive", "-Command"] and len(argv) == 5, argv
+        started.append(argv[4])
+    monkeypatch.setitem(sys.modules, "winsound", SimpleNamespace(MB_ICONEXCLAMATION=0x30,
+                                                                 MessageBeep=lambda kind: None))
+    monkeypatch.setattr(alarm, "BEEP_GAP_S", 0.0)
+    monkeypatch.setattr(alarm, "subprocess", SimpleNamespace(CREATE_NO_WINDOW=0x08000000, Popen=popen))
+    return started
+
+
+def test_a_page_reaches_the_toast_whole_whatever_single_quotes_its_words_hold(monkeypatch):
+    """control.alarm.page shows its notification through a PowerShell script, its title and text each in a
+    single-quoted string, which PowerShell ends at any of five single quotes: the apostrophe and the curly ones
+    (U+2018 to U+201B, which an editor or a phone puts in a word pasted from elsewhere). Each is doubled (`_ps`), which
+    PowerShell reads as that one character, so the words reach the notification whole and nothing of them runs as
+    PowerShell's. The review of S1X-settings found the apostrophe alone doubled: a value of lab/settings.toml with a
+    curly one, repeated in the agent's page of it ([guard] mode "alert" and a smart apostrophe pasted after it),
+    ended its string, the script didn't parse and no notification showed (the beeps alone), and a crafted one would
+    have run what followed it (a curly one, a command, another), in a child of the elevated agent. Read as PowerShell
+    reads it, the script holds the title and the text whole, among its own strings, and its code is what it is with
+    plain words. Nothing sounds, nothing runs."""
+    started = toasts(monkeypatch)
+    title = "MapleStory: it\u2019s \u2018quoted\u2019"
+    text = ("got \"alert\u2019\", \u201alow\u201b; x\u2019; Start-Process calc; \u2019, it's '' and \u2019\u2019 and "
+            "\u2018\u2019\u201a\u201b'")
+    REAL_PAGE(title, text)
+    REAL_PAGE("MapleStory", "plain words")
+    (strings, code), (plain_strings, plain_code) = (powershell_read(script) for script in started)
+    assert strings == ["text", title, text, TOAST_APP] and plain_strings == ["text", "MapleStory", "plain words",
+                                                                              TOAST_APP]
+    assert code == plain_code and "CreateTextNode('')" in code and "Start-Process" not in code
+    assert all(alarm._ps(q) == q + q for q in SINGLE_QUOTES) and alarm._ps("a\u201cb\u201dc") == "a\u201cb\u201dc"
 
 
 def test_a_plan_can_be_cut_short_and_lets_go_of_its_keys(tmp_path, monkeypatch):

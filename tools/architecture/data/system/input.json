@@ -596,7 +596,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 737,
+     "line": 739,
      "symbol": "FixGate.why_not"
     },
     {
@@ -755,7 +755,7 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 503,
+     "line": 515,
      "symbol": "Agent._keys_after_a_death"
     }
    ]
@@ -879,12 +879,12 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 594,
+     "line": 596,
      "symbol": "PetFeature.tick"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 679,
+     "line": 681,
      "symbol": "PetFeature._gate"
     }
    ]
@@ -1239,7 +1239,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 824,
+                 "line": 826,
                  "symbol": "WindowFeature"
                 },
                 {
@@ -1337,7 +1337,7 @@
    "module": "gamelab/control/violetta_live.py",
    "symbol": "VioletaLive._click",
    "kind": "lie_ok",
-   "what": "The pass dialog's OK button clicked once the dialog has been seen on 2 looks in a row (looked for every 0.5 s), 3 s apart and at most 3 in any minute (client.click_lie_ok: a move at 0 ms, left button down at 1000 ms and up at 1080 ms, kind lie_ok); refused by the player once the countdown has run out or a test is on screen (owner question 34).",
+   "what": "The pass dialog's OK button clicked once the dialog has been seen on 2 looks in a row (looked for every 0.5 s), 3 s apart and at most 3 in any minute (client.click_lie_ok: a move at 0 ms, left button down at 1000 ms and up at 1080 ms, kind lie_ok); refused by the player while the alarm is up (owner question 34: the countdown has run out or a test is on screen by then), the refused tries counted in that minute; once the alarm has cleared by itself (the Lie Detector off the screen 10 s: Watchdog._resume), a try with the dialog still up is played as before the gate, the pointer moved onto its OK and one click, the first about 61 s after the dialog appeared (the owner's answer 1 of 2026-11-22 kept it).",
    "evidence": [
     {
      "path": "gamelab/control/violetta_live.py",

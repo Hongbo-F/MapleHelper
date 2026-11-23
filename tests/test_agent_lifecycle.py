@@ -2,30 +2,36 @@
 elevated through one UAC prompt with the character it resolved, or through the logon task; the task's XML and its
 schtasks calls; one agent at a time; the stack before it refused, an agent that died followed by its keys let go of and
 its orphan player adopted; its shutdown's order (and with the alarm up, a player that won't stop, Windows' session
-ending); the keys it lets go of; its controller (agent.host) and its desktop's window (agent.desktop). With fakes: no
-process is started, no UAC prompt, no task registered, no key read or sent."""
+ending); lab/settings.toml gone bad while it runs, paged on the PC; the keys it lets go of; its controller (agent.host)
+and its desktop's window (agent.desktop). With fakes: no process is started, no UAC prompt, no task registered, no key
+read or sent, no page made."""
 
 import ctypes
+import dataclasses
 import os
 import sys
 import threading
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from maplehelper import win32
 from maplehelper.keys import Key
 
 from gamelab import __main__ as cli
-from gamelab import character, paths, settings, winsec
+from gamelab import character, paths, settings, window, winsec
 from gamelab.agent import children, desktop, elevate, host, jobs, keys, main, marker, oldstack, task
 from gamelab.agent.desktop import _user32 as REAL_USER32  # (before conftest's refusal takes its place)
 from gamelab.agent.elevate import relaunch_elevated as REAL_RELAUNCH  # (before conftest's refusal takes its place)
 from gamelab.agent.supervisor import Hunt, HardStop, Status
-from gamelab.control import client, window_size
+from gamelab.control import alarm, client, window_size
+from gamelab.control.alarm import page as REAL_PAGE  # (before conftest's refusal takes its place)
 from gamelab.localization import service
 from test_agent_keeper import Clock, Spawns, _hand_stop
+from test_alarm import powershell_read, toasts
 
 UP = {"agent": {"pid": 77, "character": "magician", "elevated": True, "started": 1.0, "no_controller": False,
                 "stopping": None},
@@ -1394,6 +1400,276 @@ def test_a_session_end_during_a_tick_stops_the_player_that_tick_started(monkeypa
     assert ("terminate", "player", second.proc.pid, "MainThread-stand-in") in agent.spawns.events
     assert agent.keeper.children["player"].proc is None and "STOP" in events
     assert {thread for _, thread in calls} == {"MainThread-stand-in"}
+
+
+# --- lab/settings.toml gone bad while it runs -------------------------------------------------------------------------
+
+def _version(text: str, n: int) -> None:
+    """lab/settings.toml (conftest's: the test's own) as `text`, its version `n`: its modification time set n s on from
+    the others' (two saves of one size within one tick of the file system's clock read as one version), on a file of
+    its own put in place whole (os.replace: a look between its write and its time set would have seen two versions),
+    tried again while a reader has the file open (as gamelab.settings._write)."""
+    tmp = paths.SETTINGS.with_name(paths.SETTINGS.name + ".test.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    ns = 1_700_000_000_000_000_000 + n * 1_000_000_000
+    os.utime(tmp, ns=(ns, ns))
+    end = time.monotonic() + 2.0
+    while True:
+        try:
+            os.replace(tmp, paths.SETTINGS)
+            return
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.005)
+
+
+def _gone() -> None:
+    """lab/settings.toml (conftest's) deleted, tried again while a reader has the file open (Windows refuses it so)."""
+    end = time.monotonic() + 2.0
+    while True:
+        try:
+            paths.SETTINGS.unlink()
+            return
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            time.sleep(0.005)
+
+
+def _waited(done, timeout: float = 5.0) -> bool:
+    """Whether `done()` came true within `timeout` s (looked at every 10 ms)."""
+    end = time.monotonic() + timeout
+    while not done():
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.01)
+    return True
+
+
+def _line(text: str, start: str) -> int:
+    """The number of `text`'s first line that starts with `start` (TOML's, from 1)."""
+    return next(i for i, line in enumerate(text.splitlines(), 1) if line.startswith(start))
+
+
+KEPT = "your change isn't applied (the settings read before are kept)"
+
+
+def test_a_settings_file_gone_bad_while_the_agent_runs_is_paged_on_the_pc_at_once_once_a_version(monkeypatch,
+                                                                                                    tmp_path):
+    """The owner's answer 4 of 2026-11-23 ("I would do C": the last good values kept as now, plus a PC alert as soon as
+    the file breaks, "lab/settings.toml is broken at line 29: your change isn't applied"). The audit of S1 found a hand
+    edit that broke lab/settings.toml while the agent ran said once in lab/agent.log alone, whichever reader read it
+    first, the agent going on with the settings read before. Its main loop (Agent.run on a thread standing in for its
+    main thread, its Keeper real) looks at the file at each tick (settings.Watch): a version that can't be taken is
+    paged on the PC within a tick, on its notifier's own thread (control.alarm.page, faked here: its beeps and a toast
+    that takes no focus), whatever [alerts] says (pc on none of its kinds in the last good file), with what's wrong
+    (the line and column where TOML gives them, else the table and key) and that the change isn't applied, every
+    reader keeping the settings read before; once a version (the looks after it, and a reader's read, page nothing
+    more), and each new bad version paged again; mended, said in lab/agent.log; deleted, said as gone, the defaults
+    taken, and a bad version after it paged with the defaults kept (the review of S1X-settings found neither tried).
+    Nothing else is sent: no window brought forward, no key, no click or pointer move, nothing through the
+    controller's pages."""
+    pages, sent, looks = [], [], []
+    monkeypatch.setattr(alarm, "page", lambda title, text: pages.append((title, text, threading.current_thread().name)))
+    for module, names in ((window, ("bring_to_front", "come_to_front", "move_cursor")),
+                          (win32, ("send_key", "send_mouse_button", "send_mouse_move"))):
+        for name in names:
+            monkeypatch.setattr(module, name, lambda *a, _name=name, **k: sent.append(_name))
+    quiet = settings.Alerts(lie_detector=("phone", "text"), safety_stop=("phone",), hunt_stop=(), key_check=(),
+                            stat_window=(), pet_food=())
+    good = settings.template(dataclasses.replace(settings.DEFAULT, alerts=quiet))
+    _version(good, 1)
+    last_good = settings.load()
+    assert not [f.name for f in dataclasses.fields(settings.Alerts) if "pc" in last_good.alerts.to(f.name)]
+    agent, events, clock = _running(monkeypatch, tmp_path)
+    assert main.KEEP_S == 1.0  # (a look a second, live: a bad save paged within a second or so)
+    monkeypatch.setattr(main, "KEEP_S", 0.02)
+    calls = _main_loop(monkeypatch, agent)
+
+    def ticks() -> int:
+        return sum(1 for c in calls if c[0] == "tick")
+    real_look = agent._settings.look
+
+    def look():  # (each look kept with the Keeper's ticks so far)
+        told = real_look()
+        looks.append((ticks(), told))
+        return told
+    agent._settings.look = look
+    go = threading.Event()
+    main_thread = threading.Thread(target=agent.run, name="MainThread-stand-in", daemon=True)
+    main_thread.start()
+    try:
+        assert _waited(lambda: ticks() >= 3) and pages == []  # (the file it started with: nothing to say)
+        bad = good.replace("care = true", "care = True", 1)  # (a hand edit's Python capital: not TOML)
+        _version(bad, 2)
+        at = ticks()  # (the Keeper's ticks once it's saved: the next look tells it)
+        assert _waited(lambda: len(pages) == 1)
+        assert pages[0] == (main.SETTINGS_BROKEN, f"not TOML (Invalid value (at line {_line(bad, 'care = ')}, column "
+                                                  f"8)): {KEPT}", "gamelab-notifier")
+        assert main.SETTINGS_BROKEN == "MapleStory: lab/settings.toml is broken"
+        assert next(t for t, told in looks if told is not None) <= at + 1  # (told at the look after the save)
+        assert settings.current() == last_good  # (every reader: the settings read before)
+        seen = ticks()
+        assert _waited(lambda: ticks() >= seen + 5) and len(pages) == 1  # (the same version: once)
+        bad = good.replace('mode = "on"', "mode = on", 1)  # (a word not in quotes: another version)
+        _version(bad, 3)
+        assert _waited(lambda: len(pages) == 2)
+        assert pages[1][1] == f"not TOML (Invalid value (at line {_line(bad, 'mode = ')}, column 8)): {KEPT}"
+        _version(good.replace('mode = "on"', 'mode = "of"', 1), 4)  # (TOML, but a value it can't hold)
+        assert _waited(lambda: len(pages) == 3)
+        assert pages[2][1] == f"[guard] mode must be one of on | alert | off, got \"of\": {KEPT}"
+        _version(good.replace('mode = "on"', 'mode = "alert"', 1), 5)  # mended
+        assert _waited(lambda: "reads well again" in paths.AGENT_LOG.read_text(encoding="utf-8"))
+        assert settings.current().guard.mode == "alert" and len(pages) == 3
+        _version(good.replace("care = true", 'care = "yes"', 1), 6)  # (bad again)
+        assert _waited(lambda: len(pages) == 4)
+        assert pages[3][1] == f"[pet] care must be true or false, got \"yes\": {KEPT}"
+        _gone()  # (deleted: the defaults taken, said as gone, not as mended)
+        assert _waited(lambda: "is gone" in paths.AGENT_LOG.read_text(encoding="utf-8"))
+        assert settings.current() is settings.DEFAULT and len(pages) == 4
+        _version(bad, 7)  # (bad once it's gone: the defaults kept, not the settings read before it went)
+        assert _waited(lambda: len(pages) == 5)
+        assert pages[4][1] == (f"not TOML (Invalid value (at line {_line(bad, 'mode = ')}, column 8)): your change "
+                               "isn't applied (the defaults are kept)")
+        assert settings.current() is settings.DEFAULT
+    finally:  # (its thread ended before the test's teardown, whatever failed: see _ended_by_now)
+        _ended_by_now(agent, go, main_thread)
+    assert not main_thread.is_alive() and sent == [] and len(looks) == ticks()  # (a look at every tick)
+    log = paths.AGENT_LOG.read_text(encoding="utf-8")
+    said = [line.split(" ", 2)[2] for line in log.splitlines() if " settings: " in line]
+    assert said == [f"settings: {paths.SETTINGS}: not TOML (Invalid value (at line {_line(good, 'care = ')}, column 8))"
+                    f": {KEPT}: paged on the PC",
+                    f"settings: {paths.SETTINGS}: not TOML (Invalid value (at line {_line(good, 'mode = ')}, column 8))"
+                    f": {KEPT}: paged on the PC",
+                    f"settings: {paths.SETTINGS}: [guard] mode must be one of on | alert | off, got \"of\": {KEPT}: "
+                    "paged on the PC",
+                    "settings: lab/settings.toml reads well again: what it says is taken",
+                    f"settings: {paths.SETTINGS}: [pet] care must be true or false, got \"yes\": {KEPT}: paged on the "
+                    "PC",
+                    "settings: lab/settings.toml is gone: the defaults taken",
+                    f"settings: {paths.SETTINGS}: not TOML (Invalid value (at line {_line(good, 'mode = ')}, column 8))"
+                    ": your change isn't applied (the defaults are kept): paged on the PC"]
+    assert "agent: page:" not in log  # (none through the controller: its notifier's channels are [alerts]'s)
+
+
+def test_a_settings_file_gone_bad_idle_or_hunting_is_paged_within_a_tick(monkeypatch):
+    """The same, whatever the agent does: the real Supervisor's loop on test_supervisor's world (its time moving as the
+    loop sleeps), the agent's look ticked at each second of that clock as its main loop ticks it (as
+    test_agent_control's hard-stop rig ticks the Keeper), its PC page sent there. A bad save while the agent is IDLE,
+    and one while it hunts (a session's segment running, the loop's thread inside it, nothing of the settings read
+    there), are each paged once, at the next tick; the file mended between them, nothing paged; another reader's read
+    of a bad version (a guard's pass, a page's channels) pages nothing more. The Supervisor's own pages (its
+    notifier's, by [alerts]) carry none of it."""
+    from test_supervisor import World, _agent, _grinds, _moves, _run
+
+    from gamelab.agent.session import HuntPolicy
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _agent(world)
+    pages = []
+    monkeypatch.setattr(alarm, "page", lambda title, text: pages.append((round(world.t, 2), sup.state.value, text)))
+    agent = main.Agent(_args("run", "--foreground"), Parts())
+    agent.controller = host.SupervisorController(sup, settings.current, log=lambda line: None)
+    good = settings.template()
+    _version(good, 1)
+
+    def look():  # (the main loop's, its page sent before the world goes on)
+        agent._settings_look()
+        assert agent._pc.flush(5.0)
+    for t in range(1001, 1100):
+        world.at(t + 0.5, look)
+    bad = good.replace("care = true", "care = True", 1)
+    world.at(1010.2, lambda: _version(bad, 2))
+    world.at(1012.2, settings.current)  # (a reader's read of the same version, after the look)
+    world.at(1020.2, lambda: _version(good, 3))
+    world.at(1050.2, lambda: _version(good.replace('mode = "on"', "mode = on", 1), 4))
+    world.at(1050.3, settings.current)  # (a reader's read of it first: said on its console, stderr)
+    _run(sup, world, 1100.0, [(1030.0, Hunt(HuntPolicy(0, 1.0)))])
+    line = _line(good, "care = ")
+    assert pages == [(1010.5, "idle", f"not TOML (Invalid value (at line {line}, column 8)): {KEPT}"),
+                     (1050.5, "hunting", f"not TOML (Invalid value (at line {_line(good, 'mode = ')}, column 8)): "
+                                         f"{KEPT}")]
+    assert sup.sessions and not [p for p in world.pages if "settings" in p[1] + p[2]]
+
+
+def test_a_look_at_the_settings_that_fails_is_said_once_and_the_agent_goes_on(monkeypatch, tmp_path):
+    """Its look at lab/settings.toml runs in its main loop, beside the Keeper's tick: one that fails (raises) is said
+    once a kind in lab/agent.log, and the loop goes on ticking the Keeper (an exception out of it would have ended the
+    agent: its loop's `finally` is its shutdown)."""
+    agent, events, clock = _running(monkeypatch, tmp_path)
+    monkeypatch.setattr(main, "KEEP_S", 0.02)
+    calls = _main_loop(monkeypatch, agent)
+
+    def broken():
+        raise OSError("the disk")
+    agent._settings.look = broken
+    go = threading.Event()
+    main_thread = threading.Thread(target=agent.run, name="MainThread-stand-in", daemon=True)
+    main_thread.start()
+    try:
+        assert _waited(lambda: sum(1 for c in calls if c[0] == "tick") >= 5) and agent.stopping is None
+    finally:  # (its thread ended before the test's teardown, whatever failed: see _ended_by_now)
+        _ended_by_now(agent, go, main_thread)
+    log = paths.AGENT_LOG.read_text(encoding="utf-8")
+    assert log.count("agent: its look at lab/settings.toml failed: Traceback") == 1 and "OSError: the disk" in log
+    assert "agent stopping: the test's end" in log  # (ended by the test, not by the failed looks)
+
+
+def test_the_shutdown_waits_for_its_pc_page_of_a_settings_file_gone_bad(monkeypatch, tmp_path):
+    """Its own PC page (`_pc`: lab/settings.toml gone bad) let go before the process ends, as its controller's pages
+    are (`_pages_out`), after the marker's clean write and before its mutex is let go of: its beeps take about 1.2 s
+    (control.alarm.page, slow here), on a daemon thread that dies with the process. A fast shutdown waits for none."""
+    for n, fast in enumerate((False, True)):
+        held = {}
+
+        def beeps(title, text, held=held):
+            time.sleep(0.4)
+            held["events"].append("pc paged")
+        monkeypatch.setattr(alarm, "page", beeps)
+        agent, events, clock = _running(monkeypatch, tmp_path)
+        held["events"] = events
+        _version(settings.template().replace("care = true", "care = True", 1), n + 1)
+        agent._settings_look()
+        try:
+            agent.shutdown("Windows' session is ending" if fast else "ctl stop --quit", fast=fast)
+            if not fast:
+                assert events.index("marker clean") < events.index("pc paged") < events.index("mutex closed")
+            else:
+                assert "pc paged" not in events and events[-1] == "mutex closed"
+        finally:  # (its page's thread over before the test's teardown)
+            assert agent._pc.flush(5.0)
+
+
+def test_a_value_it_cant_hold_is_paged_whole_a_curly_quote_in_it(monkeypatch):
+    """A value lab/settings.toml can't hold is repeated in the PC's page of it as the person wrote it (load's words:
+    settings._shown), a smart apostrophe among it, as a word pasted from elsewhere brings ([guard] mode "alert" with
+    U+2019 after it). The review of S1X-settings found that apostrophe ending the toast's single-quoted string in
+    control.alarm.page's PowerShell script, whose `_ps` doubled the plain one alone: the script didn't parse and no
+    notification showed (its beeps alone, the line in lab/agent.log), and a crafted value would have run what followed
+    it in a child of the elevated agent. The text alarm.page is handed is load's words whole, and its toast's script
+    (its start faked, test_alarm.toasts: nothing sounds, nothing runs), read as PowerShell reads it, holds the title
+    and that text whole, its code what it is for plain words."""
+    started, pages = toasts(monkeypatch), []
+
+    def page(title, text):  # (the real alarm.page, what it would start kept)
+        pages.append((title, text))
+        REAL_PAGE(title, text)
+    monkeypatch.setattr(alarm, "page", page)
+    agent = main.Agent(_args("run", "--foreground"), Parts())  # (its PC's page: alarm.page as it's made)
+    good = settings.template()
+    _version(good, 1)
+    agent._settings_look()  # (the file read well: nothing to say)
+    _version(good.replace('mode = "on"', 'mode = "alert\u2019"', 1), 2)
+    agent._settings_look()
+    assert agent._pc.flush(5.0)
+    text = f"[guard] mode must be one of on | alert | off, got \"alert\u2019\": {KEPT}"
+    assert pages == [(main.SETTINGS_BROKEN, text)] and len(started) == 1
+    REAL_PAGE("MapleStory", "plain words")
+    (strings, code), (_, plain_code) = (powershell_read(script) for script in started)
+    assert strings[1:3] == [main.SETTINGS_BROKEN, text] and len(strings) == 4 and code == plain_code
+    assert f"settings: {paths.SETTINGS}: [guard] mode must be one of on | alert | off, got \"alert\u2019\": {KEPT}: " \
+           "paged on the PC" in paths.AGENT_LOG.read_text(encoding="utf-8")
 
 
 # --- the keys it lets go of -----------------------------------------------------------------------------------------

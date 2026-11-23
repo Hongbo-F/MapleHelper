@@ -1,6 +1,6 @@
 {
  "id": "channels",
- "summary_md": "**Every running piece talks through files in `gamelab/lab/`, two named pipes, shared memory, named mutexes, a few inherited handles and pipes to child processes.** Nothing uses sockets except the web page and the phone pushes.\n\n- **The agent (S1).** `python -m gamelab run` holds `Local\\gamelab-agent` (one agent) and serves its control pipe, `\\\\.\\pipe\\gamelab-agent`: `ctl` (and `stop`, `guard`, `stop-player`, `run`, `tour --loop`) asks it hunt, stop, park, guard, status or resume as JSON, never keys. It writes its crash marker, `lab/session.json`, at each transition. Its children inherit what ties them to it: perceive an event the agent sets to stop it, the player the agent's own process handle (its leash: the agent gone, the player cuts its plans and stops). Its switches are `lab/settings.toml`.\n- **Perception service -> its clients.** `perceive` serves the agent's hunters (and its window fix's viewer, which doesn't act) and any dev command over one named pipe, `\\\\.\\pipe\\gamelab-perceive`. The pipe's authkey and the service's pid are in `lab/perceive.json`. The clients send `hello`, `ask`, `throw`, `full`, `status` and `bye`. The service sends a `state` every frame (15 a second) and also `welcome`/`epoch`, `gap`, `full` and `refused`. Pixels go through two shared-memory rings whose names arrive in the `welcome`. The pipe, the rings and the `Local\\gamelab-perceive` mutex are made for this user, SYSTEM and the administrators alone (gamelab.winsec). With no agent, a command that can't reach a service starts one, detached, through WMI.\n- **Commands -> elevated player.** Every key goes as a JSON plan in `lab/inbox/<id>.json`. The player claims a plan by renaming it to `.running`, plays it and answers in `lab/outbox/<id>.json`, with an optional `.npz` of frames. A sender cuts a plan short with `<id>.cancel`. The navigator hands over the next chain with `<id>.splice`. `lab/player.json` says the player is up and can splice. `lab/STOP` stops it; one the agent didn't write holds it (the hard stop) until `ctl resume`. `lab/player.log` is read back by `stop-player`, the agent's Keeper and the guard. One player runs per PC: it holds the `Local\\gamelab-player` mutex, which the agent, `player --elevate` and the recording's own Lie Detector looks ask. The perception service is a plan sender too: during a Lie Detector it moves the mini-game cursor and clicks Violetta's answers and the pass's OK, refused once the countdown has run out or a test shows.\n- **The Lie Detector alarm.** `lab/ALARM.json` gates every sender and every bring-forward (window.front_refused). The player's watchdog writes it, and so do `watch --lie-detector` and any Alt+Enter try that sees the Lie Detector; the recording's own sighting (U1) writes none. `clear-alarm` removes it, and so does the player once the Lie Detector was answered. `lab/alarm_keys.json` tells the player which keys her moves use now. `lab/lie_detector/<time>/` is the player's record of the cycle. The service reads it and adds the 5 minutes before into `before/`. Alarms reach the user as beeps, a Windows toast and Bark/SMTP pushes to the phone (the agent's own pages go by lab/settings.toml's [alerts]).\n- **Gone in S1.** The handshake files between `gamelab stop`, the hunt, `nav --park` and the pet host's guard (`lab/hunt.json`, `stop_hunt.json`, `park_note.json`, `parked.json`, `guard.json`, `vitals.json`, `guard_mode.txt`), the grind loops' STOP file, the `Local\\gamelab-window-fix` mutex and `lab/window_tries.json`: what they carried is in the agent's memory now, or in `lab/settings.toml`.\n- **Shared between commands.** `lab/pet.json` and `lab/keybindings-<her>.json` are shared through the lab.\n- **The rolling recording.** It lives in the service: one recorder on the PC, as there is one service (the old `gamelab recorder`, its `Local\\gamelab-rolling-recorder` mutex and `waiting.json` went in S0). Requests come in through `lab/recorder/inbox` and answers go out through `lab/recorder/outbox`. Its state is in `lab/recorder/status.json` (`save-recent --status` prints it). While no key player is up it looks for the Lie Detector itself, for the record alone. Each save is written by a `partwriter` child fed pickles on stdin. The mini-game tracker is another child, on a two-way stdin/stdout pickle pipe.\n- **Out to people.** `lab/telemetry/*.jsonl` is followed by the mini-map window and by the web page; the key player writes a file of its own there, and `analysis.budget` reads them all offline. The page serves Server-Sent Events on port 8765, reachable through a Cloudflare tunnel with Access checks on `/tls/` and `/architecture/`.\n- **Process list and screen.** The agent's Keeper watches its own children (their Jobs, exit codes and logs); at its start agent.oldstack reads the running processes' command lines (NtQueryInformationProcess) once, to refuse the stack before it. gamelab checks the pids in `player.json` and in the crash marker with OpenProcess.\n- **Into the game.** Only the elevated player calls SendInput into the game for her plans (the agent's process only lets go of keys after its player ended uncleanly). It is the agent's child, or with no agent started by `player --elevate` through ShellExecute `runas`. Commands that send keys may bring the game forward (SetForegroundWindow), through the process's gate; the perception service never does. The service captures with DXGI (its recording falls back to its own mss grabs) and the player's watchdog with mss.\n\nLab paths that are **not** channels between running processes are a single process's working files or outputs. They are `shots/`, `calibration*.json`, `tag_template*.npy`, `heading*.npz` and `heading/`, `shots2.jsonl`/`shots.jsonl`, `hits.jsonl`, `touches.jsonl`, `her_stats.json`, `stat_window.json` and `stat_window/`, `grounds.json`, `damage.json`, `recordings/`, `recent/`, `alarm_clips/`, `booth_unknown/`, `lie_target/`, `agent.log`, `player-console.log` and `viewer.log`. Commands read them back on later runs: what one hunt learns, the next uses.",
+ "summary_md": "**Every running piece talks through files in `gamelab/lab/`, two named pipes, shared memory, named mutexes, a few inherited handles and pipes to child processes.** Nothing uses sockets except the web page and the phone pushes.\n\n- **The agent (S1).** `python -m gamelab run` holds `Local\\gamelab-agent` (one agent) and serves its control pipe, `\\\\.\\pipe\\gamelab-agent`: `ctl` (and `stop`, `guard`, `stop-player`, `run`, `tour --loop`) asks it hunt, stop, park, guard, status or resume as JSON, never keys. It writes its crash marker, `lab/session.json`, at each transition. Its children inherit what ties them to it: perceive an event the agent sets to stop it, the player the agent's own process handle (its leash: the agent gone, the player cuts its plans and stops). Its switches are `lab/settings.toml`.\n- **Perception service -> its clients.** `perceive` serves the agent's hunters (and its window fix's viewer, which doesn't act) and any dev command over one named pipe, `\\\\.\\pipe\\gamelab-perceive`. The pipe's authkey and the service's pid are in `lab/perceive.json`. The clients send `hello`, `ask`, `throw`, `full`, `status` and `bye`. The service sends a `state` every frame (15 a second) and also `welcome`/`epoch`, `gap`, `full` and `refused`. Pixels go through two shared-memory rings whose names arrive in the `welcome`. The pipe, the rings and the `Local\\gamelab-perceive` mutex are made for this user, SYSTEM and the administrators alone (gamelab.winsec). With no agent, a command that can't reach a service starts one, detached, through WMI.\n- **Commands -> elevated player.** Every key goes as a JSON plan in `lab/inbox/<id>.json`. The player claims a plan by renaming it to `.running`, plays it and answers in `lab/outbox/<id>.json`, with an optional `.npz` of frames. A sender cuts a plan short with `<id>.cancel`. The navigator hands over the next chain with `<id>.splice`. `lab/player.json` says the player is up and can splice. `lab/STOP` stops it; one the agent didn't write holds it (the hard stop) until `ctl resume`. `lab/player.log` is read back by `stop-player`, the agent's Keeper and the guard. One player runs per PC: it holds the `Local\\gamelab-player` mutex, which the agent, `player --elevate` and the recording's own Lie Detector looks ask. The perception service is a plan sender too: during a Lie Detector it moves the mini-game cursor and clicks Violetta's answers and the pass's OK, refused while the alarm is up once the countdown has run out or a test shows; once the alarm has cleared by itself (`Watchdog._resume`) with the pass's dialog still up, an OK try is played: the pointer moved onto its OK and one click, the first about 61 s after the dialog appeared (the owner's answer 1 of 2026-11-22).\n- **The Lie Detector alarm.** `lab/ALARM.json` gates every sender and every bring-forward (window.front_refused). The player's watchdog writes it, and so do `watch --lie-detector` and any Alt+Enter try that sees the Lie Detector; the recording's own sighting (U1) writes none. `clear-alarm` removes it, and so does the player once the Lie Detector was answered. `lab/alarm_keys.json` tells the player which keys her moves use now. `lab/lie_detector/<time>/` is the player's record of the cycle. The service reads it and adds the 5 minutes before into `before/`. Alarms reach the user as beeps, a Windows toast and Bark/SMTP pushes to the phone (the agent's own pages go by lab/settings.toml's [alerts], but for its PC page of that file broken, which goes to the PC whatever [alerts] says).\n- **Gone in S1.** The handshake files between `gamelab stop`, the hunt, `nav --park` and the pet host's guard (`lab/hunt.json`, `stop_hunt.json`, `park_note.json`, `parked.json`, `guard.json`, `vitals.json`, `guard_mode.txt`), the grind loops' STOP file, the `Local\\gamelab-window-fix` mutex and `lab/window_tries.json`: what they carried is in the agent's memory now, or in `lab/settings.toml`.\n- **Shared between commands.** `lab/pet.json` and `lab/keybindings-<her>.json` are shared through the lab.\n- **The rolling recording.** It lives in the service: one recorder on the PC, as there is one service (the old `gamelab recorder`, its `Local\\gamelab-rolling-recorder` mutex and `waiting.json` went in S0). Requests come in through `lab/recorder/inbox` and answers go out through `lab/recorder/outbox`. Its state is in `lab/recorder/status.json` (`save-recent --status` prints it). While no key player is up it looks for the Lie Detector itself, for the record alone. Each save is written by a `partwriter` child fed pickles on stdin. The mini-game tracker is another child, on a two-way stdin/stdout pickle pipe.\n- **Out to people.** `lab/telemetry/*.jsonl` is followed by the mini-map window and by the web page; the key player writes a file of its own there, and `analysis.budget` reads them all offline. The page serves Server-Sent Events on port 8765, reachable through a Cloudflare tunnel with Access checks on `/tls/` and `/architecture/`.\n- **Process list and screen.** The agent's Keeper watches its own children (their Jobs, exit codes and logs); at its start agent.oldstack reads the running processes' command lines (NtQueryInformationProcess) once, to refuse the stack before it. gamelab checks the pids in `player.json` and in the crash marker with OpenProcess.\n- **Into the game.** Only the elevated player calls SendInput into the game for her plans (the agent's process only lets go of keys after its player ended uncleanly). It is the agent's child, or with no agent started by `player --elevate` through ShellExecute `runas`. Commands that send keys may bring the game forward (SetForegroundWindow), through the process's gate; the perception service never does. The service captures with DXGI (its recording falls back to its own mss grabs) and the player's watchdog with mss.\n\nLab paths that are **not** channels between running processes are a single process's working files or outputs. They are `shots/`, `calibration*.json`, `tag_template*.npy`, `heading*.npz` and `heading/`, `shots2.jsonl`/`shots.jsonl`, `hits.jsonl`, `touches.jsonl`, `her_stats.json`, `stat_window.json` and `stat_window/`, `grounds.json`, `damage.json`, `recordings/`, `recent/`, `alarm_clips/`, `booth_unknown/`, `lie_target/`, `agent.log`, `player-console.log` and `viewer.log`. Commands read them back on later runs: what one hunt learns, the next uses.",
  "channels": [
   {
    "id": "agent-control-pipe",
@@ -74,12 +74,12 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 602,
+     "line": 614,
      "symbol": "Agent._serve_ctl"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 622,
+     "line": 634,
      "symbol": "Agent._post"
     },
     {
@@ -117,12 +117,12 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 413,
+     "line": 425,
      "symbol": "create_mutex"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 843,
+     "line": 856,
      "symbol": "Agent._let_go"
     },
     {
@@ -201,7 +201,7 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 954,
+     "line": 991,
      "symbol": "Agent._mark_children"
     },
     {
@@ -315,10 +315,10 @@
    "direction": "one-way",
    "transport": "file",
    "name": "gamelab/lab/settings.toml (paths.SETTINGS)",
-   "carries": "gamelab's switches: [hunt] (character, map, minutes, the resume after a Lie Detector and its wait, the shortest segment, attack, low HP, focus_losses and focus_loss_window_s), [pet], [guard] mode, [alerts] (each kind's channels), [recording] rolling, [checks] (window_size_fix among them) and [agent] (the viewer). Who plays: [hunt] character, GAMELAB_CHARACTER ahead of it (the agent passes its character to its children in their environment). When each is read: [hunt] and [checks] as a hunt is asked for, into its policy (agent.host.policy_of: each [checks] switch off is off for that hunt, agent.build), [hunt] map (and its fallbacks) once for the agent's map, at its start, unless `run --map` gives one (owner question 56: Supervisor._start, `_resolve_map`), and again for perceive's --map (and a minimap viewer's) at each of their starts while the agent has none (agent.host.SupervisorController.map_id); [pet] at each tend of the agent's one PetCare (behavior.pet.PetCare.switches: between hunts and at a hunt's looks); [guard] mode at each guard pass (or `run --guard`'s for that run); [checks] window_size_fix at each check of the FixGate before a try; [alerts] at each page of the agent's notifier (its own pages, its hunters' and its PetCare's), at each stop page of a dev command's hunt (`hunt`, `nav`, `tour`: the end handler's, through its own LivePorts notifier, agent.ports.routed) and, in the key player, at each Lie Detector cycle's end (lie_detector_gone: control.notify.gone_channels); [recording] rolling and [agent] at the agent's start (agent.children.specs). No [checks] switch reaches the safety stop, the Lie Detector's handling or its recording, the guard, a park, the hard stop, the takeover or the quiet rule.",
+   "carries": "gamelab's switches: [hunt] (character, map, minutes, the resume after a Lie Detector and its wait, the shortest segment, attack, low HP, focus_losses and focus_loss_window_s), [pet], [guard] mode, [alerts] (each kind's channels), [recording] rolling, [checks] (window_size_fix among them) and [agent] (the viewer). Who plays: [hunt] character, GAMELAB_CHARACTER ahead of it (the agent passes its character to its children in their environment). When each is read: [hunt] and [checks] as a hunt is asked for, into its policy (agent.host.policy_of: each [checks] switch off is off for that hunt, agent.build), [hunt] map (and its fallbacks) once for the agent's map, at its start, unless `run --map` gives one (owner question 56: Supervisor._start, `_resolve_map`), and again for perceive's --map (and a minimap viewer's) at each of their starts while the agent has none (agent.host.SupervisorController.map_id); [pet] at each tend of the agent's one PetCare (behavior.pet.PetCare.switches: between hunts and at a hunt's looks); [guard] mode at each guard pass (or `run --guard`'s for that run); [checks] window_size_fix at each check of the FixGate before a try; [alerts] at each page of the agent's notifier (its own pages, its hunters' and its PetCare's), at each stop page of a dev command's hunt (`hunt`, `nav`, `tour`: the end handler's, through its own LivePorts notifier, agent.ports.routed) and, in the key player, at each Lie Detector cycle's end (lie_detector_gone: control.notify.gone_channels); [recording] rolling and [agent] at the agent's start (agent.children.specs); the whole file every second by the agent's main loop, for its PC page of a version that can't be taken (agent.main.Agent._settings_look). No [checks] switch reaches the safety stop, the Lie Detector's handling or its recording, the guard, a park, the hard stop, the takeover or the quiet rule.",
    "format": "TOML, written a value at a time by its own lines (gamelab.settings.save: comments and order kept, put in place whole)",
-   "rate": "read whenever its size or modification time changes (gamelab.settings.current), by each reader when it needs it (above); in the key player at each Lie Detector cycle's end; written by `ctl guard X` and `character use`",
-   "lifecycle": "Written once at the agent's first start (gamelab.settings.ensure: the template, with lab/guard_mode.txt and lab/character.json imported, both read no more after it); then by `ctl guard MODE` (through the agent, or with none for its next start) and `gamelab character use`. A file gone bad is said once and its last good settings kept.",
+   "rate": "read whenever its size or modification time changes (gamelab.settings.current), by each reader when it needs it (above), and looked at every second by the agent's main loop (gamelab.settings.Watch); in the key player at each Lie Detector cycle's end; written by `ctl guard X` and `character use`",
+   "lifecycle": "Written once at the agent's first start (gamelab.settings.ensure: the template, with lab/guard_mode.txt and lab/character.json imported, both read no more after it); then by `ctl guard MODE` (through the agent, or with none for its next start) and `gamelab character use`. A file gone bad is said once and its last good settings kept; while the agent runs, each version that can't be taken is paged on the PC at once, whatever [alerts] says (agent.main.Agent._settings_look: the owner's answer 4 of 2026-11-23).",
    "evidence": [
     {
      "path": "gamelab/paths.py",
@@ -327,22 +327,32 @@
     },
     {
      "path": "gamelab/settings.py",
-     "line": 370,
+     "line": 388,
      "symbol": "current"
     },
     {
      "path": "gamelab/settings.py",
-     "line": 705,
+     "line": 419,
+     "symbol": "Watch"
+    },
+    {
+     "path": "gamelab/agent/main.py",
+     "line": 955,
+     "symbol": "Agent._settings_look"
+    },
+    {
+     "path": "gamelab/settings.py",
+     "line": 760,
      "symbol": "save"
     },
     {
      "path": "gamelab/settings.py",
-     "line": 804,
+     "line": 859,
      "symbol": "ensure"
     },
     {
      "path": "gamelab/settings.py",
-     "line": 765,
+     "line": 820,
      "symbol": "imports"
     },
     {
@@ -397,7 +407,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 574,
+     "line": 576,
      "symbol": "self.care.switches"
     }
    ]
@@ -559,7 +569,7 @@
                 },
                 {
                  "path": "gamelab/settings.py",
-                 "line": 422,
+                 "line": 471,
                  "symbol": "map_source"
                 },
                 {
@@ -769,7 +779,7 @@
    "direction": "one-way",
    "transport": "file",
    "name": "gamelab/lab/inbox/<plan id>.json (renamed <plan id>.running when taken)",
-   "carries": "A key plan: `events` [[ms, key name, 'down'|'up'] or [ms, 'mouse', x, y]], `capture` {fps, duration_ms, scale, lead_ms, crop} (frames to record while it plays), `focus` (bring the game forward first; never a hunt segment's plan in the agent: its gate), optional `end_ms`, `window_client` [w, h] (resize the client), and `kind` (retreat, lie_cursor, lie_ok: the only plans the player takes with the Lie Detector alarm up, a retreat's for her window alone, the lie kinds refused once the countdown has run out or a test shows; her pet's food is a plan of no kind since 2026-11-16, refused under the alarm), `asked` (time.perf_counter as the client sent it; not on lie_cursor and lie_ok plans) and `taken` (the player's, as it claims the file). Plain data, never code; the player validates every key against config.toml's names.",
+   "carries": "A key plan: `events` [[ms, key name, 'down'|'up'] or [ms, 'mouse', x, y]], `capture` {fps, duration_ms, scale, lead_ms, crop} (frames to record while it plays), `focus` (bring the game forward first; never a hunt segment's plan in the agent: its gate), optional `end_ms`, `window_client` [w, h] (resize the client), and `kind` (retreat, lie_cursor, lie_ok: the only plans the player takes with the Lie Detector alarm up, a retreat's for her window alone, the lie kinds refused while it's up once the countdown has run out or a test shows, a `lie_ok` sent once it has cleared is played (the Violetta watcher's OK try, its pass's dialog still up: the owner's answer 1 of 2026-11-22); her pet's food is a plan of no kind since 2026-11-16, refused under the alarm), `asked` (time.perf_counter as the client sent it; not on lie_cursor and lie_ok plans) and `taken` (the player's, as it claims the file). Plain data, never code; the player validates every key against config.toml's names.",
    "format": "JSON; the id is HHMMSS_<name>_<4 hex>; written as <id>.tmp then renamed to <id>.json (atomic)",
    "rate": "one per move/attack/throw while hunting (the navigator chains several and splices them); the player polls the folder every 10 ms when idle and takes plans in name order, one at a time",
    "lifecycle": "The sender writes it (client.send). The player claims it by renaming to .running (from then on the sender can only cancel it, not withdraw it), plays it, and deletes the .running as it writes the answer. A sender withdraws a plan not yet taken by deleting the .json (client.cancel), or when its wait times out, or when the alarm is up and the plan has no kind. The player deletes every leftover *.json/.running/.cancel/.splice at its start, and answers waiting plans with the Lie Detector error when it stops after one.",
@@ -1225,12 +1235,12 @@
                 },
                 {
                  "path": "gamelab/agent/main.py",
-                 "line": 733,
+                 "line": 745,
                  "symbol": "Agent._hard_stop_told"
                 },
                 {
                  "path": "gamelab/agent/main.py",
-                 "line": 552,
+                 "line": 564,
                  "symbol": "Agent._touch_stop"
                 },
                 {
@@ -1606,9 +1616,9 @@
    "direction": "one-way",
    "transport": "toast + beeps",
    "name": "winsound.MessageBeep (BEEPS times) and a Windows toast shown by a hidden `powershell -Command` (ToastNotificationManager, PowerShell's app id)",
-   "carries": "Something for whoever is at the PC, without taking focus from the game. From raise_alarm (the player's watchdog, `watch --lie-detector`, a size-fix try that sees it): 'Lie Detector up' by its form (PAGED: each form's page asks whoever is at the PC to answer it themselves; the mouse mini-game's says to follow the figure yourself, gamelab sending no input once the board shows). From the Supervisor's end handler, before her retreat: a hunt's stop (\"she's going to a safe place\"), through the ports' notifier, on [alerts]' \"pc\" channel in the agent. A hunt's own pages, through its hunter's `page` (safety.pager): her key bindings in doubt or the KEY BINDINGS window left open (hunter, keycheck), her stat window not read at a hunt's start or left open (statcheck), and her pet food key in doubt (PetCare.page): a dev command's at once on its own thread (safety.page_here), the agent's hunts' and its one PetCare's through its notifier, on [alerts]' \"pc\" channel of their kinds (key_check, stat_window, pet_food). The key player's 'Lie Detector gone' too when [alerts] lie_detector_gone has \"pc\" (control.notify._pc, on a thread of its own).",
-   "format": "title + text strings",
-   "rate": "once per raised alarm; once per stop or doubt for the others, and once a cycle for the key player's 'Lie Detector gone' when [alerts] lie_detector_gone has \"pc\"",
+   "carries": "Something for whoever is at the PC, without taking focus from the game. From raise_alarm (the player's watchdog, `watch --lie-detector`, a size-fix try that sees it): 'Lie Detector up' by its form (PAGED: each form's page asks whoever is at the PC to answer it themselves; the mouse mini-game's says to follow the figure yourself, gamelab sending no input once the board shows). From the Supervisor's end handler, before her retreat: a hunt's stop (\"she's going to a safe place\"), through the ports' notifier, on [alerts]' \"pc\" channel in the agent. A hunt's own pages, through its hunter's `page` (safety.pager): her key bindings in doubt or the KEY BINDINGS window left open (hunter, keycheck), her stat window not read at a hunt's start or left open (statcheck), and her pet food key in doubt (PetCare.page): a dev command's at once on its own thread (safety.page_here), the agent's hunts' and its one PetCare's through its notifier, on [alerts]' \"pc\" channel of their kinds (key_check, stat_window, pet_food). The key player's 'Lie Detector gone' too when [alerts] lie_detector_gone has \"pc\" (control.notify._pc, on a thread of its own). And, whatever [alerts] says, the agent's own page of a lab/settings.toml that can't be taken while it runs, once a version (\"MapleStory: lab/settings.toml is broken\": agent.main.Agent._settings_look, on a notifier of its own).",
+   "format": "title + text strings, each a single-quoted string in the toast's script, every character PowerShell takes for a single quote doubled, the curly ones too (`_ps`: a pasted smart apostrophe had ended its string)",
+   "rate": "once per raised alarm; once per stop or doubt for the others, and once a cycle for the key player's 'Lie Detector gone' when [alerts] lie_detector_gone has \"pc\"; once a version of a lab/settings.toml that can't be taken while the agent runs",
    "lifecycle": "Fired by raise_alarm after the file is written (even if writing failed), or by alarm.page directly; the beeps take ~1 s on the caller's thread, the PowerShell toast process is fire-and-forget.",
    "evidence": [
                 {
@@ -1793,12 +1803,12 @@
                 },
                 {
                  "path": "gamelab/settings.py",
-                 "line": 116,
+                 "line": 119,
                  "symbol": "Alerts.lie_detector"
                 },
                 {
                  "path": "gamelab/settings.py",
-                 "line": 117,
+                 "line": 120,
                  "symbol": "Alerts.truth_booth"
                 }
                ]
