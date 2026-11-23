@@ -12,7 +12,9 @@ ahead of [hunt] character (gamelab.character.active_id). The defaults (DEFAULT, 
 behaviour wherever no decision of 2026-11-16 changes it, so a hunt with the defaults is the hunt of today.
 
 - `load` reads a file (none: DEFAULT) and `validate` checks what it holds: unknown tables and keys, wrong types and
-  values out of their sets are refused (SettingsError, naming the table and key, as maplehelper.config's ConfigError).
+  values out of their sets are refused (SettingsError, naming the table and key, as maplehelper.config's ConfigError),
+  a whole number past a float's range too (`_held`); whatever reading a file raises is a SettingsError and nothing
+  else (`_parsed`: a value nested too deep, a whole number past 4,300 digits), `save`'s reads as `load`'s.
 - `current` is the readers': a file's last good Features, read again whenever its size or modification time changes (as
   control.alarm.AlarmKeys reads lab/alarm_keys.json); a file gone bad is said once and its last good Features kept
   (none yet: DEFAULT). `Watch` is the agent's look at it (agent.main, every KEEP_S): each version that can't be taken
@@ -189,11 +191,40 @@ TABLES = {"hunt": HuntPolicy, "pet": Pet, "guard": Guard, "alerts": Alerts, "rec
 # --- what a value may be ----------------------------------------------------------------------------------------------
 
 def _shown(value) -> str:
-    """`value` as the file would write it, near enough (true, "text", [1, 2]), for a message."""
+    """`value` as the file would write it, near enough (true, "text", [1, 2]), for a message; a whole number past what
+    Python writes (sys.get_int_max_str_digits: 4,300 digits, which tomllib reads in hex, octal or binary all the same),
+    or a value holding one, said by its size (json and repr refuse to write it: ValueError)."""
     try:
         return json.dumps(value, ensure_ascii=False)
     except (TypeError, ValueError):
+        pass
+    try:
         return repr(value)
+    except ValueError:
+        if type(value) is int:
+            return f"a whole number of {_digits(value)} digits"
+        return f"a value holding a whole number of more than {sys.get_int_max_str_digits()} digits"
+
+
+def _digits(value: int) -> str:
+    """How many digits the whole number `value` has, in words ("310"; past what Python writes, "more than 4300")."""
+    try:
+        return str(len(str(abs(value))))
+    except ValueError:
+        return f"more than {sys.get_int_max_str_digits()}"
+
+
+def _held(where: str, value) -> None:
+    """(the rules of numbers, first) A whole number past a float's range (about 1.8e308, 309 digits), which tomllib
+    reads all the same, refused: its readers' arithmetic raises OverflowError on it, as math.isfinite did in
+    the rules here, out of `load` (the review of S1X-audit found a 310-digit [hunt] minutes failing every reader, no
+    last good values kept, the guard set off parking her and nothing paged), and Python writes none past 4,300 digits
+    (a [hunt] focus_losses of more digits, in hex, had been taken, agent.session.FrontWatch's words of it raising)."""
+    if type(value) is int:
+        try:
+            float(value)
+        except OverflowError:
+            raise SettingsError(f"{where} is too large: a whole number of {_digits(value)} digits") from None
 
 
 def _flag(where: str, value):
@@ -209,24 +240,28 @@ def _text(where: str, value):
 
 
 def _number(where: str, value):
+    _held(where, value)
     if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
         raise SettingsError(f"{where} must be a number, 0 or more, got {_shown(value)}")
     return value
 
 
 def _count(where: str, value):
+    _held(where, value)
     if type(value) is not int or value < 0:
         raise SettingsError(f"{where} must be a whole number, 0 or more, got {_shown(value)}")
     return value
 
 
 def _positive(where: str, value):
+    _held(where, value)
     if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
         raise SettingsError(f"{where} must be a number over 0, got {_shown(value)}")
     return value
 
 
 def _map_id(where: str, value):
+    _held(where, value)
     if type(value) is not int or value < 0:
         raise SettingsError(f"{where} must be a map id (e.g. 10002073), or 0 for the last hunt's, got {_shown(value)}")
     return value
@@ -329,15 +364,28 @@ def _decoded(raw: bytes) -> str:
 
 
 def _parsed(text: str) -> dict:
+    """`text` read as TOML (tomllib's dict); whatever reading it raises, a SettingsError, "not TOML (...)": tomllib's
+    TOMLDecodeError (with the line and column), and what it lets out as it is (the review of S1X-audit found those
+    passing `load` and `save` unchanged: every reader failing, no last good values kept, nothing paged): a whole
+    number past what Python reads (4,300 digits: int's ValueError, its advice to raise that limit left out), a value
+    nested too deep or a key of too many parts (RecursionError), anything else."""
     try:
         return tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise SettingsError(f"not TOML ({e})") from None
+    except RecursionError as e:
+        raise SettingsError(f"not TOML (nested too deep to read: {e})") from None
+    except ValueError as e:
+        raise SettingsError(f"not TOML ({str(e).partition('; ')[0]})") from None
+    except Exception as e:
+        raise SettingsError(f"not TOML ({type(e).__name__}: {e})") from None
 
 
 def load(path=None) -> Features:
     """The settings in `path` (paths.SETTINGS by default) as the file is now: DEFAULT if there's none; SettingsError
-    (the file, then the table and key) if it can't be read, isn't TOML or doesn't validate."""
+    (the file, then the table and key) if it can't be read, isn't TOML or doesn't validate, and nothing else whatever
+    the file holds (`_parsed`, `_held`, `_shown`), so its readers keep the last good values for any hand edit
+    (`current`)."""
     path = _path(path)
     try:
         raw = path.read_bytes()
@@ -509,7 +557,8 @@ _HEAD = (
     "# character use`, `gamelab ctl` and the GUI write this file through gamelab.settings.save: only the values they",
     "# change are rewritten, and your comments and order stay. Hand edits are fine: one that breaks the file (not",
     "# TOML, or a value it can't hold) is paged on the PC at once while the agent runs, whatever [alerts] says, and",
-    "# the values read before are kept until it's mended.",
+    "# the values read before are kept until it's mended ([checks] window_size_fix taken as off meanwhile). The agent",
+    "# doesn't start on a broken file, and `run --restart` keeps the one running until it's mended.",
 )
 # Each table: its name, its header's comment, and its keys in order, each with its comment's lines (none: no comment).
 _LAYOUT = (

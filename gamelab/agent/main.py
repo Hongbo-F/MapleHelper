@@ -10,13 +10,17 @@ then it shuts down; with the game not in front, as with this console in front, t
 QUIT_WAIT_S for it, said here at once, agent.ctl.QUIT_ASKED, and the park it couldn't make is the new agent's to want
 on the same game and map) and, once the agent has taken that, waits RESTART_WAIT_S for it to be gone (a reply that it
 didn't, busy or failed: not restarted, at once); `--foreground` runs it here (this process must be
-elevated); else it starts it through the logon task when there's one and neither a flag nor a character named
-(--character, GAMELAB_CHARACTER) asks for anything the task's fixed arguments don't (agent.task: no prompt), or
-relaunches itself elevated under pythonw through one UAC prompt (agent.elevate), and waits AGENT_UP_WAIT_S for it to
-answer `ctl status`; either way it says the GAMELAB_* switches set here that the agent won't have. Who plays can't play
-(`_cant_play`: a [hunt] character naming no one): `--restart` with an agent running refused, that agent kept (with
-none, as `run`), and so with a character named here; else the agent started all the same, no --character passed
-across the prompt, its start letting go of a dead player's keys before it refuses her (`Agent._startup`).
+elevated: `--restart --foreground` refused at once in one that isn't, the agent running kept); else it starts it
+through the logon task when there's one and neither a flag nor a character named (--character, GAMELAB_CHARACTER) asks
+for anything the task's fixed arguments don't (agent.task: no prompt), or relaunches itself elevated under pythonw
+through one UAC prompt (agent.elevate), and waits AGENT_UP_WAIT_S for it to answer `ctl status`; either way it says the
+GAMELAB_* switches set here that the agent won't have. Who plays can't play (`_cant_play`: a [hunt] character naming
+no one): `--restart` with an agent running refused, `--foreground` or not, that agent kept (with none, as `run`, or as
+`run --foreground`), and so with a character named here (but for `--foreground`, whose start here reads it), before
+anything is said or stopped; else the agent started all the same, no --character passed across the prompt, its start
+letting go of a dead player's keys before it refuses her (`Agent._startup`). `--restart` with an agent running is
+refused too while lab/settings.toml can't be taken (`_settings_broken`: the agent started after it would refuse the
+file), that agent kept with the values it read before.
 `--install-task`, `--remove-task`: the logon task (elevated: a prompt from an unelevated shell).
 
 Its threads: MainThread (`Agent.run`: its start, then the Keeper's tick every KEEP_S, then its shutdown: the only
@@ -71,8 +75,10 @@ the player stopped (lab/STOP, its plans cut unless the alarm is up, a wait, else
 of); the viewer killed; perceive stopped on its event (its recording's saves written), killed past PERCEIVE_STOP_S;
 the control pipe's and the desktop's threads ended; every Job handle closed (perceive's and the viewer's kill what's
 left); the marker clean; its pages so far let go (PAGES_OUT_S at most: its controller's notifier's and its own PC
-page's, and the pushes and texts they started, `_pages_out`); the mutex let go of. The player goes before perceive
-(the controller needs perception until its end, the player doesn't), perceive last (its recording's queued saves).
+page's, and the pushes and texts they started, `_pages_out`); no park kept for its next start where a lab/STOP was
+touched by hand as it shut down (`_unkeep`: a hard stop that found the control pipe closed, owner question 73); the
+mutex let go of. The player goes before perceive (the controller needs perception until its end, the player doesn't),
+perceive last (its recording's queued saves).
 `fast` fits END_SESSION_S: Windows gives WM_ENDSESSION about 5 s (no wait for its pages then).
 """
 
@@ -118,8 +124,15 @@ STOP_SINCE = "lab/STOP touched since `ctl resume` was asked: a stop by hand, the
 STOPS_NOW = "the agent stops now"   # (`ctl stop --quit`'s reply, its end asked: `run --restart` waits for it then)
 STOPPING = "the agent is stopping"  # (any reply but the hard stop's while it stops)
 SETTINGS_BROKEN = "MapleStory: lab/settings.toml is broken"  # (the PC's page of a version that can't be taken)
+# ... what's wrong, in that page's words, at most (cut there, "…"; lab/agent.log has it whole): a value it can't hold
+# is repeated as written, and one of about 32,000 characters put the toast's command line past Windows' 32,767, the
+# toast not shown (the review of S1X-settings)
+SETTINGS_SAID_MAX = 300
 LOG_MAX_BYTES = 5 * 1024 * 1024
 NOT_UP = f"the agent hasn't answered in {AGENT_UP_WAIT_S:g} s: see lab/agent.log"
+# (`run --foreground` in a console that isn't elevated, `--restart` too: refused, and what starts it elevated)
+FOREGROUND_UNELEVATED = ("`run --foreground` runs the agent in this process, which must be elevated: `python -m "
+                         "gamelab {run}` starts it elevated (one UAC prompt, or the logon task)")
 IDLE_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS = 0x40, 0x4000, 0x20
 CTRL_C_EVENT, CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT = 0, 1, 2, 5, 6
 HANDLER_ROUTINE = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.DWORD)
@@ -141,11 +154,15 @@ def run_flags(args) -> list[str]:
 
 
 def _cant_play() -> str | None:
-    """(`run` unelevated) Why who plays can't play here (character.active's ConfigError: a [hunt] character naming no
-    one, a [characters] table that can't play; gamelab.__main__.main let `run` come this far for it), with what named
-    her; None: she can. `run --restart` with an agent running is refused then, that agent kept (with none, it goes on
-    as `run` does); a character named here (GAMELAB_CHARACTER: it isn't carried) too; else the agent is started all the
-    same, its start letting go of a dead player's keys before it refuses her (Agent._startup)."""
+    """(`run` unelevated, and `run --restart`, `--foreground` too) Why who plays can't play here (character.active's
+    ConfigError: a [hunt] character naming no one, a [characters] table that can't play; gamelab.__main__.main let
+    `run` come this far for it), with what named her; None: she can. `run --restart` with an agent running is refused
+    then, that agent kept, `--foreground` or not (with none, it goes on as `run` does, or as `run --foreground`: the
+    review of S1X-audit found `--restart --foreground` ending it, its start here refusing her after it); a character
+    named here (GAMELAB_CHARACTER: it isn't carried across the prompt) too, but for `--foreground`, with none running
+    before `_restart` says it starts one (the review of S1X-quit found "no agent runs: starting one" said, then the
+    refusal); else the agent is started all the same, its start letting go of a dead player's keys before it refuses
+    her (Agent._startup)."""
     from maplehelper.config import ConfigError
     try:
         character.active()
@@ -154,6 +171,19 @@ def _cant_play() -> str | None:
             return f"{e} (who plays: {character.how_chosen()})"
         except ConfigError:
             return str(e)
+    return None
+
+
+def _settings_broken() -> str | None:
+    """(`run --restart` with an agent running) Why lab/settings.toml can't be taken as it is now (gamelab.settings.
+    load's SettingsError: the file, then the line and column where TOML gives them, else the table and key), which the
+    agent started after it would refuse as it starts (Agent._startup), nothing watching her from then on: the restart
+    is refused then, the agent running kept with the values it read before (the audit of S1X found it stopped and none
+    started); None: it reads well, or there's none (the defaults)."""
+    try:
+        settings.load()
+    except settings.SettingsError as e:
+        return str(e)
     return None
 
 
@@ -183,10 +213,22 @@ def cmd_run(args, parts) -> int:
         return 1
     if getattr(args, "install_task", False) or getattr(args, "remove_task", False):
         return _task(bool(getattr(args, "install_task", False)))
-    cant = None if getattr(args, "foreground", False) else _cant_play()
-    if getattr(args, "restart", False):
+    foreground, restart = getattr(args, "foreground", False), getattr(args, "restart", False)
+    # (who plays: `run --foreground` leaves her to the agent's start here, which lets go of a dead player's keys before
+    # it refuses her; `--restart` asks first, `--foreground` or not, the agent running kept while the one after would
+    # refuse her: the review of S1X-audit found `--restart --foreground` ending it, none started after it)
+    cant = _cant_play() if restart or not foreground else None
+    if restart:
+        if foreground and not winsec.is_elevated():  # (before anything is asked of the agent running: kept)
+            print(FOREGROUND_UNELEVATED.format(run="run --restart")
+                  + ("; the agent running isn't stopped" if winsec.agent_running() else ""))
+            return 1
         if cant is not None and winsec.agent_running():  # (that agent kept: the one started after it would refuse)
             print(f"error: {cant}: the agent running isn't stopped (mend who plays first)")
+            return 2
+        if cant is not None and not foreground and character.named():  # (none running: as `run`, before `_restart`
+            # says it starts one; `--foreground`'s start here refuses her itself, a dead player's keys let go of first)
+            print(f"error: {cant} ({character.ENV})")
             return 2
         code = _restart()
         if code is not None:
@@ -196,10 +238,9 @@ def cmd_run(args, parts) -> int:
         for line in running_lines():
             print(f"  {line}")
         return 0
-    if getattr(args, "foreground", False):
+    if foreground:
         if not winsec.is_elevated():
-            print("`run --foreground` runs the agent in this process, which must be elevated: `python -m gamelab run` "
-                  "starts it elevated (one UAC prompt, or the logon task)")
+            print(FOREGROUND_UNELEVATED.format(run="run"))
             return 1
         return Agent(args, parts).run()
     if cant is not None:
@@ -268,10 +309,15 @@ def _restart(*, clock: Callable[[], float] = time.monotonic, sleep: Callable[[fl
     for her park said once the quit is written, as `ctl stop --quit` says it: agent.ctl.say_quit_asked) and, once it
     has taken that (`quit_taken`), waited for RESTART_WAIT_S at most to be gone (its mutex let go of, looked at every
     elevate.POLL_S), on `clock` and `sleep`; None to start one then, as `run` does, else the exit code (it didn't
-    answer, didn't take it, or hasn't ended). None at once with no agent running."""
+    answer, didn't take it, or hasn't ended: 1; lab/settings.toml can't be taken, `_settings_broken`, the agent
+    running kept, nothing asked of it: 2). None at once with no agent running."""
     if not winsec.agent_running():
         print("no agent runs: starting one")
         return None
+    broken = _settings_broken()
+    if broken is not None:
+        print(f"error: {broken}: the agent running isn't stopped (mend lab/settings.toml first)")
+        return 2
     from . import control, ctl
     start = clock()
     try:
@@ -795,11 +841,13 @@ class Agent:
         waits = FAST if fast else NORMAL
         self._stop.set()
         self.log(f"agent stopping: {why}" + (" (fast)" if fast else ""))
+        by_hand = []  # (a lab/STOP by hand seen before its player's stop touches it: `_unkeep`)
         try:
             if self.controller is not None:
                 self._step("the controller's end", lambda: self.controller.shutdown(why))
                 self._join("agent-controller", waits["controller"])
             if self.keeper is not None:
+                self._step("the look at lab/STOP", lambda: by_hand.append(self.keeper.stopped_by_hand(None)))
                 self._step("the player's stop", lambda: self.keeper.stop_player(waits["player"]))
                 self._step("the viewer's stop", self.keeper.stop_viewer)
                 self._step("perceive's stop", lambda: self.keeper.stop_perceive(waits["perceive"]))
@@ -815,10 +863,28 @@ class Agent:
             if self._marked:  # (a start that failed before it: the marker before is left as it was, for the next)
                 self._step("the marker", lambda: marker.update(clean=True, children={}))
             self._step("its pages", lambda: self._pages_out(waits["pages"]))
+            if self._marked and self.keeper is not None:  # (last: its mutex let go of next)
+                self._step("the park kept", lambda: self._unkeep(any(by_hand)))
         finally:
             self._let_go()
             self.log("agent stopped")
             self._done.set()
+
+    def _unkeep(self, by_hand: bool) -> None:
+        """(its shutdown's last step, its mutex still held) No park kept for its next start (the crash marker's
+        `wanted`: the Supervisor's, which that start wants again after a clean end, agent.marker.carried) when a
+        lab/STOP was touched by hand as it shut down (`by_hand`: one seen before its player's stop touched it; or one
+        there now, Keeper.stopped_by_hand: any time but the Keeper's own touches'), a hard stop no Keeper's tick reads
+        then: `stop-player` or `ctl stop --now` once its control pipe is closed, which touch it themselves while its
+        mutex says it runs (agent.ctl.stop_here), or the file touched (owner question 73, as the Supervisor's `_unkeep`
+        has it for a hard stop its control pipe took as it shut down: the review of S1X-quit found that park kept, and
+        the next start making it). Said when one is dropped."""
+        if not (by_hand or self.keeper.stopped_by_hand(None)):
+            return
+        if (marker.read() or {}).get("wanted") is None:
+            return
+        marker.update(wanted=None)
+        self.log("agent: lab/STOP touched by hand as it shut down (a hard stop): no park kept for its next start")
 
     def _pages_out(self, timeout: float) -> None:
         """(its shutdown's last step) Its pages so far let go before the process ends, `timeout` s at most in all
@@ -956,13 +1022,14 @@ class Agent:
         """(its main loop's, every KEEP_S, whatever the controller does: idle, waiting, hunting, parking, halted)
         lab/settings.toml looked at (gamelab.settings.Watch: read again as its readers read it, whichever of them reads
         a version first). A version that can't be taken (not TOML, not UTF-8, a value it can't hold, not read), its
-        readers keeping the settings read before (gamelab.settings.current), is said in lab/agent.log and paged on the
+        readers keeping the settings read before (gamelab.settings.current), but the window fix's gate, which counts
+        [checks] window_size_fix as off till it's mended (agent.care.FixGate), is said in lab/agent.log and paged on the
         PC at once (the owner's answer 4 of 2026-11-23, "I would do C"): its beeps and a Windows notification that
         takes no focus from the game (control.alarm.page, on a notifier of its own, `_pc`: no key, no click, nothing
         brought forward), whatever [alerts] says (it'd be read from that very file), with what's wrong (the line and
-        column where TOML gives them, else the table and key) and that the change isn't applied; once a version, not at
-        each read of it, a new bad version paged again. Once it's taken again, said. A look that fails is said once a
-        kind, and stops nothing (its main loop goes on)."""
+        column where TOML gives them, else the table and key; SETTINGS_SAID_MAX characters at most, the log's whole)
+        and that the change isn't applied; once a version, not at each read of it, a new bad version paged again. Once
+        it's taken again, said. A look that fails is said once a kind, and stops nothing (its main loop goes on)."""
         try:
             told = self._settings.look()
             if told is settings.MENDED:
@@ -970,6 +1037,8 @@ class Agent:
                          if paths.SETTINGS.exists() else "settings: lab/settings.toml is gone: the defaults taken")
             elif told is not None:
                 what = told.why.removeprefix(f"{paths.SETTINGS}: ")  # (load's: the file named first)
+                if len(what) > SETTINGS_SAID_MAX:  # (the toast's command line kept short: the log has it whole)
+                    what = what[:SETTINGS_SAID_MAX - 1] + "…"
                 text = f"{what}: your change isn't applied ({told.kept} are kept)"
                 self.log(f"settings: {told.why}: your change isn't applied ({told.kept} are kept): paged on the PC")
                 self._pc.page(SETTINGS_BROKEN, text, False)

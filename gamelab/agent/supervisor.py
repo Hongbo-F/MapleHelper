@@ -1613,10 +1613,11 @@ class Supervisor:
         running park's cancel (the hunt's next). A hunt or a park the state refuses (a hunt running, stopped by hand,
         another hunt asked for first, a held one whose stop came first) is answered at once; the rest wait for the
         loop. While a `ctl stop --quit` waits for the game (`_quitting`), a stop or a park waits with it, answered as it
-        is, and a hunt is refused at once (QUITTING: `_quit_posted`); while its park runs, or her retreat from the Lie
-        Detector come in its wait, a park waits so too, but a plain `ctl stop` stops that park or retreat where she is
-        at her next look, as it stops any (`_stops_quits_own`, `_stop_posted`: answered with the quit; the review of
-        S1X-quit found it held back with the quit, her park run whole). Once the agent's end is asked (`shutdown`, or a
+        is, and a hunt is refused at once (QUITTING: `_quit_posted`; so from the quit's taking on, whatever runs for it,
+        never cancelling it: `_hunt_posted`); while its park runs, or her retreat from the Lie Detector come in its
+        wait, a park waits so too, but a plain `ctl stop` stops that park or retreat where she is at her next look, as
+        it stops any (`_stops_quits_own`, `_stop_posted`: answered with the quit; the review of S1X-quit found it held
+        back with the quit, her park run whole). Once the agent's end is asked (`shutdown`, or a
         `ctl stop --quit` answered: `_quit_said`) every command is answered so at once, but a hard stop still shuts the
         gate and cuts every plan first (the alarm up too: the agent's end cuts nothing with it up), what runs cancelled
         as the end has it, and leaves no park wanted, none kept for the agent's next start either, its crash marker
@@ -1886,7 +1887,12 @@ class Supervisor:
         cancelled for another hunt: decision 4; the review of C29 found one cancelled, and the hunt asked followed as
         the session that ended); parking for a park of the agent's own (her park's cancel held), her park cancelled (the
         hunt goes next: `_park_stopped`, CTL_HUNT); else the loop's. A held one whose stop came first (`_held_posted`)
-        is refused before anything (HELD_GONE)."""
+        is refused before anything (HELD_GONE), and any once a `ctl stop --quit` is taken (`_quit_at`: QUITTING, the
+        agent ends after it), whatever runs for it, a park or a retreat it lets run to its end among them, never
+        cancelled for a hunt that can't start (the review of S1X-quit found a `ctl park`'s park cancelled so, the quit
+        answered "not parked: cancelled" and not waiting for the game again)."""
+        if self._quit_at is not None:
+            return ticket.answer(Reply(False, QUITTING))
         if self._held_ended(ticket.cmd):
             return ticket.answer(Reply(False, HELD_GONE))
         if self.state is State.HALTED and self.halt is Halt.STOPPED:

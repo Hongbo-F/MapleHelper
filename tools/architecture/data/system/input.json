@@ -669,7 +669,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3497,
+     "line": 3500,
      "symbol": "check_alarm"
     },
     {
@@ -740,12 +740,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/keys.py",
-     "line": 57,
+     "line": 59,
      "symbol": "release_held"
     },
     {
      "path": "gamelab/agent/keys.py",
-     "line": 52,
+     "line": 54,
      "symbol": "async_down"
     },
     {
@@ -755,7 +755,7 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 515,
+     "line": 561,
      "symbol": "Agent._keys_after_a_death"
     }
    ]
@@ -1078,7 +1078,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3099,
+     "line": 3105,
      "symbol": "Supervisor._park_now"
     },
     {
@@ -1574,12 +1574,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1737,
+     "line": 1738,
      "symbol": "Supervisor._stop_posted"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1944,
+     "line": 1950,
      "symbol": "Supervisor._cut"
     },
     {
@@ -1589,7 +1589,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1717,
+     "line": 1718,
      "symbol": "Supervisor._hard_posted"
     },
     {

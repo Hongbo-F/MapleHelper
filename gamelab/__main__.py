@@ -3027,7 +3027,10 @@ def build_parser() -> argparse.ArgumentParser:
                                                           "parks, then it shuts down; with the game not in front, "
                                                           "as this console is, bring it there within 60 s so she "
                                                           "can, and leave it there till she's parked), then started "
-                                                          "again")
+                                                          "again; refused, the agent running kept, while "
+                                                          "lab/settings.toml or who plays can't be taken (mend it "
+                                                          "first), and with --foreground in a console that isn't "
+                                                          "elevated")
     s.set_defaults(func=cmd_run)
     _ctl_parser(sub)
     sub.add_parser("stop", help="`ctl stop`: the agent's hunt stops (no attack after it) and she parks on a safe place "

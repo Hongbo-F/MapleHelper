@@ -321,11 +321,11 @@
    "elevated": true,
    "single_instance": "Named mutex `Local\\gamelab-agent` (winsec.AGENT_MUTEX), taken first at its start: a second agent says one runs and ends 0; `run` with one up says how it is (`ctl status`).",
    "lifetime": "From its start (by hand, or the logon task) until `ctl stop --quit`, Ctrl+C in its console, the console's close, a logoff or shutdown, or its death.",
-   "stops": "`ctl stop --quit` (she parks first whenever she can be parked: typed in a console the game isn't in front, so it says at once to bring it there and the agent waits 60 s for it, as her hunt's stop does hunting; not parked, its reply says so plainly, it's paged, and the park is kept in the crash marker for its next start on the same game and map; no game running, nothing to park, nobody paged; `--now --quit`: no park, none kept), `run --restart` (that, then a new agent, which wants the park it couldn't make), Ctrl+C or Ctrl+Break in its console, its console closed, Windows' session end (WM_ENDSESSION: the fast shutdown, about 4 s), a start that fails (another agent, the stack before it, a bad settings file or a character who can't play, these two after a dead agent's keys are let go of, once a death: the next start lets go of none again for it), or a kill. Its shutdown: the controller's end, the player stopped (lab/STOP), the viewer killed, perceive stopped on its event, every Job closed, the crash marker clean, its pages let go (20 s at most), the mutex let go of. No restart on failure in S1: a dead agent's next start adopts or stops what it left.",
+   "stops": "`ctl stop --quit` (she parks first whenever she can be parked: typed in a console the game isn't in front, so it says at once to bring it there and the agent waits 60 s for it, as her hunt's stop does hunting; not parked, its reply says so plainly, it's paged, and the park is kept in the crash marker for its next start on the same game and map; no game running, nothing to park, nobody paged; `--now --quit`: no park, none kept), `run --restart` (that, then a new agent, which wants the park it couldn't make; refused, the agent kept, while lab/settings.toml can't be taken or who plays can't play, `--foreground` or not, and with `--foreground` in a console that isn't elevated), Ctrl+C or Ctrl+Break in its console, its console closed, Windows' session end (WM_ENDSESSION: the fast shutdown, about 4 s), a start that fails (another agent, the stack before it, a bad settings file or a character who can't play, these two after a dead agent's keys are let go of, once a death: the next start lets go of none again for it), or a kill. Its shutdown: the controller's end, the player stopped (lab/STOP), the viewer killed, perceive stopped on its event, every Job closed, the crash marker clean, its pages let go (20 s at most), no park kept for its next start after a lab/STOP by hand as it shut down, the mutex let go of. No restart on failure in S1: a dead agent's next start adopts or stops what it left.",
    "reads_game": true,
    "sends_input": true,
    "summary": "Runs her hunts, parks, retreats and care between hunts in one process (the Supervisor's loop on its agent-controller thread, the only thread that sends plans, through the key player), and keeps perceive, the key player and the viewer running as its children, each in a Job object of its own. `ctl` steers it over its control pipe, verbs only. It calls SendInput itself only to let go of keys after its player ended uncleanly.",
-   "details_md": "**Its threads:** MainThread (its start, the Keeper's tick and a look at lab/settings.toml every second, its shutdown), `agent-controller` (the Supervisor's loop), `agent-ctl` (the control pipe, an `agent-ctl-<n>` thread a connection), `agent-desktop` (a hidden window: the session's end, the lock, the display, and a read-only WinEvent hook on the foreground's changes), its perception clients' receiver threads, and its notifiers' (its controller's, and its own PC page's).\n\n**lab/settings.toml:** read at its start (a bad file and it doesn't start); looked at every second by its main thread: a version that can't be taken is said in lab/agent.log and paged on the PC at once (its beeps and a toast that takes no focus), whatever [alerts] says, once a version, every reader keeping the values read before (the owner's answer 4 of 2026-11-23).\n\n**Its children** (agent.children: `python -u -X utf8 -m gamelab <argv>`, no window, each in a Job): `perceive [--map M] [--no-record]` (stopped on an inherited event), `player` (its leash: the agent's process handle, inherited), and the viewer by [agent] viewer (`web --host 127.0.0.1 --port 8765`, or `minimap`). Restarted by policy; a lab/STOP the agent didn't write holds the player until `ctl resume` (the hard stop).\n\n**The hard stop** (`ctl stop --now`, `stop-player`, a lab/STOP by hand): the process's gate shut (control.client.stop_all), every plan cut at once, the alarm up too, what runs cancelled, she goes nowhere, the player held, HALTED(STOPPED) until `ctl resume`, no park wanted after it but the Lie Detector's (below); it lasts while the agent runs. With the Lie Detector's alarm up it leaves the alarm up for `clear-alarm` (the player stopped with it, none to clear it): a `ctl resume` before that goes back to HALTED on the alarm, the player held until it's cleared, and at its clear a park is wanted for the guard, as after any Lie Detector with no hunt to resume, unless her last retreat or park got her to a safe place (Supervisor._on_resume, `_cleared`); a cycle naming the Truth Booth goes to HALTED(TRUTH_BOOTH) instead, paged, and after its clear waits for another `ctl resume [--map M]`. Cleared before `ctl resume`, no park is wanted, and a cycle naming the Truth Booth isn't halted on again (`ctl resume --map M` names the map she's on).\n\n**Its reads of the game:** the service's states and frames through its hunters' clients (one that acts, her idle hunter `agent`; a session's; the window fix's viewer `agent-fit`, which doesn't), the game window directly (present, minimized, in front), the alarm file, and Windows' last input.\n\n**Refused beside it:** at its start the stack before it (a key player or perceive started by hand, a dev command that drives the game, the babysitter, a grind loop, a pet feeder: agent.oldstack); while it runs, any dev command that drives the game (`_agent_refusal`, owner question 46).",
+   "details_md": "**Its threads:** MainThread (its start, the Keeper's tick and a look at lab/settings.toml every second, its shutdown), `agent-controller` (the Supervisor's loop), `agent-ctl` (the control pipe, an `agent-ctl-<n>` thread a connection), `agent-desktop` (a hidden window: the session's end, the lock, the display, and a read-only WinEvent hook on the foreground's changes), its perception clients' receiver threads, and its notifiers' (its controller's, and its own PC page's).\n\n**lab/settings.toml:** read at its start (a bad file and it doesn't start; `run --restart` refuses one at once while an agent runs, that agent kept); looked at every second by its main thread: a version that can't be taken is said in lab/agent.log and paged on the PC at once (its beeps and a toast that takes no focus), whatever [alerts] says, once a version, every reader keeping the values read before but the window fix's switch, taken as off (the owner's answer 4 of 2026-11-23).\n\n**Its children** (agent.children: `python -u -X utf8 -m gamelab <argv>`, no window, each in a Job): `perceive [--map M] [--no-record]` (stopped on an inherited event), `player` (its leash: the agent's process handle, inherited), and the viewer by [agent] viewer (`web --host 127.0.0.1 --port 8765`, or `minimap`). Restarted by policy; a lab/STOP the agent didn't write holds the player until `ctl resume` (the hard stop).\n\n**The hard stop** (`ctl stop --now`, `stop-player`, a lab/STOP by hand): the process's gate shut (control.client.stop_all), every plan cut at once, the alarm up too, what runs cancelled, she goes nowhere, the player held, HALTED(STOPPED) until `ctl resume`, no park wanted after it but the Lie Detector's (below); it lasts while the agent runs. With the Lie Detector's alarm up it leaves the alarm up for `clear-alarm` (the player stopped with it, none to clear it): a `ctl resume` before that goes back to HALTED on the alarm, the player held until it's cleared, and at its clear a park is wanted for the guard, as after any Lie Detector with no hunt to resume, unless her last retreat or park got her to a safe place (Supervisor._on_resume, `_cleared`); a cycle naming the Truth Booth goes to HALTED(TRUTH_BOOTH) instead, paged, and after its clear waits for another `ctl resume [--map M]`. Cleared before `ctl resume`, no park is wanted, and a cycle naming the Truth Booth isn't halted on again (`ctl resume --map M` names the map she's on).\n\n**Its reads of the game:** the service's states and frames through its hunters' clients (one that acts, her idle hunter `agent`; a session's; the window fix's viewer `agent-fit`, which doesn't), the game window directly (present, minimized, in front), the alarm file, and Windows' last input.\n\n**Refused beside it:** at its start the stack before it (a key player or perceive started by hand, a dev command that drives the game, the babysitter, a grind loop, a pet feeder: agent.oldstack); while it runs, any dev command that drives the game (`_agent_refusal`, owner question 46).",
    "evidence": [
     {
      "path": "gamelab/__main__.py",
@@ -334,12 +334,12 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 174,
+     "line": 204,
      "symbol": "cmd_run"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 230,
+     "line": 271,
      "symbol": "relaunch_elevated"
     },
     {
@@ -369,37 +369,37 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 422,
+     "line": 468,
      "symbol": "Agent.startup"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 396,
+     "line": 442,
      "symbol": "Agent.run"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 785,
+     "line": 831,
      "symbol": "Agent.shutdown"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 509,
+     "line": 555,
      "symbol": "agent-controller"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 512,
+     "line": 558,
      "symbol": "agent-desktop"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 614,
+     "line": 660,
      "symbol": "Agent._serve_ctl"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 665,
+     "line": 711,
      "symbol": "Agent._stop_now"
     },
     {
@@ -439,7 +439,7 @@
     },
     {
      "path": "gamelab/agent/keys.py",
-     "line": 57,
+     "line": 59,
      "symbol": "release_held"
     },
     {
@@ -520,7 +520,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3499,
+                 "line": 3502,
                  "symbol": "LieDetectorAlarm"
                 },
                 {
@@ -1284,7 +1284,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3503,
+     "line": 3506,
      "symbol": ""
     },
     {
@@ -1570,7 +1570,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/main.py",
-     "line": 174,
+     "line": 204,
      "symbol": "cmd_run"
     },
     {

@@ -41,11 +41,13 @@ class Released(list):
 
 
 def _users_desktop(locked: Callable[[], object]) -> bool:
-    """Whether the desktop that takes input is the user's now (`locked()` False: release_held's; raising OSError, not
-    known: not)."""
+    """Whether the desktop that takes input is the user's now (`locked()` False: release_held's; raising, whatever it
+    raises, not known: not). Nothing it raises keeps a key-up from going: asked before the reads, a raise had stopped
+    the release before its first key-up (the review of S1X-start-ld), a test's refusal of it among them (counted as not
+    known: what's read and sent are the test's own, or refused in turn)."""
     try:
         return locked() is False
-    except OSError:
+    except Exception:
         return False
 
 
@@ -61,10 +63,10 @@ def release_held(log: Callable[[str], None] = print, *, keys: Mapping | None = N
     that Windows says are down (`down(vk)`: async_down), through maplehelper.win32 (`send_key(key, False)`,
     `send_button(name, False)`); each looked up now. A send Windows refuses is said and the rest go; anything else
     raised goes on (a test's refusal among them). Whether that word of Windows' was the input desktop's (`locked()`:
-    window.desktop_locked; False, the user's; raising OSError, not known), asked before the reads and again after the
-    key-ups, the user's both times (a lock that ended between them had the reads off it, where every key reads up: the
-    review of S1X-quit), said when it wasn't. What was let go of (Released: the names, said through `log`; those
-    refused, `failed`; whether it was read, `read`)."""
+    window.desktop_locked; False, the user's; raising, whatever it raises, not known: `_users_desktop`, never in the
+    way of a key-up), asked before the reads and again after the key-ups, the user's both times (a lock that ended
+    between them had the reads off it, where every key reads up: the review of S1X-quit), said when it wasn't. What
+    was let go of (Released: the names, said through `log`; those refused, `failed`; whether it was read, `read`)."""
     if keys is None:
         from ..control import player
         keys = player.allowed_keys()

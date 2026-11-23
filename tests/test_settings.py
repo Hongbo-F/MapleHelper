@@ -95,7 +95,10 @@ def test_the_templates_head_and_rows_say_when_each_part_is_read_and_what_a_bad_e
     say, perceive's --map and a minimap viewer's reading [hunt] map again at their starts while the agent has none
     (agent.host.SupervisorController.map_id, which agent.children.specs asks at each start: the review of S1W-audit
     found "at the agent's start alone"); what a hand edit that breaks the file does (the owner's answer 4 of
-    2026-11-23: paged on the PC whatever [alerts] says, the values read before kept: test_agent_lifecycle); [alerts]
+    2026-11-23: paged on the PC whatever [alerts] says, the values read before kept: test_agent_lifecycle; but the
+    window fix's switch, agent.care.FixGate's, taken as off, and a start refused on it, `run --restart` keeping the
+    agent running: the review of S1X-settings and the audit of S1X found the head saying every value was kept, and
+    nothing of a start's refusal beside its advice to restart); [alerts]
     guard naming the agent's own pages it carries (agent.host.PAGE_KIND: its start failed once its controller was
     made, the refusals before it going to the phone alone, agent.main.Agent.page, as the review of S1W-audit found);
     and [hunt] low_hp what a value other than 0 does (the owner's answer 5 of 2026-11-23: kept as it is, said)."""
@@ -110,7 +113,9 @@ def test_the_templates_head_and_rows_say_when_each_part_is_read_and_what_a_bad_e
     assert "unless `run --guard` set one for that run: then this file's isn't followed until `ctl guard MODE`" in head
     assert head.endswith("Hand edits are fine: one that breaks the file (not TOML, or a value it can't hold) is paged "
                          "on the PC at once while the agent runs, whatever [alerts] says, and the values read before "
-                         "are kept until it's mended.")
+                         "are kept until it's mended ([checks] window_size_fix taken as off meanwhile). The agent "
+                         "doesn't start on a broken file, and `run --restart` keeps the one running until it's "
+                         "mended.")
 
     def said(key: str) -> str:  # (a key's comment, its lines joined)
         at = next(i for i, line in enumerate(lines) if line.startswith(f"{key} = "))
@@ -184,6 +189,18 @@ def test_a_file_names_only_what_it_changes(tmp_path):
     ({"hunt": {"focus_loss_window_s": "60"}}, '[hunt] focus_loss_window_s must be a number over 0, got "60"'),
     ({"version": 2}, "version must be 1, got 2"),
     ({"imported": {"written": 1}}, "[imported] written must be text"),
+    # (a whole number past a float's range, which tomllib reads: math.isfinite's OverflowError had passed `load`, and
+    # one past what Python writes, which json and repr refuse: the review of S1X-audit)
+    ({"hunt": {"minutes": 10 ** 309}}, "[hunt] minutes is too large: a whole number of 310 digits"),
+    ({"hunt": {"low_hp": 10 ** 309}}, "[hunt] low_hp is too large: a whole number of 310 digits"),
+    ({"hunt": {"focus_loss_window_s": 10 ** 400}}, "[hunt] focus_loss_window_s is too large: a whole number of 401"),
+    ({"hunt": {"focus_losses": 16 ** 4000}}, "[hunt] focus_losses is too large: a whole number of more than 4300 "
+                                            "digits"),
+    ({"hunt": {"map": -10 ** 400}}, "[hunt] map is too large: a whole number of 401 digits"),
+    ({"guard": {"mode": 16 ** 4000}}, "[guard] mode must be one of on | alert | off, got a whole number of more than "
+                                      "4300 digits"),
+    ({"alerts": {"guard": [16 ** 4000]}}, "[alerts] guard must be a list of channels (\"pc\", \"phone\", \"text\"), "
+                                          "got a value holding a whole number of more than 4300 digits"),
 ])
 def test_what_the_file_cant_hold_is_refused_naming_the_table_and_key(data, message):
     with pytest.raises(SettingsError) as e:
@@ -199,6 +216,58 @@ def test_a_bad_file_says_which_and_why(tmp_path):
     (tmp_path / "settings.toml").write_bytes(b'[hunt]\ncharacter = "\xff"\n')
     with pytest.raises(SettingsError, match="not UTF-8"):
         settings.load(tmp_path / "settings.toml")
+
+
+# Hand edits whose reading raised past `load` and `save`, not as a SettingsError (the review of S1X-audit), each with
+# the start of what's wrong in load's words: a whole number past a float's range (math.isfinite's OverflowError), one
+# past what Python reads (4,300 digits: int's ValueError, which tomllib lets out) or writes (taken in hex, its words
+# failing its readers), a value nested too deep or a key of too many parts (RecursionError).
+RAISED = {
+    "past a float's range": ("[hunt]\nminutes = 1" + "0" * 309 + "\n",
+                             "[hunt] minutes is too large: a whole number of 310 digits"),
+    "past 4,300 digits": ("[hunt]\nminutes = " + "1" * 5000 + "\n",
+                          "not TOML (Exceeds the limit (4300 digits) for integer string conversion: value has 5000 "
+                          "digits)"),
+    "past 4,300 digits in hex": ("[hunt]\nfocus_losses = 0x" + "f" * 4000 + "\n",
+                                 "[hunt] focus_losses is too large: a whole number of more than 4300 digits"),
+    "past 4,300 digits in hex as a mode": ("[guard]\nmode = 0x" + "f" * 4000 + "\n",
+                                           "[guard] mode must be one of on | alert | off, got a whole number of more "
+                                           "than 4300 digits"),
+    "nested too deep": ("[guard]\nmode = " + "[" * 600 + "\n",
+                        "not TOML (nested too deep to read: maximum recursion depth exceeded"),
+    "a key of too many parts": (".".join(["a"] * (sys.getrecursionlimit() + 1)) + " = 1\n",
+                                "not TOML (nested too deep to read: TOML key has more than the allowed"),
+}
+
+
+@pytest.mark.parametrize("edit", list(RAISED))
+def test_a_hand_edit_whose_reading_raised_is_a_settings_error_the_last_good_values_kept(tmp_path, edit):
+    """Whatever reading lab/settings.toml raises is a SettingsError and nothing else (`_parsed`: tomllib's own errors
+    and what it lets out; `_held`: a whole number past a float's range; `_shown`: one past what Python writes said by
+    its size). The review of S1X-audit found three hand edits (a stuck key, a pasted number) raising OverflowError,
+    ValueError or RecursionError past `load`: `current` kept no last good values, every reader failed at every read
+    (the guard set off read on and parked her), the agent's look paged nothing (Watch), `run --restart` died on a
+    traceback, and `save` (`ctl guard`) raised past its refusal. Now `current` keeps the settings read before, says it
+    once, the agent's look is told that version once, `load` names the file and what's wrong, and `save` refuses,
+    nothing written."""
+    text, what = RAISED[edit]
+    good = '[guard]\nmode = "off"\n'
+    f, said = _file(tmp_path, good), []
+    watch = settings.Watch(f)
+    assert settings.current(f, said.append).guard.mode == "off" and watch.look() is None
+    _file(tmp_path, text)
+    assert settings.current(f, said.append).guard.mode == "off"  # (the settings read before)
+    assert settings.current(f, said.append).guard.mode == "off" and len(said) == 1  # (said once a version)
+    assert said[0].startswith(f"{f}: {what}") and said[0].endswith(": the settings read before kept")
+    told = watch.look()
+    assert told.why == said[0].removesuffix(": the settings read before kept")
+    assert told.kept == "the settings read before" and watch.look() is None
+    with pytest.raises(SettingsError) as e:
+        settings.load(f)
+    assert str(e.value) == told.why
+    with pytest.raises(SettingsError) as e:
+        settings.save({"guard": {"mode": "alert"}}, f)
+    assert str(e.value) == f"{told.why}: nothing written (mend it by hand first)" and _text(f) == text
 
 
 def test_the_settings_module_imports_the_standard_library_and_paths_alone():

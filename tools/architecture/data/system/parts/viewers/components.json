@@ -60,7 +60,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3282,
+       "line": 3285,
        "symbol": "map_args"
       }
      ]
@@ -344,7 +344,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3269,
+       "line": 3272,
        "symbol": ""
       },
       {
@@ -659,7 +659,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3282,
+                 "line": 3285,
                  "symbol": "map_args"
                 },
                 {
@@ -716,7 +716,7 @@
      "evidence": [
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3461,
+                   "line": 3464,
                    "symbol": "main"
                   },
                   {
@@ -726,7 +726,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3497,
+                   "line": 3500,
                    "symbol": "check_alarm"
                   },
                   {
@@ -1055,7 +1055,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3246,
+       "line": 3249,
        "symbol": ""
       }
      ]
@@ -1290,7 +1290,7 @@
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3461,
+                 "line": 3464,
                  "symbol": "main"
                 },
                 {

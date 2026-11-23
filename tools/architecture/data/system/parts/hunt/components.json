@@ -39,7 +39,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3461,
+                 "line": 3464,
                  "symbol": "main"
                 },
                 {
@@ -147,7 +147,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3509,
+                   "line": 3512,
                    "symbol": "client.PlayerError"
                   },
                   {

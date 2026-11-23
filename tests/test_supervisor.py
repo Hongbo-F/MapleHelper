@@ -1674,6 +1674,25 @@ def test_what_is_queued_behind_a_quit_as_the_loop_takes_it_waits_with_it_or_is_r
     assert [w[1:] for w in went] == [("PARK", "park", "there")] and 1030.0 <= went[0][0] - 2.0 <= 1030.5
 
 
+def test_a_hunt_asked_once_a_quit_is_taken_is_refused_and_cancels_nothing_it_lets_run(monkeypatch, states):
+    """A `ctl hunt` posted once `ctl stop --quit` is taken is refused at once (QUITTING: the agent ends after it), and
+    cancels nothing the quit lets run: here a `ctl park`'s park running as the quit came, which goes on to its end, the
+    quit answered by how it came out, nothing paged. The review of S1X-quit found that park cancelled for the hunt
+    (QUITTING was said only while the quit waited for the game), a hunt that could never start, and the quit answered
+    "not parked: cancelled", the rest of its minute not waited."""
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world, took={"park": 10.0})
+    sup = _agent(world)
+    t, early = [], []
+    for at, cmd in ((1002.0, Park()), (1003.0, Stop(quit=True)), (1004.0, Hunt(HuntPolicy(0, 1.0)))):
+        world.at(at, lambda cmd=cmd: t.append(sup.submit(cmd)))
+    world.at(1004.5, lambda: early.append(t[2].reply))
+    _run(sup, world, 1100.0)
+    assert early == [Reply(False, QUITTING)] and not sup.sessions and "parking" in _seq(states)
+    assert [w[1:] for w in went] == [("PARK", "park", "there")] and went[0][0] >= 1012.0
+    assert t[0].reply == t[1].reply == Reply(True, WENT.said()) and world.pages == [] and world.cuts == []
+
+
 class _Guard(Feature):
     """The care feature faked as the guard stands down (agent.care.GuardFeature.on_stood_down: its note done, the
     Supervisor's park wanted dropped)."""

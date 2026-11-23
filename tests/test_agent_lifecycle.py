@@ -9,6 +9,7 @@ read or sent, no page made."""
 import ctypes
 import dataclasses
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -750,8 +751,108 @@ def test_run_unelevated_with_who_plays_unable_to_play_starts_the_agent_to_let_go
     assert "the agent's start lets go of the keys a dead key player left down, then refuses to go on" in out
     assert [a[3] for a in shell] == ["-X utf8 -m gamelab run --foreground"] * 2  # (no --character magican)
     monkeypatch.setenv(character.ENV, "magican")
-    assert cli.main(["run"]) == 2 and cli.main(["run", "--restart"]) == 2 and len(shell) == 2 and len(calls) == 2
+    assert cli.main(["run"]) == 2 and len(shell) == 2 and len(calls) == 2
     assert capsys.readouterr().out.startswith("error: no character 'magican'")
+    # `run --restart` with none running refuses her before it says it starts one (the review of S1X-quit found "no
+    # agent runs: starting one", then the refusal).
+    assert cli.main(["run", "--restart"]) == 2 and len(shell) == 2 and len(calls) == 2
+    assert capsys.readouterr().out == (
+        "error: no character 'magican': known ['magician', 'thief'] (config.toml [characters.<id>] names more) (who "
+        f"plays: lab/settings.toml [hunt] character (`gamelab character use`)) ({character.ENV})\n")
+
+
+def test_run_restart_with_lab_settings_broken_keeps_the_agent_running(monkeypatch, capsys):
+    """`run --restart` with an agent running and lab/settings.toml broken (a hand edit: not TOML, a value it can't
+    hold) is refused at once (2), that agent kept, nothing asked of it, `--foreground` or not: the one started after it
+    would refuse the file as it starts (Agent._startup), and nothing would watch her from then on, where the agent
+    running keeps the values it read before (the owner's answer 4 of 2026-11-23) and has paged the file on the PC. The
+    audit of S1X found that agent ended and none started in its place, the template's head telling the person to run
+    `run --restart` after a change. With none running it goes on as `run` (the agent's start lets go of a dead key
+    player's keys before it refuses the file); once mended, the restart goes on."""
+    from gamelab.agent import ctl
+    monkeypatch.delenv(character.ENV, raising=False)
+    monkeypatch.setattr("maplehelper.win32.enable_dpi_awareness", lambda: None)
+    monkeypatch.setattr(cli, "_MainParts", Parts)
+    monkeypatch.setattr(elevate, "wait_until_up", lambda timeout: UP)
+    monkeypatch.setattr(task, "installed", lambda: False)
+    monkeypatch.setattr(winsec, "is_elevated", lambda: True)  # (`--foreground`: this console elevated)
+    shell = _shell(monkeypatch, 42)
+    good = settings.template()
+    bad = good.replace("care = true", "care = True", 1)
+    paths.SETTINGS.write_text(bad, encoding="utf-8")
+    asked = []  # (what the agent running was asked: no reply comes)
+    monkeypatch.setattr(ctl, "request", lambda verb, args=None, *a, **k: asked.append((verb, args)))
+    monkeypatch.setattr(winsec, "agent_running", lambda: True)  # (an agent runs: kept)
+    for argv in (["run", "--restart"], ["run", "--restart", "--foreground"]):
+        assert cli.main(argv) == 2 and asked == [] and shell == []
+        assert capsys.readouterr().out == (
+            f"error: {paths.SETTINGS}: not TOML (Invalid value (at line {_line(bad, 'care = ')}, column 8)): the agent "
+            "running isn't stopped (mend lab/settings.toml first)\n")
+    monkeypatch.setattr(winsec, "agent_running", lambda: False)  # (none runs: `run`'s way, its start refusing it)
+    assert cli.main(["run", "--restart"]) == 0 and asked == []
+    assert capsys.readouterr().out.startswith("no agent runs: starting one\n")
+    assert [a[3] for a in shell] == ["-X utf8 -m gamelab --character thief run --foreground"]
+    paths.SETTINGS.write_text(good, encoding="utf-8")  # (mended: the agent running asked to stop)
+    monkeypatch.setattr(winsec, "agent_running", lambda: True)
+    assert cli.main(["run", "--restart"]) == 1 and asked == [("stop", {"quit": True})] and len(shell) == 1
+    assert "the agent didn't answer `ctl stop --quit`: not restarted" in capsys.readouterr().out
+
+
+def test_run_restart_foreground_keeps_the_agent_running_where_the_one_after_couldnt_start(monkeypatch, capsys):
+    """`run --restart --foreground` (the agent started again in this console) is refused at once, nothing asked of the
+    agent running, which goes on, where the one it would start can't: in a console that isn't elevated (1, as `run
+    --foreground` is: said), and with who plays unable to play (2, as `run --restart` is: its start here would refuse
+    her). The review of S1X-audit found the agent running asked to stop and ended first, then the refusal, or the start
+    here refusing her, none running after it, where the `--restart` help said the restart was refused. With none
+    running: unelevated, refused before "no agent runs: starting one" is said; elevated, as `run --foreground`, its
+    start here (which lets go of a dead player's keys before it refuses her), a character named here among it (read
+    by that start: no prompt to carry it across). Elevated, who plays able to play, the agent running is asked to
+    stop."""
+    from maplehelper.config import ConfigError
+
+    from gamelab.agent import ctl
+    monkeypatch.delenv(character.ENV, raising=False)
+    monkeypatch.setattr("maplehelper.win32.enable_dpi_awareness", lambda: None)
+    monkeypatch.setattr(cli, "_MainParts", Parts)
+    asked, ran, now = [], [], {"elevated": False, "running": True}
+    monkeypatch.setattr(ctl, "request", lambda verb, args=None, *a, **k: asked.append((verb, args)))  # (no reply)
+    monkeypatch.setattr(main.Agent, "run", lambda self: ran.append(self.args.restart) or 0)  # (its start, here)
+    monkeypatch.setattr(winsec, "is_elevated", lambda: now["elevated"])
+    monkeypatch.setattr(winsec, "agent_running", lambda: now["running"])
+    argv = ["run", "--restart", "--foreground"]
+    refused = ("`run --foreground` runs the agent in this process, which must be elevated: `python -m gamelab run "
+               "--restart` starts it elevated (one UAC prompt, or the logon task)")
+    assert cli.main(argv) == 1 and asked == [] and ran == []
+    assert capsys.readouterr().out == f"{refused}; the agent running isn't stopped\n"
+    now["running"] = False
+    assert cli.main(argv) == 1 and asked == [] and ran == []
+    assert capsys.readouterr().out == f"{refused}\n"  # (no "no agent runs: starting one")
+    assert cli.main(["run", "--foreground"]) == 1 and asked == [] and ran == []  # (`run --foreground`: as it was)
+    assert capsys.readouterr().out == refused.replace(" --restart`", "`") + "\n"
+    now.update(elevated=True, running=True)  # (who plays able to play: the agent running asked to stop)
+    assert cli.main(argv) == 1 and asked == [("stop", {"quit": True})] and ran == []
+    assert "the agent didn't answer `ctl stop --quit`: not restarted" in capsys.readouterr().out
+    asked.clear()
+
+    def cant():
+        raise ConfigError("no character 'magican': known ['magician', 'thief'] (config.toml [characters.<id>] "
+                          "names more)")
+    monkeypatch.setattr(character, "active", cant)
+    monkeypatch.setattr(character, "active_id", lambda: "magican")
+    monkeypatch.setattr(character, "how_chosen", lambda: "lab/settings.toml [hunt] character (`gamelab character use`)")
+    who = ("no character 'magican': known ['magician', 'thief'] (config.toml [characters.<id>] names more) (who plays: "
+           "lab/settings.toml [hunt] character (`gamelab character use`))")
+    assert cli.main(argv) == 2 and asked == [] and ran == []
+    assert capsys.readouterr().out == f"error: {who}: the agent running isn't stopped (mend who plays first)\n"
+    now["running"] = False  # (none: `run --foreground`'s way)
+    assert cli.main(argv) == 0 and asked == [] and ran == [True]
+    assert capsys.readouterr().out == "no agent runs: starting one\n"
+    monkeypatch.setenv(character.ENV, "magican")  # (named here: its start here reads it)
+    assert cli.main(argv) == 0 and asked == [] and ran == [True, True]
+    assert capsys.readouterr().out == "no agent runs: starting one\n"
+    now["running"] = True
+    assert cli.main(argv) == 2 and asked == [] and ran == [True, True]
+    assert capsys.readouterr().out == f"error: {who}: the agent running isn't stopped (mend who plays first)\n"
 
 
 def test_an_agent_started_with_no_map_resolved_resolves_none_at_its_next_start_either(monkeypatch, tmp_path):
@@ -1299,6 +1400,39 @@ def test_the_shutdown_waits_for_its_pages_and_their_pushes_before_the_process_en
             assert sup.ports.notifier.flush(5.0) and notify.wait_sent(5.0)
 
 
+@pytest.mark.parametrize("when", [None, "its controller's end", "its control pipe closed"])
+def test_a_stop_by_hand_as_the_agent_shuts_down_keeps_no_park_for_its_next_start(monkeypatch, tmp_path, when):
+    """A lab/STOP touched by hand as the agent shuts down, where no Keeper's tick reads it (its main loop is over): as
+    its controller ends, before its player's stop touches lab/STOP itself, or once its control pipe is closed, while
+    its mutex still says it runs (`stop-player` and `ctl stop --now` find no pipe then and touch it themselves:
+    agent.ctl.stop_here). That hard stop keeps no park for its next start (the crash marker's `wanted`, which the
+    Supervisor's loop's end wrote: owner question 73, as one its control pipe took has it, the Supervisor's `_unkeep`),
+    said; with none by hand, the park is kept (the Keeper's own touch, the player's stop, isn't one). The review of
+    S1X-quit found that park kept, and the next start on the same game and map making it."""
+    from gamelab.agent import ctl
+    agent, events, clock = _running(monkeypatch, tmp_path)
+    wanted = {"why": "`ctl stop --quit` with no hunt running (the game isn't in front)", "urgent": False, "t": 9.0,
+              "by": "ctl stop --quit", "game": [4040, 7]}
+
+    def controller_end(why):  # (the Supervisor's loop's end: its marker written, the park kept for the next start)
+        events.append("controller.shutdown")
+        marker.update(wanted=wanted)
+        if when == "its controller's end":
+            ctl.stop_here()  # (`stop-player` as the agent shuts down)
+    agent.controller = SimpleNamespace(shutdown=controller_end)
+    if when == "its control pipe closed":
+        monkeypatch.setattr(agent, "_pages_out", lambda timeout: ctl.stop_here())
+    agent.shutdown("ctl stop --quit")
+    record = marker.read()
+    assert record["clean"] is True and events[-1] == "mutex closed"
+    log = paths.AGENT_LOG.read_text(encoding="utf-8")
+    said = "agent: lab/STOP touched by hand as it shut down (a hard stop): no park kept for its next start"
+    if when is None:
+        assert record["wanted"] == wanted and said not in log and events.count("STOP") == 1
+    else:
+        assert record["wanted"] is None and said in log and events.count("STOP") == 2
+
+
 def test_shutdown_with_the_alarm_up_cuts_nothing(monkeypatch, tmp_path):
     agent, events, clock = _running(monkeypatch, tmp_path, alarm=True)
     agent.shutdown("Ctrl+C")
@@ -1672,6 +1806,81 @@ def test_a_value_it_cant_hold_is_paged_whole_a_curly_quote_in_it(monkeypatch):
            "paged on the PC" in paths.AGENT_LOG.read_text(encoding="utf-8")
 
 
+def test_a_long_value_it_cant_hold_is_cut_in_the_page_so_its_toast_shows(monkeypatch):
+    """A value lab/settings.toml can't hold is repeated in load's words as written (settings._shown), and the PC's
+    page of it puts them in its toast's command line (control.alarm.page: `powershell -Command <script>`), which
+    Windows refuses past 32,767 characters, unseen (alarm.page swallows the OSError, the log saying "paged on the
+    PC"). The review of S1X-settings found a value of about 33,000 characters giving the beeps and no toast. The page
+    says what's wrong in SETTINGS_SAID_MAX characters at most, cut there ("\u2026"), its toast's command line short of
+    that limit by far, with its title and that text whole in the script; lab/agent.log has the words whole."""
+    started, pages = toasts(monkeypatch), []
+
+    def page(title, text):  # (the real alarm.page, what it would start kept)
+        pages.append((title, text))
+        REAL_PAGE(title, text)
+    monkeypatch.setattr(alarm, "page", page)
+    agent = main.Agent(_args("run", "--foreground"), Parts())
+    good = settings.template()
+    _version(good, 1)
+    agent._settings_look()
+    long = "alert" + "\u2019x" * 16500  # (33,005 characters, a curly quote in every other one: each doubled)
+    _version(good.replace('mode = "on"', f'mode = "{long}"', 1), 2)
+    agent._settings_look()
+    assert agent._pc.flush(5.0) and len(pages) == 1 and len(started) == 1
+    what = f"[guard] mode must be one of on | alert | off, got \"{long}\""
+    said = what[:main.SETTINGS_SAID_MAX - 1] + "\u2026"
+    assert pages[0] == (main.SETTINGS_BROKEN, f"{said}: {KEPT}") and len(said) == main.SETTINGS_SAID_MAX
+    argv = ["powershell", "-NoProfile", "-NonInteractive", "-Command", started[0]]
+    assert len(subprocess.list2cmdline(argv)) < 2_000  # (Windows' limit: 32,767)
+    assert powershell_read(started[0])[0][1:3] == [main.SETTINGS_BROKEN, f"{said}: {KEPT}"]
+    assert f"settings: {paths.SETTINGS}: {what}: {KEPT}: paged on the PC" in paths.AGENT_LOG.read_text(
+        encoding="utf-8")
+
+
+@pytest.mark.parametrize("value, what", [
+    ("1" + "0" * 309, "[hunt] minutes is too large: a whole number of 310 digits"),
+    ("1" * 5000, "not TOML (Exceeds the limit (4300 digits) for integer string conversion: value has 5000 digits)"),
+    ("[" * 600, "not TOML (nested too deep to read: maximum recursion depth exceeded"),
+], ids=["past a float's range", "past 4,300 digits", "nested too deep"])
+def test_a_hand_edit_whose_reading_raised_is_paged_once_and_refuses_the_restart(monkeypatch, capsys, value, what):
+    """A hand edit of lab/settings.toml whose reading raised past settings.load, not as a SettingsError (a stuck key or
+    a pasted number as [hunt] minutes: OverflowError, ValueError, RecursionError). The review of S1X-audit found the
+    agent's look at the file failing (a traceback in lab/agent.log, nothing paged: the owner's answer 4 of 2026-11-23
+    lost) and `run --restart` with an agent running dying on that traceback, or saying "error: maximum recursion depth
+    exceeded" (1), never refused with 2 as the `--restart` help says. It's a SettingsError as any now: paged on the PC
+    once with what's wrong, the settings read before kept ([guard] mode off here), said in lab/agent.log, and `run
+    --restart` refused at once (2), nothing asked of the agent running."""
+    from gamelab.agent import ctl
+    pages = []
+    monkeypatch.setattr(alarm, "page", lambda title, text: pages.append((title, text)))
+    agent = main.Agent(_args("run", "--foreground"), Parts())
+    good = settings.template().replace('mode = "on"', 'mode = "off"', 1)
+    _version(good, 1)
+    agent._settings_look()  # (the file read well: nothing to say)
+    _version(good.replace("minutes = 0", f"minutes = {value}", 1), 2)
+    agent._settings_look()
+    agent._settings_look()  # (the same version: nothing more)
+    with pytest.raises(settings.SettingsError) as e:  # (load's words: the file, then what's wrong)
+        settings.load()
+    wrong = str(e.value).removeprefix(f"{paths.SETTINGS}: ")
+    assert wrong.startswith(what) and len(wrong) < main.SETTINGS_SAID_MAX
+    assert agent._pc.flush(5.0) and pages == [(main.SETTINGS_BROKEN, f"{wrong}: {KEPT}")]
+    assert settings.current().guard.mode == "off"  # (the settings read before)
+    log = paths.AGENT_LOG.read_text(encoding="utf-8")
+    assert "its look at lab/settings.toml failed" not in log
+    assert f"settings: {paths.SETTINGS}: {wrong}: {KEPT}: paged on the PC" in log
+    asked = []
+    monkeypatch.delenv(character.ENV, raising=False)
+    monkeypatch.setattr("maplehelper.win32.enable_dpi_awareness", lambda: None)
+    monkeypatch.setattr(cli, "_MainParts", Parts)
+    monkeypatch.setattr(ctl, "request", lambda verb, args=None, *a, **k: asked.append((verb, args)))
+    monkeypatch.setattr(winsec, "agent_running", lambda: True)  # (an agent runs: kept)
+    capsys.readouterr()  # (its look's lines so far)
+    assert cli.main(["run", "--restart"]) == 2 and asked == []
+    assert capsys.readouterr().out == (f"error: {paths.SETTINGS}: {wrong}: the agent running isn't stopped (mend "
+                                       "lab/settings.toml first)\n")
+
+
 # --- the keys it lets go of -----------------------------------------------------------------------------------------
 
 def test_release_held_lets_go_only_of_keys_windows_says_are_down():
@@ -1726,12 +1935,39 @@ def test_release_held_lets_go_only_of_keys_windows_says_are_down():
         assert got == [] and not got.read and not got.whole, answers
 
 
-def test_release_held_with_its_defaults_meets_the_conftest_refusal():
+def test_release_held_lets_go_of_the_keys_whatever_the_desktops_read_raises():
+    """The input desktop's read (`locked`: window.desktop_locked), asked before the reads and again after the key-ups,
+    keeps no key-up from going, whatever it raises: not known, counted as not the user's (not read, not whole: a dead
+    agent's keys tried again by the next start), said. The review of S1X-start-ld found a raise other than OSError (a
+    ctypes ArgumentError, say) stopping the release before its first key-up, a dead player's key left down."""
+    keymap = {"left": Key("left", 0x25, True)}
+    for error in (RuntimeError("the desktop's read failed"), ctypes.ArgumentError("argument 1"), OSError("not opened")):
+        sent, said = [], []
+
+        def locked(error=error):
+            raise error
+        got = keys.release_held(said.append, keys=keymap, down=lambda vk: vk in (0x25, 0x01, 0x02),
+                                send_key=lambda key, down: sent.append((key.name, down)),
+                                send_button=lambda name, down: sent.append((name, down)), locked=locked)
+        assert sent == [("left", False), ("lbutton", False), ("rbutton", False)], error
+        assert got == ["left", "lbutton", "rbutton"] and not got.read and not got.whole
+        assert said == ["keys: let go of left, lbutton, rbutton: which were down isn't known (the desktop that takes "
+                        "input isn't the user's, or can't be told: the PC locked or a UAC prompt up, where Windows "
+                        "says none is)"]
+
+
+def test_release_held_with_its_defaults_meets_the_conftest_refusal(monkeypatch):
     """Each sender is looked up as release_held is called, never bound at import: with its defaults it meets
     tests/conftest.py's refusals, and nothing real is read or sent, nor the input desktop asked (first, before the
-    reads: the review of S1X-quit)."""
+    reads: the review of S1X-quit; its refusal, as anything that read raises, counted as not known, never in the way
+    of a key-up: the review of S1X-start-ld)."""
+    refusal, met = window.desktop_locked, []  # (conftest's)
     with pytest.raises(AssertionError, match="gamelab.window.desktop_locked"):
+        refusal()
+    monkeypatch.setattr(window, "desktop_locked", lambda: met.append(True) or refusal())
+    with pytest.raises(AssertionError, match="gamelab.agent.keys.async_down"):
         keys.release_held()
+    assert met == [True]  # (asked first, before the reads: refused, not known)
     on_it = {"locked": lambda: False}  # (the user's desktop: its reads next)
     with pytest.raises(AssertionError, match="gamelab.agent.keys.async_down"):
         keys.release_held(**on_it)
@@ -1739,8 +1975,8 @@ def test_release_held_with_its_defaults_meets_the_conftest_refusal():
         keys.release_held(down=lambda vk: True, **on_it)
     with pytest.raises(AssertionError, match="maplehelper.win32.send_mouse_button"):
         keys.release_held(keys={}, down=lambda vk: True, **on_it)
-    with pytest.raises(AssertionError, match="gamelab.window.desktop_locked"):
-        keys.release_held(keys={}, down=lambda vk: False)
+    got = keys.release_held(lambda line: None, keys={}, down=lambda vk: False)
+    assert got == [] and not got.read and not got.whole and met == [True] * 3  # (before the reads and after)
 
 
 def test_the_agents_priority_and_console_handler_meet_the_conftest_refusal(monkeypatch):

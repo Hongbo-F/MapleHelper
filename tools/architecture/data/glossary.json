@@ -1045,7 +1045,7 @@
     },
     {
       "term": "lab/settings.toml",
-      "meaning": "One file for gamelab's switches since S1 (`gamelab/settings.py`): who plays, the map, the hunt's policy, her pet's care, the guard's mode, the alerts' channels, the viewer, the recording and the checks; read again whenever it changes (who plays, the map, the recording and the viewer at the agent's start; perceive's --map and a minimap viewer's read the map again at their starts while the agent has none), a version that can't be taken keeping the values read before and paged on the PC by the agent; patched a value at a time with its comments kept.",
+      "meaning": "One file for gamelab's switches since S1 (`gamelab/settings.py`): who plays, the map, the hunt's policy, her pet's care, the guard's mode, the alerts' channels, the viewer, the recording and the checks; read again whenever it changes (who plays, the map, the recording and the viewer at the agent's start; perceive's --map and a minimap viewer's read the map again at their starts while the agent has none), a version that can't be taken keeping the values read before (but the window fix's switch, taken as off) and paged on the PC by the agent; patched a value at a time with its comments kept.",
       "see": [
         "gamelab/settings.py"
       ]

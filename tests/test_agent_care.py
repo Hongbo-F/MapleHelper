@@ -1175,6 +1175,32 @@ def test_the_guards_start_line_names_run_guard_when_its_mode_holds_over_the_file
         assert sup.guard.status()["mode"] == (over or "on"), over
 
 
+@pytest.mark.parametrize("value", ["1" + "0" * 309, "1" * 5000, "[" * 600],
+                         ids=["past a float's range", "past 4,300 digits", "nested too deep"])
+def test_a_hand_edit_whose_reading_raised_leaves_the_guard_off(monkeypatch, desk, states, value):
+    """The guard switched off, by lab/settings.toml's [guard] mode or by `run --guard off` over a file that says on
+    (agent.host.GuardOver), stays off through a hand edit of the file whose reading raised past settings.load, not as
+    a SettingsError (a stuck key or a pasted number as [hunt] minutes). The review of S1X-audit found the guard's mode
+    read on then (GuardFeature._mode: on when its read raises), her touches parking her with "Parking her" pushed,
+    against the person's word. It's a SettingsError now, the settings read before kept (settings.current): her touches
+    at 1010 and 1012 park nothing and push nothing."""
+    from gamelab.agent import host
+    for mode, over in (("off", None), ("on", "off")):
+        good = settings.template().replace('mode = "on"', f'mode = "{mode}"', 1)
+        paths.SETTINGS.write_text(good, encoding="utf-8")
+        world = desk.world = World()
+        feed = Feed(world)
+        went = _trips(monkeypatch, world)
+        sup = _agent(world, feed, settings=host.guard_over(lambda: settings.current(log=lambda line: None), over))
+        bad = good.replace("minutes = 0", f"minutes = {value}", 1)
+        world.at(1005.0, lambda bad=bad: paths.SETTINGS.write_text(bad, encoding="utf-8"))  # (the hand edit)
+        world.at(1010.0, feed.touched)
+        world.at(1012.0, feed.touched)
+        _run(sup, world, 1030.0)
+        assert went == [] and _guard_pages(world) == [], (mode, over)
+        assert sup.guard.status()["mode"] == "off" and settings.current().guard.mode == mode, (mode, over)
+
+
 def test_the_guard_reads_the_settings_mode_its_check_by_hand_and_a_dead_agents_marker(monkeypatch, desk, states):
     """The guard's mode is lab/settings.toml's [guard] mode as it is at each pass (off: nothing; alert: the page and no
     moves); its check that someone plays her is the Supervisor's `by_hand`; an agent that died hunting (its crash
