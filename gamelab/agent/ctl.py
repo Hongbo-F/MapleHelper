@@ -23,10 +23,11 @@ no character and loads nothing of the stack.
   says its end was asked (agent.main.quit_taken: the hard stop done here and its end not known to be asked, said, with
   `ctl stop --quit` to ask it once it answers). `--quit`: then the agent's end, she parked first whenever she can be
   (the owner's answer 2 of 2026-11-22): typed here, this console is in front, not the game, so what to do is said at
-  once as the agent is reached (QUIT_ASKED: the game brought to the front within agent.control.QUIT_WAIT_S and left
-  there till she's parked, nothing of the agent's bringing it there but a hunt's start under way), the agent waiting
-  that long for it idle or waiting, as her hunt's stop does hunting, and again within it after a park the game sent
-  behind cut short; its reply 0 she's parked (or no game runs: nothing to park), else 1, saying plainly
+  once as the quit reaches the agent (QUIT_ASKED, once it's written, `say_quit_asked`: the game brought to the front
+  within agent.control.QUIT_WAIT_S and left there till she's parked, nothing of the agent's bringing it there but a
+  hunt's start under way), the agent waiting that long for it idle or waiting, as her hunt's stop does hunting, and
+  again within it after a park the game sent behind cut short; its reply 0 she's parked (or no game runs: nothing to
+  park), else 1, saying plainly
   where she is and that nothing watches her until the agent starts again (paged; the park kept for its next start, on
   the same game and map: agent.supervisor); with `--now`, no park, none kept. `--no-wait`: asked, its reply not
   waited for.
@@ -88,13 +89,14 @@ HELD_STOP_S = 2.0       # s `tour --loop` ending before its hunt gives its held 
 HELD_ASKED = ("`ctl stop` asked: the hunt ends with `tour --loop`, where she is (running: no park of the agent's own, "
               "a park wanted, the guard's to make, unless it's off or on alert only; not started yet: withdrawn, "
               "nothing wanted; `ctl status` says how it came out)")
-# What `ctl stop --quit` and `run --restart` say at once, as they reach the agent (the owner's answer 2 of 2026-11-22):
-# the console it's typed in is in front, so she can park only once the person brings the game there, which nothing of
-# the agent's does (agent.supervisor's `_quit_tick`; a hunt's stop waits as long for it: behavior.hunter.STOP_WAIT_S)
-# but a hunt's start under way as it comes (her stack being built brings the game forward as any hunt's start does,
-# then she parks at its first look: the review of S1X-quit found the words saying nothing would), and left there till
-# she's parked (a park the game sent behind cuts short waits for it again within that time: the review of 2a30a90b
-# found the words saying nothing of it, whoever clicked back on the console to watch for the reply ending her park)
+# What `ctl stop --quit` and `run --restart` say at once, as they reach the agent (once the quit is written:
+# `say_quit_asked`; the owner's answer 2 of 2026-11-22): the console it's typed in is in front, so she can park only
+# once the person brings the game there, which nothing of the agent's does (agent.supervisor's `_quit_tick`; a hunt's
+# stop waits as long for it: behavior.hunter.STOP_WAIT_S) but a hunt's start under way as it comes (her stack being
+# built brings the game forward as any hunt's start does, then she parks at its first look: the review of S1X-quit found
+# the words saying nothing would), and left there till she's parked (a park the game sent behind cuts short waits for it
+# again within that time: the review of 2a30a90b found the words saying nothing of it, whoever clicked back on the
+# console to watch for the reply ending her park)
 QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends. With the game not in front (as when this console "
               f"is), bring it to the front within {control.QUIT_WAIT_S:g} s so she can park, and leave it there until "
               "she's parked: nothing brings it there for you but a hunt's start under way. Past that, or with no park "
@@ -115,6 +117,18 @@ NOT_SERVED = ("the agent runs (its mutex is held), but its control pipe isn't se
 
 class NoAgent(Exception):
     """No control pipe to reach: no agent runs, or its pipe isn't served (yet)."""
+
+
+def say_quit_asked() -> None:
+    """QUIT_ASKED said in this console (`ctl stop --quit`'s and `run --restart`'s `request` `sent`), once the quit is
+    written to the agent: a print that stalls (a QuickEdit selection, Ctrl+S, Pause) holds what it says alone, and one
+    that fails (its stdout closed or full) is no matter to the quit. The review of S1X-quit found it printed as the
+    connection was made, before the request: a print stalled past agent.control.READ_S had the agent drop the
+    connection, no stop delivered, and one that failed was taken for no reply ("the agent didn't answer")."""
+    try:
+        print(QUIT_ASKED, flush=True)
+    except (OSError, ValueError):  # (a closed stdout raises ValueError; a broken one OSError)
+        pass
 
 
 def _open(address: str, deadline: float):
@@ -164,13 +178,17 @@ def _send(conn, data: bytes, deadline: float) -> bool:
 
 
 def request(verb: str, args: dict | None = None, timeout: float = control.REPLY_S, *, address: str | None = None,
-            wait: bool = True, seen: Callable[[object], None] | None = None) -> Reply | None:
+            wait: bool = True, seen: Callable[[object], None] | None = None,
+            sent: Callable[[], None] | None = None) -> Reply | None:
     """`verb` with `args` asked of the agent over its control pipe (`address`; None: winsec.AGENT_PIPE as it is now),
     its reply waited for `timeout` s at most, the connection's making and the request's send counted (`_open`,
     `_send`: each by the same deadline): None if none came (the agent hung or slow, busy all along, a pipe that took
     no request in that time, or the connection broken: what was asked stands if it took it). `wait` False: sent and
     not waited for (a reply saying so). NoAgent: no pipe to reach. `seen(conn)`: the connection, once made (`ctl
-    check` reads its pipe's security there)."""
+    check` reads its pipe's security there), before the request is sent: nothing of it may take long, the agent
+    dropping a connection that sends nothing in agent.control.READ_S. `sent()`: told once the request is written,
+    before its reply is waited for, what it raises its own to catch (`say_quit_asked`: a console print that stalls,
+    a QuickEdit selection say, delays what it says alone; one that fails is no matter to the request)."""
     deadline = time.monotonic() + timeout
     conn = _open(address or winsec.AGENT_PIPE, deadline)
     if conn is None:
@@ -180,6 +198,8 @@ def request(verb: str, args: dict | None = None, timeout: float = control.REPLY_
             seen(conn)
         if not _send(conn, control.encode_request(verb, args), deadline):
             return None
+        if sent is not None:
+            sent()
         if not wait:
             return Reply(True, f"asked: `ctl {verb}` (its reply not waited for)")
         if not conn.poll(max(0.0, deadline - time.monotonic())):
@@ -313,12 +333,13 @@ def _state_line(c: dict) -> str:
 
 # --- the command --------------------------------------------------------------------------------------------------
 
-def _ask(verb: str, args: dict, timeout: float, wait: bool = True,
-         seen: Callable[[object], None] | None = None) -> tuple[Reply | None, int]:
-    """`verb` asked (`request`; `seen`, its connection once made), what can't be answered said: (its reply, 0), or
-    (None, the exit code): NOT_RUNNING with no agent, 1 with its pipe not served or no reply."""
+def _ask(verb: str, args: dict, timeout: float, wait: bool = True, seen: Callable[[object], None] | None = None,
+         sent: Callable[[], None] | None = None) -> tuple[Reply | None, int]:
+    """`verb` asked (`request`; `seen`, its connection once made; `sent`, told once the request is written), what can't
+    be answered said: (its reply, 0), or (None, the exit code): NOT_RUNNING with no agent, 1 with its pipe not served
+    or no reply."""
     try:
-        reply = request(verb, args, timeout, wait=wait, seen=seen)
+        reply = request(verb, args, timeout, wait=wait, seen=seen, sent=sent)
     except NoAgent:
         if winsec.agent_running():
             print(NOT_SERVED)
@@ -422,7 +443,7 @@ def cmd_ctl(args, character: str | None = None) -> int:
     if verb in ("stop", "park"):
         quit_ = verb == "stop" and getattr(args, "quit", False)
         reply, code = _ask(verb, {"quit": True} if quit_ else {}, control.STOP_REPLY_S, wait=not args.no_wait,
-                           seen=(lambda conn: print(QUIT_ASKED, flush=True)) if quit_ else None)
+                           sent=say_quit_asked if quit_ else None)
         return code if reply is None else _said(reply)
     if verb == "guard":
         reply, code = _ask("guard", {} if args.mode is None else {"mode": args.mode}, control.STATUS_S)
@@ -449,7 +470,8 @@ def _controller_of(reply: Reply) -> tuple[dict | None, str]:
 
 
 def _hunt(args, character: str | None = None, held: bool = False) -> int:
-    """`ctl hunt`: asked, its reply said (once her stack is built, or once the game is back); `--wait`: then followed
+    """`ctl hunt`: asked, its reply said (once her stack is built, or once the game is back, or as the Lie Detector
+    stops its start: it starts once that's answered, or with resume off, not ok, none follows); `--wait`: then followed
     to its end (`_follow`: its own session, by the number the reply gave it; one whose stack is still being built past
     the reply's time too, the reply not ok but with that number: it stands), how its last hunt ended read before it
     was asked (not given, busy or failed: said, 1, and no hunt asked, as its end couldn't be told from the one before

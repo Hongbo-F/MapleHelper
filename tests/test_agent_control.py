@@ -44,11 +44,20 @@ def _ctl(*argv: str):
     return cli.build_parser().parse_args(["ctl", *argv])
 
 
+def _tests_own(name: str) -> str:
+    """`name` (a pipe's or a mutex's) if it's one of conftest's (its "-test-" names, the test's own); else the test
+    fails before anything is made or served on it: never the live agent's (winsec's own defaults, back after a
+    `monkeypatch.undo()`, which undoes conftest's redirects too, the review of S1X-start-ld)."""
+    assert "-test-" in name, f"not the test's own name: {name}"
+    return name
+
+
 @contextlib.contextmanager
 def served(post, said: list, **kw):
-    """A ControlServer on the test's own pipe (winsec.AGENT_PIPE: conftest's), `post` answering, its lines in `said`:
-    served on a thread of its own, stopped by its event, its connections' threads and its own joined as the block ends,
-    whatever failed."""
+    """A ControlServer on the test's own pipe (winsec.AGENT_PIPE: conftest's, `_tests_own`), `post` answering, its
+    lines in `said`: served on a thread of its own, stopped by its event, its connections' threads and its own joined
+    as the block ends, whatever failed."""
+    _tests_own(kw.get("address") or winsec.AGENT_PIPE)
     server = control.ControlServer(post, said.append, **kw)
     stop = _winapi.CreateEventW(0, True, False, None)
     thread = threading.Thread(target=server.serve, args=(stop,), name="agent-ctl", daemon=True)
@@ -67,8 +76,8 @@ def served(post, said: list, **kw):
 
 @contextlib.contextmanager
 def agent_running():
-    """The test's agent mutex held (winsec.agent_running true: conftest's name, never the live agent's)."""
-    held, existed = winsec.create_mutex(winsec.AGENT_MUTEX)
+    """The test's agent mutex held (winsec.agent_running true: conftest's name, `_tests_own`, not the live agent's)."""
+    held, existed = winsec.create_mutex(_tests_own(winsec.AGENT_MUTEX))
     assert not existed
     try:
         yield
@@ -273,6 +282,38 @@ def test_a_slow_client_is_dropped_after_2_s():
         finally:
             conn.close()
         assert ctl.request("status", {}, 5.0) == Reply(True, "x")
+
+
+@windows
+def test_what_a_console_says_of_a_quit_once_it_is_written_never_holds_the_quit_back(monkeypatch, capsys):
+    """The review of S1X-quit: `ctl stop --quit` and `run --restart` said what to do for her park (ctl.QUIT_ASKED) as
+    the connection was made, before the request was written, so a console's print that stalled past READ_S (a
+    QuickEdit selection in a Windows console holds every write till it ends; Ctrl+S, Pause) had the agent drop the
+    connection: no stop delivered, "the agent didn't answer", the agent hunting on. One that failed (its stdout closed
+    or full) was taken for no reply the same. It's said once the request is written (`request`'s `sent`), so it
+    delays nothing but its own words: one stalled 2.5 s (here past a `read_s` of 0.3) is posted and answered all the
+    same, and one that fails (`say_quit_asked`'s print) is no matter to it."""
+    from gamelab.agent import ctl as ctl_mod
+    asked, said = [], []
+    with served(lambda cmd, flags: asked.append((type(cmd).__name__, flags)) or Reply(True, "she parked"), said,
+                read_s=0.3):
+        assert ctl.request("stop", {"quit": True}, 10.0, sent=lambda: time.sleep(2.5)) == Reply(True, "she parked")
+        assert asked == [("Stop", {"quit": True})]
+        assert not any("dropped" in line for line in said)
+
+        def broken(*a, **k):  # (a console whose stdout is gone: print raises)
+            raise ValueError("I/O operation on closed file")
+        with monkeypatch.context() as m:  # (print given back as it ends, and nothing else: conftest's redirects stay)
+            m.setattr("builtins.print", broken)
+            ctl_mod.say_quit_asked()  # (nothing raised)
+            assert ctl.request("stop", {"quit": True}, 10.0, sent=ctl_mod.say_quit_asked) == Reply(True, "she parked")
+        assert asked == [("Stop", {"quit": True})] * 2
+    # `ctl stop --quit` itself: its words after the request, before its reply (exit 0: she parked).
+    with agent_running(), served(lambda cmd, flags: asked.append((type(cmd).__name__, flags)) or Reply(
+            True, "she parked; the agent stops now (ctl stop --quit)"), said):
+        assert cli.main(["ctl", "stop", "--quit"]) == 0
+    assert capsys.readouterr().out.splitlines() == [ctl.QUIT_ASKED, "she parked; the agent stops now (ctl stop --quit)"]
+    assert asked[-1] == ("Stop", {"quit": True})
 
 
 @windows
@@ -1097,6 +1138,36 @@ def test_ctl_stop_now_holds_the_player_and_sends_nothing_after(monkeypatch, tmp_
     assert sup.last_hunt == {"n": 1, "over": "stopped", "exit": 9}
 
 
+@pytest.mark.parametrize("hard", ["ctl stop --now", "a lab/STOP by hand"])
+def test_a_resume_asked_before_the_hard_stop_is_handled_is_queued_and_both_resume(monkeypatch, tmp_path, hard):
+    """The review of S1W-audit: `ctl resume` posted after a hard stop was asked but before the Supervisor's loop has
+    handled it (`_resume_posted`'s hard-stop branch: `ctl stop --now` waiting for the hunt's end, or a resume in the
+    tick the Keeper told it of a lab/STOP by hand, HardStop) waits for the loop, is answered "resumed: ..." once the
+    halt it lifts has come, and both the agent and its key player resume (the player started again, lab/STOP lifted).
+    Answered at once ("nothing to resume"), it had unheld the player while the agent ended HALTED(STOPPED)."""
+    rig = _hard_stop_rig(monkeypatch, tmp_path)
+    world, sup, keeper, spawns = rig.world, rig.sup, rig.keeper, rig.spawns
+    seen = {}
+    if hard == "ctl stop --now":
+        world.at(1001.0, lambda: sup.submit(Hunt(HuntPolicy(0, 10.0))))
+        world.at(1011.0, lambda: rig.ask("stop", Stop(now=True)))
+        at = 1011.0
+    else:  # (idle: the player ends at a STOP touched by hand, the Keeper's tick at 1020.5 holds it and tells)
+        world.at(1020.2, lambda: (_stop_by_hand(), rig.player_ends()))
+        at = 1020.5
+    world.at(at, lambda: seen.update(hard=sup._hard, state=sup.state))  # (asked, not handled yet)
+    world.at(at, lambda: rig.ask("resume", Resume()))
+    if hard == "ctl stop --now":
+        world.at(1013.0, rig.player_ends)
+    world.at(1032.0, lambda: [thread.join(5.0) for thread in rig.threads])
+    rig.run(1060.0)
+    assert seen["hard"] is not None and seen["state"] is not State.HALTED, seen
+    assert rig.replies["resume"].ok and rig.replies["resume"].said.startswith("resumed: idle"), rig.replies
+    assert (sup.state, sup.halt) == (State.IDLE, None)
+    player = keeper.children["player"]
+    assert player.state == children.UP and spawns.count("player") == 2 and not paths.STOP.exists()
+
+
 def test_a_stop_by_hand_after_ctl_resume_is_asked_holds_the_player_and_halts_the_supervisor_again(monkeypatch,
                                                                                                    tmp_path):
     """`ctl resume` lifts the lab/STOP there as it's asked (lab/STOP's time read then), a STOP by hand's among them, and
@@ -1722,18 +1793,19 @@ def test_run_restart_stops_the_agent_then_starts_one(monkeypatch, capsys):
     """`run --restart`: `ctl stop --quit` to the agent running, then, once it took it (its end asked, or under way),
     its mutex waited for (RESTART_WAIT_S at most), then started as `run` does (here the logon task); not answered, not
     taken (busy, or the agent failed to take it: said at once, with no wait) or not gone, not restarted (1); with no
-    agent running, started at once. Once the agent is reached, what to do for her park is said at once
-    (ctl.QUIT_ASKED: the console it's typed in is in front, so she parks only once the person brings the game there,
-    within control.QUIT_WAIT_S, and leaves it there until she's parked: the review of 2a30a90b found the words saying
-    nothing of it, a click back on the console ending her park), before the reply."""
+    agent running, started at once. Once the quit is written to the agent (`request`'s `sent`: no connection made
+    waits on it, the review of S1X-quit), what to do for her park is said at once (ctl.QUIT_ASKED: the console it's
+    typed in is in front, so she parks only once the person brings the game there, within control.QUIT_WAIT_S, and
+    leaves it there until she's parked: the review of 2a30a90b found the words saying nothing of it, a click back on
+    the console ending her park), before the reply."""
     asked, ran = [], []
     running = iter([True, True, False])  # (asked once, then looked at as it ends)
     monkeypatch.setattr(winsec, "agent_running", lambda: next(running, False))
 
-    def request(verb, args=None, timeout=None, seen=None, **kw):  # (its connection made: `seen`, then its reply)
-        asked.append((verb, args, timeout))
-        if seen is not None:
-            seen(object())
+    def request(verb, args=None, timeout=None, seen=None, sent=None, **kw):  # (its request written: `sent`, then its
+        asked.append((verb, args, timeout, seen))                          # reply)
+        if sent is not None:
+            sent()
         print("(the reply comes)")
         return Reply(True, "she parked; the agent stops now (ctl stop --quit)")
     monkeypatch.setattr(ctl, "request", request)
@@ -1741,7 +1813,7 @@ def test_run_restart_stops_the_agent_then_starts_one(monkeypatch, capsys):
     monkeypatch.setattr(main.task, "start", lambda: ran.append("task") or 0)
     monkeypatch.setattr(main.elevate, "wait_until_up", lambda timeout: {"agent": {"pid": 77}})
     assert main.cmd_run(cli.build_parser().parse_args(["run", "--restart"]), None) == 0
-    assert asked == [("stop", {"quit": True}, control.STOP_REPLY_S)] and ran == ["task"]
+    assert asked == [("stop", {"quit": True}, control.STOP_REPLY_S, None)] and ran == ["task"]
     out = capsys.readouterr().out
     assert out.splitlines()[:2] == [ctl.QUIT_ASKED, "(the reply comes)"]
     assert ctl.QUIT_ASKED == ("`ctl stop --quit`: she parks, then the agent ends. With the game not in front (as when "

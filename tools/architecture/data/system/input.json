@@ -1,6 +1,6 @@
 {
  "id": "input",
- "summary_md": "**One process puts keys and clicks into the game during autonomous play: the elevated key player** (since S1 the agent's child, elevated as the agent is; with no agent `python -m gamelab player --elevate`, which calls ShellExecute `runas`: one UAC prompt, the player's console started minimized and not activated, `SW_SHOWMINNOACTIVE`). MapleStory runs as administrator, and Windows blocks input from normal programs into an administrator window, so every other gamelab process (the agent, a dev command, the perception service, the short commands) only writes a JSON **plan** into `lab/inbox/` and reads the result from `lab/outbox/`. The player checks the plan, waits for each event's time, checks that the game is still the foreground window and no Lie Detector alarm is up, then calls `maplehelper/win32.py`: `send_key` (SendInput, keyboard, by **scan code**), `send_mouse_move` (SendInput, absolute mouse moves along a generated trail, then one `SetCursorPos`) or `send_mouse_button` (SendInput, left or right button). Every event it injects carries the constant `dwExtraInfo` tag `0x4D484C50` (\"MHLP\", `INJECTED_TAG`). The player also resizes the game window (`SetWindowPos`) when a plan asks, and brings the game to the front for plans that ask for focus (every plan but her retreat's, splices, the Lie Detector's cursor and clicks and a plan the agent's gate holds back, and none at all once the alarm is up).\n\n**The original helper app** (`python -m maplehelper`, which played its combos with the same `win32.send_key` from its own process, no plan files, no Lie Detector checks) was retired in S0 (2026-11-16): the player is the only sender.\n\n**Focus is changed by other processes too.** `window.bring_to_front` (no `window.focus` exists) restores a minimized game and calls `AttachThreadInput`, `BringWindowToTop` and `SetForegroundWindow` (and `SwitchToThisWindow` halfway through a nonzero wait). Nothing is done while `window.front_refused` says why not: the Lie Detector alarm's file, then the process's gate (the agent's, set by its loop: a hunt taken over until `ctl hunt`, the hard stop, the agent's end asked, a held stop, no key player up, and while a hunt's segment runs someone's keyboard or mouse input within 10 s; never a plan's focus then). Besides the player, it runs in a dev hunt (`_to_game` once the hunter is built, a minimized game restored as the command's eyes are made, at looks with no state for a 'window' problem, a full frame's retry, before each Alt+Enter), in the agent (a hunt's start's restore and size fix, her segment's looks by the gate's quiet rule, a full frame's retry through her idle hunter's client; never its window fix or her pet's Alt+Enter try, which go only with the game in front already) and in the short commands (`act`, `do`, `snap`, `calibrate`, `lock`, `combo` directly; `stats --read`, `keys --read` through `_to_game`; `window --recover` through the size fix). Her retreat, a park, `ctl stop`, the guard, `watch` and the perception service never bring the game forward. Her pet's tend between hunts (its food tap, the double-click on her, the panel's click, Esc) goes out with `focus` set unless [pet] only_when_in_front, so the player brings the game forward for it whoever is at the keyboard (through the agent's gate; never with the alarm up: no pet food or read then). `perception/eyes.py`'s own `Eyes._to_front` is never reached live: every command's eyes read the perception service's frames (`Eyes.full_frames`), and bench-look's `FrontEyes` refuses instead.\n\n**Checked by grep** (`.py`, `.c`, `.ps1`, `.bat`, `.js` under gamelab, maplehelper and tools, tests and `.analysis` aside): the only `SendInput` calls are the three in `maplehelper/win32.py` (lines 74, 99, 108). `send_key` is called only by the player's `_press` and, for key-ups alone, the agent's `release_held` (after its player ended uncleanly). `send_mouse_button` is called only by those two, `send_mouse_move` only by `window.move_cursor`, and `window.move_cursor` only by the player (the simulator's fakes replace these with refusals). `SetCursorPos` appears once (`window.py:166`), and so does the game-window `SetWindowPos` (`window.py:387`). There is no `PostMessage`, `SendMessage`, `keybd_event`, `mouse_event`, `SendKeys`, `BlockInput` or `ClipCursor` anywhere. The other `SetForegroundWindow`/`ShowWindow`/`SetWindowPos` calls are the mini-map handling its own window (`gamelab/ui/app.py`). Nothing but `control/client.py` writes the player's inbox, and the web page's only POST (`/control`) steers a replay.",
+ "summary_md": "**One process puts keys and clicks into the game during autonomous play: the elevated key player** (since S1 the agent's child, elevated as the agent is; with no agent `python -m gamelab player --elevate`, which calls ShellExecute `runas`: one UAC prompt, the player's console started minimized and not activated, `SW_SHOWMINNOACTIVE`). MapleStory runs as administrator, and Windows blocks input from normal programs into an administrator window, so every other gamelab process (the agent, a dev command, the perception service, the short commands) only writes a JSON **plan** into `lab/inbox/` and reads the result from `lab/outbox/`. The player checks the plan, waits for each event's time, checks that the game is still the foreground window and no Lie Detector alarm is up, then calls `maplehelper/win32.py`: `send_key` (SendInput, keyboard, by **scan code**), `send_mouse_move` (SendInput, absolute mouse moves along a generated trail, then one `SetCursorPos`) or `send_mouse_button` (SendInput, left or right button). Every event it injects carries the constant `dwExtraInfo` tag `0x4D484C50` (\"MHLP\", `INJECTED_TAG`). The player also resizes the game window (`SetWindowPos`) when a plan asks, and brings the game to the front for plans that ask for focus (every plan but her retreat's, splices, the Lie Detector's cursor and clicks and a plan the agent's gate holds back, and none at all once the alarm is up).\n\n**The original helper app** (`python -m maplehelper`, which played its combos with the same `win32.send_key` from its own process, no plan files, no Lie Detector checks) was retired in S0 (2026-11-16): the player is the only sender.\n\n**Focus is changed by other processes too.** `window.bring_to_front` (no `window.focus` exists) restores a minimized game and calls `AttachThreadInput`, `BringWindowToTop` and `SetForegroundWindow` (and `SwitchToThisWindow` halfway through a nonzero wait). Nothing is done while `window.front_refused` says why not: the Lie Detector alarm's file, then the process's gate (the agent's, set by its loop: a hunt taken over until `ctl hunt`, the hard stop, the agent's end asked, a held stop, no key player up, and while a hunt's segment runs, or a start the Lie Detector stopped is built again, someone's keyboard or mouse input within 10 s; never a plan's focus then). Besides the player, it runs in a dev hunt (`_to_game` once the hunter is built, a minimized game restored as the command's eyes are made, at looks with no state for a 'window' problem, a full frame's retry, before each Alt+Enter), in the agent (a hunt's start's restore and size fix, by the gate's quiet rule when it's built again after the Lie Detector at its start, her segment's looks by that rule, a full frame's retry through her idle hunter's client; never its window fix or her pet's Alt+Enter try, which go only with the game in front already) and in the short commands (`act`, `do`, `snap`, `calibrate`, `lock`, `combo` directly; `stats --read`, `keys --read` through `_to_game`; `window --recover` through the size fix). Her retreat, a park, `ctl stop`, the guard, `watch` and the perception service never bring the game forward. Her pet's tend between hunts (its food tap, the double-click on her, the panel's click, Esc) goes out with `focus` set unless [pet] only_when_in_front, so the player brings the game forward for it whoever is at the keyboard (through the agent's gate; never with the alarm up: no pet food or read then). `perception/eyes.py`'s own `Eyes._to_front` is never reached live: every command's eyes read the perception service's frames (`Eyes.full_frames`), and bench-look's `FrontEyes` refuses instead.\n\n**Checked by grep** (`.py`, `.c`, `.ps1`, `.bat`, `.js` under gamelab, maplehelper and tools, tests and `.analysis` aside): the only `SendInput` calls are the three in `maplehelper/win32.py` (lines 74, 99, 108). `send_key` is called only by the player's `_press` and, for key-ups alone, the agent's `release_held` (after its player ended uncleanly). `send_mouse_button` is called only by those two, `send_mouse_move` only by `window.move_cursor`, and `window.move_cursor` only by the player (the simulator's fakes replace these with refusals). `SetCursorPos` appears once (`window.py:166`), and so does the game-window `SetWindowPos` (`window.py:387`). There is no `PostMessage`, `SendMessage`, `keybd_event`, `mouse_event`, `SendKeys`, `BlockInput` or `ClipCursor` anywhere. The other `SetForegroundWindow`/`ShowWindow`/`SetWindowPos` calls are the mini-map handling its own window (`gamelab/ui/app.py`). Nothing but `control/client.py` writes the player's inbox, and the web page's only POST (`/control`) steers a replay.",
  "senders": [
   {
    "process": "player",
@@ -135,7 +135,7 @@
                 },
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 198,
+                 "line": 215,
                  "symbol": "keymap.publish"
                 },
                 {
@@ -468,22 +468,22 @@
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1476,
+                 "line": 1486,
                  "symbol": "_to_game"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1480,
+                 "line": 1490,
                  "symbol": "bring_to_front"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1533,
+                 "line": 1543,
                  "symbol": "_to_game"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1713,
+                 "line": 1723,
                  "symbol": "_to_game"
                 },
                 {
@@ -548,7 +548,7 @@
                 },
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 266,
+                 "line": 321,
                  "symbol": "stoppable_start"
                 },
                 {
@@ -561,12 +561,12 @@
   {
    "process": "agent",
    "api": "Focus from the agent's process: window.bring_to_front through its own gate (Supervisor.front_refused), and plans with focus true that make the player bring the game forward",
-   "what": "A hunt's start in the agent brings a minimized game back (`_game_geometry`: its gate check and focus change one step, `client.while_open`, so the hard stop waits for one under way and none begins after it; its 3 s wait after it, window.come_to_front) and sets a wrong-sized client right (`_fit_start`), and her segment's looks bring the game back by the gate's quiet rule (a minimized game too: `restores`); a full frame's retry through a client that acts (her idle hunter's: her pet's panel reads, its PetWait's pictures) brings it forward once, with no key. Her pet's tend between hunts (its food tap, the double-click on her, the panel's click, Esc) goes out with focus true unless [pet] only_when_in_front (PetCare._feed, Actions.feed_pet, Actions.play), through the gate, whoever is at the keyboard. Between hunts the window fix's and her pet's PetWait's Alt+Enter tries never bring the game forward (`in_front_only`): they go only with it in front already, but for a game sent behind just before one of the PetWait's pictures, which that read brings forward once, with no key.",
+   "what": "A hunt's start in the agent brings a minimized game back (`_game_geometry`: its gate check and focus change one step, `client.while_open`, so the hard stop waits for one under way and none begins after it; its 3 s wait after it, window.come_to_front) and sets a wrong-sized client right (`_fit_start`; built again after a Lie Detector at its start, all of it by the gate's quiet rule: `Supervisor._start_again`), and her segment's looks bring the game back by the gate's quiet rule (a minimized game too: `restores`); a full frame's retry through a client that acts (her idle hunter's: her pet's panel reads, its PetWait's pictures) brings it forward once, with no key. Her pet's tend between hunts (its food tap, the double-click on her, the panel's click, Esc) goes out with focus true unless [pet] only_when_in_front (PetCare._feed, Actions.feed_pet, Actions.play), through the gate, whoever is at the keyboard. Between hunts the window fix's and her pet's PetWait's Alt+Enter tries never bring the game forward (`in_front_only`): they go only with it in front already, but for a game sent behind just before one of the PetWait's pictures, which that read brings forward once, with no key.",
    "conditions": "The gate refuses, in turn: the front held after a hunt taken over (until `ctl hunt`), the hard stop, the agent's end asked (Supervisor.stopping, whatever the state), the running session's stop that has nothing more of the agent's own sent for it (a held or a hard stop, the agent's end), a hunt's segment (never a plan's focus; her looks only with Windows telling the foreground, where it's known, and nobody's keyboard or mouse input for 10 s), and no key player up. The alarm's file refuses all of it first. The FixGate's tries need the game in front, the player up, nobody playing her and [checks] window_size_fix on.",
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 868,
+     "line": 884,
      "symbol": "Supervisor.front_refused"
     },
     {
@@ -639,12 +639,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1959,
+     "line": 1969,
      "symbol": "bring_to_front"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1974,
+     "line": 1984,
      "symbol": "bring_to_front"
     },
     {
@@ -654,7 +654,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1310,
+     "line": 1320,
      "symbol": "_to_game"
     },
     {
@@ -669,7 +669,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3487,
+     "line": 3497,
      "symbol": "check_alarm"
     },
     {
@@ -679,7 +679,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1305,
+     "line": 1315,
      "symbol": "alarm_up"
     },
     {
@@ -736,16 +736,16 @@
    "process": "agent",
    "api": "SendInput, key-ups and button-ups alone (maplehelper.win32.send_key and send_mouse_button, looked up at call time)",
    "what": "After its key player ended uncleanly (killed, a non-zero exit, no 'player stopped' in its log since its start), or at its start after an agent that died, a key-up for each of the player's keys and buttons Windows says is down (GetAsyncKeyState): the only input the agent's process sends itself, and only releases.",
-   "conditions": "Never after a clean player end (a key still down then is the person's: owner question 75); the alarm up or not; at a start, once a death (a start that lets go of a dead agent's keys and then refuses marks it in the crash marker, `keys_let_go`, and the next lets go of none again for it; marked only with every one let go of, none refused and their state read on the user's desktop, else the next tries again).",
+   "conditions": "Never after a clean player end (a key still down then is the person's: owner question 75); the alarm up or not; at a start, once a death (a start that lets go of a dead agent's keys and then refuses marks it in the crash marker, `keys_let_go`, and the next lets go of none again for it; marked only with every one let go of, none refused and their state read on the user's desktop (asked before the reads and again after the key-ups), by the orphan player's adoption's release too (oldstack.Adopted), else the next tries again).",
    "evidence": [
     {
      "path": "gamelab/agent/keys.py",
-     "line": 48,
+     "line": 57,
      "symbol": "release_held"
     },
     {
      "path": "gamelab/agent/keys.py",
-     "line": 43,
+     "line": 52,
      "symbol": "async_down"
     },
     {
@@ -755,7 +755,7 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 500,
+     "line": 503,
      "symbol": "Agent._keys_after_a_death"
     }
    ]
@@ -1029,7 +1029,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 707,
+     "line": 723,
      "symbol": "Supervisor._after"
     },
     {
@@ -1073,12 +1073,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 484,
+     "line": 496,
      "symbol": "ParkActivity"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2946,
+     "line": 3099,
      "symbol": "Supervisor._park_now"
     },
     {
@@ -1122,7 +1122,7 @@
                 },
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 203,
+                 "line": 220,
                  "symbol": "read_stats"
                 },
                 {
@@ -1166,7 +1166,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1317,
+     "line": 1327,
      "symbol": "_window"
     }
    ]
@@ -1190,7 +1190,7 @@
                 },
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 204,
+                 "line": 221,
                  "symbol": "collapse_chat"
                 },
                 {
@@ -1293,7 +1293,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2547,
+     "line": 2557,
      "symbol": "LieTracking"
     }
    ]
@@ -1434,12 +1434,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1981,
+     "line": 1991,
      "symbol": "chain"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1986,
+     "line": 1996,
      "symbol": "record"
     }
    ]
@@ -1453,17 +1453,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1952,
+     "line": 1962,
      "symbol": "cmd_lock"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1962,
+     "line": 1972,
      "symbol": "_tap"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1963,
+     "line": 1973,
      "symbol": "record"
     }
    ]
@@ -1540,12 +1540,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1407,
+     "line": 1417,
      "symbol": "submit"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1438,
+     "line": 1448,
      "symbol": "submit"
     },
     {
@@ -1560,7 +1560,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1379,
+     "line": 1389,
      "symbol": "_keys_recorded"
     }
    ]
@@ -1574,12 +1574,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1594,
+     "line": 1737,
      "symbol": "Supervisor._stop_posted"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1801,
+     "line": 1944,
      "symbol": "Supervisor._cut"
     },
     {
@@ -1589,7 +1589,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1574,
+     "line": 1717,
      "symbol": "Supervisor._hard_posted"
     },
     {

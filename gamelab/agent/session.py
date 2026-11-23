@@ -1,10 +1,11 @@
 """A hunt as the agent runs it (the plan's S1: HuntSession), by the user's decisions of 2026-11-16 (2: a hunt resumes
-after the user answered a Lie Detector; 4: a safety stop has no resume). Its hunter, navigator and tour are built at
-its start (`start`: the build it's given, gamelab.agent.build.hunt_stack live, the simulator's stack in a scenario),
-then it's hunted in segments, each a Grind for the time left (a Hunt with `grind` off: --camp), each ended by what
-escaped it, typed (Segment.end_of: SegmentEnd, so no log is ever grepped for how it ended, as the grind loops did),
-and resumed after an answered Lie Detector with its stack built afresh (`rebuild`), until its minutes are over (wall
-clock: the time halted counts) or something ends it for good (Over). The Supervisor drives it
+after the user answered a Lie Detector; 4: a safety stop has no resume). Its hunter, navigator and tour are built at its
+start (`start`: the build it's given, gamelab.agent.build.hunt_stack live, the simulator's stack in a scenario; built
+again from scratch once a Lie Detector that stopped that build is answered, `start_again`: the owner's answer 3 of
+2026-11-22), then it's hunted in segments, each a Grind for the time left (a Hunt with `grind` off: --camp), each ended
+by what escaped it, typed (Segment.end_of: SegmentEnd, so no log is ever grepped for how it ended, as the grind loops
+did), and resumed after an answered Lie Detector with its stack built afresh (`rebuild`), until its minutes are over
+(wall clock: the time halted counts) or something ends it for good (Over). The Supervisor drives it
 (agent.supervisor.Supervisor.run_session): each segment's end through its one end handler (a failure aside, raised
 again, and a hard stop, which has none), the wait while the Lie Detector's alarm is up, the resume.
 
@@ -484,8 +485,9 @@ class SessionReport:
 class HuntSession:
     """One hunt by policy `policy` (see the top). `build(policy) -> (hunter, nav, tour)` builds its stack at its start;
     `again(policy, hunter) -> (hunter, nav, tour)` builds it afresh at a resume on that hunter's perception client and
-    eyes (`rebuild`: the agent and the simulator give one; None: no resume, fail closed, never `build` again, whose new
-    client, size fit, restore and start reads would go out seconds after the person answered the test); `clock`
+    eyes (`rebuild`: the agent and the simulator give one; None: no resume, fail closed, never `build` again for one,
+    whose new client, size fit, restore and start reads would go out seconds after the person answered the test: only
+    a start the Lie Detector stopped, with no stack to build on, is built so again, `start_again`); `clock`
     (monotonic, time, sleep: the ports') its budget goes by; `log` says its lines; `rng` (None: the navigator's own) is
     what her retreats' and park's trips go by; `telemetry(name, map_id)` starts each segment's own telemetry (`tour`, as
     `tour --loop` recorded; None: none, the simulator's); `freeze`: its start and each resume's build are followed by a
@@ -527,6 +529,17 @@ class HuntSession:
         self.deadline = None if minutes is None else self.started + minutes * 60.0
         self._take(self.build(self.policy))
 
+    def start_again(self) -> None:
+        """Its start built again from scratch, the one before stopped by the Lie Detector's alarm before any stack was
+        its own (`hunter` None: the owner's answer 3 of 2026-11-22, a Lie Detector as its start is built is one during
+        the hunt, and once it's answered the hunt starts again from scratch): `build` as at its start, the whole of it
+        (a new perception client, the client's size set right, a minimized game brought back, her start's reads),
+        taken as then (`_take`); its budget as its start counted it (wall clock: the time halted counts, as at any
+        resume). RuntimeError before its start, or once a stack is its own (`rebuild` builds afresh then)."""
+        if self.started is None or self.hunter is not None:
+            raise RuntimeError("a hunt session's start is built again only after the Lie Detector stopped it")
+        self._take(self.build(self.policy))
+
     def _take(self, stack) -> None:
         """`stack` (hunter, nav, tour) its own: its hunter's stop this session's (`stop_asked`, and `stopping` for a
         retreat the hunt makes for itself), its eyes' whole frames refused once that says why (Frames: eyes a resume's
@@ -548,12 +561,13 @@ class HuntSession:
         (`_take`), its drop store taking no strip searched before now (DropStore.strips_since, the session's clock), and
         no patrol (the next Grind makes its own). The stack it replaced, (hunter, nav, tour); nothing else of it is
         closed here (its perception client is the new stack's too). A build that raises leaves the one before the
-        session's. Not before its start, nor with no `again` (RuntimeError, nothing of the stack before touched): the
+        session's. Not before its start, nor with no stack of its own yet (a start the Lie Detector stopped: built again
+        from scratch, `start_again`), nor with no `again` (RuntimeError, nothing of the stack before touched): the
         start's whole build in its place (`build`, the agent's hunt_stack with no `on`) would make a new perception
         client, set the client's size with Alt+Enter, bring a minimized game forward and send her start's reads seconds
         after the person answered the test (the review of U2)."""
-        if self.started is None:
-            raise RuntimeError("a hunt session's stack is built afresh only once it has started")
+        if self.started is None or self.hunter is None:
+            raise RuntimeError("a hunt session's stack is built afresh only once its start has built one")
         if self.again is None:
             raise RuntimeError("no build afresh on its perception client and eyes (`again`): the hunt doesn't resume")
         before = self.hunter, self.nav, self.tour

@@ -1351,6 +1351,49 @@ def test_a_command_that_acts_started_on_a_full_screen_client_sets_it_right_and_g
         cli._fit_start("MapleStory", fix)
 
 
+def test_the_lie_detector_that_stops_a_starts_wait_for_its_client_says_what_size_it_had_found(monkeypatch, lab):
+    """The review of S1X-start-ld: `_fit_start` looks at the alarm first at each of its passes, before it reads the
+    client's size, and its alarm was taken for one come in its wait for a client set right whatever it had found
+    (agent.build.SIZING: no retreat, as at a size her eyes can't read). It says what it had found (its `sizing`): None
+    at its first look, before any read (the client of a size the eyes are for, here); the client's size once a look
+    found it at one the eyes aren't calibrated for; None again once the fix has set it right."""
+    from gamelab.screen import geometry
+    clock = Clock()
+    area = {"now": dict(BACK)}
+    monkeypatch.setattr(cli, "time", clock)
+    monkeypatch.setattr(cli, "_game_geometry", lambda title, restore=False: geometry(*window_size.size_of(area["now"])))
+    monkeypatch.setattr(cli, "_calibrated", lambda size: size in ((1366, 768), (1920, 1080)))
+    tries = []
+
+    def fix(problem, wait=True):  # (a fix that sets nothing right: the game deaf to it; then one that does)
+        tries.append(clock.now)
+        if area.get("fixes"):
+            area["now"] = dict(BACK)
+            client.ALARM.write_text('{"time": "23:59:02"}', encoding="utf-8")
+            return True
+        return False
+    client.ALARM.write_text('{"time": "23:59:00"}', encoding="utf-8")
+    with pytest.raises(client.LieDetectorAlarm) as first:
+        cli._fit_start("MapleStory", fix)
+    assert first.value.sizing is None and tries == []
+    client.ALARM.unlink()
+    area["now"] = dict(MONITOR)
+    real = clock.sleep
+
+    def sleep(s):  # (the alarm up as it waits for the client set right)
+        real(s)
+        client.ALARM.write_text('{"time": "23:59:01"}', encoding="utf-8")
+    clock.sleep = sleep
+    with pytest.raises(client.LieDetectorAlarm) as found:
+        cli._fit_start("MapleStory", fix)
+    assert found.value.sizing == (3840, 2160) and len(tries) == 1
+    client.ALARM.unlink()
+    clock.sleep, area["fixes"] = real, True
+    with pytest.raises(client.LieDetectorAlarm) as fixed:  # (up as the fix set it right: its next look first)
+        cli._fit_start("MapleStory", fix)
+    assert fixed.value.sizing is None and len(tries) == 2 and area["now"] == BACK
+
+
 def test_a_starts_wait_for_its_client_and_its_restore_end_at_once_while_the_agents_hard_stop_holds(monkeypatch, lab):
     """A hunt's start (agent.build.hunter_for: _fit_start, its eyes' _game_geometry with `restore`) while the agent's
     hard stop holds every input (control.client.stop_all: the review of C23 had a build's keys go after its cut): its

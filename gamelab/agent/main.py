@@ -47,7 +47,7 @@ cleanly: agent.oldstack), or with none the keys let go of unless its player's lo
 served since (`_keys_after_a_death`; the Lie Detector's alarm up or not: owner question 75), once a death (the
 marker's `keys_let_go`, kept by a start refused after it: the next lets go of none again for it, its orphan player's
 adoption tried again all the same; not marked while a key-up was refused or which were down wasn't told, the input
-desktop not the user's: the next tries again); only then
+desktop not the user's, by the adoption's release too: the next tries again); only then
 lab/settings.toml (gamelab.settings.ensure: a bad file and it doesn't start, logged and paged) and who plays
 (character.active: a [hunt] character naming no one, or a [characters] table that can't play, and it doesn't start, so
 said; gamelab.__main__.main lets `run --foreground` come this far for it), so a refusal for either comes after a dead
@@ -261,10 +261,10 @@ def quit_taken(reply) -> bool:
 def _restart(*, clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) \
         -> int | None:
     """`run --restart`: the agent running asked to stop (`ctl stop --quit`: she parks, then it shuts down; what to do
-    for her park said at once, as `ctl stop --quit` says it: agent.ctl.QUIT_ASKED) and, once it has taken that
-    (`quit_taken`), waited for RESTART_WAIT_S at most to be gone (its mutex let go of, looked at every elevate.POLL_S),
-    on `clock` and `sleep`; None to start one then, as `run` does, else the exit code (it didn't answer, didn't take
-    it, or hasn't ended). None at once with no agent running."""
+    for her park said once the quit is written, as `ctl stop --quit` says it: agent.ctl.say_quit_asked) and, once it
+    has taken that (`quit_taken`), waited for RESTART_WAIT_S at most to be gone (its mutex let go of, looked at every
+    elevate.POLL_S), on `clock` and `sleep`; None to start one then, as `run` does, else the exit code (it didn't
+    answer, didn't take it, or hasn't ended). None at once with no agent running."""
     if not winsec.agent_running():
         print("no agent runs: starting one")
         return None
@@ -272,7 +272,7 @@ def _restart(*, clock: Callable[[], float] = time.monotonic, sleep: Callable[[fl
     start = clock()
     try:
         reply = ctl.request("stop", {"quit": True}, min(control.STOP_REPLY_S, RESTART_WAIT_S),
-                            seen=lambda conn: print(ctl.QUIT_ASKED, flush=True))
+                            sent=ctl.say_quit_asked)
     except ctl.NoAgent:
         reply = None
     if reply is None:
@@ -451,10 +451,13 @@ class Agent:
             return 1
         if marker.died(previous):
             self.log(f"agent: the agent before (pid {previous.get('pid')}) ended without its shutdown")
-            if oldstack.adopt_orphan_player(previous, log=self.log, touch=self._touch_stop):
-                self._keys_handled(previous)
-            else:
+            adopted = oldstack.adopt_orphan_player(previous, log=self.log, touch=self._touch_stop)
+            if adopted is None:
                 self._keys_after_a_death(previous)
+            elif adopted.handled:
+                self._keys_handled(previous)
+            else:  # (a key-up refused, or which were down not told: the next start lets go of them again)
+                self._keys_not_all(previous)
         # lab/settings.toml and who plays after the agent before's keys (the audit of S1: a bad file, or a [hunt]
         # character naming no one, refused the start before them, a dead player's key left down until it was mended)
         try:
@@ -524,17 +527,22 @@ class Agent:
         else:
             from .keys import release_held
             if not release_held(self.log).whole:
-                self.log(f"agent: the keys of the agent before (pid {previous.get('pid')}) not all let go of: not "
-                         "marked, the next start tries them again")
-                return
+                return self._keys_not_all(previous)
         self._keys_handled(previous)
 
+    def _keys_not_all(self, previous: dict) -> None:
+        """A dead agent's keys not all let go of by this start (its orphan player's adoption's release, or
+        `_keys_after_a_death`'s, not whole: a key-up Windows refused, or which were down not told, the input desktop
+        not the user's): said, and not marked (`keys_let_go`), so the next start lets go of them again."""
+        self.log(f"agent: the keys of the agent before (pid {previous.get('pid')}) not all let go of: not marked, the "
+                 "next start tries them again")
+
     def _keys_handled(self, previous: dict) -> None:
-        """A dead agent's keys handled by this start (let go of by its orphan player's adoption, agent.oldstack, or by
-        `_keys_after_a_death`; or found the person's): its marker's `keys_let_go` set to that death (`previous`'s pid
-        and created), kept if this start refuses, so the next lets go of none again for it (its orphan player's
-        adoption tried again all the same: one left running is stopped, and its keys let go of after an unclean end).
-        One not written is said, and stops nothing."""
+        """A dead agent's keys handled by this start (all let go of by its orphan player's adoption, agent.oldstack's
+        Adopted.handled, or by `_keys_after_a_death`; or found the person's, none due): its marker's `keys_let_go` set
+        to that death (`previous`'s pid and created), kept if this start refuses, so the next lets go of none again for
+        it (its orphan player's adoption tried again all the same: one left running is stopped, and its keys let go of
+        after an unclean end). One not written is said, and stops nothing."""
         try:
             marker.update(keys_let_go=_death(previous))
         except OSError as e:

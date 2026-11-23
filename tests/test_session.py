@@ -223,6 +223,50 @@ def test_the_stack_is_built_at_its_start_and_afresh_at_each_resume(monkeypatch, 
     assert made[1].tour is session.tour and session.hunter is not built[0][0] and session.hunter.stoppable
 
 
+def test_a_start_the_lie_detector_stops_is_built_again_from_scratch_once_it_is_answered(monkeypatch, went):
+    """The owner's answer 3 of 2026-11-22, in a session: the Lie Detector's alarm raised out of its start's build (the
+    agent's hunter_for: her chat box's check, say) is one during the hunt, not Over.BUILD_FAILED raised. `alarmed()`
+    told at once (the agent's reply), her retreat from it driven by the hunter her start's steps drove her with
+    (agent.build.AtStart: handed over, its perception client closed after it), kept with the session's retreats;
+    halted, and at the clear, RESUME_SETTLE_S on, its whole start built again (HuntSession.start_again: `build`, never
+    `again`, there being no stack to build on), then `started()` and its segment to the time up. `start_again` only
+    for a start the Lie Detector stopped (RuntimeError before its start, or with a stack of its own); `rebuild` none
+    with no stack of its own."""
+    from gamelab.agent.build import AtStart
+    clock, built, told, closed = Clock(), [], [], []
+    _runners(monkeypatch, ["report"])
+    session = _session(clock, built=built)
+    build = session.build
+
+    def start(policy):  # (her start's steps; the alarm come at 1001.0: refused there, the steps' hunter handed over)
+        if not built and clock.t < 1030.0:
+            clock.sleep(1.0)
+            h = SimpleNamespace(log=session.said.append, senses=SimpleNamespace(
+                feed=SimpleNamespace(close=lambda: closed.append(clock.t)), **vars(_senses())))
+            alarmed = client.LieDetectorAlarm("refused: the Lie Detector", alarm=NOTICE)
+            alarmed.at_start = AtStart(h)
+            raise alarmed
+        return build(policy)
+    session.build = start
+    with pytest.raises(RuntimeError, match="only after the Lie Detector stopped it"):
+        session.start_again()  # (not started yet)
+    sup = Supervisor(Ports(clock, _cycle(1001.0, 1040.0)))
+    assert sup.run_session(session, started=lambda: told.append(("started", clock.t)),
+                           alarmed=lambda: told.append(("alarmed", clock.t))) is Over.TIME_UP
+    assert told == [("alarmed", 1001.0), ("started", told[1][1])] and 1042.0 <= told[1][1] <= 1042.0 + TICK_S
+    assert went == [("LIE DETECTOR", "lie_detector", 9.0), ("PARK", "park", retreat.PARK_S)]
+    assert [r["for"] for r in session.retreats] == ["the Lie Detector", "the hunt's time up"]
+    assert closed == [1001.0] and len(built) == 1 and session.hunter is built[0][0]
+    assert (session.resumes, session.lie_detectors, len(session.segments)) == (1, 1, 1)
+    assert session.deadline == pytest.approx(1000.0 + 600.0)  # (its minutes from its first start)
+    with pytest.raises(RuntimeError, match="only after the Lie Detector stopped it"):
+        session.start_again()  # (a stack of its own)
+    blank = _session(Clock())
+    blank.started = 1000.0  # (started, its start stopped: no stack of its own)
+    with pytest.raises(RuntimeError, match="built afresh only once its start has built one"):
+        blank.rebuild()
+
+
 def test_nothing_of_the_stack_before_carries_into_the_resumed_segment(monkeypatch, went):
     """Across a resume the next segment's Grind is given no patrol (it makes its own) and the tour built afresh, whose
     hunter holds a memory, drops and ledger of its own as it runs, none of the first segment's (the fakes'; the

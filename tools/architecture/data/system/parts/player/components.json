@@ -123,7 +123,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 2979,
+                   "line": 2989,
                    "symbol": "_agent_refusal"
                   },
                   {
@@ -533,7 +533,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1407,
+       "line": 1417,
        "symbol": "client.submit"
       }
      ]

@@ -97,7 +97,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2529,
+     "line": 2539,
      "symbol": "screen_world"
     },
     {
@@ -242,7 +242,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2536,
+     "line": 2546,
      "symbol": "glimpse"
     },
     {
@@ -282,7 +282,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2543,
+     "line": 2553,
      "symbol": "Recording"
     },
     {
@@ -397,7 +397,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2547,
+     "line": 2557,
      "symbol": "LieTracking"
     },
     {
@@ -627,7 +627,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1407,
+     "line": 1417,
      "symbol": "submit"
     },
     {
@@ -872,7 +872,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1476,
+     "line": 1486,
      "symbol": "_to_game"
     },
     {
@@ -912,7 +912,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/build.py",
-     "line": 101,
+     "line": 106,
      "symbol": "hunter_for"
     },
     {
@@ -1002,7 +1002,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2209,
+     "line": 2352,
      "symbol": "Supervisor._why_waiting"
     }
    ]
@@ -1027,22 +1027,22 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2248,
+     "line": 2258,
      "symbol": "cmd_bench_capture"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2263,
+     "line": 2273,
      "symbol": "Grabber"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2087,
+     "line": 2097,
      "symbol": "cmd_bench_look"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2109,
+     "line": 2119,
      "symbol": "Grabber"
     },
     {
@@ -1067,17 +1067,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 2377,
+     "line": 2387,
      "symbol": "cmd_watch"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2441,
+     "line": 2451,
      "symbol": "full_frame"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1586,
+     "line": 1596,
      "symbol": "_hunt_look"
     },
     {
@@ -1087,17 +1087,17 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1270,
+     "line": 1280,
      "symbol": "cmd_keys"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1379,
+     "line": 1389,
      "symbol": "_keys_recorded"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1675,
+     "line": 1685,
      "symbol": "_perception"
     }
    ]
@@ -1112,17 +1112,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1902,
+     "line": 1912,
      "symbol": "_beside_game"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1909,
+     "line": 1919,
      "symbol": "client_rect"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1916,
+     "line": 1926,
      "symbol": "monitors"
     }
    ]
@@ -1237,7 +1237,7 @@
    "evidence": [
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 147,
+                 "line": 158,
                  "symbol": "mapdata.load"
                 },
                 {
@@ -1252,7 +1252,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2469,
+                 "line": 2479,
                  "symbol": "_heading_eyes"
                 }
                ]
@@ -1272,7 +1272,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2255,
+                 "line": 2265,
                  "symbol": "client_rect"
                 },
                 {
@@ -1282,12 +1282,12 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2099,
+                 "line": 2109,
                  "symbol": "foreground_title"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2469,
+                 "line": 2479,
                  "symbol": "_heading_eyes"
                 },
                 {

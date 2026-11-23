@@ -19,37 +19,37 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1773,
+                 "line": 1783,
                  "symbol": "cmd_tour"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1521,
+                 "line": 1531,
                  "symbol": "cmd_hunt"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1700,
+                 "line": 1710,
                  "symbol": "cmd_nav"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2776,
+                 "line": 2786,
                  "symbol": "cmd_patrol"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3451,
+                 "line": 3461,
                  "symbol": "main"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2979,
+                 "line": 2989,
                  "symbol": "_agent_refusal"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1795,
+                 "line": 1805,
                  "symbol": "_tour_loop"
                 },
                 {
@@ -69,7 +69,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 690,
+                 "line": 706,
                  "symbol": "Supervisor.run_once"
                 }
                ],
@@ -112,12 +112,12 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 2979,
+                   "line": 2989,
                    "symbol": "_agent_refusal"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1495,
+                   "line": 1505,
                    "symbol": "_record"
                   },
                   {
@@ -127,7 +127,7 @@
                   },
                   {
                    "path": "gamelab/agent/build.py",
-                   "line": 198,
+                   "line": 215,
                    "symbol": "keymap.publish"
                   },
                   {
@@ -137,27 +137,27 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1476,
+                   "line": 1486,
                    "symbol": "_to_game"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1554,
+                   "line": 1564,
                    "symbol": "run_once"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3499,
+                   "line": 3509,
                    "symbol": "client.PlayerError"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1463,
+                   "line": 1473,
                    "symbol": "_close_perception"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1509,
+                   "line": 1519,
                    "symbol": "_freeze"
                   }
                  ]
@@ -190,17 +190,17 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1548,
+                   "line": 1558,
                    "symbol": "hunter.clear"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1722,
+                   "line": 1732,
                    "symbol": "nav.go"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1733,
+                   "line": 1743,
                    "symbol": "_nav_walk"
                   },
                   {
@@ -298,7 +298,7 @@
                   },
                   {
                    "path": "gamelab/agent/build.py",
-                   "line": 189,
+                   "line": 206,
                    "symbol": "Vitals"
                   }
                  ]
@@ -591,12 +591,12 @@
      "evidence": [
                   {
                    "path": "gamelab/agent/supervisor.py",
-                   "line": 690,
+                   "line": 706,
                    "symbol": "Supervisor.run_once"
                   },
                   {
                    "path": "gamelab/agent/supervisor.py",
-                   "line": 707,
+                   "line": 723,
                    "symbol": "Supervisor._after"
                   },
                   {
@@ -702,7 +702,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1502,
+       "line": 1512,
        "symbol": "telemetry.record_to"
       }
      ]
@@ -768,7 +768,7 @@
       },
       {
        "path": "gamelab/agent/build.py",
-       "line": 180,
+       "line": 197,
        "symbol": "warm"
       }
      ]
@@ -882,7 +882,7 @@
       },
       {
        "path": "gamelab/agent/build.py",
-       "line": 192,
+       "line": 209,
        "symbol": "BackpackPush"
       }
      ]
@@ -915,7 +915,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 730,
+       "line": 746,
        "symbol": "notifier.page"
       },
       {

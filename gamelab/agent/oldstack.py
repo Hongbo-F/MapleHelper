@@ -322,10 +322,26 @@ def terminate(pid: int, created: int | None) -> bool:
         k32.CloseHandle(handle)
 
 
+@dataclass(frozen=True)
+class Adopted:
+    """An orphan player adopted (`adopt_orphan_player`) and how its keys' release came out: `due`, whether one was (not
+    after a clean stop: what's down is the person's), and `released`, what agent.keys.release_held let go of then (its
+    Released: `whole`, every key Windows said was down let go of, read on the user's desktop). `handled`: none due, or
+    all let go of, so that death's keys are done with (agent.main marks them so: `keys_let_go`); else the next start
+    lets go of them again (the review of S1X-quit found a release off the input desktop marked handled all the same,
+    and the key left down once that start refused)."""
+    released: object = None
+    due: bool = False
+
+    @property
+    def handled(self) -> bool:
+        return not self.due or getattr(self.released, "whole", False) is True
+
+
 def adopt_orphan_player(previous: dict | None, *, log: Callable[[str], None] = print, wait_s: float = PLAYER_STOP_S,
                         clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
                         kill: Callable[[int, int | None], bool] | None = None, release=None,
-                        touch: Callable[[], None] | None = None) -> bool:
+                        touch: Callable[[], None] | None = None) -> Adopted | None:
     """The orphan player of an agent that died (`orphan_player`) stopped as the agent stops its own ([AGT] 7.1):
     lab/STOP touched (`touch`: the agent's, Agent._touch_stop, which knows the time its touch gave it, so its Keeper
     doesn't take that STOP for one by hand, and leaves one by hand there as it is; None: touched here), which the
@@ -335,10 +351,11 @@ def adopt_orphan_player(previous: dict | None, *, log: Callable[[str], None] = p
     not (owner question 75): killed, or no "player stopped" in its log after its last "player started" (lab/player.log,
     children.stopped_cleanly: a crash, a kill of someone else's, one that couldn't be killed; lines after that one, its
     `finally`'s, are no matter); after a clean stop its own `finally` let go of what it held, and what's down is the
-    person's (the mouse button on a Lie Detector's answer, say). Whether there was one."""
+    person's (the mouse button on a Lie Detector's answer, say). Adopted (how its keys' release came out: none due after
+    a clean stop), or None with no orphan player."""
     orphan = orphan_player(previous)
     if orphan is None:
-        return False
+        return None
     pid, created = orphan["pid"], orphan["created"]
     log(f"agent: the key player the agent before left (pid {pid}) is stopped")
     if touch is None:
@@ -361,8 +378,7 @@ def adopt_orphan_player(previous: dict | None, *, log: Callable[[str], None] = p
     from .children import stopped_cleanly, tail
     if not killed and stopped_cleanly(tail(paths.PLAYER_LOG)):
         log("agent: its keys not let go of: it stopped cleanly (what's down is the person's)")
-        return True
+        return Adopted()
     if release is None:
         from .keys import release_held as release
-    release(log)
-    return True
+    return Adopted(release(log), due=True)

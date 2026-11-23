@@ -40,6 +40,15 @@ class Released(list):
         return self.read and not self.failed
 
 
+def _users_desktop(locked: Callable[[], object]) -> bool:
+    """Whether the desktop that takes input is the user's now (`locked()` False: release_held's; raising OSError, not
+    known: not)."""
+    try:
+        return locked() is False
+    except OSError:
+        return False
+
+
 def async_down(vk: int) -> bool:
     """Whether Windows says virtual key `vk` is down now (GetAsyncKeyState)."""
     return bool(ctypes.windll.user32.GetAsyncKeyState(vk) & DOWN)
@@ -51,12 +60,16 @@ def release_held(log: Callable[[str], None] = print, *, keys: Mapping | None = N
     control.player.allowed_keys, every key config.toml can name, her bound ones among them) and both its mouse buttons
     that Windows says are down (`down(vk)`: async_down), through maplehelper.win32 (`send_key(key, False)`,
     `send_button(name, False)`); each looked up now. A send Windows refuses is said and the rest go; anything else
-    raised goes on (a test's refusal among them). Then whether that word of Windows' was the input desktop's
-    (`locked()`: window.desktop_locked; False, the user's; raising OSError, not known), said when it wasn't. What was
-    let go of (Released: the names, said through `log`; those refused, `failed`; whether it was read, `read`)."""
+    raised goes on (a test's refusal among them). Whether that word of Windows' was the input desktop's (`locked()`:
+    window.desktop_locked; False, the user's; raising OSError, not known), asked before the reads and again after the
+    key-ups, the user's both times (a lock that ended between them had the reads off it, where every key reads up: the
+    review of S1X-quit), said when it wasn't. What was let go of (Released: the names, said through `log`; those
+    refused, `failed`; whether it was read, `read`)."""
     if keys is None:
         from ..control import player
         keys = player.allowed_keys()
+    locked = window.desktop_locked if locked is None else locked
+    before = _users_desktop(locked)
     down = async_down if down is None else down
     send_key = win32.send_key if send_key is None else send_key
     send_button = win32.send_mouse_button if send_button is None else send_button
@@ -79,10 +92,8 @@ def release_held(log: Callable[[str], None] = print, *, keys: Mapping | None = N
                 failed.append(name)
                 continue
             released.append(name)
-    try:
-        read = (window.desktop_locked if locked is None else locked)() is False
-    except OSError:
-        read = False
+    after = _users_desktop(locked)
+    read = before and after
     log("keys: let go of " + (", ".join(released) if released else "nothing" if failed or not read else
                               "nothing (none was down)")
         + ("" if read else ": which were down isn't known (the desktop that takes input isn't the user's, or can't be "

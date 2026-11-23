@@ -615,6 +615,59 @@ def test_tour_loop_follows_a_hunt_whose_start_outlasts_the_agents_reply(monkeypa
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="a Windows named pipe")
+@pytest.mark.parametrize("command", ["tour --loop", "ctl hunt --wait --no-resume"])
+def test_a_lie_detector_at_the_hunts_start_is_followed_as_one_in_the_hunt_and_exits_as_one(monkeypatch, capsys,
+                                                                                           command):
+    """The owner's answer 3 of 2026-11-22, end to end (the test's pipe, Agent._post, the Supervisor's loop on
+    test_supervisor's world): the Lie Detector come as the hunt's stack is built at its start had `tour --loop` and
+    `ctl hunt --wait` told "the hunt didn't start" and exit 1 (build failed: the audit of S1), where the grind loop
+    before S1 waited for the answer and hunted again. Its reply comes as the Lie Detector stops the start, numbered:
+    followed as the hunt it is, it's a Lie Detector in the hunt. `tour --loop`: answered, its start built again from
+    scratch and hunted to its time up, exit 0; `ctl hunt --wait --no-resume`: no resume after it, over once it's
+    answered, exit 3 (as `tour --loop` exited after a Lie Detector that ended it)."""
+    import threading
+
+    from gamelab import __main__ as cli
+    from gamelab.agent.supervisor import START_ALARMED, Stop
+    from test_agent_control import agent_running, served
+    from test_supervisor import WENT, _alarmed_starts, _run
+    world, sup, agent, went, posted = _agent_served(monkeypatch)
+    starts = _alarmed_starts(world, sup)
+    world.lie_detector(1002.5, 1040.0)
+    threads, codes = [], []
+    if command == "tour --loop":
+        world.at(1002.0, lambda: _tour_loop_asked(sup, posted, ["--minutes", "3"], codes, threads))
+    else:
+        def asked():
+            thread = threading.Thread(target=lambda: codes.append(cli.main(
+                ["ctl", "hunt", "--wait", "--no-resume", "--minutes", "3"])), name="ctl-hunt", daemon=True)
+            threads.append(thread)
+            thread.start()
+            with sup.posted:
+                assert sup.posted.wait_for(lambda: posted, 10.0)
+        world.at(1002.0, asked)
+    world.at(1250.0, lambda: threads[0].join(10.0))  # (the world held till it has seen its hunt's end)
+    with agent_running(), served(agent._post, []):
+        try:
+            _run(sup, world, 1260.0)
+        finally:
+            for thread in threads:
+                thread.join(10.0)
+    session = sup.sessions[0]
+    out = capsys.readouterr().out.splitlines()
+    assert not threads[0].is_alive() and out[0].startswith(f"{START_ALARMED}: ") and session.lie_detectors == 1
+    assert not [c for _, c in posted if isinstance(c, Stop)] and len(sup.sessions) == 1
+    if command == "tour --loop":
+        assert codes == [0] and session.over.value == "time up" and [s[1] for s in starts] == ["alarmed", "built"]
+        assert out[-1] == f"the hunt is over (time up); her last park: {WENT.said()}"
+        assert [w[1:3] for w in went] == [("LIE DETECTOR", "lie_detector"), ("PARK", "park")]
+    else:
+        assert codes == [3] and session.over.value == "lie detector" and [s[1] for s in starts] == ["alarmed"]
+        assert out[-1].startswith("the hunt is over (lie detector)")
+        assert [w[1:3] for w in went] == [("LIE DETECTOR", "lie_detector")]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a Windows named pipe")
 def test_tour_loop_asked_as_the_last_hunt_parks_at_its_end_is_refused_and_that_park_goes_on(monkeypatch, capsys):
     """The second review of C29, end to end: a hunt of 0.1 min (`ctl hunt`) parks her at its time up (3 s here);
     `tour --loop` asked meanwhile is refused at once (exit 1, said: that park is that hunt's own), the park going on to

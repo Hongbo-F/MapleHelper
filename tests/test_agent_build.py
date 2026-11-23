@@ -215,6 +215,73 @@ def test_a_sessions_start_takes_its_stop_through_its_steps_and_gives_it_back(mon
                      ("eyes", {"wait": True, "stopped": stop.stopping}), ("eyes", {"wait": False, "stopped": None})]
 
 
+def test_a_sessions_start_the_lie_detector_stops_says_where_and_hands_over_the_hunter_its_steps_drove(monkeypatch):
+    """The owner's answer 3 of 2026-11-22 (a Lie Detector as a hunt's start is built is one during the hunt): a hunt
+    session's start (hunter_for's `stopped` given) stopped by the Lie Detector's alarm says where it was (its
+    `at_start`: build.AtStart). In her start's steps (her chat box's check here: her HP's wait and her stat window's
+    read are in the same block), the hunter they drove her with, handed over with its perception client open, for
+    her retreat from it (`handed_over`; the Supervisor closes it after); in the size fix's wait (`_fit_start`), no
+    hunter, its client closed as for any failure: SIZING once that wait had found the client at a size her eyes can't
+    read (the alarm's `sizing`), else no why (its first look, before any read: the review of S1X-start-ld found it
+    taken for SIZING, her idle hunter never asked to drive her). A dev command's start (no `stopped`), and any other
+    failure, says nothing of it and closes its client, as before."""
+    from gamelab.control import client
+    made, clients = [], []
+    _fakes(monkeypatch, made)
+
+    class Client(SimpleNamespace):
+        def close(self):
+            self.closes += 1
+
+    class Clients(Parts):
+        def __init__(self, where: str):
+            super().__init__()
+            self.where = where
+
+        def perception(self, model, title, name, acts, throws=False, **kw):
+            super().perception(model, title, name, acts, throws, **kw)
+            clients.append(Client(name=name, closes=0))
+            return clients[-1]
+
+        def fit_start(self, title, fix, **kw):
+            if self.where in ("sizing", "first look"):  # (`_fit_start`'s: what its last look found, None at its first)
+                alarmed = client.LieDetectorAlarm("Lie Detector seen at 12:00:00")
+                alarmed.sizing = (3840, 2160) if self.where == "sizing" else None
+                raise alarmed
+            super().fit_start(title, fix)
+
+        def eyes(self, model, title, perception, restore, **kw):
+            return super().eyes(model, title, perception, restore)
+    from gamelab.behavior import hunter as hunter_mod
+    built = hunter_mod.Hunter
+
+    def steps_raise(*args, **kw):  # (her chat box's check at the start: its plan refused with the alarm up)
+        h = built(*args, **kw)
+
+        def chat(at_start, loop=None):
+            raise (client.LieDetectorAlarm("refused: the Lie Detector", alarm={"age": 0.2}) if parts.where == "steps"
+                   else RuntimeError("her chat box not read"))
+        h.collapse_chat = chat
+        return h
+    monkeypatch.setattr(hunter_mod, "Hunter", steps_raise)
+    tour = build.BuildArgs(10002073, "tour", None, None, takes_low_hp=True, loop=True)
+    for where, stopped in (("steps", lambda: None), ("sizing", lambda: None), ("first look", lambda: None),
+                           ("steps", None), ("other", lambda: None)):
+        parts = Clients(where)
+        with pytest.raises((client.LieDetectorAlarm, RuntimeError)) as e:
+            build.hunter_for(tour, parts, stopped=stopped)
+        at = getattr(e.value, "at_start", None)
+        if where == "steps" and stopped is not None:
+            assert at == build.AtStart(made[-1], None) and build.handed_over(e.value) is made[-1]
+            assert clients[-1].closes == 0 and made[-1].feed is clients[-1] and e.value.alarm == {"age": 0.2}
+        elif where in ("sizing", "first look"):
+            assert at == build.AtStart(None, build.SIZING if where == "sizing" else None), where
+            assert build.handed_over(e.value) is None and clients[-1].closes == 1
+        else:  # (a dev command's start, and a failure that isn't the alarm: nothing said, its client closed)
+            assert at is None and build.handed_over(e.value) is None and clients[-1].closes == 1, where
+    assert len(clients) == 5
+
+
 def test_hunt_stack_is_tour_loops_stack_for_the_policy(monkeypatch):
     """A session's stack (hunt_stack): her hunter as `tour --loop`'s (its perception client "tour", what a command
     that hunts reads at its start: her max HP waited for with no --low-hp; the hunt loop's `loop`), with the policy's

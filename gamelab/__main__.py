@@ -1236,15 +1236,23 @@ def _fit_start(title: str, fix, stopped=None) -> None:
     (RuntimeError), as it ended at once with "not calibrated at 3840x2160 yet" before. The Lie Detector alarm stops
     it, as at any such command's start, and so does the agent's hard stop (client.HardStopped: a hunt's start), and a
     hunt session's stop that has nothing more sent (`stopped`, its start's: a held stop too, agent.build.refuse,
-    StopAsked; the fix's tries ask it themselves, control.window_size.SizeFix's `stopped`)."""
+    StopAsked; the fix's tries ask it themselves, control.window_size.SizeFix's `stopped`). The Lie Detector's alarm
+    that stops it says what it had found (its `sizing`: the client's size as its last look read it, one the eyes
+    aren't calibrated for; None at its first look, before any read, or after the fix set it right: agent.build's
+    SIZING, a hunt session's start, where no retreat can be driven at that size)."""
     from .perception.framecheck import size_problem
     from .screen import NATIVE
     said, start = None, time.monotonic()
     held = {} if stopped is None else {"stopped": stopped}  # (none: the dev commands' look, as it was)
     if stopped is not None:
         from .agent.build import refuse
+    wrong = None  # (the client's size as the last look read it, one the eyes aren't calibrated for; None: none read)
     while True:
-        client.check_alarm()
+        try:
+            client.check_alarm()
+        except client.LieDetectorAlarm as e:
+            e.sizing = wrong
+            raise
         client.refuse_stopped()
         if stopped is not None:
             refuse(stopped)
@@ -1254,7 +1262,9 @@ def _fit_start(title: str, fix, stopped=None) -> None:
             if said is not None:
                 _log(f"the game's client is {geo.client[0]}x{geo.client[1]}: going on")
             return
+        wrong = geo.client
         if fix(size_problem(geo.client, NATIVE), wait=False):
+            wrong = None  # (set right: its next look reads it)
             continue
         if time.monotonic() - start >= START_WAIT_S:
             raise RuntimeError(f"the game's client is still {geo.client[0]}x{geo.client[1]} after "

@@ -1003,7 +1003,7 @@
     },
     {
       "term": "Hunt session (and segment)",
-      "meaning": "A hunt as the agent runs it (`agent/session.py`'s HuntSession, `ctl hunt`): its stack built at its start, hunted in segments (each a Grind for the time left), each ended by what escaped it, typed, and resumed after an answered Lie Detector with its stack built afresh (nothing she perceived before kept), until its minutes are over or something ends it for good.",
+      "meaning": "A hunt as the agent runs it (`agent/session.py`'s HuntSession, `ctl hunt`): its stack built at its start (again from scratch once a Lie Detector that stopped that build is answered), hunted in segments (each a Grind for the time left), each ended by what escaped it, typed, and resumed after an answered Lie Detector with its stack built afresh (nothing she perceived before kept), until its minutes are over or something ends it for good.",
       "see": [
         "gamelab/agent/session.py",
         "gamelab/agent/build.py"

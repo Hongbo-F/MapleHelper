@@ -426,7 +426,8 @@ def test_an_unclean_marker_releases_keys_and_adopts_an_orphan_player(monkeypatch
     monkeypatch.setattr(keys, "release_held", lambda log: released.append(True) or keys.Released())
     real_adopt = oldstack.adopt_orphan_player
     monkeypatch.setattr(oldstack, "adopt_orphan_player", lambda previous, log, **kw: adopted.append(previous) or
-                        real_adopt(previous, log=log, release=lambda log: released.append("adopted"), **kw))
+                        real_adopt(previous, log=log, release=lambda log: released.append("adopted") or
+                                   keys.Released(), **kw))
     monkeypatch.setattr(client, "_alive", lambda pid: False)  # (the agent before is gone, its player too)
     before = {"pid": 4242, "created": 1, "clean": False, "state": "hunting", "children": {}}
     marker.update(**before)
@@ -566,7 +567,7 @@ def test_each_start_after_a_death_lets_go_of_its_keys_once_until_one_starts(monk
     death = {"pid": 4242, "created": 1}
     real_adopt = oldstack.adopt_orphan_player
     monkeypatch.setattr(oldstack, "adopt_orphan_player", lambda previous, log, **kw: real_adopt(
-        previous, log=log, release=lambda log: released.append("adoption"), **kw))
+        previous, log=log, release=lambda log: released.append("adoption") or keys.Released(), **kw))
     monkeypatch.setattr(client, "started", lambda pid: 9)
     monkeypatch.setattr(client, "cut_running", lambda: None)
     for orphan in (False, True):
@@ -635,6 +636,55 @@ def test_a_dead_agents_keys_not_all_let_go_of_are_tried_again_by_the_next_start(
     assert ("agent: the keys of the agent before (pid 4242) not all let go of: not marked, the next start tries them "
             "again") in log
     bad["now"] = False  # (Windows takes key-ups again, on the user's desktop: the key still down)
+    codes.append(main.Agent(_args("run", "--foreground"), Parts()).startup())
+    assert codes == [1, 1] and sent == [(held.name, False)]
+    assert marker.read().get("keys_let_go") == {"pid": 4242, "created": 1}
+    codes.append(main.Agent(_args("run", "--foreground"), Parts()).startup())  # (marked: none again for it)
+    assert codes == [1, 1, 1] and sent == [(held.name, False)]
+    assert pages.count("MapleStory: the agent didn't start") == 3 and not winsec.agent_running()
+
+
+def test_an_orphan_players_keys_let_go_of_off_the_input_desktop_are_tried_again_by_the_next_start(monkeypatch):
+    """The review of S1X-quit: a start that adopted a dead agent's orphan player (its leash failed; it ends at the
+    adoption's lab/STOP, uncleanly: no "player stopped" in its log) marked that death's keys handled (`keys_let_go`)
+    whatever its release managed: with the real agent.keys.release_held off the user's input desktop (the PC locked,
+    where GetAsyncKeyState says none is down) nothing was let go of, that start refused (a lab/settings.toml that
+    doesn't validate), and the next, back on the user's desktop with the dead player's key still down, sent no key-up
+    ("let go of by a start since (it refused): not again"). The adoption says how its release came out
+    (oldstack.Adopted): not whole, the death isn't marked, said, and the next start lets go of the key; once one has,
+    it's marked, and the one after lets go of none again."""
+    from maplehelper import win32
+
+    from gamelab import window
+    from gamelab.control import player
+    events, sent, pages = [], [], []
+    _startable(monkeypatch, events)
+    monkeypatch.setattr(main.Agent, "page", lambda self, title, text, critical=False: pages.append(title))
+    held = next(iter(player.allowed_keys().values()))  # (one key of the dead player's down)
+    state = {"locked": True, "gone": False}
+
+    def alive(pid):  # (the agent before gone; its player running until it reads the adoption's STOP)
+        state["gone"] = state["gone"] or paths.STOP.exists()
+        return pid == 77 and not state["gone"]
+    monkeypatch.setattr(client, "_alive", alive)
+    monkeypatch.setattr(client, "started", lambda pid: 9)
+    monkeypatch.setattr(client, "cut_running", lambda: None)
+    monkeypatch.setattr(client, "alarm_up", lambda: False)
+    monkeypatch.setattr(keys, "async_down", lambda vk: vk == held.vk and not state["locked"])
+    monkeypatch.setattr(win32, "send_key", lambda key, press: sent.append((key.name, press)))
+    monkeypatch.setattr(win32, "send_mouse_button", lambda name, press: sent.append((name, press)))
+    monkeypatch.setattr(window, "desktop_locked", lambda: state["locked"])
+    paths.SETTINGS.write_text(settings.template().replace("care = true", "care = False", 1), encoding="utf-8")
+    paths.PLAYER_LOG.write_text("12:00:00 player started; ...\n12:00:01 ran tour_17: walking right\n", encoding="utf-8")
+    paths.STOP.unlink(missing_ok=True)
+    marker.update(pid=4242, created=1, clean=False, state="hunting", children={"player": {"pid": 77, "created": 9}})
+    codes = [main.Agent(_args("run", "--foreground"), Parts()).startup()]  # (locked: its release reads none down)
+    assert codes == [1] and state["gone"] and sent == [] and marker.read().get("keys_let_go") is None
+    log = paths.AGENT_LOG.read_text(encoding="utf-8")
+    assert "agent: the key player the agent before left (pid 77) is stopped" in log
+    assert ("agent: the keys of the agent before (pid 4242) not all let go of: not marked, the next start tries them "
+            "again") in log
+    state["locked"] = False  # (unlocked: the key still down, as Windows says on the user's desktop)
     codes.append(main.Agent(_args("run", "--foreground"), Parts()).startup())
     assert codes == [1, 1] and sent == [(held.name, False)]
     assert marker.read().get("keys_let_go") == {"pid": 4242, "created": 1}
@@ -1010,7 +1060,9 @@ def test_an_orphan_player_is_stopped_then_killed_then_keys_released(monkeypatch)
     killed past PLAYER_STOP_S, and its keys let go of after an unclean end alone (owner question 75), the alarm up or
     not: killed (its `finally` skipped), or no "player stopped" in its log after its "player started" (a crash as it
     stopped); not after a clean stop at the adoption's STOP, whose `finally` let go of what it held, whatever lines
-    came after its "player stopped": what's down is the person's (the mouse button on a Lie Detector's answer, say)."""
+    came after its "player stopped": what's down is the person's (the mouse button on a Lie Detector's answer, say).
+    It says how its release came out (oldstack.Adopted: handled with none due or all let go of, not with a key-up
+    refused or which were down not read: the review of S1X-quit); None with no orphan player."""
     clock, events, said = Clock(0.0), [], []
     monkeypatch.setattr(client, "_alive", lambda pid: pid == 77)  # (it never stops by itself)
     monkeypatch.setattr(client, "started", lambda pid: 9 if pid == 77 else None)
@@ -1021,17 +1073,25 @@ def test_an_orphan_player_is_stopped_then_killed_then_keys_released(monkeypatch)
     def kill(pid, created) -> bool:
         events.append(("kill", pid, created, clock.t))
         return True
-    assert oldstack.adopt_orphan_player(previous, log=lambda line: None, clock=clock, sleep=clock.sleep, kill=kill,
-                                        release=lambda log: events.append(("release", clock.t)))
+    adopted = oldstack.adopt_orphan_player(previous, log=lambda line: None, clock=clock, sleep=clock.sleep, kill=kill,
+                                           release=lambda log: events.append(("release", clock.t)) or
+                                           keys.Released(["left"]))
     assert events[0] == ("cut", True)  # (lab/STOP touched first)
     assert events[1][:3] == ("kill", 77, 9) and events[1][3] >= oldstack.PLAYER_STOP_S
     assert events[2] == ("release", events[1][3])  # (killed: whatever its log says)
+    assert adopted.due and adopted.released == ["left"] and adopted.handled  # (how its release came out)
     # With the Lie Detector's alarm up, nothing is cut (her retreat's plans, the test's); killed, its keys let go of.
+    # Not all of them (one refused, or read off the input desktop): not handled, so the next start tries again.
     events.clear()
     monkeypatch.setattr(client, "alarm_up", lambda: True)
-    assert oldstack.adopt_orphan_player(previous, log=lambda line: None, clock=clock, sleep=clock.sleep,
-                                        kill=lambda pid, created: True, release=lambda log: events.append("release"))
-    assert events == ["release"]
+    for released, handled in ((keys.Released(["left"], failed=["alt"]), False), (keys.Released(read=False), False),
+                              (keys.Released(), True)):
+        adopted = oldstack.adopt_orphan_player(previous, log=lambda line: None, clock=clock, sleep=clock.sleep,
+                                               kill=lambda pid, created: True,
+                                               release=lambda log, released=released: events.append("release") or
+                                               released)
+        assert adopted.released is released and adopted.handled is handled
+    assert events == ["release"] * 3
     # One that stops at the adoption's STOP (the agent before died during a Lie Detector, say, and its player was
     # still recording it): let go of only if its log has no "player stopped" after its "player started", the alarm up
     # or not (lines after that one, its `finally`'s, are no matter).
@@ -1044,14 +1104,15 @@ def test_an_orphan_player_is_stopped_then_killed_then_keys_released(monkeypatch)
             events.clear()
             paths.STOP.unlink(missing_ok=True)
             paths.PLAYER_LOG.write_text(f"12:00:00 player started; ...\n12:00:05 {last}\n", encoding="utf-8")
-            assert oldstack.adopt_orphan_player(previous, log=said.append, clock=clock, sleep=clock.sleep,
-                                                kill=lambda pid, created: pytest.fail("it stopped"),
-                                                release=lambda log: events.append("release"))
+            adopted = oldstack.adopt_orphan_player(previous, log=said.append, clock=clock, sleep=clock.sleep,
+                                                   kill=lambda pid, created: pytest.fail("it stopped"),
+                                                   release=lambda log: events.append("release") or keys.Released())
             assert [e for e in events if e == "release"] == released, (alarm, last)
             assert ("agent: its keys not let go of: it stopped cleanly (what's down is the person's)" in said) \
                 is not bool(released)
+            assert adopted.due is bool(released) and adopted.handled  # (none due after a clean stop: handled)
             said.clear()
-    assert oldstack.adopt_orphan_player({"pid": 4242, "clean": False}, release=lambda log: pytest.fail("no")) is False
+    assert oldstack.adopt_orphan_player({"pid": 4242, "clean": False}, release=lambda log: pytest.fail("no")) is None
 
 
 # --- its shutdown ---------------------------------------------------------------------------------------------------
@@ -1379,17 +1440,29 @@ def test_release_held_lets_go_only_of_keys_windows_says_are_down():
     asked = []
     keys.release_held(lambda line: None, down=lambda vk: asked.append(vk) or False, locked=lambda: False)
     assert {0x01, 0x02, 0x25, 0xA4, 0x41} <= set(asked)
+    # The input desktop asked before the reads and again after the key-ups, the user's both times (the review of
+    # S1X-quit): a lock that ended between them had the reads off it, where every key reads up (none sent, nothing
+    # failed), and one that came between them, the key-ups refused or lost: neither is read, nor whole.
+    for answers in ((True, False), (False, True)):
+        told = iter(answers)
+        got = keys.release_held(lambda line: None, keys=keymap, down=lambda vk: False, send_key=lambda k, d: None,
+                                send_button=lambda n, d: None, locked=lambda told=told: next(told))
+        assert got == [] and not got.read and not got.whole, answers
 
 
 def test_release_held_with_its_defaults_meets_the_conftest_refusal():
     """Each sender is looked up as release_held is called, never bound at import: with its defaults it meets
-    tests/conftest.py's refusals, and nothing real is read or sent, nor the input desktop asked."""
-    with pytest.raises(AssertionError, match="gamelab.agent.keys.async_down"):
+    tests/conftest.py's refusals, and nothing real is read or sent, nor the input desktop asked (first, before the
+    reads: the review of S1X-quit)."""
+    with pytest.raises(AssertionError, match="gamelab.window.desktop_locked"):
         keys.release_held()
+    on_it = {"locked": lambda: False}  # (the user's desktop: its reads next)
+    with pytest.raises(AssertionError, match="gamelab.agent.keys.async_down"):
+        keys.release_held(**on_it)
     with pytest.raises(AssertionError, match="maplehelper.win32.send_key"):
-        keys.release_held(down=lambda vk: True)
+        keys.release_held(down=lambda vk: True, **on_it)
     with pytest.raises(AssertionError, match="maplehelper.win32.send_mouse_button"):
-        keys.release_held(keys={}, down=lambda vk: True)
+        keys.release_held(keys={}, down=lambda vk: True, **on_it)
     with pytest.raises(AssertionError, match="gamelab.window.desktop_locked"):
         keys.release_held(keys={}, down=lambda vk: False)
 

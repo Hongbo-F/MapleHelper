@@ -17,12 +17,12 @@
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2484,
+                 "line": 2494,
                  "symbol": "cmd_perceive"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2504,
+                 "line": 2514,
                  "symbol": "only_one"
                 },
                 {
@@ -170,7 +170,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2560,
+       "line": 2570,
        "symbol": "svc.serve"
       },
       {
@@ -725,7 +725,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 2497,
+       "line": 2507,
        "symbol": "stop_on_event"
       },
       {
@@ -753,7 +753,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2540,
+       "line": 2550,
        "symbol": "Publisher"
       },
       {
@@ -801,7 +801,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2538,
+       "line": 2548,
        "symbol": "record_to"
       },
       {
@@ -839,7 +839,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2537,
+       "line": 2547,
        "symbol": "console_in_background"
       },
       {
@@ -882,7 +882,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2539,
+       "line": 2549,
        "symbol": "report_every"
       },
       {
@@ -1220,7 +1220,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2547,
+       "line": 2557,
        "symbol": "Together"
       },
       {
