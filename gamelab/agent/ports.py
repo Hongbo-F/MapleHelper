@@ -171,8 +171,9 @@ def routed(log: Callable[[str], None] = print) -> Callable[[str, str, bool, str]
     control.notify.phone, critical as the page is, "text" control.notify.mail through lab/smtp.json's account), each
     channel's failure said through `log`, the others still sent; [alerts] that can't be read at all, the PC's alone
     (a page is never lost to the settings). The send says whether each channel it chose took the page without raising:
-    the PC's page is made here, while a phone push and a text go on threads of control.notify's own, which never raise
-    and say their failure themselves (nothing at all without lab/bark.json or lab/smtp.json), so theirs isn't counted.
+    the PC's page is made here (its beeps; its toast not started is said, by alarm.page's words, and counts as taken:
+    the beeps went), while a phone push and a text go on threads of control.notify's own, which never raise and say
+    their failure themselves (nothing at all without lab/bark.json or lab/smtp.json), so theirs isn't counted.
     The channels' senders are the ones there as it's made (LivePorts': as the live ports are made), not looked up at
     each page: a page its thread sends after a test's end goes to that test's fake or refusal, never to the PC's beeps
     and toast."""
@@ -187,8 +188,9 @@ def routed(log: Callable[[str], None] = print) -> Callable[[str, str, bool, str]
         went = True
         for channel in chosen:
             try:
-                if channel == "pc":
-                    page(title, text)
+                if channel == "pc":  # (its toast not started, said: control.alarm.page's words; its beeps went)
+                    if isinstance(why := page(title, text), str):
+                        log(f"page: {why}: {title}")
                 elif channel == "phone":
                     phone(title, text, critical, log=log)
                 elif channel == "text":

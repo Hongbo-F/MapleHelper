@@ -19,6 +19,7 @@ from ..paths import ALARM
 
 BEEPS = 3         # alert sounds when paging ...
 BEEP_GAP_S = 0.4  # ... this far apart
+TOAST_NOT_SHOWN = "the PC's toast not shown"  # (`page`'s words when its notification can't be started, for its sender)
 WRITE_RETRY_S = 0.5  # the alarm file's replace tried again for this long while a reader has it open (`_write`)
 LIE_DETECTOR_ERROR = "Lie Detector on screen: all input stopped"  # the player's answer to a plan it refuses for it
 # What's paged for each form the spotter knows (perception.lie_detector, by its names), each asking you to answer it
@@ -300,12 +301,15 @@ def alarm_info() -> dict | None:
         return {"reason": "unknown"}
 
 
-def page(title: str, text: str) -> None:
+def page(title: str, text: str) -> str | None:
     """Get attention at the PC without taking focus from the game: alert sounds plus a Windows
     notification. (Paging a phone is done by whoever drives gamelab, e.g. Claude's push.) A notification that can't be
     started is gone, the sounds made all the same, nothing raised: Windows refusing its PowerShell (OSError), or words
     its command line can't carry (a NUL: subprocess's ValueError, which run G found raised out of it, its caller's
-    notifier saying its send failed; the agent's page of a broken settings file escapes it: settings._printable)."""
+    notifier saying its send failed; the agent's page of a broken settings file escapes it: settings._printable). What
+    it returns says so, for its sender's log (agent.ports.routed, the agent's own PC page, control.notify's): "the PC's
+    toast not shown (<why>)"; None once its PowerShell is started (whether the toast shows then is that process's,
+    unwatched). The review of 89a66f76 found the toast's failure said nowhere once it was caught here."""
     try:
         import winsound
         for _ in range(BEEPS):
@@ -327,8 +331,9 @@ def page(title: str, text: str) -> None:
     try:
         subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command", toast],
                          creationflags=subprocess.CREATE_NO_WINDOW)
-    except (OSError, ValueError):  # (no notification: the sounds were made)
-        pass
+    except (OSError, ValueError) as e:  # (no notification: the sounds were made, its sender says it)
+        return f"{TOAST_NOT_SHOWN} ({type(e).__name__}: {e})"
+    return None
 
 
 def keep_recent(seconds: float, name: str) -> str:

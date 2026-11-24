@@ -211,7 +211,7 @@ def test_each_jump_tries_two_attack_keys_at_once_and_at_its_top(monkeypatch):
     with monkeypatch.context() as m:  # (its poses counted, this call alone: conftest's stay)
         m.setattr(physics, "pose", pose)
         got = reach.shots(LEDGE, floor, 400.0, 500.0, ms)
-    reach_of ={reach.KEY_FIRST_MS: (0, reach.JITTER_FIRST_MS), reach.TURN_KEY_MS: (0, reach.JITTER_FIRST_MS),
+    reach_of = {reach.KEY_FIRST_MS: (0, reach.JITTER_FIRST_MS), reach.TURN_KEY_MS: (0, reach.JITTER_FIRST_MS),
                 reach.TOP_KEY_MS: (reach.JITTER_TOP_MS, reach.JITTER_TOP_MS)}
     slack, decide = reach.KEY_SLACK_MS, physics.ATTACK_DECIDE_LAG_MS
     near = lambda k: any(base - lo - slack <= k <= base + hi + slack + decide for base, (lo, hi) in reach_of.items())

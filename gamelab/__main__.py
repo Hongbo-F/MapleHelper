@@ -2935,8 +2935,9 @@ def _ctl_parser(sub) -> None:
                                                        "front, as this console is, bring it there within 60 s so "
                                                        "she can, and leave it there till she's parked (nothing "
                                                        "brings it there but a hunt's start under way); a Lie "
-                                                       "Detector meanwhile is waited out, a park after it made "
-                                                       "once nobody plays her; not parked: said, paged, 1; no game "
+                                                       "Detector meanwhile is waited out, then, where a park is "
+                                                       "wanted after it, she parks once the game is in front, "
+                                                       "within 60 s more; not parked: said, paged, 1; no game "
                                                        "running: 0 (with --now, no park)")
     v.add_argument("--no-wait", action="store_true", help="asked, its reply not waited for (with --now, 2 s all the "
                                                           "same: past them it's done here, as `stop-player` does)")
@@ -3029,11 +3030,12 @@ def build_parser() -> argparse.ArgumentParser:
                                                           "parks, then it shuts down; with the game not in front, "
                                                           "as this console is, bring it there within 60 s so she "
                                                           "can, and leave it there till she's parked; a Lie Detector "
-                                                          "meanwhile waited out first), then started again once it "
-                                                          "has ended; refused, the agent running kept, while "
-                                                          "lab/settings.toml or who plays can't be taken (mend it "
-                                                          "first), and with --foreground in a console that isn't "
-                                                          "elevated")
+                                                          "meanwhile waited out first, then her park, where one is "
+                                                          "wanted, within 60 s more with the game in front), then "
+                                                          "started again once it has ended; refused, the agent "
+                                                          "running kept, while lab/settings.toml or who plays can't "
+                                                          "be taken (mend it first), and with --foreground in a "
+                                                          "console that isn't elevated")
     s.set_defaults(func=cmd_run)
     _ctl_parser(sub)
     sub.add_parser("stop", help="`ctl stop`: the agent's hunt stops (no attack after it) and she parks on a safe place "
@@ -3047,8 +3049,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_guard)
     sub.add_parser("stop-player", help="stop the player").set_defaults(func=cmd_stop_player)
     sub.add_parser("clear-alarm", help="after a Lie Detector that sent her to the Truth Booth (an answered one's alarm "
-                                       "the player clears itself), once its recording has ended: let gamelab run "
-                                       "again (the player started again after it: the agent's Keeper, or `player "
+                                       "the player clears itself), or one still up as the agent ended (its key player "
+                                       "stopped with it, and none started again clears it: the next start halts on "
+                                       "it, watching nothing, till this), once its recording has ended: let gamelab "
+                                       "run again (the player started again after it: the agent's Keeper, or `player "
                                        "--elevate`)").set_defaults(func=cmd_clear_alarm)
     s = sub.add_parser("notify", help="the Lie Detector sent to your phone (control.notify): a critical alert through "
                                       "Bark, a text through your mail; with no option, says what's set up")

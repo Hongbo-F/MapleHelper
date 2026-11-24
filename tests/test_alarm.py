@@ -904,13 +904,42 @@ def test_a_page_whose_words_its_toast_cant_carry_beeps_and_raises_nothing(monkey
     ValueError for one (checked on this PC, with no program started: "embedded null character"), as it raises OSError
     when Windows refuses to start PowerShell. Run G found that ValueError raised out of page (only OSError was
     caught), its caller's notifier saying the send failed. Either way the beeps are made, no toast is started and
-    nothing is raised; a page after it shows its toast as ever."""
+    nothing is raised, and what page returns says so for its sender to log (TOAST_NOT_SHOWN and the error: the review
+    of 89a66f76 found it said nowhere); a page after it shows its toast as ever, returning None."""
     beeps = []
     started = toasts(monkeypatch, beeps)
-    REAL_PAGE("MapleStory: lab/settings.toml is broken", "[imported] a\0b must be text")
-    assert beeps == [0x30] * alarm.BEEPS and started == []
-    REAL_PAGE("MapleStory", "plain words")
+    said = REAL_PAGE("MapleStory: lab/settings.toml is broken", "[imported] a\0b must be text")
+    assert said == "the PC's toast not shown (ValueError: embedded null character)"
+    assert said.startswith(alarm.TOAST_NOT_SHOWN) and beeps == [0x30] * alarm.BEEPS and started == []
+    assert REAL_PAGE("MapleStory", "plain words") is None
     assert beeps == [0x30] * 2 * alarm.BEEPS and len(started) == 1
+
+
+def test_a_toast_that_cant_start_is_said_by_the_pages_senders(monkeypatch):
+    """control.alarm.page's words for a toast it couldn't start (a NUL in its words: ValueError; Windows refusing its
+    PowerShell: OSError) said by its senders as they page: the agent's notifier's PC channel (agent.ports.routed, the
+    page counted as taken: its beeps went) and the Lie Detector gone push's (control.notify._pc, on its thread). The
+    review of 89a66f76 found them caught in page and said nowhere, the page counted as sent all the same."""
+    from gamelab import settings
+    from gamelab.agent import ports
+    from gamelab.control import notify
+    beeps = []
+    toasts(monkeypatch, beeps)
+    monkeypatch.setattr(alarm, "page", REAL_PAGE)  # (its senders take it as they're made, or as they page)
+    settings.save({"alerts": {"guard": ["pc"]}})
+    logged = []
+    send = ports.routed(logged.append)
+    assert send("MapleStory: she isn't parked", "a\0b", False, "guard") is True
+    assert logged == ["page: the PC's toast not shown (ValueError: embedded null character): MapleStory: she isn't "
+                      "parked"]
+    logged.clear()
+    thread = notify._pc("Lie Detector gone", "a\0b", logged.append)
+    thread.join(5.0)
+    assert not thread.is_alive()
+    assert logged == ["the PC's toast not shown (ValueError: embedded null character): Lie Detector gone"]
+    assert beeps == [0x30] * 2 * alarm.BEEPS
+    logged.clear()
+    assert send("MapleStory: she's parked", "plain words", False, "guard") is True and logged == []
 
 
 def test_a_plan_can_be_cut_short_and_lets_go_of_its_keys(tmp_path, monkeypatch):

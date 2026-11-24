@@ -620,6 +620,56 @@ def test_come_from_another_window_to_answer_the_lie_detector_by_hand_no_park_aft
     assert _seq(states) == ["waiting", "idle", "halted (lie detector)", "idle"]
 
 
+def _ran(world: World, what: str) -> None:
+    """A line of the key player's log as it writes one for each plan it takes, played or refused ("HH:MM:SS ran <plan>:
+    <its error or ok>", control.player._serve), at the world's wall time now."""
+    stamp = time.strftime("%H:%M:%S", time.localtime(world.time()))
+    with paths.PLAYER_LOG.open("a", encoding="utf-8") as f:
+        f.write(f"{stamp} ran {what}\n")
+
+
+@pytest.mark.parametrize("scene", ["its OK left to the watcher", "the person at the game throughout"])
+def test_a_quit_waiting_out_a_lie_detector_answered_by_hand_parks_her_once_its_over(monkeypatch, desk, states, scene):
+    """The owner's answer 1 of 2026-11-24 ("at the clear the quit's 60 s wait starts again, so she parks while the
+    person is at the game"), with the real guard's check that someone plays her (care.install's GuardFeature.by_hand:
+    Windows' last input, the player's log). Idle, `ctl stop --quit` with the game behind a console (1005), the Lie
+    Detector's alarm 1020 to 1070 (the game behind: no retreat of the agent's own), the person come to the game at 1025
+    to answer it by hand (a click every 2 s to 1059), its pass's dialog from 1060. "its OK left to the watcher": the
+    Violetta watcher's tries at its OK in the player's log as the key player writes them, three refused while the alarm
+    is up (INPUT_CLOSED) and the next, 60 s after its first, played (the click the owner kept, 2026-11-22), nothing
+    touched after 1059; "the person at the game throughout": a click every 2 s till 1100. Either way, once the alarm has
+    cleared and its settle is over (1072), she parks with the game in front (PARK's terms, for `ctl stop`), ok, nothing
+    sent before it, nobody paged, nothing kept. The audit of S1Y-ld-quit found her park held for nobody playing her,
+    which that check can't say within the minute (input with the game in front within HAND_S, a line of the player's
+    within HIDDEN_S: "not parked: whether someone's playing her isn't known ..." or "... someone's playing her"), paged
+    "she isn't parked", the agent ended with nothing watching her."""
+    world = desk.world = World()
+    went = _trips(monkeypatch, world)
+    desk.front, world.front = "Windows PowerShell", False  # (the console the quit was typed in)
+    sup = _agent(world, Feed(world))
+    world.lie_detector(1020.0, 1070.0)
+
+    def to_the_game():
+        desk.front, world.front = TITLE, True
+    world.at(1025.0, to_the_game)
+
+    def click():
+        desk.input_at = world.time()
+    for t in range(1031, 1060 if scene == "its OK left to the watcher" else 1101, 2):
+        world.at(float(t), click)
+    if scene == "its OK left to the watcher":
+        for t in (1061.0, 1064.0, 1067.0):  # (control.violetta_live: OK_TRIES tries OK_RETRY_S apart, refused)
+            world.at(t, lambda: _ran(world, "lie_ok-1: Lie Detector on screen: no input goes any more"))
+        world.at(1121.0, lambda: _ran(world, "lie_ok-4: ok"))  # (its next, out of its 60 s: played)
+    t = _run(sup, world, 1200.0, [(1005.0, Stop(quit=True))])
+    (began, _, kind, how, _), = went
+    assert 1072.0 <= began <= 1072.5 and (kind, how) == ("park", "there"), (scene, t[0].reply)
+    assert t[0].reply == Reply(True, WENT.said()) and not [s for s in world.sent if s[0] < 1072.0]
+    assert world.pages == [] and sup.wanted_park is None and marker.read()["wanted"] is None
+    assert ("agent: `ctl stop --quit`: the Lie Detector is over: she parks once the game is in front, within 60 s "
+            "(nothing of the agent's brings it there), then the agent ends") in sup.said
+
+
 def _lie_detector_while_played(monkeypatch, desk, mode: str, scene: str) -> tuple:
     """The guard's `mode`, someone playing her by hand as the Lie Detector comes with no hunt running: `scene` "back"
     (busy in another window as a first comes at 1010, nothing sent then; back to the game at 1040, a key every second;
@@ -1203,6 +1253,84 @@ def test_an_episode_pending_through_a_relaunch_with_no_park_wanted_is_stood_down
     assert 1082.0 <= began <= 1083.0 and (kind, how) == ("park", "there")
     page = next(p for p in world.pages if p[1] == "Parking her")
     assert page[0] >= 1082.0 and page[2].startswith("she's being touched (HP 90%)")
+
+
+def test_an_episode_a_hard_stop_ended_keeps_no_game_for_one_set_off_after_ctl_resume(monkeypatch, desk, states):
+    """With the real guard (care.install's GuardFeature): her HP under the stop rule with the console in front (an
+    episode pending on game process GAME: "She can't park yet"), `ctl stop --now` at 1006 (stood down, said), the game
+    closed and started again while halted (another process), `ctl resume` at 1030, the new game brought to the front at
+    1032: the episode her HP sets off again after the resume is on the new game, so no pass after it stands it down as
+    "the game started again", and she parks as she would have (twice BACK_S after the game's return). The review of
+    89a66f76 found the game of the episode the hard stop ended kept through the halt (`on_stood_down` left
+    `_episode_on` as it was), that false line said at the pass after the resume's."""
+    monkeypatch.setattr(g.window, "bring_to_front", lambda *a, **k: pytest.fail("nothing brings the game forward"))
+    world = desk.world = World()
+    feed = Feed(world)
+    went = _trips(monkeypatch, world)
+    world.front, desk.front = False, "Windows PowerShell"  # (the console in front)
+    sup = _agent(world, feed)
+    world.at(1003.0, lambda: setattr(feed, "hp", 0.1))  # (under the stop rule: 20% of her bar)
+    seen = {}
+    world.at(1005.5, lambda: seen.update(before=(sup.guard._episode_on, sup.guard.status())))
+    world.at(1010.0, lambda: setattr(world, "present", False))  # (the game closed ...)
+    world.at(1020.0, lambda: (setattr(world, "present", True), setattr(world, "game", (9999, 222))))  # (... again)
+    world.at(1029.0, lambda: seen.update(halted=sup.guard._episode_on))
+
+    def front() -> None:  # (the new game brought to the front, nobody at it)
+        world.front, desk.front = True, TITLE
+    world.at(1032.0, front)
+    t = _run(sup, world, 1100.0, [(1006.0, Stop(now=True)), (1030.0, Resume())])
+    on, guard = seen["before"]
+    assert on == GAME and guard["pending"] and guard["told"] == ["wait"] and seen["halted"] is None
+    assert t[1].reply.ok and "guard: stood down (ctl stop --now): no park until something sets it off again" in sup.said
+    assert [s for s in sup.said if "(the game started again)" in s] == [] and sup.guard._episode_on is None
+    (began, _, kind, how, _), = went
+    assert 1042.0 <= began <= 1043.0 and (kind, how) == ("park", "there")
+    page = next(p for p in world.pages if p[1] == "Parking her")
+    assert page[0] >= 1042.0 and page[2].startswith("her HP is under the stop rule")
+
+
+def test_a_park_wanted_on_no_game_known_is_kept_as_a_relaunch_stands_the_guards_episode_down(monkeypatch, desk,
+                                                                                              states):
+    """With the real guard (care.install's GuardFeature): an episode set off by touches on the game before (the console
+    in front: "She can't park yet"), the game closed at 1010, `ctl stop` while it's gone (WAITING, no game window: a park
+    wanted, on no game process known), the game started again at 1020 (another process): the guard stands its episode
+    down at its first pass on the new game, said once (`_relaunched`), but the park wanted is kept, the Supervisor's to
+    drop were it wanted on the game before (`_drop_relaunched`), so one wanted on none known stays wanted (owner
+    question 60), and the guard makes it, by its own words, once the new game is in front (twice BACK_S after its
+    return). The review of 89a66f76 found that kept park held by no test."""
+    monkeypatch.setattr(g.window, "bring_to_front", lambda *a, **k: pytest.fail("nothing brings the game forward"))
+    world = desk.world = World()
+    feed = Feed(world)
+    went = _trips(monkeypatch, world)
+    world.front, desk.front = False, "Windows PowerShell"  # (the console in front)
+    sup = _agent(world, feed)
+    world.at(1003.0, feed.touched)
+    world.at(1005.0, feed.touched)
+    seen = {}
+    world.at(1008.0, lambda: seen.update(before=(sup.wanted_park, sup.guard.status(), sup.guard._episode_on)))
+    world.at(1010.0, lambda: setattr(world, "present", False))  # (the game closed ...)
+    world.at(1015.0, lambda: seen.update(gone=(sup.wanted_park, sup._wanted_on)))
+    world.at(1020.0, lambda: (setattr(world, "present", True), setattr(world, "game", (9999, 222))))  # (... again)
+    world.at(1025.0, lambda: seen.update(after=(sup.wanted_park, sup.guard.status())))
+
+    def front() -> None:  # (the new game brought to the front, nobody at it)
+        world.front, desk.front = True, TITLE
+    world.at(1030.0, front)
+    t = _run(sup, world, 1100.0, [(1012.0, Stop())])
+    want, guard, on = seen["before"]
+    assert want is None and guard["pending"] and guard["told"] == ["wait"] and on == GAME
+    want, on = seen["gone"]
+    assert t[0].reply.ok and want is not None and want.why == "`ctl stop` with no hunt running (no game window)"
+    assert on is None
+    assert sup.said.count("guard: stood down (the game started again): no park until something sets it off again") == 1
+    assert "dropped: the game was started again since" not in "\n".join(sup.said)  # (the Supervisor's: none to drop)
+    want, guard = seen["after"]
+    assert want is not None and want.why == "`ctl stop` with no hunt running (no game window)"
+    (began, _, kind, how, _), = went
+    assert 1040.0 <= began <= 1041.0 and (kind, how) == ("park", "there") and sup.wanted_park is None
+    page = next(p for p in world.pages if p[1] == "Parking her")
+    assert page[0] >= 1040.0 and page[2].startswith("`ctl stop` with no hunt running (no game window)")
 
 
 def test_the_guards_start_line_names_run_guard_when_its_mode_holds_over_the_file(monkeypatch, desk, states):

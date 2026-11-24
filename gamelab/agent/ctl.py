@@ -2,8 +2,9 @@
 (agent.control: JSON both ways, this user's processes alone) from any of this user's processes, unelevated. It plays
 no character and loads nothing of the stack.
 
-- `ctl status [--json]`: how the agent is (`say_status`), or its status as JSON; 1 for a reply that carries none (the
-  server busy, a request the agent failed to take: its words said).
+- `ctl status [--json]`: how the agent is (`say_status`: halted, its guard's line says it makes no pass then,
+  GUARD_HALTED), or its status as JSON; 1 for a reply that carries none (the server busy, a request the agent failed to
+  take: its words said).
 - `ctl hunt [policy flags] [--no-resume] [--wait]`: a hunt session, by `tour --loop`'s flags (--minutes, --map, --camp,
   --attack or --skill, --low-hp, --potion-hp, --seed, --ways, --ground-tie, --kinds) over lab/settings.toml's [hunt];
   `--wait` follows it (`ctl status` every WAIT_POLL_S, a reply with no status of its controller's asked again) to its
@@ -28,13 +29,13 @@ no character and loads nothing of the stack.
   hunt's start under way; a Lie Detector meanwhile waited out), the agent waiting that long for it idle or waiting,
   as her hunt's stop does hunting, and again within it after a park the game sent behind cut short; a Lie Detector
   come meanwhile, or up as it's asked, waited out (the owner's answer 1 of 2026-11-24: the agent and its key player up
-  all through it, then that wait again from its end where a park is wanted after it, her park once nobody plays her
-  too), its reply waited for
-  agent.control.QUIT_REPLY_S at most; its reply 0 she's parked (or no game runs: nothing to park), else 1, saying
-  plainly where she is and that nothing watches her until the agent starts again (paged; the park kept for its next
-  start, on the same game and map: agent.supervisor; and with the Lie Detector's alarm still up as it ends, that it
-  stays up and the next start halts on it till `clear-alarm`); with `--now`, no park, none kept. `--no-wait`: asked,
-  its reply not waited for.
+  all through it, then that wait again from its end where a park is wanted after it, her park once the game is in
+  front, as in the first), its reply waited for agent.control.QUIT_REPLY_S at most; its reply 0 she's parked (or no
+  game runs: nothing to park), else 1, saying plainly where she is and that nothing watches her until the agent starts
+  again (paged; the park kept for its next start, on the same game and map: agent.supervisor; and with the Lie
+  Detector's alarm still up as it ends, until it runs with that alarm cleared: it stays up and the next start halts on
+  it till `clear-alarm`, watching nothing meanwhile); with `--now`, no park, none kept. `--no-wait`: asked, its reply
+  not waited for.
 - `ctl park [--no-wait]`: she parks now (or once the game is back).
 - `ctl guard [off|alert|on]`: the guard's mode set (lab/settings.toml [guard] mode, through the agent), or said.
 - `ctl resume [--map M]`: out of a hard stop (the key player started again), an error's halt, or the Truth Booth's
@@ -101,14 +102,19 @@ HELD_ASKED = ("`ctl stop` asked: the hunt ends with `tour --loop`, where she is 
 # the words saying nothing would), and left there till she's parked (a park the game sent behind cuts short waits for it
 # again within that time: the review of 2a30a90b found the words saying nothing of it, whoever clicked back on the
 # console to watch for the reply ending her park); a Lie Detector come meanwhile waited out (the owner's answer 1 of
-# 2026-11-24: the agent and its key player stay up through it, then it waits for the game again, and her park for
-# nobody playing her: agent.supervisor's `_quit_waits_out`)
+# 2026-11-24: the agent and its key player stay up through it, then, where a park is wanted after it, it waits for the
+# game again, and she parks once it's in front: agent.supervisor's `_quit_waits_out`, `_quit_lie_over`; the audit of
+# S1Y-ld-quit found "nobody playing her" promised, a check the person who had just answered it couldn't meet)
 QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends. With the game not in front (as when this console "
               f"is), bring it to the front within {control.QUIT_WAIT_S:g} s so she can park, and leave it there until "
               "she's parked: nothing brings it there for you but a hunt's start under way. A Lie Detector meanwhile is "
-              f"waited out: answer it at the game, and once it's over she parks within {control.QUIT_WAIT_S:g} s more, "
-              "the game in front and nobody playing her. Past that, or with no park to be made, the agent ends with "
-              "her where she is, and says so")
+              "waited out: answer it at the game and leave the game in front, and once it's over she parks within "
+              f"{control.QUIT_WAIT_S:g} s more where a park is wanted after it. Past that, or with no park to be made, "
+              "the agent ends with her where she is, and says so")
+# (`ctl status` while the agent is halted, its guard on or on alert only) what its guard's line adds: no pass is made
+# halted, whatever the mode (agent.care; a Lie Detector's alarm left up as the agent started among it, which nothing
+# but `clear-alarm` ends: the audit of S1Y-ld-quit found a bare "the guard: on" said of a start that watched nothing)
+GUARD_HALTED = "but it makes no pass while the agent is halted"
 CTRL_C_EVENT, CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT = 0, 1, 2, 5, 6
 # (`console_ends`' events, in words; Windows calls no handler for a logoff or a shutdown in a process that has user32
 # loaded, as gamelab's have, ending it with the session: theirs are words alone)
@@ -302,8 +308,9 @@ def say_status(status: dict | None) -> list[str]:
                            f"{session.get('lie_detectors')} Lie Detector(s)")
         if c.get("hunt_asked"):
             lines.append("  a hunt asked for starts once the game is back")
-        if c.get("guard_mode"):
-            lines.append(f"  the guard: {c['guard_mode']}")
+        if c.get("guard_mode"):  # (halted, its mode said with GUARD_HALTED: it makes no pass then)
+            halted = c.get("state") == "halted" and c["guard_mode"] != "off"
+            lines.append(f"  the guard: {c['guard_mode']}" + (f", {GUARD_HALTED}" if halted else ""))
         if c.get("last_outcome"):
             lines.append(f"  her last park or retreat: {c['last_outcome']}")
         want = c.get("wanted_park")

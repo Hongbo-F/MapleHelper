@@ -75,15 +75,15 @@ before still wanted then, wanted again on the same game and map: agent.marker.ca
 the console's close and Windows' session end ask it from their own threads, `request_stop`, and the last two wait for
 it), or at once from a start that failed: `stopping` (the control pipe answers a status and the hard stop alone); with
 the Lie Detector's alarm up then, said in lab/agent.log that it stays up and the next start halts on it till
-`clear-alarm` (`_alarm_said`: its key player stops with the agent, the alarm with no one to clear it); the
-controller's end, its thread joined (CONTROLLER_STOP_S; overdue, said, and the player's stop cuts its plans anyway);
-the player stopped (lab/STOP, its plans cut unless the alarm is up, a wait, else its Job killed and its keys let go
-of); the viewer killed; perceive stopped on its event (its recording's saves written), killed past PERCEIVE_STOP_S;
-the control pipe's and the desktop's threads ended; every Job handle closed (perceive's and the viewer's kill what's
-left); the marker clean; its pages so far let go (PAGES_OUT_S at most: its controller's notifier's and its own PC
-page's, and the pushes and texts they started, `_pages_out`); no park kept for its next start where a lab/STOP was
-touched by hand as it shut down (`_unkeep`: a hard stop that found the control pipe closed, owner question 73); the
-mutex let go of. The player goes before perceive (the controller needs perception until its end, the player doesn't),
+`clear-alarm`, watching nothing meanwhile (`_alarm_said`: its key player stops with the agent, the alarm with no one to
+clear it); the controller's end, its thread joined (CONTROLLER_STOP_S; overdue, said, and the player's stop cuts its
+plans anyway); the player stopped (lab/STOP, its plans cut unless the alarm is up, a wait, else its Job killed and its
+keys let go of); the viewer killed; perceive stopped on its event (its recording's saves written), killed past
+PERCEIVE_STOP_S; the control pipe's and the desktop's threads ended; every Job handle closed (perceive's and the
+viewer's kill what's left); the marker clean; its pages so far let go (PAGES_OUT_S at most: its controller's notifier's
+and its own PC page's, and the pushes and texts they started, `_pages_out`); no park kept for its next start where a
+lab/STOP was touched by hand as it shut down (`_unkeep`: a hard stop that found the control pipe closed, owner question
+73); the mutex let go of. The player goes before perceive (the controller needs perception until its end, the player doesn't),
 perceive last (its recording's queued saves).
 `fast` fits END_SESSION_S: Windows gives WM_ENDSESSION about 5 s (no wait for its pages then).
 """
@@ -430,7 +430,12 @@ class Agent:
         from .ports import Notifier
         pc = alarm.page  # (the PC's sender as the agent is made, as agent.ports.routed's: a page its thread sends after
                          # a test's end goes to that test's fake or refusal, never to the PC)
-        self._pc = Notifier(lambda title, text, critical, kind: pc(title, text), log=self.log)  # (the PC's alone)
+
+        def pc_page(title: str, text: str, critical: bool, kind: str) -> None:
+            """(the PC's alone) Its toast not started said in the log, by alarm.page's words."""
+            if isinstance(why := pc(title, text), str):
+                self.log(f"page: {why}: {title}")
+        self._pc = Notifier(pc_page, log=self.log)
 
     # --- the controller's AgentPort --------------------------------------------------------------------------------
 
@@ -896,7 +901,8 @@ class Agent:
         """(its shutdown, as it starts) Ending with the Lie Detector's alarm up (Ctrl+C, the console's close, Windows'
         session end, `ctl stop --now --quit`, a quit whose halt won't clear by itself): said plainly in lab/agent.log
         (agent.supervisor.ALARM_STAYS: its key player stops with it, so nothing clears it but `clear-alarm`, and the
-        next start halts on it till then)."""
+        next start halts on it till then, watching nothing meanwhile: no guard, no page for her potions, her death or
+        another Lie Detector)."""
         if _alarm_up():
             from .supervisor import ALARM_STAYS
             self.log(f"agent: it ends with the Lie Detector's alarm up: {ALARM_STAYS}")

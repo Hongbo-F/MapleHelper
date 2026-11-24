@@ -60,7 +60,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3288,
+       "line": 3292,
        "symbol": "map_args"
       }
      ]
@@ -344,7 +344,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3275,
+       "line": 3279,
        "symbol": ""
       },
       {
@@ -659,7 +659,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3288,
+                 "line": 3292,
                  "symbol": "map_args"
                 },
                 {
@@ -716,7 +716,7 @@
      "evidence": [
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3467,
+                   "line": 3471,
                    "symbol": "main"
                   },
                   {
@@ -726,12 +726,12 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3503,
+                   "line": 3507,
                    "symbol": "check_alarm"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 2991,
+                   "line": 2992,
                    "symbol": "_agent_refusal"
                   },
                   {
@@ -788,7 +788,7 @@
      "name": "Asking the agent: `run`, `ctl`, and `stop`/`guard` (its aliases)",
      "runs_as": "library code on the caller's thread",
      "started_by": "cmd_run, cmd_ctl, cmd_stop, cmd_guard (main thread); `tour --loop` (_tour_loop)",
-     "lives": "seconds; `ctl stop` up to its park's end (agent.control.STOP_REPLY_S, 370 s at most), `ctl hunt --wait` and `tour --loop` till their hunt ends",
+     "lives": "seconds; `ctl stop` up to its park's end (agent.control.STOP_REPLY_S, 370 s at most), `ctl stop --quit` up to its reply with a Lie Detector waited out (agent.control.QUIT_REPLY_S, 1210 s at most), `run --restart` till the agent before has ended (agent.main.RESTART_WAIT_S, 1320 s at most), `ctl hunt --wait` and `tour --loop` till their hunt ends",
      "does": "Sends one JSON request over the agent's control pipe and says its reply: `ctl status`, `hunt`, `stop` (`--now`: the hard stop, its answer waited for 2 s, else done here: lab/STOP and every plan cut), `park`, `guard`, `resume`, `start` (the logon task), `check`. `stop` and `guard` are `ctl stop`'s and `ctl guard`'s two-line aliases (owner question 50: the grind loops' STOP file and lab/stop_hunt.json went with S1). With no agent: exit 4, but `ctl guard X` writes the mode for the agent's next start and `ctl start` runs its logon task. `run` starts the agent elevated (the logon task, else one UAC prompt) and waits for it to answer.",
      "talks_to": [
       {
@@ -830,22 +830,22 @@
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 425,
+       "line": 432,
        "symbol": "cmd_ctl"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 188,
+       "line": 194,
        "symbol": "request"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 235,
+       "line": 241,
        "symbol": "hard_stop"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 249,
+       "line": 255,
        "symbol": "stop_here"
       },
       {
@@ -912,7 +912,7 @@
                   },
                   {
                    "path": "gamelab/agent/ctl.py",
-                   "line": 249,
+                   "line": 255,
                    "symbol": "stop_here"
                   }
                  ]
@@ -1055,7 +1055,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3252,
+       "line": 3256,
        "symbol": ""
       }
      ]
@@ -1082,17 +1082,17 @@
      "evidence": [
       {
        "path": "gamelab/control/alarm.py",
-       "line": 231,
+       "line": 232,
        "symbol": "raise_alarm"
       },
       {
        "path": "gamelab/control/alarm.py",
-       "line": 303,
+       "line": 304,
        "symbol": "page"
       },
       {
        "path": "gamelab/control/alarm.py",
-       "line": 328,
+       "line": 332,
        "symbol": "Popen"
       },
       {
@@ -1290,7 +1290,7 @@
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3467,
+                 "line": 3471,
                  "symbol": "main"
                 },
                 {
@@ -1320,7 +1320,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2991,
+                 "line": 2992,
                  "symbol": "_agent_refusal"
                 },
                 {

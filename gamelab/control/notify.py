@@ -370,16 +370,20 @@ def gone_channels(log=None) -> tuple[str, ...]:
 
 
 def _pc(title: str, text: str, log=None) -> threading.Thread:
-    """control.alarm.page (looked up now) on a thread of its own, its failure said through `log`, never raised."""
+    """control.alarm.page (looked up now) on a thread of its own, its failure said through `log` (its toast not
+    started too, by alarm.page's words), never raised."""
     from . import alarm
     page = alarm.page
 
     def go():
         try:
-            page(title, text)
+            why = page(title, text)
         except Exception as e:
             if log is not None:
                 log(f"the PC's page failed: {type(e).__name__}: {e}")
+            return
+        if isinstance(why, str) and log is not None:  # (its toast not started: its beeps went)
+            log(f"{why}: {title}")
     t = threading.Thread(target=go, name="pc-page", daemon=True)
     t.start()
     return t

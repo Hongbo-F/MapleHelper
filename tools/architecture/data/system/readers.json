@@ -922,7 +922,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 511,
+     "line": 515,
      "symbol": "GuardFeature.latest"
     },
     {
@@ -937,7 +937,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 1009,
+     "line": 1013,
      "symbol": "WindowFeature._picture"
     },
     {
@@ -957,17 +957,17 @@
    "evidence": [
     {
      "path": "gamelab/agent/ports.py",
-     "line": 209,
+     "line": 211,
      "symbol": "_GameWindow.present"
     },
     {
      "path": "gamelab/agent/ports.py",
-     "line": 218,
+     "line": 220,
      "symbol": "_GameWindow.minimized"
     },
     {
      "path": "gamelab/agent/ports.py",
-     "line": 224,
+     "line": 226,
      "symbol": "_GameWindow.in_front"
     },
     {
@@ -982,7 +982,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 481,
+     "line": 485,
      "symbol": "GuardFeature._look"
     },
     {
@@ -1002,7 +1002,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2453,
+     "line": 2461,
      "symbol": "Supervisor._why_waiting"
     }
    ]

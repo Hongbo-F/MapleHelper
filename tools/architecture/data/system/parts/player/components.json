@@ -123,7 +123,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 2991,
+                   "line": 2992,
                    "symbol": "_agent_refusal"
                   },
                   {
@@ -304,22 +304,22 @@
                   },
                   {
                    "path": "gamelab/control/alarm.py",
-                   "line": 53,
+                   "line": 54,
                    "symbol": "PLAN_KINDS"
                   },
                   {
                    "path": "gamelab/control/alarm.py",
-                   "line": 74,
+                   "line": 75,
                    "symbol": "WARNING_LEAD_S"
                   },
                   {
                    "path": "gamelab/control/alarm.py",
-                   "line": 83,
+                   "line": 84,
                    "symbol": "retreat_window_s"
                   },
                   {
                    "path": "gamelab/control/alarm.py",
-                   "line": 148,
+                   "line": 149,
                    "symbol": "AlarmKeys"
                   },
                   {
@@ -833,12 +833,12 @@
      "evidence": [
                   {
                    "path": "gamelab/control/alarm.py",
-                   "line": 231,
+                   "line": 232,
                    "symbol": "raise_alarm"
                   },
                   {
                    "path": "gamelab/control/alarm.py",
-                   "line": 303,
+                   "line": 304,
                    "symbol": "page"
                   },
                   {
@@ -848,7 +848,7 @@
                   },
                   {
                    "path": "gamelab/control/alarm.py",
-                   "line": 312,
+                   "line": 316,
                    "symbol": "winsound.MessageBeep"
                   },
                   {
@@ -886,17 +886,17 @@
      "evidence": [
       {
        "path": "gamelab/control/alarm.py",
-       "line": 328,
+       "line": 332,
        "symbol": "subprocess.Popen"
       },
       {
        "path": "gamelab/control/alarm.py",
-       "line": 26,
+       "line": 27,
        "symbol": "PAGED"
       },
       {
        "path": "gamelab/control/alarm.py",
-       "line": 42,
+       "line": 43,
        "symbol": "PAGE"
       },
       {

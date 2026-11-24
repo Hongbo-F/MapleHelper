@@ -129,28 +129,31 @@ only once the game is back with nothing in between: any halt drops it, said. Its
   its clear, once the settle a resume would wait is over (`_cleared`, `_quit_lie_over`; its alarm gone before the agent
   halted on it, as at a clear of its own, `_lie_gone`), answered parked where her retreat or park in that cycle got her
   there, not parked with no park after it (a session left unanswered or taken over: said), else its wait for the game
-  starts again, QUIT_WAIT_S from then, and she parks once the game is in front and nobody plays her (the person has just
-  answered the test at the game: `_played`, fail closed); then the agent's end. A halt that won't clear by itself ends
-  it with no park: the Truth Booth, a hard stop, no key player up to clear the alarm (NO_CLEARER), its alarm still up
-  QUIT_LIE_S after its sighting (RAN_ON). A park or retreat made or let run for it (its own, one running as it came, her
-  hunt's stop's, the park after a hunt that failed in that stop's wait) that comes out short for the game not in front
-  (blocked by it, its plans refused or its looks lost with the game behind; not one a stop, the alarm or the agent's end
-  ended) goes back into that wait, QUIT_WAIT_S from the quit's taking (`_quit_after`, `_quit_again`), and she parks once
-  the game is back in front. Its reply says how she came out (`_quit_answer`): not parked, plainly so (why: the game not
-  brought to the front, or what else the agent or her hunt's stop waited on; where she is: where she was, or where the
-  park or retreat made for it left her; and that nothing watches her until the agent starts again, no park of the
-  guard's promised; the agent ending with the Lie Detector's alarm up, that it stays up and the next start halts on it
-  till `clear-alarm`, ALARM_STAYS, in its reply, its log line and its page), paged as the agent's own pages go ([alerts]
-  guard; the agent's shutdown waits for it: agent.main); no game running (no game window), nothing to park, said, nobody
-  paged (the alarm's words in its reply and log line too); from then on nothing more of the agent's own starts or is
-  sent (`stopping`: `_quit_said`) until its end, which agent.main asks once the reply is in (its reply waited for
-  QUIT_SAY_S at most: `answer`). The park still wanted is kept in the crash marker with the game's process it was first
-  wanted on (`_mark`: `_kept`, marker.wanted; one the loop drops once the game is another process, the guard stood down
-  with it, `_drop_relaunched`), and the next start after a clean end wants it again, as it was, on that same process and
-  map alone (`_start`: marker.carried; a game started again has her at login or in town, another map maybe on another),
-  the guard's by its mode (the reply says so, by the mode that start reads); none halted on the Truth Booth (she may be
-  on another map), none after a hard stop (owner question 73: none wanted after it, nor with its gate shut at the end,
-  `_end`, nor after one asked as the agent ends, `_unkeep`).
+  starts again, QUIT_WAIT_S from then, and she parks once the game is in front, as in its first wait (the person who
+  answered the test at the game has it there: she parks while they're at it; the audit of S1Y-ld-quit found a check
+  that nobody played her, which holds for a minute after their last touch and the agent's own pass's OK click, keeping
+  her from it); then the agent's end. A halt that won't clear by itself ends it with no park: the Truth Booth, a hard
+  stop, no key player up to clear the alarm (NO_CLEARER), its alarm still up QUIT_LIE_S after its sighting (RAN_ON). A
+  park or retreat made or let run for it (its own, one running as it came, her hunt's stop's, the park after a hunt
+  that failed in that stop's wait) that comes out short for the game not in front (blocked by it, its plans refused or
+  its looks lost with the game behind; not one a stop, the alarm or the agent's end ended) goes back into that wait,
+  QUIT_WAIT_S from the quit's taking (`_quit_after`, `_quit_again`), and she parks once the game is back in front. Its
+  reply says how she came out (`_quit_answer`): not parked, plainly so (why: the game not brought to the front, or what
+  else the agent or her hunt's stop waited on; where she is: where she was, or where the park or retreat made for it
+  left her; and that nothing watches her until the agent starts again, no park of the guard's promised, or with the
+  Lie Detector's alarm up as the agent ends, until it runs again with that alarm cleared: it stays up and the next
+  start halts on it till `clear-alarm`, watching nothing meanwhile, ALARM_STAYS, in its reply, its log line and its
+  page), paged as the agent's own pages go ([alerts] guard; the agent's shutdown waits for it: agent.main); no game
+  running (no game window), nothing to park, said, nobody paged (the alarm's words in its reply and log line too);
+  from then on nothing more of the agent's own starts or is sent (`stopping`: `_quit_said`) until its end, which
+  agent.main asks once the reply is in (its reply waited for QUIT_SAY_S at most: `answer`). The park still wanted is
+  kept in the crash marker with the game's process it was first wanted on (`_mark`: `_kept`, marker.wanted; one the
+  loop drops once the game is another process, the guard stood down with it, `_drop_relaunched`), and the next start
+  after a clean end wants it again, as it was, on that same process and map alone (`_start`: marker.carried; a game
+  started again has her at login or in town, another map maybe on another), the guard's by its mode (the reply says
+  so, by the mode that start reads); none halted on the Truth Booth (she may be on another map), none after a hard stop
+  (owner question 73: none wanted after it, nor with its gate shut at the end, `_end`, nor after one asked as the agent
+  ends, `_unkeep`).
 - `tour --loop`'s end (Ctrl+C, Ctrl+Break, its console's close, no reply in time: agent.ctl._held) asks a held stop,
   which names the hunt it asked (Stop's and Hunt's `held`) and ends it alone with nothing of the agent's own sent for
   it, whoever ended the command maybe at the game: running, as `ctl stop` but with no park (StopAsked's `held`: she
@@ -269,9 +272,11 @@ QUIT_TITLE = "MapleStory: she isn't parked"
 # (the owner's answer 1 of 2026-11-24) A `ctl stop --quit` with the Lie Detector come waits it out, the agent and its
 # key player up all through it: what HALTED's why adds meanwhile (`ctl status`, lab/agent.log: `_lie_why`), her park
 # after it only where one is wanted then (none where her retreat or park in that cycle got her there, nor after a hunt
-# left unanswered or taken over: `_quit_lie_over`; the review of ce2e65da found the words promising one always) ...
+# left unanswered or taken over: `_quit_lie_over`; the review of ce2e65da found the words promising one always), within
+# its wait for the game again, the game in front (the audit of S1Y-ld-quit found "nobody playing her" promised, which
+# the person who had just answered it at the game couldn't meet in that minute) ...
 QUIT_WAITS_OUT = ("`ctl stop --quit` waits it out: once it's over she parks if a park is wanted after it (the game in "
-                  "front, nobody playing her), then the agent ends")
+                  f"front within {QUIT_WAIT_S:g} s more), then the agent ends")
 # ... why its halt won't clear by itself, so the quit ends with her not parked: no key player up to clear an answered
 # one's alarm (one started again refuses to start with it up, and the Keeper holds it: an alarm left up by the agent
 # before, a hard stop's), and its alarm still up past the longest cycle the game makes (QUIT_LIE_S from its
@@ -282,15 +287,21 @@ RAN_ON = (f"the Lie Detector's alarm is still up {QUIT_LIE_S:g} s after it came,
 # ... and what a quit's reply and page say when the agent ends with the alarm still up (`_alarm_stays`: a hard stop,
 # the Truth Booth, the agent's end by Ctrl+C or the like; agent.main's `ctl stop --now --quit` and its shutdown's line
 # too): nothing clears it then but `clear-alarm` (the key player stopped with the agent, and held at the next start
-# while it's up), which refuses till the Lie Detector has been off the screen lie_recorder.END_S
-ALARM_STAYS = ("the Lie Detector's alarm stays up: the agent's next start halts on it, nothing sent, until `python -m "
-               f"gamelab clear-alarm` (once the Lie Detector has been off the screen {END_S:g} s)")
+# while it's up), which refuses till the Lie Detector has been off the screen lie_recorder.END_S; and what a start
+# halted on it doesn't watch meanwhile (UNWATCHED): no guard pass halted, no idle hunter built to feed her Vitals (her
+# potions, her death), and her key player held, so another Lie Detector raises no alarm and pages nobody (the audit of
+# S1Y-ld-quit found "until the agent starts again" said of a start that watches nothing, and `ctl status`'s "the
+# guard: on" with it) ...
+UNWATCHED = "no guard, no page for her potions, her death or another Lie Detector"
+ALARM_STAYS = ("the Lie Detector's alarm stays up: the agent's next start halts on it, nothing sent and nothing "
+               f"watched ({UNWATCHED}), until `python -m gamelab clear-alarm` (once the Lie Detector has been off the "
+               f"screen {END_S:g} s)")
 STAYS_PARK = "and the park it wants is made only after that"  # (... with a park kept for that start)
 # (the agent's start with the alarm up: `_start`) HALTED's why, and `ctl resume`'s words, while it's up: the agent
 # before ended with it up, and nothing clears it but `clear-alarm` (its key player held while it's up)
 ALARM_LEFT = ("the Lie Detector's alarm was up as the agent started: nothing clears it but `python -m gamelab "
-              f"clear-alarm` (once the Lie Detector has been off the screen {END_S:g} s), and nothing moves her till "
-              "then")
+              f"clear-alarm` (once the Lie Detector has been off the screen {END_S:g} s), and nothing moves or watches "
+              f"her till then ({UNWATCHED})")
 NO_WINDOW = "no game window"  # (WAITING) why, in words: the game isn't running
 NOTHING_TO_PARK = f"no game is running ({NO_WINDOW}): nothing to park"
 # (a park wanted dropped once the game is another process: `_drop_relaunched`) for whom the guard is stood down then
@@ -504,10 +515,9 @@ class _QuitWait:
     (`parking`), and how her last retreat or park had come out as it was taken (`since`: the Supervisor's last_outcome
     then, so its reply tells one made since, `_left`). The owner's answer 1 of 2026-11-24: whether it waits out the Lie
     Detector now (`lie`: halted on it, or its alarm up, no countdown meanwhile, the agent halted on it next, or as at a
-    clear of its own with that alarm gone first, `_lie_gone`; `told`, said so), whether its wait is the one after it
-    (`after`: her park waits for nobody playing her too, the person having answered the test at the game) and, then,
-    why she isn't parked yet with the game in front (`played`: someone plays her, or that isn't known); and whether an
-    error's halt has been lifted for it once (`lifted`: as `ctl park` lifts one)."""
+    clear of its own with that alarm gone first, `_lie_gone`; `told`, said so; its wait for the game after it, `until`
+    again, is as its first); and whether an error's halt has been lifted for it once (`lifted`: as `ctl park` lifts
+    one)."""
     tickets: list
     until: float
     more: str = ""
@@ -515,8 +525,6 @@ class _QuitWait:
     since: object = None
     lie: bool = False
     told: bool = False
-    after: bool = False
-    played: str | None = None
     lifted: bool = False
 
 
@@ -2401,8 +2409,8 @@ class Supervisor:
         """Whether someone plays her now, in words (None: nobody): `by_hand` not given, failing or answering None (not
         known: her input not looked at all along lately, the person's keys maybe hidden among the agent's own plans
         lately, or not told by Windows) counts as someone playing her (fail closed: nothing sent). Asked before her
-        retreat of its own from the Lie Detector (`_why_no_retreat`), and before a `ctl stop --quit`'s park after one
-        (`_quit_tick`: the person has just answered the test at the game)."""
+        retreat of its own from the Lie Detector (`_why_no_retreat`); not before a `ctl stop --quit`'s park after one,
+        which goes once the game is in front, as its first (`_quit_tick`)."""
         if self.by_hand is None:
             return "whether someone's playing her isn't known"
         try:
@@ -2878,17 +2886,18 @@ class Supervisor:
         (`_quit_halted`). A Lie Detector to wait out with the agent not halted on it (`lie`: its alarm gone between the
         read that had the quit wait it out and the agent's settle after it): as at a clear of the agent's own
         (`_lie_gone`). Then her park once she can be parked: IDLE, her idle hunter built and the game in front (the
-        person brings it there: `front_refused` holds the agent's own back), and in its wait after a Lie Detector nobody
-        playing her (`after`, `_played`: the person has just answered the test at the game; not known counts as
-        someone, fail closed), made (`_park_now`, urgent if the park wanted is: a hunt's failure's; a hard stop asked as
-        it ran is why she isn't parked, then; one that fails, said so, the loop's failure after it as any: `_broke`),
-        how it came out its reply, unless it came out short for the game not in front with time left of the wait
-        (`_quit_again`: the person had clicked back on the console, say; its wait goes on), or the Lie Detector's alarm
-        came in it (`_lie_holds`: waited out next, `lie`, `_go_on` halting on it, her retreat from it first if any; a
-        cycle of her park's, no hunt's reason for no park after it, as `_alarm_came` has it); none, said, as soon as
-        none can be made (IDLE with no idle hunter; no game window: the game isn't running) or once the wait is over
-        (`until`, QUIT_WAIT_S from the quit's taking or the Lie Detector's end; why: the game not brought to the front,
-        someone playing her with it in front after a Lie Detector, or what else the agent still waits on,
+        person brings it there: `front_refused` holds the agent's own back; in its wait after a Lie Detector too, with
+        no check that nobody plays her: the person who answered the test at the game has it in front, and she parks
+        while they're at it, the owner's answer 1 of 2026-11-24, where such a check, the guard's, holds for a minute
+        after their last touch and the agent's own pass's OK click: the audit of S1Y-ld-quit), made (`_park_now`,
+        urgent if the park wanted is: a hunt's failure's; a hard stop asked as it ran is why she isn't parked, then; one
+        that fails, said so, the loop's failure after it as any: `_broke`), how it came out its reply, unless it came out
+        short for the game not in front with time left of the wait (`_quit_again`: the person had clicked back on the
+        console, say; its wait goes on), or the Lie Detector's alarm came in it (`_lie_holds`: waited out next, `lie`,
+        `_go_on` halting on it, her retreat from it first if any; a cycle of her park's, no hunt's reason for no park
+        after it, as `_alarm_came` has it); none, said, as soon as none can be made (IDLE with no idle hunter; no game
+        window: the game isn't running) or once the wait is over (`until`, QUIT_WAIT_S from the quit's taking or the Lie
+        Detector's end; why: the game not brought to the front, or what else the agent still waits on,
         `_waiting_not_on_the_game`). WAITING on her failed idle build, the window fix's tick first (`_quit_fix`), but
         none once that wait is over: no try begins then (one under way goes on to its end by its own gate, the client
         not left switched halfway), and the Lie Detector's alarm come in a try, or a hard stop, is the next tick's,
@@ -2906,8 +2915,7 @@ class Supervisor:
             why = "no idle hunter to drive her with"
         elif self.state is State.WAITING and self.why == NO_WINDOW:
             why = NO_WINDOW
-        elif ((front := self.state is State.IDLE and self.ports.window.in_front() is True)
-              and self._quit_played(wait, wait.after and self._played()) is None):
+        elif self.state is State.IDLE and self.ports.window.in_front() is True:
             with self._lock:
                 wait.parking = True
             by = next((t.cmd.by for t in wait.tickets if getattr(t.cmd, "quit", False)), CTL_STOP)
@@ -2930,28 +2938,14 @@ class Supervisor:
             self._quit_over(wait, reply)
             return self._go_on()
         else:
-            if not front:  # (someone playing her is why only with the game in front: the game behind's, else)
-                self._quit_played(wait, None)
             if self.state is State.WAITING and self.ports.clock.monotonic() < wait.until:  # (her idle build failed:
                 self._quit_fix()  # a client of the wrong size set right, if any; no try begun once the wait is over)
                 if self._hard is not None or self._alarm_up():  # (come in that try: halted on next, the Lie Detector
                     return                                       # waited out, not answered with its alarm up)
             if self.ports.clock.monotonic() >= wait.until:
-                why = (None if wait.played is None else
-                       f"{wait.played}: after the Lie Detector she parks only once nobody plays her")
-                why = why or self._waiting_not_on_the_game() or (f"the game wasn't brought to the front in "
-                                                                 f"{QUIT_WAIT_S:g} s")
+                why = self._waiting_not_on_the_game() or f"the game wasn't brought to the front in {QUIT_WAIT_S:g} s"
         if why is not None:
             self._quit_over(wait, Reply(False, f"not parked: {why}"))
-
-    def _quit_played(self, wait: _QuitWait, played: str | None | bool) -> str | None:
-        """(`_quit_tick`, IDLE with the game in front) Why her park waits yet in a quit's wait after a Lie Detector
-        (`played`: `_played`'s words, someone playing her or that not known; False or None, nobody, or not that wait),
-        kept for its end's words (`wait.played`; none once the game isn't in front: `_quit_tick` keeps none then)."""
-        played = played or None
-        with self._lock:
-            wait.played = played
-        return played
 
     def _quit_halted(self, wait: _QuitWait) -> None:
         """(a `ctl stop --quit` waiting, HALTED) On the Lie Detector: waited out (`_quit_waits_out`). On an error, the
@@ -2987,7 +2981,7 @@ class Supervisor:
             return
         with self._lock:
             wait.lie = wait.told = True
-            wait.parking, wait.after, wait.played, wait.until = False, False, None, float("inf")
+            wait.parking, wait.until = False, float("inf")
         self.log(f"agent: the Lie Detector: {QUIT_WAITS_OUT} (its alarm, its recording, her retreat where one is made "
                  "and its pages go on as with no quit asked)")
         self._to(State.HALTED, Halt.LIE_DETECTOR, why=self._lie_why(ALARM_UP if self._cleared_at is None else
@@ -3034,8 +3028,9 @@ class Supervisor:
         park in that cycle, `no_park` why none is wanted after it; its alarm gone before the agent halted on it, so too:
         `_lie_gone`) Whether it's answered now: no park wanted after that cycle (`no_park`: a session left unanswered,
         one taken over), none made, said; her retreat or park in that cycle got her there (no park wanted since),
-        parked, where. Else its wait for the game starts again, QUIT_WAIT_S from now (`_quit_at`), her park waiting for
-        nobody playing her too (`after`), said."""
+        parked, where. Else its wait for the game starts again, QUIT_WAIT_S from now (`_quit_at`), said: she parks once
+        the game is in front, as in its first wait (the owner's answer 1 of 2026-11-24: she parks while the person who
+        answered it is at the game)."""
         if no_park is not None:
             self._quit_over(wait, Reply(False, f"not parked: no park after the Lie Detector ({no_park})"))
             return True
@@ -3046,9 +3041,9 @@ class Supervisor:
         with self._lock:
             self._quit_at = now
             wait.lie = wait.told = False
-            wait.after, wait.played, wait.until = True, None, now + QUIT_WAIT_S
-        self.log(f"agent: `{CTL_STOP_QUIT}`: the Lie Detector is over: she parks once the game is in front and nobody "
-                 f"plays her, within {QUIT_WAIT_S:g} s (nothing of the agent's brings it there), then the agent ends")
+            wait.until = now + QUIT_WAIT_S
+        self.log(f"agent: `{CTL_STOP_QUIT}`: the Lie Detector is over: she parks once the game is in front, within "
+                 f"{QUIT_WAIT_S:g} s (nothing of the agent's brings it there), then the agent ends")
         return False
 
     def _lie_gone(self, wait: _QuitWait) -> None:
@@ -3262,7 +3257,9 @@ class Supervisor:
         `stopping`, `_tick`) until its end, which agent.main asks once the reply is in. With the Lie Detector's alarm up
         then (the agent ends with it: a hard stop, the Truth Booth, a halt that won't clear by itself, the agent's end
         by Ctrl+C or the like), its reply, its log and its page say so plainly (`_alarm_stays`: the next start halts on
-        it till `clear-alarm`, a park kept for it made only after that)."""
+        it till `clear-alarm`, watching nothing meanwhile, UNWATCHED, a park kept for it made only after that), and that
+        nothing watches her until the agent runs with that alarm cleared, not until it starts again (the audit of
+        S1Y-ld-quit)."""
         stays = self._alarm_stays() if self._alarm_up() else ""
         if reply.ok and self.wanted_park is None:
             said = Reply(True, reply.said + more + (f"; {stays}" if stays else ""))
@@ -3273,14 +3270,14 @@ class Supervisor:
             self.log(f"agent: `{CTL_STOP_QUIT}`: {said.said}")
         else:
             left = self._left(since)
-            text = f"{reply.said}{more}; {left}, and nothing watches her until the agent starts again" + (
+            until = "runs with the Lie Detector's alarm cleared" if stays else "starts again"  # (UNWATCHED till then)
+            text = f"{reply.said}{more}; {left}, and nothing watches her until the agent {until}" + (
                 f" ({self._wanted('once the game is in front', next_start=True)})" if self._kept_for_next() else "") + (
                 f"; {stays}" if stays else "")
             said = Reply(False, text)
             self.log(f"agent: `{CTL_STOP_QUIT}`: {text}")
             self._page(QUIT_TITLE, f"`{CTL_STOP_QUIT}`: {reply.said}. The agent is ending: {left}, and nothing "
-                                   "watches her until it starts again" + (f"; {stays}" if stays else ""), False,
-                       "guard")
+                                   f"watches her until it {until}" + (f"; {stays}" if stays else ""), False, "guard")
         with self._lock:
             if self._quit_said is None:
                 self._quit_said = CTL_STOP_QUIT

@@ -586,9 +586,25 @@ def test_ctl_status_says_the_agent_its_state_and_its_children(capsys):
     assert lines == [
         "the agent: pid 4242, magician, elevated, up 1 h 01 min",
         "  it's halted (stopped): stopped by ctl stop --now: nothing is sent until `ctl resume` (map 10002073)",
-        "  the guard: on", "  her last park or retreat: there (27)", "  a park wanted: stopped now",
+        f"  the guard: on, {ctl.GUARD_HALTED}", "  her last park or retreat: there (27)", "  a park wanted: stopped now",
         "  its last hunt: over (stopped), exit 9",
         f"  its children: perceive (pid 11, up 1 h 00 min); player (held: {main.HELD_NOW})"]
+
+
+def test_ctl_status_says_the_guard_makes_no_pass_while_the_agent_is_halted():
+    """`ctl status`'s line for the guard's mode: halted (on the Lie Detector's alarm left up as the agent started, a hard
+    stop, an error), with the guard on or on alert only, it says the guard makes no pass then (GUARD_HALTED); off, or
+    the agent not halted, the mode alone. The audit of S1Y-ld-quit found "the guard: on" said of a start halted on the
+    alarm left up, which watched nothing till `clear-alarm`."""
+    def guard_line(state: str, mode: str) -> list:
+        status = {"agent": {"pid": 1}, "controller": {"state": state, "halt": "lie detector" if state == "halted" else
+                                                      None, "guard_mode": mode}}
+        return [line for line in ctl.say_status(status) if line.startswith("  the guard")]
+    assert ctl.GUARD_HALTED == "but it makes no pass while the agent is halted"
+    assert guard_line("halted", "on") == [f"  the guard: on, {ctl.GUARD_HALTED}"]
+    assert guard_line("halted", "alert") == [f"  the guard: alert, {ctl.GUARD_HALTED}"]
+    assert guard_line("halted", "off") == ["  the guard: off"]
+    assert [guard_line(state, "on") for state in ("idle", "waiting", "hunting")] == [["  the guard: on"]] * 3
 
 
 @windows
@@ -1829,9 +1845,9 @@ def test_run_restart_stops_the_agent_then_starts_one(monkeypatch, capsys):
     assert ctl.QUIT_ASKED == ("`ctl stop --quit`: she parks, then the agent ends. With the game not in front (as when "
                               "this console is), bring it to the front within 60 s so she can park, and leave it there "
                               "until she's parked: nothing brings it there for you but a hunt's start under way. A Lie "
-                              "Detector meanwhile is waited out: answer it at the game, and once it's over she parks "
-                              "within 60 s more, the game in front and nobody playing her. Past that, or with no park "
-                              "to be made, the agent ends with her where she is, and says so")
+                              "Detector meanwhile is waited out: answer it at the game and leave the game in front, "
+                              "and once it's over she parks within 60 s more where a park is wanted after it. Past "
+                              "that, or with no park to be made, the agent ends with her where she is, and says so")
     assert "the agent: she parked; the agent stops now (ctl stop --quit)" in out
     assert "the agent has ended: starting it again" in out and "the agent: pid 77" in out
     assert main.cmd_run(cli.build_parser().parse_args(["run", "--restart"]), None) == 0  # (none running: started)
@@ -1945,8 +1961,9 @@ def test_ctl_stop_now_quit_with_the_alarm_up_says_it_stays_up():
         assert main.quit_taken(reply) and [e[0] for e in events] == ["submit", "hold", "answer"], up
         agent = _routed(events)
         assert agent._post(Stop(), {"quit": True}) == Reply(True, "Stop done; the agent stops now (ctl stop --quit)")
-    assert ALARM_STAYS == ("the Lie Detector's alarm stays up: the agent's next start halts on it, nothing sent, until "
-                           "`python -m gamelab clear-alarm` (once the Lie Detector has been off the screen 10 s)")
+    assert ALARM_STAYS == ("the Lie Detector's alarm stays up: the agent's next start halts on it, nothing sent and "
+                           "nothing watched (no guard, no page for her potions, her death or another Lie Detector), "
+                           "until `python -m gamelab clear-alarm` (once the Lie Detector has been off the screen 10 s)")
 
 
 # --- ctl start and ctl check ------------------------------------------------------------------------------------

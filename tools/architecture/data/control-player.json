@@ -458,26 +458,26 @@
    "tagline": "The alarm file, paging at the PC, and the rules for what may run while it's up",
    "summary": "The shared vocabulary of the Lie Detector lock: the alarm file `lab/ALARM.json` (`raise_alarm`, `update_alarm`, `clear_alarm`, `alarm_info`), paging whoever is at the PC with beeps and a Windows toast (`page`), the three plan kinds that still run with the alarm up, for her retreat's window by the form seen first (`retreat_window_s`), and their exact click boxes and limits, and `AlarmKeys`, which lets the elevated player follow her moves' keys when they are rebound in the game. It imports nothing of gamelab but `paths` at load time, because the elevated player loads it.",
    "details_md": "### The alarm file\n`raise_alarm(frame, reason, form, cause, seen_first, retreat_s, forms)` writes `{\"reason\", \"time\", \"at\", \"form\"?, \"seen_first\"?, \"retreat_s\"?, \"forms\"?, \"cause\"?}` first (everything after it may fail; whole or not at all: a file of its own put in place, `_write`, tried again for `WRITE_RETRY_S` while a reader has it open), then saves the frame as `lab/lie_detector_<HHMMSS>.png` and writes the file again with `screenshot`. Paging runs in a `finally`, so an alarm that can't be written (disk full) is still paged before its error is raised; until that change nobody was told. `at` is `time.time()` at the sighting: her retreat's window counts from it (`retreat_s` s; 0: none), and the player uses it when the alarm was raised by another program. The player's watchdog writes `seen_first` (the form seen first, the countdown's box told from its window), `retreat_s` and the cycle's `forms`, and `update_alarm` writes `forms` again as a new form shows, so whoever reads the file (client.alarm_retreat, the agent) sees the test or the Truth Booth come; `watch --lie-detector` and the window fix write no window, read as none. While the file exists every gamelab command that sends keys refuses to run (control.client, exit code 3); `clear_alarm` (the `clear-alarm` command) deletes it. Raisers: the player's Watchdog, `watch --lie-detector`, and control.window_size when it sees the Lie Detector before an Alt+Enter.\n\n### Paging\n`page(title, text)`: three `MessageBeep`s 0.4 s apart (about 1.2 s), then a Windows toast (PowerShell, ToastText02) started hidden so the game keeps focus. The text depends on the form seen first, else the form (`PAGED`): \"MapleStory Lie Detector mini-game in 10 s\", \"MapleStory Lie Detector in 15 s\" (the countdown's box), \"MapleStory image quiz in 30 s\", and so on, each asking whoever is at the PC to answer it themselves (owner question 34; the mouse mini-game's: follow the figure with the mouse yourself, gamelab sends no input once the board shows); otherwise `PAGE`. The phone is control.notify's job.\n\n### What still runs with the alarm up\n`PLAN_KINDS`, checked in player.alarm_refusal, and only for her retreat's window (decision 1, the user's of 2026-11-16): from the sighting until the countdown of the form seen first is `WINDOW_MARGIN_S` (1 s) from running out, by the warning's lead before its test (`WARNING_LEAD_S`, measured on the 33 alarm clips of 2026-10-26 to 11-05: the mini-game's notice 10 s, the Violetta countdown's box 15 s, the image quiz's warning 30 s) less how late it may be seen (`SEEN_LATE_S`: the quiz's warning, seen by the whole frame's looks alone, 2 s). `retreat_window_s` gives 9, 14 and 27 s; a test seen first, or no form known, none (`retreat_over` says why). A test on screen closes it at once (the player's `Alarm.close`); then nothing goes, and no pet food goes at all.\n\n| Kind | What | Limit |\n|---|---|---|\n| `retreat` | her arrows, jump, up and down | her window |\n| `lie_cursor` | one move inside the board `LIE_CURSOR_BOX`, or one click on a Violetta button (`LIE_ANSWER_BOXES`) | her window (the player's gate, `INPUT_CLOSED`); click down 1-1500 ms in, held 30-300 ms |\n| `lie_ok` | one click on the pass dialog's OK (`LIE_OK_BOX`) | the same |\n\nThe boxes are client pixels copied from perception (the board's `BOARD_AT_NATIVE`, Violetta's `BUTTON_AT`), because the elevated player must not import those modules.\n\n### Her keys followed\nconfig.toml is read once at the player's start, but the running commands follow her keys when they move in the game (control.keymap publishes `lab/alarm_keys.json`). `AlarmKeys.current()` re-reads the file whenever its size or mtime changes and accepts it only if `alarm_keys_problem` finds nothing wrong: only `ALARM_FIELDS`; each a key config.toml can name; none of `ALARM_UNSAFE` (Esc, `\\`, Enter, Tab, Backspace, the digits: keys that could answer the Lie Detector or open game windows); her five moves on five keys; pet food not on a move key (its field kept, unused since 2026-11-16, until S4); arrows and jump bound. A field the file puts on a key config.toml uses for another of her actions goes on no key with the alarm up (`_clashes`). A bad file is left out (config.toml's keys used) and said once per change.\n\n### Saving the recent recording\n`keep_recent` / `keep_recent_after` ask the rolling recorder (control.rolling.ask) to save its last N seconds, never raising; used by the agent's Supervisor after a hunt's stop whose screen nobody has seen yet (out of darts, her retreat) and by the hunter's no-hit saves (`keep_recent_after`). rolling is imported only when asked, since the player loads this module.",
-   "lines": 389,
+   "lines": 394,
    "key_items": [
     {
      "name": "raise_alarm",
      "kind": "function",
-     "line": 231,
+     "line": 232,
      "signature": "def raise_alarm(frame: np.ndarray | None, reason: str = \"lie_detector\", form: str | None = None, cause: str | None = None, seen_first: str | None = None, retreat_s: float | None = None, forms=None) -> dict",
      "summary": "Writes `lab/ALARM.json` first (with the player's `seen_first`, `retreat_s` and `forms` when given), then the screenshot, and always pages (by the form seen first); returns what it wrote."
     },
     {
      "name": "PLAN_KINDS",
      "kind": "constant",
-     "line": 53,
+     "line": 54,
      "signature": "PLAN_KINDS = (RETREAT, LIE_CURSOR, LIE_OK)",
      "summary": "The only plan kinds the player plays with the alarm up (`retreat`, `lie_cursor`, `lie_ok`), and those only for her retreat's window; `pet_food` went on 2026-11-16 (decision 1)."
     },
     {
      "name": "AlarmKeys",
      "kind": "class",
-     "line": 148,
+     "line": 149,
      "signature": "class AlarmKeys",
      "summary": "Her moves' keys for the alarm's allowance: config.toml's at start with `lab/alarm_keys.json`'s over them, re-read when the file changes (its pet-food field kept, unused, until S4).",
      "details_md": "A file that can't be read or fails `alarm_keys_problem` is left out. A field on a key config.toml has for another of her actions (attack, Lucky Seven, potions, pick-up, chair, sit) goes on no key with the alarm up: on 2026-10-28 a remembered binding put back without `keys --forget` had her pet food on Ctrl, which the game had on ATTACK again."
@@ -485,84 +485,84 @@
     {
      "name": "AlarmKeys.current",
      "kind": "method",
-     "line": 172,
+     "line": 173,
      "signature": "def current(self)",
      "summary": "Her keys now (a GameKeys): cached by the file's (mtime, size) stamp; validated and merged when it changes."
     },
     {
      "name": "alarm_keys_problem",
      "kind": "function",
-     "line": 123,
+     "line": 124,
      "signature": "def alarm_keys_problem(names: dict, unsafe=ALARM_UNSAFE) -> str | None",
      "summary": "Why a table of her alarm keys can't be used (None: it can): extra fields, unknown or unsafe keys, two moves on one key, pet food on a move key, arrows or jump unbound."
     },
     {
      "name": "page",
      "kind": "function",
-     "line": 303,
-     "signature": "def page(title: str, text: str) -> None",
-     "summary": "Gets attention at the PC without taking focus from the game: 3 beeps 0.4 s apart and a hidden PowerShell toast, its title and text single-quoted in the toast's script with every character PowerShell ends such a string at doubled, the curly quotes too (`_ps`: the review of S1X-settings); a toast that can't be started (OSError, or ValueError for a NUL in its words) gone, the beeps made, nothing raised."
+     "line": 304,
+     "signature": "def page(title: str, text: str) -> str | None",
+     "summary": "Gets attention at the PC without taking focus from the game: 3 beeps 0.4 s apart and a hidden PowerShell toast, its title and text single-quoted in the toast's script with every character PowerShell ends such a string at doubled, the curly quotes too (`_ps`: the review of S1X-settings); a toast that can't be started (OSError, or ValueError for a NUL in its words) gone, the beeps made, nothing raised, and said by what it returns, \"the PC's toast not shown (<why>)\" (`TOAST_NOT_SHOWN`), which its senders log (agent.ports.routed, the agent's own PC page, control.notify's); None once its PowerShell is started."
     },
     {
      "name": "LIE_CURSOR_BOX",
      "kind": "constant",
-     "line": 56,
+     "line": 57,
      "signature": "LIE_CURSOR_BOX = (308, 180, 1058, 680)",
      "summary": "Client-pixel bounds of the mouse mini-game's board: a move-only `lie_cursor` plan may point only here."
     },
     {
      "name": "LIE_ANSWER_BOXES",
      "kind": "constant",
-     "line": 59,
+     "line": 60,
      "signature": "LIE_ANSWER_BOXES = ((479, 487, 576, 522), (583, 487, 680, 522), (687, 487, 784, 522), (791, 487, 888, 522))",
      "summary": "The Violetta game's four answer buttons: a `lie_cursor` click must land inside one of them."
     },
     {
      "name": "LIE_OK_BOX",
      "kind": "constant",
-     "line": 64,
+     "line": 65,
      "signature": "LIE_OK_BOX = (758, 419, 812, 442)",
      "summary": "The OK button of the \"You have successfully passed\" dialog, a few px round the button (762-807 x 423-437): the only place a `lie_ok` click may land."
     },
     {
      "name": "ALARM_UNSAFE",
      "kind": "constant",
-     "line": 119,
+     "line": 120,
      "signature": "ALARM_UNSAFE = (\"esc\", \"\\\\\", \"enter\", \"tab\", \"backspace\", *\"0123456789\")",
      "summary": "Keys never taken from the alarm key file: a retreat's move must never be able to answer the Lie Detector (the quizzes' Confirm, the keypad's numbers, Violetta's 1-4) or open game windows."
     },
     {
      "name": "retreat_window_s",
      "kind": "function",
-     "line": 83,
+     "line": 84,
      "signature": "def retreat_window_s(seen_first: str | None, seen_late_s: float = 0.0) -> float",
      "summary": "How long from the sighting the player takes her retreat's moves when `seen_first` was the form seen first: its warning's lead less WINDOW_MARGIN_S and how late it may be seen; 9 s for the notice, 14 for the countdown's box, 27 for the quiz's warning, 0 for a test or a form not known."
     },
     {
      "name": "WARNING_LEAD_S",
      "kind": "constant",
-     "line": 74,
+     "line": 75,
      "signature": "WARNING_LEAD_S = {\"mini-game notice\": 10.0, \"countdown box\": 15.0, \"quiz warning\": 30.0}",
      "summary": "How long each warning shows before its test, measured on the 33 alarm clips of 2026-10-26 to 11-05: the mini-game's notice 10 s, the countdown's box 15 s, the quiz's warning 30 s."
     },
     {
      "name": "update_alarm",
      "kind": "function",
-     "line": 271,
+     "line": 272,
      "signature": "def update_alarm(**fields) -> dict | None",
      "summary": "The alarm file rewritten with `fields` over what it holds (the player's watchdog: `forms`, a new form seen in the cycle), only if it's there; what it holds now, or None."
     },
     {
      "name": "keep_recent",
      "kind": "function",
-     "line": 334,
+     "line": 339,
      "signature": "def keep_recent(seconds: float, name: str) -> str",
      "summary": "Asks the rolling recorder to save its last `seconds`; returns a line for the log, never raises."
     },
     {
      "name": "clear_alarm",
      "kind": "function",
-     "line": 286,
+     "line": 287,
      "signature": "def clear_alarm() -> dict | None",
      "summary": "Deletes the alarm file after a person dealt with the Lie Detector; returns what it said."
     }
@@ -694,7 +694,7 @@
    "tagline": "Bark critical alerts to the iPhone and email-to-SMS texts, never in the player's way",
    "summary": "Pages the user's phone without ever blocking the player: `Pusher` (owned by the player's Watchdog) sends a critical Bark alert and an email-to-SMS text at a Lie Detector's first sight, again once if it turns into the Truth Booth, and when it's gone a push to lab/settings.toml's [alerts] lie_detector_gone channels (the phone's by default: `gone_channels`). `phone` sends the other pushes, critical or regular: her potions and death (behavior.vitals), and the agent's pages to the phone (agent.ports.routed, by lab/settings.toml's [alerts]: a hunt's stop, the guard, a park that failed); `BackpackPush` a regular one when her backpack is full (a dev command's to the phone; the agent's hunts' through its notifier, by [alerts] backpack, as their vitals by [alerts] vitals). Config lives in git-ignored `lab/bark.json` and `lab/smtp.json`, read again at every push.",
    "details_md": "The PC's own beeps and toast (control.alarm.page) stay; this module adds the phone, because a push sent by whoever drove gamelab came late (the user, 2026-10-29: \"I need a better notification method, I didn't catch the notification in time to solve this\").\n\n### Bark (iPhone)\n`bark_url` builds Bark's GET form, `{server}/{key}/{title}/{body}?level=...&group=gamelab`, with `volume=10` at level `critical` and `sound=alarm` unless the caller passes none (the regular pushes of `phone` and `BackpackPush` use the phone's own sound; Pusher's \"gone\" push keeps `alarm`) (Bark's critical alerts are documented to ignore silent and Do Not Disturb modes; ntfy's iOS app, used before, couldn't). `call=1` (its sound repeated for 30 s) only if the file says `\"ring\": true`. A Bark answer must have code 200 (or none). Timeout 10 s.\n\n### Text (SMS by email)\n`send_mail` sends through the user's own SMTP account with STARTTLS (port 587 by default) to the addresses in `lab/smtp.json` (a carrier's email-to-text gateway), timeout 20 s, kept short (gateways keep about 160 characters). `setup_mail` (`notify --setup-sms`) makes the file with the login left empty for the user to fill in themselves.\n\n### The Lie Detector's pushes: `Pusher`\n| When | Title | Level | Text too |\n|---|---|---|---|\n| a cycle's first sight | \"Lie Detector up\" (or \"Lie Detector missed\" if first seen as the Truth Booth, noting an unknown cause) | critical | yes |\n| the Truth Booth later in the cycle, once | \"Lie Detector missed\" | critical | yes |\n| the cycle's end (by [alerts] lie_detector_gone: by default an ordinary push, no text) | \"Lie Detector gone\" | active | no |\n\nThe cycle's end goes to lab/settings.toml's [alerts] lie_detector_gone channels as they are then (`from_lab`'s `gone_fn`, `gone_channels`: the player reads the settings at each cycle's end; its default the phone's, the ordinary push above): \"phone\" that push, \"text\" a mail, \"pc\" the PC's beeps and toast on a thread of its own (`_pc`: the watchdog's looks never wait for them); none, nothing. Each channel goes in its own try, its failure said through `log` (the player's log: \"the Lie Detector's gone push: not sent to <channel> (...)\") and the others still sent, as agent.ports.routed sends a page's; and `ended` closes the cycle (`t0`, `missed`) before its push, so one that raises (the Watchdog's `_pushed` says it) leaves no cycle open: the next sight is a new cycle's, its first-sight and Truth Booth pushes sent. The first sight and the Truth Booth read no setting: no switch weakens the Lie Detector's own. There is no repeated \"still up\" reminder (removed on 2026-11-04). The text holds only the form, the time and how long it has been up: never a screenshot, her name or the map.\n\n### Never in the way\nEach push and each mail runs on its own daemon thread with a timeout, and never raises: failures are logged with the Bark key replaced by `<key>`. No config file, nothing sent; each file is read at each push, so one set up while a player runs is used without a restart. Under `GAMELAB_NO_PUSH` (set by the tests' conftest) the lab's files are never read: on 2026-10-29 a test run in the main checkout had texted the user a Lie Detector from a test's fake screen.",
-   "lines": 385,
+   "lines": 389,
    "key_items": [
     {
      "name": "Pusher",
@@ -2521,7 +2521,7 @@
   {
    "name": "info (the alarm file)",
    "module": "gamelab/control/alarm.py",
-   "line": 244,
+   "line": 245,
    "summary": "What lab/ALARM.json holds: built by raise_alarm, read back with alarm_info by every command, the player, the rolling recorder and the service's helpers.",
    "fields": [
     {

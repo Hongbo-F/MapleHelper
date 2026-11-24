@@ -1906,6 +1906,30 @@ def test_a_key_holding_a_nul_is_paged_with_its_toast_escaped(monkeypatch):
            "paged on the PC" in paths.AGENT_LOG.read_text(encoding="utf-8")
 
 
+def test_a_settings_page_whose_toast_cant_start_is_said_in_the_agents_log(monkeypatch):
+    """The agent's own PC page of a lab/settings.toml gone bad (`_pc`, control.alarm.page as the agent is made): a toast
+    its PowerShell can't be started for (Windows refusing it: OSError, faked) is said in lab/agent.log by page's words,
+    the beeps made, the page counted as sent (its pages all out). The review of 89a66f76 found it caught in page and
+    said nowhere."""
+    toasts(monkeypatch)
+
+    def refused(argv, **kw):
+        raise OSError("[WinError 1260] This program is blocked by group policy")
+    monkeypatch.setattr(alarm.subprocess, "Popen", refused)  # (toasts' stand-in for subprocess)
+    monkeypatch.setattr(alarm, "page", REAL_PAGE)
+    agent = main.Agent(_args("run", "--foreground"), Parts())  # (its PC's page: alarm.page as it's made)
+    good = settings.template()
+    _version(good, 1)
+    agent._settings_look()  # (the file read well: nothing to say)
+    _version(good + '"a" = 1\n', 2)  # (under [imported], the file's last table: not text)
+    agent._settings_look()
+    assert agent._pc.flush(5.0)
+    log = paths.AGENT_LOG.read_text(encoding="utf-8")
+    assert ("page: the PC's toast not shown (OSError: [WinError 1260] This program is blocked by group policy): "
+            f"{main.SETTINGS_BROKEN}") in log
+    assert "settings: " in log and ": paged on the PC" in log
+
+
 def test_a_long_value_it_cant_hold_is_cut_in_the_page_so_its_toast_shows(monkeypatch):
     """A value lab/settings.toml can't hold is repeated in load's words as written (settings._shown), and the PC's
     page of it puts them in its toast's command line (control.alarm.page: `powershell -Command <script>`), which

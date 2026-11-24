@@ -396,8 +396,12 @@ class GuardFeature:
         agent didn't write: Supervisor._halt_stopped, owner question 73): as input by hand has it (Guard.act), the
         episode not pending and the park wanted dropped, she's theirs now: its next pass starts no park on what set
         this one off (a park wanted it had taken while it couldn't park yet, the game away or the player down, among
-        it), only on touches or her HP seen after it."""
+        it), only on touches or her HP seen after it; and the game it was set off on forgotten (`_episode_on`), so one
+        set off after it is on the game it's set off on (the review of 89a66f76 found the game of one a hard stop ended
+        kept through the halt, and an episode set off after `ctl resume` on a game started again meanwhile stood down
+        at its next pass, "the game started again" said of it)."""
         self.guard.state["pending"] = False
+        self._episode_on = None
         self._note_done()
         self.log(f"guard: stood down ({by}): no park until something sets it off again")
 
