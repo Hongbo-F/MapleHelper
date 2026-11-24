@@ -302,7 +302,10 @@ def alarm_info() -> dict | None:
 
 def page(title: str, text: str) -> None:
     """Get attention at the PC without taking focus from the game: alert sounds plus a Windows
-    notification. (Paging a phone is done by whoever drives gamelab, e.g. Claude's push.)"""
+    notification. (Paging a phone is done by whoever drives gamelab, e.g. Claude's push.) A notification that can't be
+    started is gone, the sounds made all the same, nothing raised: Windows refusing its PowerShell (OSError), or words
+    its command line can't carry (a NUL: subprocess's ValueError, which run G found raised out of it, its caller's
+    notifier saying its send failed; the agent's page of a broken settings file escapes it: settings._printable)."""
     try:
         import winsound
         for _ in range(BEEPS):
@@ -324,7 +327,7 @@ def page(title: str, text: str) -> None:
     try:
         subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-Command", toast],
                          creationflags=subprocess.CREATE_NO_WINDOW)
-    except OSError:
+    except (OSError, ValueError):  # (no notification: the sounds were made)
         pass
 
 

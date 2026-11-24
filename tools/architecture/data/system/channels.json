@@ -74,12 +74,12 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 666,
+     "line": 674,
      "symbol": "Agent._serve_ctl"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 686,
+     "line": 694,
      "symbol": "Agent._post"
     },
     {
@@ -117,12 +117,12 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 477,
+     "line": 485,
      "symbol": "create_mutex"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 945,
+     "line": 955,
      "symbol": "Agent._let_go"
     },
     {
@@ -196,12 +196,12 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3964,
+     "line": 3966,
      "symbol": "Supervisor._mark"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 1083,
+     "line": 1097,
      "symbol": "Agent._mark_children"
     },
     {
@@ -327,32 +327,32 @@
     },
     {
      "path": "gamelab/settings.py",
-     "line": 436,
+     "line": 453,
      "symbol": "current"
     },
     {
      "path": "gamelab/settings.py",
-     "line": 467,
+     "line": 484,
      "symbol": "Watch"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 1044,
+     "line": 1055,
      "symbol": "Agent._settings_look"
     },
     {
      "path": "gamelab/settings.py",
-     "line": 809,
+     "line": 826,
      "symbol": "save"
     },
     {
      "path": "gamelab/settings.py",
-     "line": 908,
+     "line": 925,
      "symbol": "ensure"
     },
     {
      "path": "gamelab/settings.py",
-     "line": 869,
+     "line": 886,
      "symbol": "imports"
     },
     {
@@ -407,7 +407,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 579,
+     "line": 611,
      "symbol": "self.care.switches"
     }
    ]
@@ -569,7 +569,7 @@
                 },
                 {
                  "path": "gamelab/settings.py",
-                 "line": 519,
+                 "line": 536,
                  "symbol": "map_source"
                 },
                 {
@@ -1235,12 +1235,12 @@
                 },
                 {
                  "path": "gamelab/agent/main.py",
-                 "line": 804,
+                 "line": 812,
                  "symbol": "Agent._hard_stop_told"
                 },
                 {
                  "path": "gamelab/agent/main.py",
-                 "line": 616,
+                 "line": 624,
                  "symbol": "Agent._touch_stop"
                 },
                 {
@@ -1343,7 +1343,7 @@
                 },
                 {
                  "path": "gamelab/control/alarm.py",
-                 "line": 355,
+                 "line": 358,
                  "symbol": "_write"
                 },
                 {
@@ -1619,7 +1619,7 @@
    "carries": "Something for whoever is at the PC, without taking focus from the game. From raise_alarm (the player's watchdog, `watch --lie-detector`, a size-fix try that sees it): 'Lie Detector up' by its form (PAGED: each form's page asks whoever is at the PC to answer it themselves; the mouse mini-game's says to follow the figure yourself, gamelab sending no input once the board shows). From the Supervisor's end handler, before her retreat: a hunt's stop (\"she's going to a safe place\"), through the ports' notifier, on [alerts]' \"pc\" channel in the agent. A hunt's own pages, through its hunter's `page` (safety.pager): her key bindings in doubt or the KEY BINDINGS window left open (hunter, keycheck), her stat window not read at a hunt's start or left open (statcheck), and her pet food key in doubt (PetCare.page): a dev command's at once on its own thread (safety.page_here), the agent's hunts' and its one PetCare's through its notifier, on [alerts]' \"pc\" channel of their kinds (key_check, stat_window, pet_food). The key player's 'Lie Detector gone' too when [alerts] lie_detector_gone has \"pc\" (control.notify._pc, on a thread of its own). And, whatever [alerts] says, the agent's own page of a lab/settings.toml that can't be taken while it runs, once a version (\"MapleStory: lab/settings.toml is broken\": agent.main.Agent._settings_look, on a notifier of its own).",
    "format": "title + text strings, each a single-quoted string in the toast's script, every character PowerShell takes for a single quote doubled, the curly ones too (`_ps`: a pasted smart apostrophe had ended its string)",
    "rate": "once per raised alarm; once per stop or doubt for the others, and once a cycle for the key player's 'Lie Detector gone' when [alerts] lie_detector_gone has \"pc\"; once a version of a lab/settings.toml that can't be taken while the agent runs",
-   "lifecycle": "Fired by raise_alarm after the file is written (even if writing failed), or by alarm.page directly; the beeps take ~1 s on the caller's thread, the PowerShell toast process is fire-and-forget.",
+   "lifecycle": "Fired by raise_alarm after the file is written (even if writing failed), or by alarm.page directly; the beeps take ~1 s on the caller's thread, the PowerShell toast process is fire-and-forget: one that can't be started is gone, nothing raised (Windows refusing it, OSError; words its command line can't carry, a NUL, ValueError: the agent's page of lab/settings.toml escapes every character that isn't printable, gamelab.settings._printable).",
    "evidence": [
                 {
                  "path": "gamelab/control/alarm.py",
@@ -1628,12 +1628,12 @@
                 },
                 {
                  "path": "gamelab/control/alarm.py",
-                 "line": 309,
+                 "line": 312,
                  "symbol": "winsound.MessageBeep"
                 },
                 {
                  "path": "gamelab/control/alarm.py",
-                 "line": 325,
+                 "line": 328,
                  "symbol": "subprocess.Popen"
                 },
                 {
@@ -1736,7 +1736,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 136,
+                 "line": 141,
                  "symbol": "_pager"
                 },
                 {
@@ -1803,12 +1803,12 @@
                 },
                 {
                  "path": "gamelab/settings.py",
-                 "line": 121,
+                 "line": 126,
                  "symbol": "Alerts.lie_detector"
                 },
                 {
                  "path": "gamelab/settings.py",
-                 "line": 122,
+                 "line": 127,
                  "symbol": "Alerts.truth_booth"
                 }
                ]
@@ -1848,7 +1848,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 219,
+                 "line": 224,
                  "symbol": "share_pet"
                 }
                ]
@@ -1894,7 +1894,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 153,
+                 "line": 158,
                  "symbol": "follow_keys"
                 },
                 {
@@ -1949,7 +1949,7 @@
                 },
                 {
                  "path": "gamelab/control/alarm.py",
-                 "line": 331,
+                 "line": 334,
                  "symbol": "keep_recent"
                 },
                 {
@@ -2710,7 +2710,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 334,
+                 "line": 340,
                  "symbol": "GuardFeature.drain"
                 },
                 {

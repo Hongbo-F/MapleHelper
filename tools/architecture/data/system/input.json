@@ -596,7 +596,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 742,
+     "line": 774,
      "symbol": "FixGate.why_not"
     },
     {
@@ -755,7 +755,7 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 567,
+     "line": 575,
      "symbol": "Agent._keys_after_a_death"
     }
    ]
@@ -879,12 +879,12 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 599,
+     "line": 631,
      "symbol": "PetFeature.tick"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 684,
+     "line": 716,
      "symbol": "PetFeature._gate"
     }
    ]
@@ -1078,7 +1078,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3459,
+     "line": 3461,
      "symbol": "Supervisor._park_now"
     },
     {
@@ -1239,7 +1239,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 831,
+                 "line": 863,
                  "symbol": "WindowFeature"
                 },
                 {

@@ -208,6 +208,25 @@ def test_what_the_file_cant_hold_is_refused_naming_the_table_and_key(data, messa
     assert message in str(e.value)
 
 
+def test_what_isnt_printable_in_a_files_words_is_shown_escaped(tmp_path):
+    """A key or a value of the file repeated in load's words (and so in the agent's PC page of it, `run --restart`'s
+    refusal, a console) has each character that isn't printable escaped as TOML writes it (SettingsError, `_printable`):
+    run G found a key of [imported] holding a NUL (TOML's "\\u0000") repeated as it was, the PC page's toast never
+    shown (its command line can't hold one). DEL, a C1 control and a line separator, which JSON writes as they are,
+    escaped too; the rest of the words as they were, and escaped words read the same escaped again."""
+    f = _file(tmp_path, '[imported]\n"a\\u0000b" = 1\n')
+    with pytest.raises(SettingsError) as e:
+        settings.load(f)
+    assert str(e.value) == f"{f}: [imported] a\\u0000b must be text (where a value came from), got 1"
+    _file(tmp_path, '[guard]\nmode = "on\\u007f\\u0085\\u2028\\u0000"\n')
+    with pytest.raises(SettingsError) as e:
+        settings.load(f)
+    assert str(e.value) == f'{f}: [guard] mode must be one of on | alert | off, got "on\\u007f\\u0085\\u2028\\u0000"'
+    assert str(SettingsError(str(e.value))) == str(e.value) and str(e.value).isprintable()
+    # (a language tag, a format character past U+FFFF, escaped; an accent and a curly quote, printable, as they are)
+    assert settings._printable("x\U000e0001\u00e9\u2019") == "x\\U000e0001\u00e9\u2019"
+
+
 def test_a_bad_file_says_which_and_why(tmp_path):
     with pytest.raises(SettingsError, match=re.escape(f"{tmp_path / 'settings.toml'}: [guard] mode must be one of")):
         settings.load(_file(tmp_path, '[guard]\nmode = "of"\n'))
@@ -238,6 +257,23 @@ RAISED = {
     "a key of too many parts": (".".join(["a"] * (sys.getrecursionlimit() + 1)) + " = 1\n",
                                 "not TOML (nested too deep to read: TOML key has more than the allowed"),
 }
+
+
+def test_the_words_for_a_value_nested_too_deep_or_a_number_past_4300_digits_name_no_place(tmp_path):
+    """What the texts that tell of load's words say (agent.main's `_settings_broken` and `_settings_look`, Trouble, the
+    README's Settings): the line and column where TOML gives them, the table and key of a value it can't hold, neither
+    for a value nested too deep or a whole number past 4,300 digits, which tomllib reads with no place of its own. Run
+    G found those texts saying the words always name one or the other: these two edits' words name neither, and say
+    what's wrong, as the texts have it now."""
+    words = {"past 4,300 digits": "not TOML (Exceeds the limit (4300 digits) for integer string conversion: value has "
+                                  "5000 digits)",
+             "nested too deep": "not TOML (nested too deep to read: maximum recursion depth exceeded"}
+    for edit, wrong in words.items():
+        f = _file(tmp_path, RAISED[edit][0])
+        with pytest.raises(SettingsError) as e:
+            settings.load(f)
+        why = str(e.value).removeprefix(f"{f}: ")
+        assert why.startswith(wrong) and "line" not in why and "column" not in why and "[" not in why, (edit, why)
 
 
 @pytest.mark.parametrize("edit", list(RAISED))
@@ -324,13 +360,13 @@ def test_a_watch_tells_each_version_that_cant_be_taken_once_whichever_reader_rea
     """The owner's answer 4 of 2026-11-23 ("I would do C": the last good values kept as now, plus a PC alert as soon as
     the file breaks): the agent's look at the file (Watch, its main loop's every KEEP_S, which pages it on the PC:
     test_agent_lifecycle) tells a version that can't be taken once, with what's wrong (the line and column where TOML
-    gives them, else the table and key) and what every reader keeps meanwhile (`current`'s last good), whichever
-    reader read that version first: a look again, or a reader's read, tells nothing more; another bad version, the
-    same text saved again among them, tells its own; the file taken again (mended, or gone: the defaults), MENDED
-    once, and a bad version after it was gone keeping the defaults, as after none was taken (the review of
-    S1X-settings found that branch untried). What `current` says of a version the look reads first is the look's to
-    tell (nothing on stderr); a reader that reads one first says it once through its own log as before (a dev
-    command's: on its console, stderr)."""
+    gives them, the table and key of a value it can't hold) and what every reader keeps meanwhile (`current`'s last
+    good), whichever reader read that version first: a look again, or a reader's read, tells nothing more; another bad
+    version, the same text saved again among them, tells its own; the file taken again (mended, or gone: the
+    defaults), MENDED once, and a bad version after it was gone keeping the defaults, as after none was taken (the
+    review of S1X-settings found that branch untried). What `current` says of a version the look reads first is the
+    look's to tell (nothing on stderr); a reader that reads one first says it once through its own log as before (a
+    dev command's: on its console, stderr)."""
     f = _version(tmp_path / "settings.toml", '[guard]\nmode = "off"\n\n[pet]\ncare = true\n', 1)
     watch, said = settings.Watch(f), []
     assert watch.look() is None and settings.current(f, said.append).guard.mode == "off"

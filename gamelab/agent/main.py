@@ -56,7 +56,10 @@ desktop not the user's, by the adoption's release too: the next tries again); on
 lab/settings.toml (gamelab.settings.ensure: a bad file and it doesn't start, logged and paged) and who plays
 (character.active: a [hunt] character naming no one, or a [characters] table that can't play, and it doesn't start, so
 said; gamelab.__main__.main lets `run --foreground` come this far for it), so a refusal for either comes after a dead
-player's keys are let go of (the audit of S1); normal priority if a task left it below; the crash marker's
+player's keys are let go of (the audit of S1); a start refused (the stack before it, a bad file, who plays) or that
+failed returns from `Agent.run` once its page is let go, its mutex let go of first (`_pages_out`, PAGES_OUT_S at most:
+the phone's push, with no controller made, on a daemon thread that dies with the process, as its shutdown waits for
+its pages); normal priority if a task left it below; the crash marker's
 process fields (`clean` false), and the Supervisor's afresh (none of the agent before's kept: a start is a fresh one, a
 hard stop lasting while the agent runs, owner question 73); the controller made (it reads the marker as it was before
 this agent's), the children started (perceive first: its first state comes about 2 s later), the controller's thread,
@@ -180,10 +183,11 @@ def _cant_play() -> str | None:
 
 def _settings_broken() -> str | None:
     """(`run --restart` with an agent running) Why lab/settings.toml can't be taken as it is now (gamelab.settings.
-    load's SettingsError: the file, then the line and column where TOML gives them, else the table and key), which the
-    agent started after it would refuse as it starts (Agent._startup), nothing watching her from then on: the restart
-    is refused then, the agent running kept with the values it read before (the audit of S1X found it stopped and none
-    started); None: it reads well, or there's none (the defaults)."""
+    load's SettingsError: the file, then the line and column where TOML gives them, the table and key of a value it
+    can't hold, neither for a value nested too deep or a whole number past 4,300 digits, which tomllib reads with no
+    place of its own), which the agent started after it would refuse as it starts (Agent._startup), nothing watching
+    her from then on: the restart is refused then, the agent running kept with the values it read before (the audit of
+    S1X found it stopped and none started); None: it reads well, or there's none (the defaults)."""
     try:
         settings.load()
     except settings.SettingsError as e:
@@ -449,9 +453,13 @@ class Agent:
         """Its start, then its console handler and, every KEEP_S until its end is asked (Ctrl+C too), the Keeper's tick
         and a look at lab/settings.toml (`_settings_look`), then its shutdown, whatever ended them (a console handler
         that raised too). Its exit code: 0, or its start's (another agent: 0; the stack before it, a bad settings file,
-        a character who can't play: 1)."""
+        a character who can't play, a start that failed: 1), returned once that start's pages are let go
+        (`_pages_out`, PAGES_OUT_S at most, as its shutdown's: its page of the refusal, through the phone with no
+        controller made, went on a daemon thread that dies with the process; its mutex let go of before, so the next
+        start isn't told an agent runs meanwhile)."""
         code = self.startup()
         if code is not None:
+            self._step("its pages", lambda: self._pages_out(PAGES_OUT_S))
             return code
         try:
             self._console_handler()
@@ -910,13 +918,15 @@ class Agent:
         self.log("agent: lab/STOP touched by hand as it shut down (a hard stop): no park kept for its next start")
 
     def _pages_out(self, timeout: float) -> None:
-        """(its shutdown's last step) Its pages so far let go before the process ends, `timeout` s at most in all
-        (none when `fast`): its controller's notifier's, each handed to its channels (its `flush`: the PC's beeps and
-        toast made, the phone's and the text's handed to threads of their own), and its own PC page's (`_pc`: a
-        lab/settings.toml gone bad), then those pushes and texts (control.notify.wait_sent); daemon threads all, they'd
-        die with the process, a page's last words with them: `ctl stop --quit`'s "she isn't parked" is for someone who
-        may have walked away (the review of S1X-quit found it pending as the loop returned, nothing waiting for it). Any
-        still going past it is said, and goes with the process."""
+        """(its shutdown's last step; `run`'s after a start refused or failed) Its pages so far let go before the
+        process ends, `timeout` s at most in all (none when `fast`): its controller's notifier's, each handed to its
+        channels (its `flush`: the PC's beeps and toast made, the phone's and the text's handed to threads of their
+        own), and its own PC page's (`_pc`: a lab/settings.toml gone bad), then those pushes and texts
+        (control.notify.wait_sent: a refused start's own, `page` with no controller, among them); daemon threads all,
+        they'd die with the process, a page's last words with them: `ctl stop --quit`'s "she isn't parked" is for
+        someone who may have walked away (the review of S1X-quit found it pending as the loop returned, nothing waiting
+        for it), a refused start's "the agent didn't start" for someone who started it from afar (run G found nothing
+        waiting for it). Any still going past it is said, and goes with the process."""
         if timeout <= 0:
             return
         from ..control import notify
@@ -1030,7 +1040,8 @@ class Agent:
 
     def page(self, title: str, text: str, critical: bool = False) -> None:
         """A page of the process's (the Keeper's: "Perception keeps failing"; the stack before it): through the
-        controller's notifier, or the phone (control.notify.phone) with none; said, and a page lost stops nothing."""
+        controller's notifier, or the phone (control.notify.phone) with none (a start refused: `run` waits for its
+        push before it returns, `_pages_out`); said, and a page lost stops nothing."""
         self.log(f"agent: page: {title}: {text}")
         try:
             if self.controller is not None:
@@ -1049,10 +1060,13 @@ class Agent:
         [checks] window_size_fix as off till it's mended (agent.care.FixGate), is said in lab/agent.log and paged on the
         PC at once (the owner's answer 4 of 2026-11-23, "I would do C"): its beeps and a Windows notification that
         takes no focus from the game (control.alarm.page, on a notifier of its own, `_pc`: no key, no click, nothing
-        brought forward), whatever [alerts] says (it'd be read from that very file), with what's wrong (the line and
-        column where TOML gives them, else the table and key; SETTINGS_SAID_MAX characters at most, the log's whole)
-        and that the change isn't applied; once a version, not at each read of it, a new bad version paged again. Once
-        it's taken again, said. A look that fails is said once a kind, and stops nothing (its main loop goes on)."""
+        brought forward), whatever [alerts] says (it'd be read from that very file), with what's wrong (load's words:
+        the line and column where TOML gives them, the table and key of a value it can't hold, neither for a value
+        nested too deep or a whole number past 4,300 digits; each character that isn't printable escaped, a NUL the
+        toast's command line can't hold among them, settings._printable; SETTINGS_SAID_MAX characters at most, the
+        log's whole) and that the change isn't applied; once a version, not at each read of it, a new bad version paged
+        again. Once it's taken again, said. A look that fails is said once a kind, and stops nothing (its main loop goes
+        on)."""
         try:
             told = self._settings.look()
             if told is settings.MENDED:

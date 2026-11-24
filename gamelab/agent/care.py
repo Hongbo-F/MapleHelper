@@ -6,7 +6,8 @@ sends no input goes on, the VitalsTap's drain and the guard's look at her input;
 game, the window fix's `quit_tick(now)` alone), and calls their hooks where they have
 them: `drain()` at every tick in every state and at every look at the alarm while a hunt waits on it, `adopt(hunter)`
 for each hunter it builds or takes, `parked(outcome, by)` for how each retreat and park came out, `hunt_began()`,
-`on_start(marker)`, `on_stood_down(by)` (a park stopped by `ctl stop`, a hard stop), and `status()` for `ctl status`.
+`on_start(marker)`, `on_stood_down(by)` (a park stopped by `ctl stop`, a hard stop, a park wanted dropped as the game
+was started again), and `status()` for `ctl status`.
 A hard stop or the agent's end asked while a feature sends (her pet's check: a double-click, foods, Esc, seconds apart;
 its Alt+Enter-twice try, and the window fix's) stops it there: each plan and each Alt+Enter of theirs asks the
 Supervisor's `stopping` first (Stopping, or the FixGate's `stopped`), nothing more sent; a hard stop come between that
@@ -25,14 +26,16 @@ HardStopped), or cut by it once written.
   start), its page the critical phone push "Parking her" (owner question 53) and how each of its parks came out
   pushed after it as `--tell` did ("She's parked", "She can't park"; nothing for one stopped by hand, nor for one
   the Lie Detector's alarm ended or blocked). No pass with no game window (owner question 60: a closed game can't
-  touch her, and a park wanted stays wanted), nor with the client unfit to read (`calibrated` given). Her input (the
-  game in front, Windows' last input, the player's keys) is looked at every tick whatever the state and the mode
-  (`drain`), so whether someone plays her (its passes' check, and the Supervisor's `by_hand` before a retreat of its
-  own from the Lie Detector) goes by all of it: the person come to the game to answer a Lie Detector while it was
-  halted, their keys before a food the player played. Where it can't tell, `by_hand` can't say nobody plays her (not
-  known: no retreat of the agent's own): her input not looked at all along lately, nor told by Windows, and for HAND_S
-  after the agent's own plans (an activity: a park, a hunt, her pet's food), which hide the person's keys among
-  theirs.
+  touch her, and a park wanted stays wanted), nor with the client unfit to read (`calibrated` given). An episode
+  pending on a game since started again (another process than the one it was set off on: she's at login or in town) is
+  stood down at its next pass, said, as the Supervisor stands it down with a park wanted on the game before
+  (`_relaunched`, `on_stood_down`). Her input (the game in front, Windows' last input, the player's keys) is looked at
+  every tick whatever the state and the mode (`drain`), so whether someone plays her (its passes' check, and the
+  Supervisor's `by_hand` before a retreat of its own from the Lie Detector) goes by all of it: the person come to the
+  game to answer a Lie Detector while it was halted, their keys before a food the player played. Where it can't tell,
+  `by_hand` can't say nobody plays her (not known: no retreat of the agent's own): her input not looked at all along
+  lately, nor told by Windows, and for HAND_S after the agent's own plans (an activity: a park, a hunt, her pet's
+  food), which hide the person's keys among theirs.
 - PetFeature: the one PetCare (behavior.pet), shared by the idle tick and every hunter the agent builds (`share_pet`, as
   the simulator shares its own), so pet.json has one writer: every PET_EVERY_S her keys followed (`follow_keys`), then
   her pet tended as [pet] has it (with the game away its time not counted; back, `back`), a food the player refuses
@@ -89,7 +92,9 @@ from ..localization.worldstate import Asks
 from ..perception import framecheck
 from . import marker
 from .states import State, WantedPark
-from .supervisor import NOT_KNOWN  # (the words of a check that someone plays her that can't tell: the Supervisor's)
+# (the Supervisor's words: a check that someone plays her that can't tell; for whom the guard stands down once the
+# game is started again)
+from .supervisor import NOT_KNOWN, RELAUNCHED
 
 PET_EVERY_S = 60.0  # s between her pet's tends between hunts (`pet --every 1`'s minute)
 STATES_KEPT = 300   # states the VitalsTap holds between two drains at most (20 s at 15 a second)
@@ -325,6 +330,7 @@ class GuardFeature:
                            note_done=self._note_done)
         self.pass_ = Pass(self.guard, self._latest, self._low, self.title, self.vitals, mode=self._mode,
                           note=self._note, busy=self._busy, parked=self._parked, feed_vitals=False)
+        self._episode_on = None  # the game's process its episode was set off on, while it's pending (`_relaunched`)
         self._looked_at = float("-inf")  # when her input was last looked at for them (the Supervisor's monotonic) ...
         self._since = float("inf")       # ... and since when it's been looked at all along (`_look`), ...
         self._known_s = HIDDEN_S if activity else HANDS_KNOWN_S  # ... and how long it takes so to be known
@@ -342,13 +348,22 @@ class GuardFeature:
 
     def tick(self, now: float) -> None:
         """A pass every GUARD_S (behavior.guard's; the Supervisor's `now`): none with no game window, or with the
-        client unfit to read (said in `skipped`; nothing pushed, a park wanted stays wanted)."""
+        client unfit to read (said in `skipped`; nothing pushed, a park wanted stays wanted); its episode pending on a
+        game since started again stood down first (`_relaunched`), and the game's process an episode is set off on
+        kept while it's pending (`_episode_on`: the Supervisor's game_process, at the pass that set it off, or the
+        first that tells it)."""
         if now < self._next:
             return
         self._next = now + GUARD_S
+        if self.guard.state.get("pending"):
+            self._relaunched()
         self.skipped = self._why_not()
         if self.skipped is None:
             self.pass_.tick()
+        if not self.guard.state.get("pending"):
+            self._episode_on = None
+        elif self._episode_on is None:
+            self._episode_on = self.supervisor.game_process()
 
     def want(self, why: str, urgent: bool = False, by: str = GUARD_BY) -> WantedPark:
         """A park wanted (the Supervisor's wanted_park, the passes' note): why, urgent (nobody asked: a crash), for
@@ -385,6 +400,23 @@ class GuardFeature:
         self.guard.state["pending"] = False
         self._note_done()
         self.log(f"guard: stood down ({by}): no park until something sets it off again")
+
+    def _relaunched(self) -> None:
+        """(a pass due, its episode pending) The episode stood down once the game is another process than the one it
+        was set off on (`_episode_on`, marker.same_game: a game started again has her at login or in town), as the
+        Supervisor's `_drop_relaunched` stands it down with a park wanted on the game before (RELAUNCHED), said: its
+        next pass starts no park on what set it off, only on touches or her HP seen after it (run G found an episode
+        of touches or her HP, with no park wanted, kept pending through the relaunch, parking her at the new game's
+        return). The park wanted is kept: one wanted on the game before is the Supervisor's to drop (`_drop_relaunched`,
+        at its tick, before this), so one still wanted is wanted on this game, or on none known (owner question 60: a
+        park wanted with no game window stays wanted). Kept while that can't be told: no game window now, ports that
+        don't tell, none known as it was set off."""
+        on, now = self._episode_on, self.supervisor.game_process()
+        if on is None or now is None or marker.same_game(on, now):
+            return
+        self._episode_on = None
+        self.guard.state["pending"] = False
+        self.log(f"guard: stood down ({RELAUNCHED}): no park until something sets it off again")
 
     def parked(self, outcome, by: str) -> None:
         """How a retreat or a park came out (the Supervisor's `outcome`, for `by`; every one, its last_outcome and

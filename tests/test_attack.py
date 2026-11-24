@@ -493,17 +493,17 @@ def test_touch_damage_hops_and_spawn_points_come_with_the_map(tmp_path, monkeypa
     assert model.monsters_by_platform == {0: ["Snail", "Slime"]}
     raw = {"id": 1, "name": "Test", "tree": tree, "physics": {}, "mob_names": {"2": "Snail", "7": "Slime"},
            "mob_exp": {"2": 2, "7": 12}, "mob_bodies": {}, "mob_die_s": {}, "mob_speeds": {"2": -65, "7": -20}}
-    monkeypatch.setattr(mapdata, "CACHE", tmp_path)
-    (tmp_path / "1.json").write_text(json.dumps(raw), encoding="utf-8")
-    monkeypatch.setattr(mapdata, "_mob_touch", lambda ids: {"mob_damage": {i: 9.0 for i in ids},
-                                                            "mob_hops": {i: i == "7" for i in ids}})
-    loaded = mapdata.load(1)
-    assert loaded.mob_damage == {"Snail": 9.0, "Slime": 9.0} and loaded.mob_hops == {"Snail": False, "Slime": True}
-    assert json.loads((tmp_path / "1.json").read_text(encoding="utf-8")) == raw  # not written back
+    with monkeypatch.context() as m:  # (the cache and the game data's stand-in, this part alone: conftest's stay)
+        m.setattr(mapdata, "CACHE", tmp_path)
+        (tmp_path / "1.json").write_text(json.dumps(raw), encoding="utf-8")
+        m.setattr(mapdata, "_mob_touch", lambda ids: {"mob_damage": {i: 9.0 for i in ids},
+                                                      "mob_hops": {i: i == "7" for i in ids}})
+        loaded = mapdata.load(1)
+        assert loaded.mob_damage == {"Snail": 9.0, "Slime": 9.0} and loaded.mob_hops == {"Snail": False, "Slime": True}
+        assert json.loads((tmp_path / "1.json").read_text(encoding="utf-8")) == raw  # not written back
     from gamedata.paths import COPY
     if not (COPY / "Packs" / "Mob_00000.ms").is_file():
         pytest.skip("needs the game data copy (gamedata/data/copy)")
-    monkeypatch.undo()
     data = mapdata._mob_touch({"2", "7", "8", "9", "13", "19"})  # the first map's, Green and Horny Mushrooms
     assert data["mob_damage"] == {"2": 3.0, "7": 13.0, "8": 15.0, "9": 17.0, "13": 54.0, "19": 110.0}
     assert data["mob_hops"] == {"2": False, "7": True, "8": True, "9": True, "13": False, "19": False}
@@ -670,14 +670,14 @@ def test_spots_are_worked_out_again_when_reach_s_other_answers_are_switched(monk
     the probes' tests did until S0): switched, spots answers as worked out afresh, and switched back, as before."""
     model, a, b, c = step_map()
     v83 = spots.spots(model, a.id)
-    monkeypatch.setattr(reach, "LINE", "level")  # from C down at A, its own floor no longer stops the line close in
-    level = spots.spots(model, a.id)
-    assert level != v83 and level == spots._spots(model, a.id)
-    monkeypatch.setattr(reach, "LINE", "v83")
-    monkeypatch.setattr(reach, "SEARCH_FLOOR0", -20)
-    lower = spots.spots(model, a.id)
-    assert lower != v83 and lower == spots._spots(model, a.id)
-    monkeypatch.undo()
+    with monkeypatch.context() as m:  # (switched back at its end: conftest's stay)
+        m.setattr(reach, "LINE", "level")  # from C down at A, its own floor no longer stops the line close in
+        level = spots.spots(model, a.id)
+        assert level != v83 and level == spots._spots(model, a.id)
+        m.setattr(reach, "LINE", "v83")
+        m.setattr(reach, "SEARCH_FLOOR0", -20)
+        lower = spots.spots(model, a.id)
+        assert lower != v83 and lower == spots._spots(model, a.id)
     assert spots.spots(model, a.id) == v83
 
 
@@ -887,16 +887,16 @@ def test_decide_never_walks_on_the_spot(monkeypatch):
     # one on L is shielded too, and she's at the nearest. She skips it; she used to "walk" 0 units, a tap back
     # and forth on the spot for as long as the kill's patience lasted. On the level line (by the v83 line A's
     # floor stops the star at the one on L from all of A).
-    monkeypatch.setattr(reach, "LINE", "level")
-    model, a, b, low = shield_map()
-    up, under = target(215, 440, platform=b.id), target(190, 560, platform=low.id)
-    assert reach.shielded(a, 25, 500, under, [up, under]) is up
-    assert decide(25, 500, a, under, [], around=[up, under]) == ("skip", "behind a monster whose star is stopped")
-    assert decide(25, 500, a, under, []) == ("throw", RIGHT)
-    # At her platform's end with a target 415 off (past SHOT_RANGE, within a star's reach): no nearer spot, so
-    # she throws from there.
-    assert decide(975, 500, PLAT, target(1390, 560, platform=1), []) == ("throw", RIGHT)
-    monkeypatch.undo()
+    with monkeypatch.context() as m:  # (the level line, this part alone: conftest's stay)
+        m.setattr(reach, "LINE", "level")
+        model, a, b, low = shield_map()
+        up, under = target(215, 440, platform=b.id), target(190, 560, platform=low.id)
+        assert reach.shielded(a, 25, 500, under, [up, under]) is up
+        assert decide(25, 500, a, under, [], around=[up, under]) == ("skip", "behind a monster whose star is stopped")
+        assert decide(25, 500, a, under, []) == ("throw", RIGHT)
+        # At her platform's end with a target 415 off (past SHOT_RANGE, within a star's reach): no nearer spot, so
+        # she throws from there.
+        assert decide(975, 500, PLAT, target(1390, 560, platform=1), []) == ("throw", RIGHT)
     skip = ("skip", "a floor in the way from all along her platform")
     assert decide(25, 500, a, under, [], around=[up, under]) == skip
 
@@ -987,9 +987,9 @@ def test_a_monster_with_its_feet_on_a_platform_goes_on_it_whatever_spawns_there(
     assert monster_platform(model, "pig", 400, 461, exact=True) is high      # its feet 1 unit below it
     assert monster_platform(model, "pig", 400, 461) is low                   # the spawn rule
     assert monster_platform(model, "pig", 400, 480, exact=True) is low       # 20 off: nothing that close
-    monkeypatch.setattr(monsters, "FEET_SNAP", None)
-    assert monster_platform(model, "pig", 400, 461, exact=True) is low
-    monkeypatch.undo()
+    with monkeypatch.context() as m:  # (no snap, this one alone: conftest's stay)
+        m.setattr(monsters, "FEET_SNAP", None)
+        assert monster_platform(model, "pig", 400, 461, exact=True) is low
     s = Scene(t=0.0, frame=np.zeros((1, 1, 3), np.uint8), tag=(400, 308), hp=1.0, mp=1.0, ground=(300, 500),
               where=Where(300.0, 500.0, low, (0, 0)))  # she stands on the ground, her feet at y 300 on screen
     feet = 300 + (461 - 500) / U

@@ -753,13 +753,13 @@ class Supervisor:
     @wanted_park.setter
     def wanted_park(self, park: WantedPark | None) -> None:
         """A park wanted, or none, set by anyone (the loop, the guard's want and its note done, a hunt's start): in the
-        loop, the game's process asked as it's first wanted (`_game_process`: its pid and when it started; None with
+        loop, the game's process asked as it's first wanted (`game_process`: its pid and when it started; None with
         no game window, or ports that don't tell), which the crash marker keeps with it for the agent's next start
         (`_kept`: marker.wanted) and the loop drops it on once the game is another (`_drop_relaunched`): the review of
         S1X-quit found the marker stamping the game's process at each write, a park wanted before a relaunch carried to
         the next start on the new game, where she's at login or in town."""
         if park is not self._wanted_park:
-            self._wanted_on = self._game_process() if park is not None and self._looping else None
+            self._wanted_on = self.game_process() if park is not None and self._looping else None
         self._wanted_park = park
 
     # --- one activity and its end ----------------------------------------------------------------------------------
@@ -2216,7 +2216,7 @@ class Supervisor:
             self.wanted_park = left
             self.log(f"agent: {left.why}: an urgent park wanted, the guard's")
         else:
-            kept, dropped = marker.carried(previous, self._game_process, self.map_id)
+            kept, dropped = marker.carried(previous, self.game_process, self.map_id)
             if kept is not None:
                 self.wanted_park = kept
                 self.log(f"agent: the park the agent before still wanted as it ended ({kept.why}): "
@@ -3323,7 +3323,7 @@ class Supervisor:
         the hard stop's gate shut (none wanted after a hard stop: owner question 73)."""
         want = self.wanted_park
         if (want is None or (self.state is State.HALTED and self.halt is Halt.TRUTH_BOOTH)
-                or client.stopped() is not None or self._game_process() is None):
+                or client.stopped() is not None or self.game_process() is None):
             return None
         return marker.wanted(want, self._wanted_on)
 
@@ -3346,20 +3346,22 @@ class Supervisor:
         pending while it couldn't park yet, ended, so only touches or her HP seen after it set it off again; the review
         of 2a30a90b found that episode kept pending with no cause left, its next pass on the new game paging "she's
         being touched" as critical and parking her there); kept while that can't be told (no game window now, ports
-        that don't tell, none known as it was wanted)."""
+        that don't tell, none known as it was wanted). (An episode its touches or her HP set off, no park wanted, the
+        guard stands down itself at its next pass: agent.care.GuardFeature._relaunched, by `game_process`.)"""
         on, want = self._wanted_on, self.wanted_park
         if on is None or want is None:
             return
-        now = self._game_process()
+        now = self.game_process()
         if now is not None and not marker.same_game(on, now):
             self.log(f"agent: the park wanted ({want.why}) dropped: the game was started again since: she's at login "
                      "or in town")
             self.wanted_park = None
             self._hook("on_stood_down", RELAUNCHED)
 
-    def _game_process(self) -> tuple[int, int | None] | None:
+    def game_process(self) -> tuple[int, int | None] | None:
         """The game's process now (the ports' window `process`: its pid and when Windows says it started, a game
-        started again being another); None with no game window, where it can't be told, or ports that don't say."""
+        started again being another); None with no game window, where it can't be told, or ports that don't say. (The
+        guard's too: the game its episode was set off on, agent.care.GuardFeature.)"""
         ask = getattr(self.ports.window, "process", None)
         try:
             got = None if ask is None else ask()

@@ -1001,10 +1001,10 @@ def test_a_stop_is_the_safest_place_that_reaches_as_much(monkeypatch):
     a = _pid(model, 300, 0)
     flat = _patrol(model, lambda a, b: 5.0)
     assert flat.stops[flat.stop_on(a)].x == pytest.approx(300.0, abs=patrol.STAND_STEP)
-    monkeypatch.setattr(patrol, "STOP_SLACK", 0.05)
-    x = _patrol(model, lambda a, b: 5.0).stops[flat.stop_on(a)].x
-    assert x - 350 >= reach.ground_sure(28.0)[0] and x == pytest.approx(465.0)
-    monkeypatch.undo()
+    with monkeypatch.context() as m:  # (the slack, this one alone: conftest's stay)
+        m.setattr(patrol, "STOP_SLACK", 0.05)
+        x = _patrol(model, lambda a, b: 5.0).stops[flat.stop_on(a)].x
+        assert x - 350 >= reach.ground_sure(28.0)[0] and x == pytest.approx(465.0)
     p = patrol.Patrol(model, {HORNY}, {HORNY: 41.0}, flat.travel,
                       danger=lambda pid, x: 0.3 * math.exp(-abs(x - 250) / 100) if pid == a else 0.0)
     plat = model.platform(a)

@@ -334,12 +334,12 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 208,
+     "line": 212,
      "symbol": "cmd_run"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 275,
+     "line": 279,
      "symbol": "relaunch_elevated"
     },
     {
@@ -369,37 +369,37 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 474,
+     "line": 482,
      "symbol": "Agent.startup"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 448,
+     "line": 452,
      "symbol": "Agent.run"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 844,
+     "line": 852,
      "symbol": "Agent.shutdown"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 561,
+     "line": 569,
      "symbol": "agent-controller"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 564,
+     "line": 572,
      "symbol": "agent-desktop"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 666,
+     "line": 674,
      "symbol": "Agent._serve_ctl"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 724,
+     "line": 732,
      "symbol": "Agent._stop_now"
     },
     {
@@ -791,7 +791,7 @@
                 },
                 {
                  "path": "gamelab/control/alarm.py",
-                 "line": 325,
+                 "line": 328,
                  "symbol": "subprocess.Popen"
                 },
                 {
@@ -1570,7 +1570,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/main.py",
-     "line": 208,
+     "line": 212,
      "symbol": "cmd_run"
     },
     {
@@ -1745,7 +1745,7 @@
     },
     {
      "path": "gamelab/control/alarm.py",
-     "line": 325,
+     "line": 328,
      "symbol": "subprocess.Popen"
     },
     {
@@ -1778,7 +1778,7 @@
     },
     {
      "path": "gamelab/control/alarm.py",
-     "line": 325,
+     "line": 328,
      "symbol": "subprocess.Popen"
     },
     {
@@ -1849,7 +1849,7 @@
     },
     {
      "path": "gamelab/control/alarm.py",
-     "line": 325,
+     "line": 328,
      "symbol": "subprocess.Popen"
     }
    ]

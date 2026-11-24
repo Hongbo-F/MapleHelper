@@ -1131,6 +1131,49 @@ def test_the_stack_before_it_running_stops_the_agent_with_a_page(monkeypatch):
     assert marker.read() == {"pid": 4242, "created": 1, "clean": False, "state": "hunting"}
 
 
+@pytest.mark.parametrize("refused", ["a bad settings file", "the stack before it", "its start failed"])
+def test_a_refused_start_returns_once_its_push_is_sent_pages_out_s_at_most(monkeypatch, refused):
+    """A start refused before its controller exists (a lab/settings.toml that can't be taken, the stack before it) or
+    that failed pages through the phone (Agent.page with no controller: control.notify.phone), its push on a daemon
+    thread of control.notify's own, which dies with the process. Run G found Agent.run returning at once, nothing
+    waiting for that push, where its shutdown waits for its pages (`_pages_out`). `run` returns once it's sent (the
+    network slow here: 0.4 s), its mutex let go of before (a start meanwhile isn't told an agent runs); one that hangs
+    is waited for PAGES_OUT_S at most, said."""
+    import time
+
+    from gamelab.control import notify
+    _startable(monkeypatch, [])
+    if refused == "a bad settings file":
+        paths.SETTINGS.write_text(settings.template().replace("care = true", "care = False", 1), encoding="utf-8")
+    elif refused == "the stack before it":
+        monkeypatch.setattr(oldstack, "foreign_stack", lambda previous, log=print: [
+            oldstack.Found(12, "a pet feeder (-m gamelab pet)", "stop it first")])
+    else:
+        def unreadable(previous, log=print):
+            raise OSError("the process list can't be read")
+        monkeypatch.setattr(oldstack, "foreign_stack", unreadable)
+    monkeypatch.setattr(notify, "load_bark", lambda path=None: {"server": "https://api.day.app", "key": "k",
+                                                                "ring": False})
+    pushed, hang = [], threading.Event()
+
+    def send_bark(cfg, title, text, level="critical", call=False, sound=notify.BARK_SOUND):
+        if not hang.wait(10.0 if pushed else 0.4):  # (the network: 0.4 s; the second start's, till it's let go)
+            pushed.append((title, level, winsec.agent_running()))  # (its mutex as it's sent: let go of)
+    monkeypatch.setattr(notify, "send_bark", send_bark)
+    try:
+        assert main.Agent(_args("run", "--foreground"), Parts()).run() == 1
+        assert pushed == [("MapleStory: the agent didn't start", "active", False)]
+        monkeypatch.setattr(main, "PAGES_OUT_S", 0.3)  # (a push that hangs: the second start's)
+        began = time.monotonic()
+        assert main.Agent(_args("run", "--foreground"), Parts()).run() == 1
+        assert 0.3 <= time.monotonic() - began < 5.0 and len(pushed) == 1
+        assert "agent: its pages not all sent in 0.3 s (what's left goes with the process)" in (
+            paths.AGENT_LOG.read_text(encoding="utf-8"))
+    finally:  # (the hung push's thread over before the test's teardown)
+        hang.set()
+        assert notify.wait_sent(5.0)
+
+
 def test_a_dev_command_hunting_on_the_orphan_player_stops_the_agents_start(monkeypatch):
     """The review of C31: a dev command hunting (`tour`) on the key player an agent that died left running, its own
     perception service not up (not started yet): the agent's start sees it by its command line (no lab file says one
@@ -1628,12 +1671,12 @@ def test_a_settings_file_gone_bad_while_the_agent_runs_is_paged_on_the_pc_at_onc
     main thread, its Keeper real) looks at the file at each tick (settings.Watch): a version that can't be taken is
     paged on the PC within a tick, on its notifier's own thread (control.alarm.page, faked here: its beeps and a toast
     that takes no focus), whatever [alerts] says (pc on none of its kinds in the last good file), with what's wrong
-    (the line and column where TOML gives them, else the table and key) and that the change isn't applied, every
-    reader keeping the settings read before; once a version (the looks after it, and a reader's read, page nothing
-    more), and each new bad version paged again; mended, said in lab/agent.log; deleted, said as gone, the defaults
-    taken, and a bad version after it paged with the defaults kept (the review of S1X-settings found neither tried).
-    Nothing else is sent: no window brought forward, no key, no click or pointer move, nothing through the
-    controller's pages."""
+    (the line and column where TOML gives them, the table and key of a value it can't hold) and that the change isn't
+    applied, every reader keeping the settings read before; once a version (the looks after it, and a reader's read,
+    page nothing more), and each new bad version paged again; mended, said in lab/agent.log; deleted, said as gone,
+    the defaults taken, and a bad version after it paged with the defaults kept (the review of S1X-settings found
+    neither tried). Nothing else is sent: no window brought forward, no key, no click or pointer move, nothing through
+    the controller's pages."""
     pages, sent, looks = [], [], []
     monkeypatch.setattr(alarm, "page", lambda title, text: pages.append((title, text, threading.current_thread().name)))
     for module, names in ((window, ("bring_to_front", "come_to_front", "move_cursor")),
@@ -1833,6 +1876,33 @@ def test_a_value_it_cant_hold_is_paged_whole_a_curly_quote_in_it(monkeypatch):
     (strings, code), (_, plain_code) = (powershell_read(script) for script in started)
     assert strings[1:3] == [main.SETTINGS_BROKEN, text] and len(strings) == 4 and code == plain_code
     assert f"settings: {paths.SETTINGS}: [guard] mode must be one of on | alert | off, got \"alert\u2019\": {KEPT}: " \
+           "paged on the PC" in paths.AGENT_LOG.read_text(encoding="utf-8")
+
+
+def test_a_key_holding_a_nul_is_paged_with_its_toast_escaped(monkeypatch):
+    """A key of lab/settings.toml's [imported] holding a NUL (TOML's "\\u0000"), its note not text: load's words
+    repeat that key. Run G found it repeated as it was, the PC page's toast never shown: its command line can't hold a
+    NUL (subprocess.Popen's ValueError, faked here as it raises, test_alarm.toasts: nothing sounds, nothing runs), and
+    control.alarm.page let that ValueError out to its notifier, which said its send failed. Each character of load's
+    words that isn't printable is escaped as TOML writes it (settings._printable): the page carries the key as
+    "a\\u0000b", its toast started with those words whole, said in lab/agent.log as they're paged."""
+    started, pages = toasts(monkeypatch), []
+
+    def page(title, text):  # (the real alarm.page, what it would start kept)
+        pages.append((title, text))
+        REAL_PAGE(title, text)
+    monkeypatch.setattr(alarm, "page", page)
+    agent = main.Agent(_args("run", "--foreground"), Parts())  # (its PC's page: alarm.page as it's made)
+    good = settings.template()
+    _version(good, 1)
+    agent._settings_look()  # (the file read well: nothing to say)
+    _version(good + '"a\\u0000b" = 1\n', 2)  # (under [imported], the file's last table)
+    agent._settings_look()
+    assert agent._pc.flush(5.0)
+    text = f"[imported] a\\u0000b must be text (where a value came from), got 1: {KEPT}"
+    assert pages == [(main.SETTINGS_BROKEN, text)] and len(started) == 1 and "\0" not in started[0]
+    assert powershell_read(started[0])[0][1:3] == [main.SETTINGS_BROKEN, text]
+    assert f"settings: {paths.SETTINGS}: [imported] a\\u0000b must be text (where a value came from), got 1: {KEPT}: " \
            "paged on the PC" in paths.AGENT_LOG.read_text(encoding="utf-8")
 
 

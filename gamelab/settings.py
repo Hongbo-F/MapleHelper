@@ -14,7 +14,8 @@ behaviour wherever no decision of 2026-11-16 changes it, so a hunt with the defa
 - `load` reads a file (none: DEFAULT) and `validate` checks what it holds: unknown tables and keys, wrong types and
   values out of their sets are refused (SettingsError, naming the table and key, as maplehelper.config's ConfigError),
   a whole number past a float's range too (`_held`); whatever reading a file raises is a SettingsError and nothing
-  else (`_parsed`: a value nested too deep, a whole number past 4,300 digits), `save`'s reads as `load`'s.
+  else (`_parsed`: a value nested too deep, a whole number past 4,300 digits), `save`'s reads as `load`'s. A
+  SettingsError's words hold no character that isn't printable: each is escaped (`_printable`, a NUL as \\u0000).
 - `current` is the readers': a file's last good Features, read again whenever its size or modification time changes (as
   control.alarm.AlarmKeys reads lab/alarm_keys.json); a file gone bad is said once and its last good Features kept
   (none yet: DEFAULT). `Watch` is the agent's look at it (agent.main, every KEEP_S): each version that can't be taken
@@ -73,7 +74,11 @@ COMMENT_AT = 35                  # the template's comments' column
 
 class SettingsError(ValueError):
     """A settings file that isn't TOML or holds what it can't, or a change it can't take: the message names the table
-    and key ("[hunt] map must be a map id ...")."""
+    and key ("[hunt] map must be a map id ..."), each character in it that isn't printable shown escaped (`_printable`:
+    a key or a value of the file's repeated in it, a NUL among them, never goes anywhere as it is)."""
+
+    def __init__(self, message: str):
+        super().__init__(_printable(str(message)))
 
 
 @dataclass(frozen=True)
@@ -189,6 +194,16 @@ TABLES = {"hunt": HuntPolicy, "pet": Pet, "guard": Guard, "alerts": Alerts, "rec
 
 
 # --- what a value may be ----------------------------------------------------------------------------------------------
+
+def _printable(text: str) -> str:
+    """`text` with each character that isn't printable (str.isprintable: a control character, NUL and DEL among them,
+    a line or paragraph separator, a format character) written as TOML escapes it (\\u0000; \\U0001d11e past
+    U+FFFF), where repr would escape it: a SettingsError's words go to the agent's PC page, whose toast's command line
+    can't hold a NUL (subprocess: ValueError, run G found no toast for an [imported] key holding one) and whose
+    notification shows no control character, and to consoles. Escaped words read the same escaped again."""
+    return "".join(c if c.isprintable() else f"\\u{ord(c):04x}" if ord(c) <= 0xFFFF else f"\\U{ord(c):08x}"
+                   for c in text)
+
 
 def _shown(value) -> str:
     """`value` as the file would write it, near enough (true, "text", [1, 2]), for a message; a whole number past what
@@ -368,7 +383,8 @@ def _parsed(text: str) -> dict:
     TOMLDecodeError (with the line and column), and what it lets out as it is (the review of S1X-audit found those
     passing `load` and `save` unchanged: every reader failing, no last good values kept, nothing paged): a whole
     number past what Python reads (4,300 digits: int's ValueError, its advice to raise that limit left out), a value
-    nested too deep or a key of too many parts (RecursionError), anything else."""
+    nested too deep or a key of too many parts (RecursionError), anything else, each with no line or key of its own
+    (tomllib gives none: run G found the texts that tell of these words saying they always name one)."""
     try:
         return tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
@@ -402,9 +418,10 @@ def load(path=None) -> Features:
 @dataclass(frozen=True)
 class Trouble:
     """A version of a settings file that can't be taken (`load`'s SettingsError), as `current` read it: `why`, what's
-    wrong (the file named first, then the line and column where TOML gives them, else the table and key), what its
-    readers keep meanwhile (`kept`: "the settings read before", or "the defaults" with none taken before), and which
-    version it is (`stamp`: its modification time and size as read)."""
+    wrong (the file named first, then the line and column where TOML gives them, the table and key of a value it can't
+    hold, neither for a value nested too deep or a whole number past 4,300 digits, which tomllib reads with no place
+    of its own: `_parsed`), what its readers keep meanwhile (`kept`: "the settings read before", or "the defaults"
+    with none taken before), and which version it is (`stamp`: its modification time and size as read)."""
     why: str
     kept: str
     stamp: object

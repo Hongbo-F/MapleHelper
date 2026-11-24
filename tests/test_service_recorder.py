@@ -258,42 +258,42 @@ def test_with_the_frame_loop_under_10_a_second_the_recording_grabs_its_own_until
     rec = made(tmp_path)
     assert rec.take()
     clock = {"now": time.monotonic(), "t": 0.0}
-    monkeypatch.setattr(recording, "time", SimpleNamespace(  # (the module's clock alone: the test's)
-        monotonic=lambda: clock["t"], perf_counter=time.perf_counter, thread_time=time.thread_time,
-        strftime=time.strftime, time=time.time))
-    seq = [0]
+    with monkeypatch.context() as mp:  # (the recording's clock the test's, this part alone: conftest's stay)
+        mp.setattr(recording, "time", SimpleNamespace(  # (the module's clock alone: the test's)
+            monotonic=lambda: clock["t"], perf_counter=time.perf_counter, thread_time=time.thread_time,
+            strftime=time.strftime, time=time.time))
+        seq = [0]
 
-    def loop(rate: float, seconds: float):
-        """The frame loop at `rate` and the ticks at 15 a second, on the test's own clock."""
-        start = clock["now"]
-        events = [(start + k / rate, "f") for k in range(int(round(seconds * rate)))]
-        events += [(start + (k + 0.5) / 15, "t") for k in range(int(round(seconds * 15)))]
-        for t, kind in sorted(events):
-            clock["t"] = t
-            if kind == "f":
-                seq[0] += 1
-                rec.saw(_st(seq[0]), shown(seq[0], t), 1)
-                rec._q.clear()  # (the encoder's: not looked at here)
-            else:
-                rec.tick()
-        clock["now"] = start + seconds
+        def loop(rate: float, seconds: float):
+            """The frame loop at `rate` and the ticks at 15 a second, on the test's own clock."""
+            start = clock["now"]
+            events = [(start + k / rate, "f") for k in range(int(round(seconds * rate)))]
+            events += [(start + (k + 0.5) / 15, "t") for k in range(int(round(seconds * 15)))]
+            for t, kind in sorted(events):
+                clock["t"] = t
+                if kind == "f":
+                    seq[0] += 1
+                    rec.saw(_st(seq[0]), shown(seq[0], t), 1)
+                    rec._q.clear()  # (the encoder's: not looked at here)
+                else:
+                    rec.tick()
+            clock["now"] = start + seconds
 
-    loop(13.0, 2.0)  # over the floor: none of its own
-    assert not rec.floor and rec.floor_own == 0 and rec.recorder.grab.n == 0
-    loop(8.0, 1.5)  # under it: its own grabs, 15 a second (the loop's frames only counted)
-    assert rec.floor and rec.floor_times == 1 and rec.recorder.grab.n >= 7
-    queued = rec.taken + rec.dropped
-    loop(11.0, 2.0)  # 11 a second: still under the way back (12)
-    assert rec.floor and rec.recorder.grab.n >= 7 + 29 and rec.taken + rec.dropped == queued
-    loop(14.0, 3.0)  # back over it: the loop's frames again
-    assert not rec.floor and rec.floor_times == 1
-    grabs = rec.recorder.grab.n
-    loop(14.0, 1.0)
-    assert rec.recorder.grab.n == grabs and rec.floor_own == grabs
-    counts = rec.counts()
-    assert counts["floor_moments"] == grabs and counts["floor_times"] == 1 and not counts["floor"]
-    assert any("the frame loop gave" in m and "grabs its own" in m for m in rec.said)
-    monkeypatch.undo()
+        loop(13.0, 2.0)  # over the floor: none of its own
+        assert not rec.floor and rec.floor_own == 0 and rec.recorder.grab.n == 0
+        loop(8.0, 1.5)  # under it: its own grabs, 15 a second (the loop's frames only counted)
+        assert rec.floor and rec.floor_times == 1 and rec.recorder.grab.n >= 7
+        queued = rec.taken + rec.dropped
+        loop(11.0, 2.0)  # 11 a second: still under the way back (12)
+        assert rec.floor and rec.recorder.grab.n >= 7 + 29 and rec.taken + rec.dropped == queued
+        loop(14.0, 3.0)  # back over it: the loop's frames again
+        assert not rec.floor and rec.floor_times == 1
+        grabs = rec.recorder.grab.n
+        loop(14.0, 1.0)
+        assert rec.recorder.grab.n == grabs and rec.floor_own == grabs
+        counts = rec.counts()
+        assert counts["floor_moments"] == grabs and counts["floor_times"] == 1 and not counts["floor"]
+        assert any("the frame loop gave" in m and "grabs its own" in m for m in rec.said)
     rec.close()
 
 

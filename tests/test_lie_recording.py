@@ -303,6 +303,12 @@ def make_dog(tmp_path, screen, flag=None, on_alarm=None, end_s=1.0, cap_s=60.0, 
 
     dog = Watchdog("MapleStory", flag, spotter=Spotter(), grab=screen, on_alarm=on_alarm or raised,
                    folder=tmp_path / "lie_detector", log=said.append, end_s=end_s, cap_s=cap_s, **kw)
+    made, real = [], dog.Recording
+
+    def recording(*a, **k):  # (each recording it makes kept, in turn: `written`)
+        made.append(rec := real(*a, **k))
+        return rec
+    dog.Recording, dog.made = recording, made
     return dog, flag, said, alarms
 
 
@@ -321,9 +327,15 @@ def play(dog, screen, kinds, t0=0.0, step=0.25):
 
 
 def written(dog):
-    """The recordings the watchdog ended, once their writers are done: (folder, summary, index)."""
+    """The recordings the watchdog ended, once their writers are done: (folder, summary, index). Every one a dog of
+    make_dog's made and ended, in turn (`made`), not its own `ended` alone, which keeps the writers still at it and the
+    newest (Watchdog._end_recording: none to join at the player's end once written): an earlier one's writer done
+    before a later one ended, as a pause of the test's thread under load lets it (it waits 0.05 s for a look, then
+    writes its summary), was left out of it, a test of two cycles finding one. (A dog made otherwise: its `ended`.)"""
     out = []
-    for rec in dog.ended:
+    for rec in getattr(dog, "made", dog.ended):
+        if not rec.ended.is_set():  # (the cycle's still being recorded)
+            continue
         assert rec.join(timeout=10)
         out.append((rec.folder, json.loads((rec.folder / SUMMARY).read_text(encoding="utf-8")), lines(rec.folder)))
     return out

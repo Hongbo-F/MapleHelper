@@ -856,16 +856,20 @@ def powershell_read(script: str) -> tuple[list[str], str]:
     return strings, "".join(code)
 
 
-def toasts(monkeypatch) -> list:
+def toasts(monkeypatch, beeps: list | None = None) -> list:
     """control.alarm.page's beeps and the start of its toast's PowerShell faked (nothing sounds, nothing runs): the
-    scripts it would start (`powershell ... -Command <script>`), kept in the list returned."""
+    scripts it would start (`powershell ... -Command <script>`), kept in the list returned; one whose arguments hold a
+    NUL refused as subprocess.Popen refuses it (ValueError: no command line holds one), nothing started; each beep
+    kept in `beeps`, if given."""
     started = []
 
     def popen(argv, **kw):
         assert argv[:4] == ["powershell", "-NoProfile", "-NonInteractive", "-Command"] and len(argv) == 5, argv
+        if any("\0" in arg for arg in argv):
+            raise ValueError("embedded null character")
         started.append(argv[4])
-    monkeypatch.setitem(sys.modules, "winsound", SimpleNamespace(MB_ICONEXCLAMATION=0x30,
-                                                                 MessageBeep=lambda kind: None))
+    monkeypatch.setitem(sys.modules, "winsound", SimpleNamespace(
+        MB_ICONEXCLAMATION=0x30, MessageBeep=lambda kind: None if beeps is None else beeps.append(kind)))
     monkeypatch.setattr(alarm, "BEEP_GAP_S", 0.0)
     monkeypatch.setattr(alarm, "subprocess", SimpleNamespace(CREATE_NO_WINDOW=0x08000000, Popen=popen))
     return started
@@ -893,6 +897,20 @@ def test_a_page_reaches_the_toast_whole_whatever_single_quotes_its_words_hold(mo
                                                                               TOAST_APP]
     assert code == plain_code and "CreateTextNode('')" in code and "Start-Process" not in code
     assert all(alarm._ps(q) == q + q for q in SINGLE_QUOTES) and alarm._ps("a\u201cb\u201dc") == "a\u201cb\u201dc"
+
+
+def test_a_page_whose_words_its_toast_cant_carry_beeps_and_raises_nothing(monkeypatch):
+    """control.alarm.page's toast goes through a command line, which can't hold a NUL: subprocess.Popen raises
+    ValueError for one (checked on this PC, with no program started: "embedded null character"), as it raises OSError
+    when Windows refuses to start PowerShell. Run G found that ValueError raised out of page (only OSError was
+    caught), its caller's notifier saying the send failed. Either way the beeps are made, no toast is started and
+    nothing is raised; a page after it shows its toast as ever."""
+    beeps = []
+    started = toasts(monkeypatch, beeps)
+    REAL_PAGE("MapleStory: lab/settings.toml is broken", "[imported] a\0b must be text")
+    assert beeps == [0x30] * alarm.BEEPS and started == []
+    REAL_PAGE("MapleStory", "plain words")
+    assert beeps == [0x30] * 2 * alarm.BEEPS and len(started) == 1
 
 
 def test_a_plan_can_be_cut_short_and_lets_go_of_its_keys(tmp_path, monkeypatch):

@@ -1150,7 +1150,53 @@ def test_a_park_carried_to_a_new_start_then_dropped_at_a_relaunch_leaves_the_gua
     assert want is None and guard["pending"] is False
     assert ("agent: the park wanted (`ctl stop --quit` with no hunt running (the game isn't in front)) dropped: the "
             "game was started again since: she's at login or in town") in sup.said
-    assert "guard: stood down (the game started again): no park until something sets it off again" in sup.said
+    # (once: the guard's own look at the relaunch, GuardFeature._relaunched, finds its episode stood down already)
+    assert sup.said.count("guard: stood down (the game started again): no park until something sets it off again") == 1
+    assert [w for w in went if w[0] < 1080.0] == [] and not [s for s in world.sent if s[0] < 1080.0]
+    assert [p[1] for p in world.pages if p[0] < 1080.0] == ["She can't park yet"]
+    (began, _, kind, how, _), = went  # (the touches after it: the guard's park, by its own words)
+    assert 1082.0 <= began <= 1083.0 and (kind, how) == ("park", "there")
+    page = next(p for p in world.pages if p[1] == "Parking her")
+    assert page[0] >= 1082.0 and page[2].startswith("she's being touched (HP 90%)")
+
+
+@pytest.mark.parametrize("set_off", ["touches", "her HP"])
+def test_an_episode_pending_through_a_relaunch_with_no_park_wanted_is_stood_down(monkeypatch, desk, states, set_off):
+    """With the real guard (care.install's GuardFeature): an episode set off by touches (or her HP under the stop rule),
+    no park wanted, that can't park yet (the console in front: "She can't park yet"); the game closed and started again
+    before it's brought to the front (another process: she's at login or in town), the guard stands that episode down
+    at its first pass on the new game (`_relaunched`, said as the Supervisor's `_drop_relaunched` says it), so the new
+    game in front and left alone gets no park and no "Parking her" push. Run G found it kept pending through the
+    relaunch (only a park wanted dropped stood the guard down), parking her at the new game's return on the touches of
+    the game before. Touches after it set the guard off as ever, with its own words."""
+    monkeypatch.setattr(g.window, "bring_to_front", lambda *a, **k: pytest.fail("nothing brings the game forward"))
+    world = desk.world = World()
+    feed = Feed(world)
+    went = _trips(monkeypatch, world)
+    world.front, desk.front = False, "Windows PowerShell"  # (the console in front)
+    sup = _agent(world, feed)
+    seen = {}
+    if set_off == "touches":
+        world.at(1003.0, feed.touched)
+        world.at(1005.0, feed.touched)
+    else:
+        world.at(1003.0, lambda: setattr(feed, "hp", 0.1))  # (under the stop rule: 20% of her bar)
+    world.at(1008.0, lambda: seen.update(before=(sup.wanted_park, sup.guard.status())))
+    world.at(1010.0, lambda: (setattr(world, "present", False), setattr(feed, "hp", 0.9)))  # (the game closed ...)
+    world.at(1020.0, lambda: (setattr(world, "present", True), setattr(world, "game", (9999, 222))))  # (... again)
+    world.at(1025.0, lambda: seen.update(after=(sup.wanted_park, sup.guard.status())))
+
+    def front() -> None:  # (the new game brought to the front, nobody at it)
+        world.front, desk.front = True, TITLE
+    world.at(1030.0, front)
+    world.at(1080.0, feed.touched)
+    world.at(1082.0, feed.touched)
+    _run(sup, world, 1100.0)
+    want, guard = seen["before"]
+    assert want is None and guard["pending"] and guard["told"] == ["wait"]
+    want, guard = seen["after"]
+    assert want is None and guard["pending"] is False
+    assert sup.said.count("guard: stood down (the game started again): no park until something sets it off again") == 1
     assert [w for w in went if w[0] < 1080.0] == [] and not [s for s in world.sent if s[0] < 1080.0]
     assert [p[1] for p in world.pages if p[0] < 1080.0] == ["She can't park yet"]
     (began, _, kind, how, _), = went  # (the touches after it: the guard's park, by its own words)

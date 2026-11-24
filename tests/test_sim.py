@@ -954,21 +954,21 @@ def test_a_short_tap_can_be_lost_turning_her_without_walking_her(model):
 
 
 def test_a_touch_takes_hp_by_the_monsters_touch_damage_and_is_evaded_by_its_accuracy(model, monkeypatch):
-    monkeypatch.setattr(world_mod, "evade_chance", lambda info, her=None, mob_level=None: 0.0)
-    c = plat(model, 500, 400)
-    w = still(world(model, c.id, 400.0, monsters=[("Pig", c.id, 420.0)]))
-    w.monsters[0].info = world_mod.MobInfo(pad=15.0, acc=54.0)
-    w.advance(0.05)
-    (t, took), = w.touch_log
-    assert took == pytest.approx(world_mod.touch_damage(w.monsters[0].info, w.chance("damage", round(t * 1000))))
-    assert w.hp == pytest.approx(1 - took)
-    pig, snail = world_mod.MobInfo(15.0, 54.0), world_mod.MobInfo(3.0, 33.0)
-    # 0.68 of PADamage over her 642 HP, give or take 70% (lab/hits.jsonl): 1.6% a pig, 0.3% a snail
-    assert world_mod.touch_damage(pig, 0.5) == pytest.approx(15 * 0.68 / 642)
-    assert world_mod.touch_damage(pig, 0.0) == pytest.approx(0.3 * 15 * 0.68 / 642)
-    assert world_mod.touch_damage(snail, 0.5) < 0.004 < 0.014 < world_mod.touch_damage(pig, 0.5)
-    assert world_mod.touch_damage(None, 0.9) == world_mod.TOUCH_DAMAGE  # no game data: the logged median
-    monkeypatch.undo()
+    with monkeypatch.context() as m:  # (no evasion, this part alone: conftest's stay)
+        m.setattr(world_mod, "evade_chance", lambda info, her=None, mob_level=None: 0.0)
+        c = plat(model, 500, 400)
+        w = still(world(model, c.id, 400.0, monsters=[("Pig", c.id, 420.0)]))
+        w.monsters[0].info = world_mod.MobInfo(pad=15.0, acc=54.0)
+        w.advance(0.05)
+        (t, took), = w.touch_log
+        assert took == pytest.approx(world_mod.touch_damage(w.monsters[0].info, w.chance("damage", round(t * 1000))))
+        assert w.hp == pytest.approx(1 - took)
+        pig, snail = world_mod.MobInfo(15.0, 54.0), world_mod.MobInfo(3.0, 33.0)
+        # 0.68 of PADamage over her 642 HP, give or take 70% (lab/hits.jsonl): 1.6% a pig, 0.3% a snail
+        assert world_mod.touch_damage(pig, 0.5) == pytest.approx(15 * 0.68 / 642)
+        assert world_mod.touch_damage(pig, 0.0) == pytest.approx(0.3 * 15 * 0.68 / 642)
+        assert world_mod.touch_damage(snail, 0.5) < 0.004 < 0.014 < world_mod.touch_damage(pig, 0.5)
+        assert world_mod.touch_damage(None, 0.9) == world_mod.TOUCH_DAMAGE  # no game data: the logged median
     assert world_mod.evade_chance(pig) == pytest.approx(0.5)  # as logged hopping over pigs
     assert world_mod.evade_chance(snail) == pytest.approx(27 / 33)
     assert world_mod.evade_chance(None) == world_mod.EVADE
