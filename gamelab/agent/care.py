@@ -2,7 +2,8 @@
 window fixer), in place of the pet host (`pet --every 1`, deleted) and the guard it ran, which the
 babysitter killed whenever a hunt or `nav` started. The Supervisor (agent.supervisor) ticks them on its controller
 thread (`tick(now)`: IDLE or WAITING alone, never with the Lie Detector's alarm up, never halted: halted, only what
-sends no input goes on, the VitalsTap's drain and the guard's look at her input), and calls their hooks where they have
+sends no input goes on, the VitalsTap's drain and the guard's look at her input; in a `ctl stop --quit`'s wait for the
+game, the window fix's `quit_tick(now)` alone), and calls their hooks where they have
 them: `drain()` at every tick in every state and at every look at the alarm while a hunt waits on it, `adopt(hunter)`
 for each hunter it builds or takes, `parked(outcome, by)` for how each retreat and park came out, `hunt_began()`,
 `on_start(marker)`, `on_stood_down(by)` (a park stopped by `ctl stop`, a hard stop), and `status()` for `ctl status`.
@@ -53,19 +54,21 @@ HardStopped), or cut by it once written.
 - FixGate: when the agent may send an Alt+Enter-twice try of its own between hunts (the window fix's, her pet's), one
   gate for both (the owner's answer 4 of 2026-11-19). Before a try (`why_not`): the front not held after a hunt taken
   over (Supervisor.front_held: no Alt+Enter of the agent's own until `ctl hunt`, the owner's answer 2 of 2026-11-19); no
-  hard stop, end, `ctl stop` or `ctl park` waiting; [checks] window_size_fix on (a lab/settings.toml that can't be taken
-  counts as off); the game in front already, never brought forward; the player up; nobody playing her by the guard's
-  check (`by_hand` known False) and the game not come to the front within twice guard.BACK_S (`just_back`); anything
-  that holds it off has its caller's STEADY_S counted afresh. Through a try (`stopped`, before each Alt+Enter, right
-  before its keys and through the hold between them): the same hold, stops and commands, the alarm down, the game still
-  in front, and one look at her input (`played_now`), stopping on someone's input seen or Windows not telling it.
+  hard stop, end, `ctl stop` or `ctl park` waiting (for the loop, or with a `ctl stop --quit`:
+  Supervisor.command_waiting); [checks] window_size_fix on (a lab/settings.toml that can't be taken counts as off); the
+  game in front already, never brought forward; the player up; nobody playing her by the guard's check (`by_hand` known
+  False) and the game not come to the front within twice guard.BACK_S (`just_back`); anything that holds it off has its
+  caller's STEADY_S counted afresh. Through a try (`stopped`, before each Alt+Enter, right before its keys and through
+  the hold between them): the same hold, stops and commands, the alarm down, the game still in front, and one look at
+  her input (`played_now`), stopping on someone's input seen or Windows not telling it.
 - WindowFeature: the window fix. While the agent waits on her idle build that failed at a size her eyes aren't
-  calibrated for (Supervisor.idle_build_failed), the client set right with Alt+Enter twice (control.window_size.SizeFix,
-  counted in its FIXER with the hunts' and her pet's tries, its plans with no focus, by the FixGate), the HUD and the
-  Lie Detector looked for on the picture of a perception client of its own that sends no keys (`viewer`); set right,
-  her idle hunter built at once (Supervisor.build_soon); given up, its viewer let go of, paged once, and the person
-  waited for. A hunt asked meanwhile is told what will come (the Supervisor's `build_help`): the agent's Alt+Enter, or
-  with the fix given up or [checks] window_size_fix off, that the person sets the client back.
+  calibrated for (Supervisor.idle_build_failed; in a `ctl stop --quit`'s wait for the game too, `quit_tick`, the one
+  feature ticked then, so she parks within it, none begun once that wait is over), the client set right with Alt+Enter
+  twice (control.window_size.SizeFix, counted in its FIXER with the hunts' and her pet's tries, its plans with no focus,
+  by the FixGate), the HUD and the Lie Detector looked for on the picture of a perception client of its own that sends
+  no keys (`viewer`); set right, her idle hunter built at once (Supervisor.build_soon); given up, its viewer let go of,
+  paged once, and the person waited for. A hunt asked meanwhile is told what will come (the Supervisor's `build_help`):
+  the agent's Alt+Enter, or with the fix given up or [checks] window_size_fix off, that the person sets the client back.
 `follow_keys`, `client_fit` and `resized` are the pet host's helpers, moved here from gamelab.__main__ with what they
 took of it as parameters (`log`, `calibrated`: this layer never imports it). `install` makes the four features and
 their gate for a Supervisor.
@@ -739,7 +742,8 @@ class FixGate:
     def why_not(self) -> str | None:
         """Why no try may start now, the first that holds: the front held after a hunt taken over
         (Supervisor.front_held, until `ctl hunt`: `_held`); a hard stop or the agent's end asked, or a `ctl stop` or
-        `ctl park` waiting for the loop (Supervisor.command_waiting); [checks] window_size_fix off, or lab/settings.toml
+        `ctl park` waiting for the loop or with a `ctl stop --quit` (Supervisor.command_waiting: the one waiting with a
+        quit, all through its wait, never taken by the loop); [checks] window_size_fix off, or lab/settings.toml
         that can't be taken as written (fail closed: `_switch`); the game not in front (nothing brings it forward
         between hunts) or that not known; the player not up; someone playing her by the guard's check, or that not known
         (GuardFeature.by_hand: her input looked at all along, HANDS_KNOWN_S from the agent's start, HIDDEN_S after a gap
@@ -773,10 +777,11 @@ class FixGate:
 
     def stopped(self) -> str | None:
         """Why nothing more of a try may be sent now, the first that holds: the front held after a hunt taken over
-        (`_held`); a hard stop or the agent's end asked, a `ctl stop` or `ctl park` waiting, the Lie Detector's alarm
-        up (the ports': the alarm file) or unreadable, the game not in front any more, someone's input seen or Windows
-        not telling it (GuardFeature.played_now: one look each time, as a try's own settle is a gap in the looks);
-        None: go on."""
+        (`_held`); a hard stop or the agent's end asked, a `ctl stop` or `ctl park` waiting (for the loop, or with a
+        `ctl stop --quit`: the review of ce2e65da found its try in that quit's wait going on through one), the Lie
+        Detector's alarm up (the ports': the alarm file) or unreadable, the game not in front any more, someone's input
+        seen or Windows not telling it (GuardFeature.played_now: one look each time, as a try's own settle is a gap in
+        the looks); None: go on."""
         sup = self.supervisor
         why = self._held() or sup.stopping() or sup.command_waiting()
         if why is not None:
@@ -893,6 +898,15 @@ class WindowFeature:
         elif self.fix.gave_up is not None:
             sup.build_help = self._help()
             self._gave_up()
+
+    def quit_tick(self, now: float) -> None:
+        """(the Supervisor's `_quit_fix`: a `ctl stop --quit`'s wait for the game, its idle build failed, the Lie
+        Detector's alarm down, no hard stop nor end asked, time left of that wait) Its tick as between hunts, by its own
+        rules and gate (FixGate: the game in front already, never brought forward, nobody playing her, no `ctl stop` or
+        `ctl park` waiting with the quit, [checks] window_size_fix; SizeFix's bound), so a client at a size her eyes
+        aren't calibrated for is set right once the person brings the game to the front and she parks within that wait
+        (the owner's decision of 2026-11-19: the agent sets a wrong window size right itself)."""
+        self.tick(now)
 
     def _gave_up(self) -> None:
         """Its fix given up (SizeFix.gave_up: no try comes until the client is set right, by the person, which ends the

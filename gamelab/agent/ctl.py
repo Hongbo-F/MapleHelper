@@ -25,12 +25,16 @@ no character and loads nothing of the stack.
   (the owner's answer 2 of 2026-11-22): typed here, this console is in front, not the game, so what to do is said at
   once as the quit reaches the agent (QUIT_ASKED, once it's written, `say_quit_asked`: the game brought to the front
   within agent.control.QUIT_WAIT_S and left there till she's parked, nothing of the agent's bringing it there but a
-  hunt's start under way), the agent waiting that long for it idle or waiting, as her hunt's stop does hunting, and
-  again within it after a park the game sent behind cut short; its reply 0 she's parked (or no game runs: nothing to
-  park), else 1, saying plainly
-  where she is and that nothing watches her until the agent starts again (paged; the park kept for its next start, on
-  the same game and map: agent.supervisor); with `--now`, no park, none kept. `--no-wait`: asked, its reply not
-  waited for.
+  hunt's start under way; a Lie Detector meanwhile waited out), the agent waiting that long for it idle or waiting,
+  as her hunt's stop does hunting, and again within it after a park the game sent behind cut short; a Lie Detector
+  come meanwhile, or up as it's asked, waited out (the owner's answer 1 of 2026-11-24: the agent and its key player up
+  all through it, then that wait again from its end where a park is wanted after it, her park once nobody plays her
+  too), its reply waited for
+  agent.control.QUIT_REPLY_S at most; its reply 0 she's parked (or no game runs: nothing to park), else 1, saying
+  plainly where she is and that nothing watches her until the agent starts again (paged; the park kept for its next
+  start, on the same game and map: agent.supervisor; and with the Lie Detector's alarm still up as it ends, that it
+  stays up and the next start halts on it till `clear-alarm`); with `--now`, no park, none kept. `--no-wait`: asked,
+  its reply not waited for.
 - `ctl park [--no-wait]`: she parks now (or once the game is back).
 - `ctl guard [off|alert|on]`: the guard's mode set (lab/settings.toml [guard] mode, through the agent), or said.
 - `ctl resume [--map M]`: out of a hard stop (the key player started again), an error's halt, or the Truth Booth's
@@ -96,11 +100,15 @@ HELD_ASKED = ("`ctl stop` asked: the hunt ends with `tour --loop`, where she is 
 # built brings the game forward as any hunt's start does, then she parks at its first look: the review of S1X-quit found
 # the words saying nothing would), and left there till she's parked (a park the game sent behind cuts short waits for it
 # again within that time: the review of 2a30a90b found the words saying nothing of it, whoever clicked back on the
-# console to watch for the reply ending her park)
+# console to watch for the reply ending her park); a Lie Detector come meanwhile waited out (the owner's answer 1 of
+# 2026-11-24: the agent and its key player stay up through it, then it waits for the game again, and her park for
+# nobody playing her: agent.supervisor's `_quit_waits_out`)
 QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends. With the game not in front (as when this console "
               f"is), bring it to the front within {control.QUIT_WAIT_S:g} s so she can park, and leave it there until "
-              "she's parked: nothing brings it there for you but a hunt's start under way. Past that, or with no park "
-              "to be made, the agent ends with her where she is, and says so")
+              "she's parked: nothing brings it there for you but a hunt's start under way. A Lie Detector meanwhile is "
+              f"waited out: answer it at the game, and once it's over she parks within {control.QUIT_WAIT_S:g} s more, "
+              "the game in front and nobody playing her. Past that, or with no park to be made, the agent ends with "
+              "her where she is, and says so")
 CTRL_C_EVENT, CTRL_BREAK_EVENT, CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT = 0, 1, 2, 5, 6
 # (`console_ends`' events, in words; Windows calls no handler for a logoff or a shutdown in a process that has user32
 # loaded, as gamelab's have, ending it with the session: theirs are words alone)
@@ -442,8 +450,8 @@ def cmd_ctl(args, character: str | None = None) -> int:
         return _hard_stop(bool(getattr(args, "quit", False)))
     if verb in ("stop", "park"):
         quit_ = verb == "stop" and getattr(args, "quit", False)
-        reply, code = _ask(verb, {"quit": True} if quit_ else {}, control.STOP_REPLY_S, wait=not args.no_wait,
-                           sent=say_quit_asked if quit_ else None)
+        reply, code = _ask(verb, {"quit": True} if quit_ else {}, control.QUIT_REPLY_S if quit_ else
+                           control.STOP_REPLY_S, wait=not args.no_wait, sent=say_quit_asked if quit_ else None)
         return code if reply is None else _said(reply)
     if verb == "guard":
         reply, code = _ask("guard", {} if args.mode is None else {"mode": args.mode}, control.STATUS_S)

@@ -21,8 +21,8 @@ from gamelab import paths, settings
 from gamelab.agent import care, marker
 from gamelab.agent.session import HuntPolicy, HuntSession, Over
 from gamelab.agent.states import State, WantedPark
-from gamelab.agent.supervisor import (BUILD_AGAIN_S, NO_MAP, NO_MAP_TO_HUNT, NOT_KNOWN, HardStop, Hunt, Park, Reply,
-                                      Resume, Status, Stop, Supervisor)
+from gamelab.agent.supervisor import (BUILD_AGAIN_S, NO_MAP, NO_MAP_TO_HUNT, NOT_KNOWN, QUIT_HOLDS, HardStop, Hunt,
+                                      Park, Reply, Resume, Status, Stop, Supervisor)
 from gamelab.behavior import guard as g
 from gamelab.behavior import pet as pet_module
 from gamelab.behavior import retreat
@@ -2305,6 +2305,150 @@ def test_her_idle_hunter_not_built_at_a_size_with_no_calibration_is_built_once_a
     assert "agent: her idle hunter tried again at once: the game's client set right with Alt+Enter" in sup.said
     assert sup.window.status() == {"unfit": None, "why_not": None, "tries": 0, "gave_up": None}
     assert sup.build_help is None and world.sent == [] and world.pages == []
+
+
+@pytest.mark.parametrize("person", ["left alone", "playing"])
+def test_the_window_fix_sets_a_wrong_size_right_in_a_quits_wait_so_she_parks_within_it(monkeypatch, desk, states,
+                                                                                          person):
+    """A minor of run G's audit, by the owner's decision of 2026-11-19 (the agent sets a wrong window size right
+    itself): `ctl stop --quit` (1002) with the client full screen (her idle build failing: no calibration for
+    3840x2160) and the game behind (the console it was typed in): the window fix ticks in the quit's wait by its own
+    rules and gate (WindowFeature.quit_tick, the one feature that does: the guard makes no pass, her pet isn't tended),
+    its Alt+Enter let through the quit's hold on the front (QUIT_HOLDS, which holds all else) and never bringing the
+    game forward. The game brought to the front (1010) and left alone: set right once its gate opens (twice BACK_S after
+    the game's return, then STEADY_S), her idle hunter built at once, and she parks within the minute, ok, nobody paged.
+    Someone playing her: no Alt+Enter, and once the minute is over (1062) the reply says why, naming the client's
+    size. It had waited the minute out with no try at all, the window fix a feature not ticked then."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, full=True)
+    went = _trips(monkeypatch, world)
+    sup = _fit_agent(monkeypatch, world, game)
+    world.front = game.front = False  # (the console in front)
+    _front(world, game, desk, 1010.0, True)  # (the person clicks the game)
+    if person == "playing":
+        _plays(world, desk, 1010.2, 1100.0)
+    gates = []
+    world.at(1005.0, lambda: gates.append(sup.front_refused()))
+    t = _run(sup, world, 1100.0, [(1002.0, Stop(quit=True))])
+    assert sup.fronted == [] and gates == [QUIT_HOLDS]
+    if person == "left alone":
+        assert [round(p["t"], 2) for p in game.plans] == [1025.0], _windows(sup)
+        assert all(p["focus"] is False for p in game.plans) and game.area == BACK and sup.fronted == []
+        assert t[0].reply == Reply(True, WENT.said()) and [w[2:4] for w in went] == [("park", "there")]
+        assert went[0][0] < 1062.0 and world.pages == [] and gates == [QUIT_HOLDS]
+        assert "agent: her idle hunter tried again at once: the game's client set right with Alt+Enter" in sup.said
+        return
+    assert game.plans == [] and went == [] and world.sent == []
+    assert "window: no Alt+Enter: someone's playing her" in sup.said
+    assert t[0].reply.said.startswith(f"not parked: her idle hunter not built on map {MAP} (RuntimeError: not "
+                                      "calibrated at 3840x2160 yet")
+
+
+def _quit_answers(monkeypatch, world: World) -> list:
+    """When each `ctl stop --quit` was answered, and whether the Lie Detector's alarm was up then: (t, up)."""
+    answered, real = [], Supervisor._quit_answer
+
+    def answer(self, tickets, reply, *a, **k):
+        answered.append((round(world.t, 2), world.alarm is not None))
+        return real(self, tickets, reply, *a, **k)
+    monkeypatch.setattr(Supervisor, "_quit_answer", answer)
+    return answered
+
+
+@pytest.mark.parametrize("came", ["the Lie Detector", "ctl stop --now"])
+def test_what_comes_in_the_window_fixs_try_across_a_quits_minute_is_the_next_ticks(monkeypatch, desk, states, came):
+    """The review of ce2e65da: windowed at 1600x900 (Alt+Enter twice, FULL_HOLD_S apart), `ctl stop --quit` at 1002
+    with the game behind, the game brought to the front at 1043 and left alone: the window fix's try begins within the
+    quit's minute (1060) and runs past its end (1062). The Lie Detector's alarm come in its hold (1062.5: the key
+    player's watchdog): the try ends at its gate's next check (no second Alt+Enter), and the quit isn't answered with
+    the alarm up: halted on it and waited out (the owner's answer 1 of 2026-11-24), nothing sent meanwhile; from its
+    clear (1200) and settle, its wait for the game again, and with the client set back to 1366x768 by hand meanwhile,
+    she parks, ok. It had been answered "not parked" at 1062.9 with the alarm up, the agent ended with it. A hard stop
+    then (`ctl stop --now`): the quit answered by it, stopped, not by the minute's end."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, size=(1600, 900))
+    went = _trips(monkeypatch, world)
+    sup = _fit_agent(monkeypatch, world, game)
+    world.front = game.front = False  # (the console the quit is typed in)
+    _front(world, game, desk, 1043.0, True)  # (the person clicks the game, then leaves it alone)
+    hard = []
+
+    def after():
+        if len(game.plans) == 1:  # (2.5 s into the hold after the first Alt+Enter)
+            if came == "the Lie Detector":
+                world.lie_detector(world.t + 2.5, 1200.0)
+            else:
+                world.at(world.t + 2.5, lambda: hard.append(sup.submit(Stop(now=True))))
+    game.after_plan = after
+    world.at(1150.0, lambda: setattr(game, "area", dict(BACK)))  # (set right by hand while it's up)
+    answered = _quit_answers(monkeypatch, world)
+    t = _run(sup, world, 1400.0, [(1002.0, Stop(quit=True))])
+    assert [round(p["t"], 2) for p in game.plans] == [1060.0], _windows(sup)
+    if came == "ctl stop --now":
+        assert t[0].reply == Reply(False, "not parked: stopped by ctl stop --now: every plan cut; she's where she was, "
+                                          "and nothing watches her until the agent starts again")
+        assert _seq(states) == ["waiting", "halted (stopped)"] and went == [] and world.sent == []
+        assert len(answered) == 1 and 1062.5 <= answered[0][0] <= 1063.5 and hard[0].reply.ok
+        return
+    assert _seq(states)[:2] == ["waiting", "halted (lie detector)"] and world.alarm is None
+    assert len(answered) == 1 and answered[0][0] > 1200.0 and not answered[0][1]
+    assert t[0].reply == Reply(True, WENT.said()) and [w[2:4] for w in went] == [("park", "there")]
+    assert not [s for s in world.sent if s[0] < 1200.0]
+
+
+@pytest.mark.parametrize("start", ["full screen", "windowed at 1600x900"])
+def test_no_window_fix_try_begins_once_a_quits_minute_is_over(monkeypatch, desk, states, start):
+    """The review of ce2e65da: `ctl stop --quit` at 1005 with the game behind, the game brought to the front at 1046
+    and left alone: the window fix's gate would let its try begin at 1065, the quit's minute's end. None begins once
+    that minute is over: no Alt+Enter at or after it, the quit answered then, not parked, her failed build's words, the
+    agent's end next. Its Alt+Enter had gone at 1065 (and again at 1073 from windowed), with no park after them."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, **({"full": True} if start == "full screen" else {"size": (1600, 900)}))
+    went = _trips(monkeypatch, world)
+    sup = _fit_agent(monkeypatch, world, game)
+    world.front = game.front = False
+    _front(world, game, desk, 1046.0, True)
+    answered = _quit_answers(monkeypatch, world)
+    t = _run(sup, world, 1200.0, [(1005.0, Stop(quit=True))])
+    assert game.plans == [] and went == [] and world.sent == [] and answered == [(1065.0, False)], _windows(sup)
+    assert t[0].reply.said.startswith(f"not parked: her idle hunter not built on map {MAP} (RuntimeError: not "
+                                      "calibrated at")
+
+
+@pytest.mark.parametrize("cmd", ["ctl stop", "ctl park"])
+def test_a_stop_or_park_posted_in_the_window_fixs_try_in_a_quits_wait_ends_it_as_between_hunts(monkeypatch, desk,
+                                                                                                 states, cmd):
+    """The review of ce2e65da: windowed at 1600x900, `ctl stop --quit` at 1002 with the game behind, the game brought
+    to the front at 1010 and left alone: the window fix's try in the quit's wait, its first Alt+Enter at 1025. A plain
+    `ctl stop` or `ctl park` posted as it's played (a script, the game left in front), which waits with the quit and is
+    answered with it, ends the try at its gate's next check as it does between hunts (Supervisor.command_waiting: no
+    second Alt+Enter, the try's line ending with why; test_a_stop_a_command_posted_the_alarm_the_game_behind_or_her_
+    input_ends_the_window_fixs_try), and none begins after it in that wait (the loop never takes it): the client left
+    full screen, never brought forward, no park, nothing sent, the quit and it answered not parked at the minute's end
+    (1062). Its second Alt+Enter had gone (1033), and the quit parked her."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, size=(1600, 900))
+    went = _trips(monkeypatch, world)
+    sup = _fit_agent(monkeypatch, world, game)
+    world.front = game.front = False
+    _front(world, game, desk, 1010.0, True)
+    posted = []
+
+    def after():
+        if len(game.plans) == 1 and not posted:
+            posted.append(sup.submit(Park() if cmd == "ctl park" else Stop()))
+    game.after_plan = after
+    answered = _quit_answers(monkeypatch, world)
+    t = _run(sup, world, 1100.0, [(1002.0, Stop(quit=True))])
+    why = f"a `{cmd}` waits with `ctl stop --quit`"
+    assert [p["events"] for p in game.plans] == ALT and game.plans[0]["t"] == pytest.approx(1025.0), _windows(sup)
+    assert game.area == MONITOR and sup.fronted == [] and went == [] and world.sent == []
+    assert any(line.startswith("  the client is 3840x2160 (full screen), not 1366x768 (Alt+Enter 1 time")
+               and line.endswith(f": {why}") for line in sup.said), _windows(sup)
+    assert f"window: no Alt+Enter: {why}" in sup.said and len(answered) == 1 and 1062.0 <= answered[0][0] <= 1062.5
+    assert posted[0].reply == t[0].reply and t[0].reply.said.startswith(f"not parked: her idle hunter not built on map "
+                                                                         f"{MAP} (RuntimeError: not calibrated at "
+                                                                         "3840x2160 yet")
 
 
 NO_TRY = {"behind": care.NOT_IN_FRONT,

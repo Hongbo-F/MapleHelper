@@ -1439,6 +1439,36 @@ def test_shutdown_with_the_alarm_up_cuts_nothing(monkeypatch, tmp_path):
     assert "cut_running" not in events and events[:4] == ["controller.shutdown", "join", "STOP", "player wait"]
 
 
+@pytest.mark.parametrize("fast", [False, True], ids=["Ctrl+C", "Windows' session end"])
+def test_the_shutdown_with_the_lie_detectors_alarm_up_says_in_its_log_that_it_stays_up(monkeypatch, tmp_path, fast):
+    """The owner's answer 1 of 2026-11-24: the agent ending with the Lie Detector's alarm up (Ctrl+C; Windows' session
+    end, its fast shutdown; the console's close, `ctl stop --now --quit` or a quit whose halt won't clear by itself
+    alike) says so plainly in lab/agent.log as its shutdown starts, before its player's stop: the alarm stays up (its
+    key player stops with the agent: nothing clears it then) and the next start halts on it till `clear-alarm`
+    (agent.supervisor.ALARM_STAYS). With the alarm down, nothing of it. The review of ce2e65da found that line
+    untested: the shutdown's step that says it taken out, no test failed."""
+    import json
+
+    from gamelab.agent.supervisor import ALARM_STAYS
+    line = f"agent: it ends with the Lie Detector's alarm up: {ALARM_STAYS}"
+    why = "Windows' session is ending" if fast else "Ctrl+C"
+    for up in (True, False):
+        paths.AGENT_LOG.unlink(missing_ok=True)
+        if up:
+            paths.ALARM.write_text(json.dumps({"reason": "lie_detector", "forms": ["mini-game"]}), encoding="utf-8")
+        else:
+            paths.ALARM.unlink(missing_ok=True)
+        agent, events, clock = _running(monkeypatch, tmp_path, alarm=up)
+        agent.shutdown(why, fast=fast)
+        log = [entry.split(" ", 2)[2] for entry in paths.AGENT_LOG.read_text(encoding="utf-8").splitlines()]
+        start = log.index(f"agent stopping: {why}" + (" (fast)" if fast else ""))
+        assert log[-1] == "agent stopped" and "STOP" in events, (up, log)  # (its whole shutdown: the player stopped)
+        if up:
+            assert log[start + 1] == line and log.count(line) == 1, log
+        else:
+            assert not [entry for entry in log if "Lie Detector" in entry], log
+
+
 def test_a_player_that_doesnt_stop_is_job_killed_and_its_keys_released(monkeypatch, tmp_path):
     agent, events, clock = _running(monkeypatch, tmp_path, player_stops=False)
     player = agent.spawns.last("player")

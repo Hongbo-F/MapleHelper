@@ -7,9 +7,10 @@ sends plans) on a thread of its own.
 is live only); with an agent up, says how it is (its control pipe's `ctl status`: agent.ctl; its crash marker while
 the pipe doesn't answer: elevate.status_now), unless `--restart`, which stops it first (`ctl stop --quit`: she parks,
 then it shuts down; with the game not in front, as with this console in front, the agent waits agent.control.
-QUIT_WAIT_S for it, said here at once, agent.ctl.QUIT_ASKED, and the park it couldn't make is the new agent's to want
-on the same game and map) and, once the agent has taken that, waits RESTART_WAIT_S for it to be gone (a reply that it
-didn't, busy or failed: not restarted, at once); `--foreground` runs it here (this process must be
+QUIT_WAIT_S for it, said here at once, agent.ctl.QUIT_ASKED, a Lie Detector come meanwhile waited out first, and the
+park it couldn't make is the new agent's to want on the same game and map) and, once the agent has taken that, waits
+RESTART_WAIT_S for it to be gone, the new one started only then (a reply that it didn't, busy or failed: not
+restarted, at once); `--foreground` runs it here (this process must be
 elevated: `--restart --foreground` refused at once in one that isn't, the agent running kept); else it starts it
 through the logon task when there's one and neither a flag nor a character named (--character, GAMELAB_CHARACTER) asks
 for anything the task's fixed arguments don't (agent.task: no prompt), or relaunches itself elevated under pythonw
@@ -69,7 +70,9 @@ before still wanted then, wanted again on the same game and map: agent.marker.ca
 
 `Agent.shutdown(why, fast)` ([AGT] 11), once, on the main thread as its loop ends (Ctrl+C there; `ctl stop --quit`,
 the console's close and Windows' session end ask it from their own threads, `request_stop`, and the last two wait for
-it), or at once from a start that failed: `stopping` (the control pipe answers a status and the hard stop alone); the
+it), or at once from a start that failed: `stopping` (the control pipe answers a status and the hard stop alone); with
+the Lie Detector's alarm up then, said in lab/agent.log that it stays up and the next start halts on it till
+`clear-alarm` (`_alarm_said`: its key player stops with the agent, the alarm with no one to clear it); the
 controller's end, its thread joined (CONTROLLER_STOP_S; overdue, said, and the player's stop cuts its plans anyway);
 the player stopped (lab/STOP, its plans cut unless the alarm is up, a wait, else its Job killed and its keys let go
 of); the viewer killed; perceive stopped on its event (its recording's saves written), killed past PERCEIVE_STOP_S;
@@ -113,10 +116,11 @@ NORMAL = {"controller": CONTROLLER_STOP_S, "player": PLAYER_STOP_S, "perceive": 
 # its pages)
 FAST = {"controller": 1.0, "player": 2.5, "perceive": 0.0, "threads": 0.25, "pages": 0.0}
 AGENT_UP_WAIT_S = 30.0     # s `run` waits for the agent it started to be up
-# s `run --restart` waits for the agent it asked to stop (`ctl stop --quit`) to be gone: its wait for the game in front
-# (agent.control.QUIT_WAIT_S, 60 s; a hunt's stop as long: behavior.hunter.STOP_WAIT_S), her park, 180 s at most
-# (behavior.retreat), then its shutdown's waits ([AGT] 4.1: 80 s at most, and its pages' PAGES_OUT_S)
-RESTART_WAIT_S = 420.0
+# s `run --restart` waits for the agent it asked to stop (`ctl stop --quit`) to be gone: its reply (agent.control.
+# QUIT_REPLY_S: its wait for the game in front, 60 s, or a hunt's stop as long, her park, 180 s at most, a Lie Detector
+# come meanwhile waited out, control.QUIT_LIE_S, then that wait and her park again: the owner's answer 1 of
+# 2026-11-24), then its shutdown's waits ([AGT] 4.1: 80 s at most, and its pages' PAGES_OUT_S), with a margin
+RESTART_WAIT_S = 1320.0
 TASK_WAIT_S = 30.0         # s an unelevated `run --install-task` waits for its elevated self to register it
 HELD_NOW = "stopped by `ctl stop --now`: held until `ctl resume`"  # the key player's why while the hard stop holds it
 # (`ctl resume`'s reply) a lab/STOP touched by someone since it was asked: a hard stop of its own, which stands
@@ -306,11 +310,13 @@ def quit_taken(reply) -> bool:
 def _restart(*, clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) \
         -> int | None:
     """`run --restart`: the agent running asked to stop (`ctl stop --quit`: she parks, then it shuts down; what to do
-    for her park said once the quit is written, as `ctl stop --quit` says it: agent.ctl.say_quit_asked) and, once it
-    has taken that (`quit_taken`), waited for RESTART_WAIT_S at most to be gone (its mutex let go of, looked at every
-    elevate.POLL_S), on `clock` and `sleep`; None to start one then, as `run` does, else the exit code (it didn't
-    answer, didn't take it, or hasn't ended: 1; lab/settings.toml can't be taken, `_settings_broken`, the agent
-    running kept, nothing asked of it: 2). None at once with no agent running."""
+    for her park said once the quit is written, as `ctl stop --quit` says it: agent.ctl.say_quit_asked; its reply
+    waited for agent.control.QUIT_REPLY_S, a Lie Detector come meanwhile waited out by the agent first, its alarm and
+    its player up all through it: the owner's answer 1 of 2026-11-24) and, once it has taken that (`quit_taken`),
+    waited for RESTART_WAIT_S at most from the ask to be gone (its mutex let go of, looked at every elevate.POLL_S), on
+    `clock` and `sleep`; None to start one then (never before the agent asked has ended), as `run` does, else the exit
+    code (it didn't answer, didn't take it, or hasn't ended: 1; lab/settings.toml can't be taken, `_settings_broken`,
+    the agent running kept, nothing asked of it: 2). None at once with no agent running."""
     if not winsec.agent_running():
         print("no agent runs: starting one")
         return None
@@ -321,7 +327,7 @@ def _restart(*, clock: Callable[[], float] = time.monotonic, sleep: Callable[[fl
     from . import control, ctl
     start = clock()
     try:
-        reply = ctl.request("stop", {"quit": True}, min(control.STOP_REPLY_S, RESTART_WAIT_S),
+        reply = ctl.request("stop", {"quit": True}, min(control.QUIT_REPLY_S, RESTART_WAIT_S),
                             sent=ctl.say_quit_asked)
     except ctl.NoAgent:
         reply = None
@@ -685,7 +691,10 @@ class Agent:
         --quit`, `--now --quit`), the agent's end asked once the reply is in ([AGT] 11: after her park, or none), said
         in it (STOPS_NOW); `ctl stop --quit`'s stop posted as the quitting one (Stop's `quit`), so the Supervisor parks
         her first whenever she can be parked, waiting for the game in front from idle or waiting (agent.control.
-        QUIT_WAIT_S), and its reply says what's left (the owner's answer 2 of 2026-11-22)."""
+        QUIT_WAIT_S), and its reply says what's left (the owner's answer 2 of 2026-11-22); a Lie Detector come
+        meanwhile waited out first, its reply waited for till then (the Supervisor's QUIT_SAY_S: the owner's answer 1
+        of 2026-11-24). `--now --quit` with the Lie Detector's alarm up: its reply says the alarm stays up, the next
+        start halted on it till `clear-alarm` (agent.supervisor.ALARM_STAYS; a quit's own reply says so itself)."""
         from .states import Reply
         from .supervisor import Resume, Status, Stop
         if isinstance(cmd, Status):
@@ -705,7 +714,11 @@ class Agent:
         if flags.get("quit"):
             why = "ctl stop --now --quit" if now else "ctl stop --quit"
             self.request_stop(why)
-            reply = Reply(reply.ok, f"{reply.said}; {STOPS_NOW} ({why})", reply.status)
+            stays = ""  # (`--now --quit` with the Lie Detector's alarm up: the agent ends with it, said; a quit's own
+            if now and _alarm_up():  # reply says so itself, agent.supervisor's `_quit_answer`)
+                from .supervisor import ALARM_STAYS
+                stays = f"; {ALARM_STAYS}"
+            reply = Reply(reply.ok, f"{reply.said}; {STOPS_NOW} ({why}){stays}", reply.status)
         return reply
 
     def _stop_now(self, cmd, quitting: bool = False):
@@ -841,6 +854,7 @@ class Agent:
         waits = FAST if fast else NORMAL
         self._stop.set()
         self.log(f"agent stopping: {why}" + (" (fast)" if fast else ""))
+        self._step("the alarm's words", self._alarm_said)
         by_hand = []  # (a lab/STOP by hand seen before its player's stop touches it: `_unkeep`)
         try:
             if self.controller is not None:
@@ -869,6 +883,15 @@ class Agent:
             self._let_go()
             self.log("agent stopped")
             self._done.set()
+
+    def _alarm_said(self) -> None:
+        """(its shutdown, as it starts) Ending with the Lie Detector's alarm up (Ctrl+C, the console's close, Windows'
+        session end, `ctl stop --now --quit`, a quit whose halt won't clear by itself): said plainly in lab/agent.log
+        (agent.supervisor.ALARM_STAYS: its key player stops with it, so nothing clears it but `clear-alarm`, and the
+        next start halts on it till then)."""
+        if _alarm_up():
+            from .supervisor import ALARM_STAYS
+            self.log(f"agent: it ends with the Lie Detector's alarm up: {ALARM_STAYS}")
 
     def _unkeep(self, by_hand: bool) -> None:
         """(its shutdown's last step, its mutex still held) No park kept for its next start (the crash marker's
@@ -1078,3 +1101,11 @@ def _death(record: dict) -> dict:
 
 def _trace(e: BaseException) -> str:
     return "".join(traceback.format_exception(type(e), e, e.__traceback__)).rstrip()
+
+
+def _alarm_up() -> bool:
+    """Whether the Lie Detector's alarm is up (its file there: control.alarm); one that can't be looked at: no."""
+    try:
+        return paths.ALARM.exists()
+    except OSError:
+        return False

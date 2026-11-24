@@ -2934,8 +2934,10 @@ def _ctl_parser(sub) -> None:
     v.add_argument("--quit", action="store_true", help="she parks first, then the agent ends; with the game not in "
                                                        "front, as this console is, bring it there within 60 s so "
                                                        "she can, and leave it there till she's parked (nothing "
-                                                       "brings it there but a hunt's start under way); not parked: "
-                                                       "said, paged, 1; no game running: 0 (with --now, no park)")
+                                                       "brings it there but a hunt's start under way); a Lie "
+                                                       "Detector meanwhile is waited out, a park after it made "
+                                                       "once nobody plays her; not parked: said, paged, 1; no game "
+                                                       "running: 0 (with --now, no park)")
     v.add_argument("--no-wait", action="store_true", help="asked, its reply not waited for (with --now, 2 s all the "
                                                           "same: past them it's done here, as `stop-player` does)")
     v = verbs.add_parser("park", help="she parks now (or once the game is back)")
@@ -3026,8 +3028,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--restart", action="store_true", help="the agent running stopped first (`ctl stop --quit`: she "
                                                           "parks, then it shuts down; with the game not in front, "
                                                           "as this console is, bring it there within 60 s so she "
-                                                          "can, and leave it there till she's parked), then started "
-                                                          "again; refused, the agent running kept, while "
+                                                          "can, and leave it there till she's parked; a Lie Detector "
+                                                          "meanwhile waited out first), then started again once it "
+                                                          "has ended; refused, the agent running kept, while "
                                                           "lab/settings.toml or who plays can't be taken (mend it "
                                                           "first), and with --foreground in a console that isn't "
                                                           "elevated")
