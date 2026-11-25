@@ -29,8 +29,11 @@ no character and loads nothing of the stack.
   QUIT_ASKED, once it's written, `say_quit_asked`: hands off), idle or waiting, or as her hunt's stop, and again after
   a park the game sent behind cut short, agent.control.QUIT_WAIT_S at most from its taking; a Lie Detector come
   meanwhile, or up as it's asked, waited out (the owner's answer 1 of 2026-11-24: the agent and its key player up all
-  through it, then the same rule again from its clear's settle where a park is wanted after it), its reply waited for
-  agent.control.QUIT_REPLY_S at most; idle or waiting with the guard knowing she's parked already (the owner's answer
+  through it, till its pass dialog is seen gone, the owner's answer 2 of its second round, agent.control.PASS_DIALOG_S
+  from its clear at most, or QUIT_WAIT_S from the quit's taking where that's later; then the same rule again from the
+  dialog's close where a park is wanted after it, the agent's own Lie Detector clicks not anyone's input there, its
+  option B), its reply waited for agent.control.QUIT_REPLY_S at most; idle or waiting with the guard knowing she's
+  parked already (the owner's answer
   1 of 2026-11-24's second round: this agent's last park got her onto a safe place, none known of an agent's before
   it, nobody touching the game since by its looks all along, no park wanted: agent.supervisor's `_known_parked`; the
   switch to this console by hand, a click on it, a mouse move with the game in front, Alt+Tab from it, is touching
@@ -108,8 +111,11 @@ HELD_ASKED = ("`ctl stop` asked: the hunt ends with `tour --loop`, where she is 
 # agent bringing the game to the front itself (agent.supervisor's `_quit_front`, through its gate: Windows telling the
 # foreground, a key player up; a hunt's stop the same, `_quit_hunt`), so hands off; while they're in use it waits,
 # QUIT_WAIT_S at most, then ends with her where she is; a Lie Detector come meanwhile waited out (the owner's answer 1
-# of 2026-11-24: the agent and its key player stay up through it, then the same rule from its clear's settle where a
-# park is wanted after it: `_quit_waits_out`, `_quit_lie_over`); and none made where the guard knows she's parked
+# of 2026-11-24: the agent and its key player stay up through it, till its pass dialog is seen gone, then the same rule
+# from the dialog's close where a park is wanted after it, the agent's own Lie Detector clicks aside: the owner's
+# answer 2 of its second round and its option B, `_quit_waits_out`, `_cleared`, `_quit_lie_over`, so what's asked of
+# whoever is at the PC is said: answer the test, close the dialog or leave it for the agent's click, then hands off);
+# and none made where the guard knows she's parked
 # already, the agent ending at once (the owner's answer 1 of 2026-11-24's second round: agent.supervisor's
 # `_known_parked`, agent.care.GuardFeature.known_parked), in the guard's words: a park this agent made (it knows none of
 # an agent's before it), and nobody touching the game since by its looks, the switch to this console by hand among it
@@ -122,20 +128,28 @@ QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends. Keep your hand
               "already (this agent's last park got her there and nobody has touched the game since), it ends at once; "
               "typed by hand at the PC that's seldom so, as the switch to this console counts as touching the game (a "
               "click on it, a mouse move with the game in front, Alt+Tab from it). A Lie Detector meanwhile is waited "
-              "out: answer it at the game, and once it's over she parks by the same rule, within "
-              f"{control.QUIT_WAIT_S:g} s more, where a park is wanted after it")
+              "out: answer the test at the game, close its pass dialog (\"You have successfully passed\") or leave it "
+              "for the agent's click about a minute after it shows, then keep your hands off the keyboard and mouse "
+              f"for {FRONT_QUIET_S:g} s (the agent brings the game to the front itself then to see the dialog closed): "
+              f"she parks then by the same rule, within {control.QUIT_WAIT_S:g} s of the dialog's close, where a park "
+              "is wanted after it")
 # ... and `run --restart` (`say_restart_asked`; the owner's answer (a) of 2026-11-24's third round: agent.supervisor's
 # `_restart_ends`): the agent running ends at once with no park of its own and no wait for the game, but for a park or
-# retreat moving her and a Lie Detector under way; the park it wants passes to the new agent, whose guard makes it by
+# retreat moving her and a Lie Detector under way, till its pass dialog is closed (the agent's own OK click on it kept:
+# that answer's words, and the owner's answer 2 of its second round); the park it wants passes to the new agent, whose
+# guard makes it by
 # its own rules and mode (off or on alert only, nothing parks her: the review of dae952ff found it promised whatever
 # the mode, which this console doesn't read, the restart's reply saying it by the mode); none where the guard knows
 # she's parked already (seldom so typed by hand, as above)
 RESTART_ASKED = ("`run --restart`: the agent running ends at once, with no park of its own and no wait for the game (a "
-                 "park or retreat moving her finishes first, and a Lie Detector under way is waited out: answer it at "
-                 "the game). The park it wants passes to the new agent, whose guard parks her once the game is in "
-                 "front and nobody plays her, unless it's off or on alert only; none passes if the guard knows she's "
-                 "parked already (this agent's last park got her there and nobody has touched the game since: typed "
-                 "by hand at the PC that's seldom so, as the switch to this console counts as touching the game)")
+                 "park or retreat moving her finishes first, and a Lie Detector under way is waited out till its pass "
+                 "dialog is closed: answer the test at the game, then close the dialog or leave it for the agent's "
+                 "click; with the game behind, the agent brings it to the front itself to see that once nobody has "
+                 f"used the keyboard or mouse for {FRONT_QUIET_S:g} s). The park it wants passes to the new agent, "
+                 "whose guard parks her once the game is in front and nobody plays her, unless it's off or on alert "
+                 "only; none passes if the guard knows she's parked already (this agent's last park got her there and "
+                 "nobody has touched the game since: typed by hand at the PC that's seldom so, as the switch to this "
+                 "console counts as touching the game)")
 # (`ctl status` while the agent is halted, its guard on or on alert only) what its guard's line adds: no pass is made
 # halted, whatever the mode (agent.care; a Lie Detector's alarm left up as the agent started among it, which nothing
 # but `clear-alarm` ends: the audit of S1Y-ld-quit found a bare "the guard: on" said of a start that watched nothing)

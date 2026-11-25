@@ -52,17 +52,17 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 305,
+     "line": 321,
      "symbol": "screen_world"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 316,
+     "line": 332,
      "symbol": "ScreenFrames"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 689,
+     "line": 715,
      "symbol": "feed.run"
     },
     {
@@ -82,12 +82,12 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 103,
+     "line": 106,
      "symbol": "RING_SLOTS"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 879,
+     "line": 910,
      "symbol": "Service._emit"
     },
     {
@@ -167,12 +167,12 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 747,
+     "line": 773,
      "symbol": "cover_check"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 345,
+     "line": 361,
      "symbol": "window_geometry"
     },
     {
@@ -202,12 +202,12 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 731,
+     "line": 757,
      "symbol": "geometry"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 797,
+     "line": 828,
      "symbol": "NOT_VISIBLE_S"
     }
    ]
@@ -227,12 +227,12 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 850,
+     "line": 881,
      "symbol": "Service._answer_fulls"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 870,
+     "line": 901,
      "symbol": "glimpse"
     },
     {
@@ -262,7 +262,7 @@
    "evidence": [
     {
      "path": "gamelab/localization/service.py",
-     "line": 886,
+     "line": 918,
      "symbol": "Recording.saw"
     },
     {
@@ -362,7 +362,7 @@
    "evidence": [
     {
      "path": "gamelab/localization/service.py",
-     "line": 888,
+     "line": 920,
      "symbol": "LieTracking.saw"
     },
     {
@@ -747,22 +747,22 @@
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 1238,
+                 "line": 1307,
                  "symbol": "ServiceClient"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 1556,
+                 "line": 1625,
                  "symbol": "ServiceClient.frame_of"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 1307,
+                 "line": 1376,
                  "symbol": "ServiceClient._run"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 213,
+                 "line": 229,
                  "symbol": "ensure"
                 },
                 {
@@ -792,12 +792,12 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1567,
+     "line": 1636,
      "symbol": "ServiceClient.full_frame"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 104,
+     "line": 107,
      "symbol": "FULL_SLOTS"
     },
     {
@@ -897,7 +897,7 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1502,
+     "line": 1571,
      "symbol": "ServiceClient.problem"
     }
    ]
@@ -905,7 +905,7 @@
   {
    "process": "agent",
    "what": "pixels",
-   "how": "No capture of its own: every hunter it builds (her idle hunter, each hunt session's) reads the service's states and frames as a hunt does, through a ServiceClient of the agent's own perceive alone (its pipe's server checked before anything is unpickled: `server_pid`). Her pet's care reads her Character Info's pet panel by OCR on full frames through her idle hunter's client (PetCare), and, while the client is unfit, any-size pictures (the service's glimpse) for the HUD's buttons and the Lie Detector before an Alt+Enter try: her pet's PetWait through her idle hunter's client, the window fix's through a client of its own that sends no keys (`agent-fit`).",
+   "how": "No capture of its own: every hunter it builds (her idle hunter, each hunt session's) reads the service's states and frames as a hunt does, through a ServiceClient of the agent's own perceive alone (its pipe's server checked before anything is unpickled: `server_pid`). Her pet's care reads her Character Info's pet panel by OCR on full frames through her idle hunter's client (PetCare), and, while the client is unfit, any-size pictures (the service's glimpse) for the HUD's buttons and the Lie Detector before an Alt+Enter try: her pet's PetWait through her idle hunter's client, the window fix's through a client of its own that sends no keys (`agent-fit`); and the Lie Detector's pass dialog as the service looked at it, through the agent's client of its own that sends no keys either (`agent-dialog`: LivePorts' `dialog`, made at the loop's first tick).",
    "rate": "a hunt's 15 a second while she hunts; between hunts the guard's newest state every 0.5 s and her pet's check a handful of frames when its fullness isn't known or is doubted",
    "purpose": "Her hunts, parks and retreats; the guard's passes (her HP, her touches); her pet's fullness; whether the client is fit and no Lie Detector is up before an Alt+Enter.",
    "when": "while the agent runs; nothing of her pet's with the Lie Detector alarm up",
@@ -917,12 +917,12 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1375,
+     "line": 1444,
      "symbol": "ServiceClient._not_its_server"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 674,
+     "line": 679,
      "symbol": "GuardFeature.latest"
     },
     {
@@ -937,12 +937,12 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 1188,
+     "line": 1210,
      "symbol": "WindowFeature._picture"
     },
     {
      "path": "gamelab/agent/host.py",
-     "line": 47,
+     "line": 49,
      "symbol": "FIT_NAME"
     }
    ]
@@ -957,17 +957,17 @@
    "evidence": [
     {
      "path": "gamelab/agent/ports.py",
-     "line": 219,
+     "line": 244,
      "symbol": "_GameWindow.present"
     },
     {
      "path": "gamelab/agent/ports.py",
-     "line": 228,
+     "line": 253,
      "symbol": "_GameWindow.minimized"
     },
     {
      "path": "gamelab/agent/ports.py",
-     "line": 234,
+     "line": 259,
      "symbol": "_GameWindow.in_front"
     },
     {
@@ -982,17 +982,17 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 544,
+     "line": 549,
      "symbol": "GuardFeature._look"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 204,
+     "line": 208,
      "symbol": "client_fit"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 232,
+     "line": 236,
      "symbol": "resized"
     },
     {
@@ -1002,7 +1002,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2632,
+     "line": 3143,
      "symbol": "Supervisor._why_waiting"
     }
    ]
@@ -1192,17 +1192,17 @@
    "evidence": [
     {
      "path": "gamelab/localization/service.py",
-     "line": 315,
+     "line": 331,
      "symbol": "mapdata.load"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 318,
+     "line": 334,
      "symbol": "load_minimap_picture"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 323,
+     "line": 339,
      "symbol": "detector_for"
     },
     {
@@ -1237,7 +1237,7 @@
    "evidence": [
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 158,
+                 "line": 161,
                  "symbol": "mapdata.load"
                 },
                 {

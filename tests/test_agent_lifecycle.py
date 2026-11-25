@@ -2160,6 +2160,16 @@ def test_the_controller_is_the_supervisors_and_reaches_the_agents_perceive_alone
     [(name, kw)] = viewers
     assert name == host.FIT_NAME == "agent-fit" and not kw.get("acts", False)
     assert kw["ensure"] is None and kw["server_pid"]() == 4321 and kw["title"] == "MapleStory"
+    # The Lie Detector's pass dialog (the owner's answer 2 of 2026-11-24's second round): read off a perception client
+    # of the ports' own (LivePorts' `dialog`), made at its first look (the loop's first tick), the agent's perceive
+    # alone, sending no keys; once, kept.
+    viewers.clear()
+    monkeypatch.setattr(service, "ServiceClient", lambda name, **kw: viewers.append((name, kw)) or SimpleNamespace(
+        newest_state=lambda: None))
+    assert sup.ports.dialog.look() == (None, None, None) == sup.ports.dialog.look()  # (no state yet)
+    [(name, kw)] = viewers
+    assert name == host.DIALOG_NAME == "agent-dialog" and not kw.get("acts", False)
+    assert kw["ensure"] is None and kw["server_pid"]() == 4321 and kw["title"] == "MapleStory"
     # Her idle hunter: sends keys but doesn't hunt, a minimized game not brought back, the agent's perceive alone; her
     # pages through the agent's notifier, by [alerts] (agent.build's `page`).
     assert sup.build(10002073) == "hunter"

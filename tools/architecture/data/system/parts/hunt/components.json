@@ -39,12 +39,12 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3477,
+                 "line": 3487,
                  "symbol": "main"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2995,
+                 "line": 3001,
                  "symbol": "_agent_refusal"
                 },
                 {
@@ -69,7 +69,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 868,
+                 "line": 1058,
                  "symbol": "Supervisor.run_once"
                 }
                ],
@@ -112,7 +112,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 2995,
+                   "line": 3001,
                    "symbol": "_agent_refusal"
                   },
                   {
@@ -127,7 +127,7 @@
                   },
                   {
                    "path": "gamelab/agent/build.py",
-                   "line": 215,
+                   "line": 221,
                    "symbol": "keymap.publish"
                   },
                   {
@@ -147,7 +147,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3525,
+                   "line": 3535,
                    "symbol": "client.PlayerError"
                   },
                   {
@@ -205,7 +205,7 @@
                   },
                   {
                    "path": "gamelab/behavior/retreat.py",
-                   "line": 656,
+                   "line": 698,
                    "symbol": "park"
                   },
                   {
@@ -298,7 +298,7 @@
                   },
                   {
                    "path": "gamelab/agent/build.py",
-                   "line": 206,
+                   "line": 212,
                    "symbol": "Vitals"
                   }
                  ]
@@ -351,12 +351,12 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1482,
+       "line": 1551,
        "symbol": "ServiceClient.latest"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1517,
+       "line": 1586,
        "symbol": "ServiceClient.bring_forward"
       }
      ]
@@ -495,37 +495,37 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 1238,
+       "line": 1307,
        "symbol": "ServiceClient"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1301,
+       "line": 1370,
        "symbol": "start"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1307,
+       "line": 1376,
        "symbol": "_run"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1389,
+       "line": 1458,
        "symbol": "_take"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 81,
+       "line": 84,
        "symbol": "ADDRESS"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 577,
+       "line": 603,
        "symbol": "_hello"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 598,
+       "line": 624,
        "symbol": "_rebuild"
       },
       {
@@ -553,17 +553,17 @@
      "evidence": [
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 213,
+                   "line": 229,
                    "symbol": "ensure"
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 255,
+                   "line": 271,
                    "symbol": "_start_detached"
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 218,
+                   "line": 234,
                    "symbol": "agent_running"
                   }
                  ]
@@ -591,27 +591,27 @@
      "evidence": [
                   {
                    "path": "gamelab/agent/supervisor.py",
-                   "line": 868,
+                   "line": 1058,
                    "symbol": "Supervisor.run_once"
                   },
                   {
                    "path": "gamelab/agent/supervisor.py",
-                   "line": 885,
+                   "line": 1075,
                    "symbol": "Supervisor._after"
                   },
                   {
                    "path": "gamelab/behavior/retreat.py",
-                   "line": 394,
+                   "line": 406,
                    "symbol": "retreat_to_safety"
                   },
                   {
                    "path": "gamelab/behavior/retreat.py",
-                   "line": 341,
+                   "line": 353,
                    "symbol": "lie_detector_window"
                   },
                   {
                    "path": "gamelab/agent/ports.py",
-                   "line": 309,
+                   "line": 365,
                    "symbol": "LivePorts"
                   }
                  ]
@@ -768,7 +768,7 @@
       },
       {
        "path": "gamelab/agent/build.py",
-       "line": 197,
+       "line": 200,
        "symbol": "warm"
       }
      ]
@@ -882,7 +882,7 @@
       },
       {
        "path": "gamelab/agent/build.py",
-       "line": 209,
+       "line": 215,
        "symbol": "BackpackPush"
       }
      ]
@@ -915,7 +915,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 908,
+       "line": 1098,
        "symbol": "notifier.page"
       },
       {

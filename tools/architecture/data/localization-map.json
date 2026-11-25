@@ -1799,7 +1799,7 @@
    "tagline": "One look placed on the map: her, monsters, drops, players, and px-to-map conversions",
    "summary": "`Scene` extends perception's `Observation` with everything placed on the map: her `Where`, how it was found and how sure, the monsters (`Monster`), monsters swept off her band, drops (`Loot`), other players, and the feed's events, touches and tracks. Its `map_x`/`screen_x` conversions go through the registered view when there is one, else through the offset from her. It also finds drops on the ground (`drop_strips`, `find_loot`) and writes the 'scene' telemetry record.",
    "details_md": "**Conversions.** With a registered view (`view`: the map point at the frame's top-left) map = view + px x `units_per_px`. Without, offsets from her: her tag's x (`tag`) and her feet's row (`floor_y`) against her map place; the camera doesn't scale, so offsets from her hold anywhere on screen.\n\n**Placing a monster** (`place`). Its map x and y come from its foot x and feet y on screen. `monster_platform` picks its platform: an exact feet snap (within 12 units of a surface) when the matched template knows its origin and she's grounded or the view is sure, else the nearest platform where its kind spawns. It's kept within that platform's ends.\n\n**Grounded.** With the locator's mode: tag seen, mode 'ground', on a platform. Otherwise: tag seen, on a platform, and at least `GROUNDED_PX` (6 half-size px) of ground under her feet. In the air every monster's y is off by her height above where her dot puts her (up to her 77-unit jump), unless the view is registered.\n\n**Drops.** `level_runs` splits a platform into nearly level stretches (rising or falling 20 units at most). `drop_strips` makes a strip just above each stretch of her platform (every platform in view with `wide`), `STRIP_PAD` (4) past each end, trimmed above the bottom bar and right of the minimap, skipping ones narrower than `MIN_STRIP` (12) or shorter than an item. `whole` marks a strip not cut by the bar or the screen's top: a cut strip finding nothing doesn't say the drop is gone. `find_loot` asks `eyes.items_in` for items in those boxes, places each on its strip's platform, notes `looked`, and `_on_nearest_platform` keeps one per item (within `SAME_ITEM` 4 px) on the platform whose ground is nearest its bottom.\n\n**Fields from the continuous feed:** `events` (EXP gains, hits, deaths since the last look), `touch` (her newest touch), `tracks` (the feed's monster tracks: live, hidden on screen up to HIDE_S, or just dead), `strips` (drop strips, each searched at its own time), `seq` (the service's frame number). `swept` holds monsters perception follows off her band, re-found in this frame, for her memory; fights go by `monsters`. `landing` and `what_if` mark looks at a landing inside a chain and looks made up from another.\n\n**Record.** `record()` is the 'scene' telemetry topic: her place (`how`, `seen`, `grounded`, and `mode`, `conf`, `view_sure` from the locator), HP and MP, monsters, swept, rows searched, loot, `searched`, `wide`, `looked`, the view box, players and the minimap picture's match.",
-   "lines": 297,
+   "lines": 301,
    "key_items": [
     {
      "name": "Scene",
@@ -1811,56 +1811,56 @@
     {
      "name": "Scene.of",
      "kind": "method",
-     "line": 87,
+     "line": 91,
      "signature": "@classmethod def of(cls, obs: Observation) -> \"Scene\"",
      "summary": "A Scene with an Observation's fields, nothing placed yet."
     },
     {
      "name": "Scene.place",
      "kind": "method",
-     "line": 105,
+     "line": 109,
      "signature": "def place(self, m: Mob, model: MapModel, bar: float | None) -> Monster",
      "summary": "Puts a monster seen on screen onto the map and its platform, clamped within the platform's ends."
     },
     {
      "name": "Scene.map_x",
      "kind": "method",
-     "line": 134,
+     "line": 138,
      "signature": "def map_x(self, screen_x: float) -> float",
      "summary": "Look-frame x to map x: by the view if registered, else by the offset from her (map_y, screen_x, screen_y alike)."
     },
     {
      "name": "Scene.screen_x",
      "kind": "method",
-     "line": 122,
+     "line": 126,
      "signature": "def screen_x(self, map_x: float) -> float",
      "summary": "Map x to look-frame x."
     },
     {
      "name": "Scene.grounded",
      "kind": "method",
-     "line": 95,
+     "line": 99,
      "signature": "@property def grounded(self) -> bool",
      "summary": "Whether she stands on the ground in this look (by the locator's mode where there is one)."
     },
     {
      "name": "Scene.searched_x",
      "kind": "method",
-     "line": 148,
+     "line": 152,
      "signature": "def searched_x(self, y: float) -> tuple[float, float] | None",
      "summary": "The map x range this look searched for monsters at level y, or None."
     },
     {
      "name": "Scene.record",
      "kind": "method",
-     "line": 157,
+     "line": 161,
      "signature": "def record(self) -> dict",
      "summary": "This look as the 'scene' telemetry record."
     },
     {
      "name": "Scene.room",
      "kind": "method",
-     "line": 193,
+     "line": 197,
      "signature": "def room(self, direction: str, margin: float) -> float",
      "summary": "Map units she can walk that way before her platform's end, less a margin."
     },
@@ -1874,35 +1874,35 @@
     {
      "name": "Strip",
      "kind": "dataclass",
-     "line": 209,
+     "line": 213,
      "signature": "@dataclass(frozen=True) class Strip",
      "summary": "Where drops are looked for: a strip above a level stretch of a platform, its key, map range, frame box and whether it is whole."
     },
     {
      "name": "drop_strips",
      "kind": "function",
-     "line": 227,
+     "line": 231,
      "signature": "def drop_strips(s: Scene, model: MapModel, eyes: Eyes, wide: bool = False) -> list[Strip]",
      "summary": "The strips a search for drops looks in: above each level stretch of her platform (or every platform in view)."
     },
     {
      "name": "find_loot",
      "kind": "function",
-     "line": 255,
+     "line": 259,
      "signature": "def find_loot(s: Scene, model: MapModel, eyes: Eyes, wide: bool = False, mesos_only: bool = False, strips: list[Strip] | None = None) -> list[Loot]",
      "summary": "Drops on her platform (or every platform in view), placed on the map; notes where it looked."
     },
     {
      "name": "level_runs",
      "kind": "function",
-     "line": 286,
+     "line": 290,
      "signature": "def level_runs(p: Platform, flat: float = 20) -> list[tuple[float, float, float, float]]",
      "summary": "A platform as stretches of nearly level ground: (x from, x to, highest y, lowest y)."
     },
     {
      "name": "_on_nearest_platform",
      "kind": "function",
-     "line": 275,
+     "line": 279,
      "signature": "def _on_nearest_platform(found: list[tuple[float, Loot]], same: float = SAME_ITEM) -> list[Loot]",
      "summary": "One loot per item, on the platform whose ground is nearest its bottom."
     }

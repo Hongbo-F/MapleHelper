@@ -589,19 +589,26 @@
    "tagline": "Gets her to a safe platform or rope: on the Lie Detector within her window, on a stop, at a park.",
    "summary": "Her retreat and her park. `nearest_safe_place` picks where (pure: the quickest wholly safe platform or a rope nothing can reach, else a place 'safe enough', else the safest place in reach); `away` drives her there with moves alone, trying again from wherever a knock leaves her; `retreat_to_safety` is the parker the agent drives her by: its ports asked first, a `Cancel` that ends it at her next look, an `Outcome` for how it went. On the Lie Detector her time is the player's window by the form seen first (`lie_detector_window`), none once a test shows.",
    "details_md": "**What a retreat is for** (`Why`):\n\n| Why | Time to get there (`seconds`) | Goes | Ropes |\n|---|---|---|---|\n| the Lie Detector (`lie_detector_terms`) | her window, by the form seen first: 9 s from the mini-game's notice, 14 from the countdown's box, 27 from the quiz's warning (control.alarm.retreat_window_s); none once a test is on screen (`closed`) | `TRIES` 3 | yes |\n| a stop (`why_of`: safety, out of darts/MP, key check stop, stat window) | `STOP_S` 60 s | `STOP_TRIES` 12 | yes |\n| `PARK` / `StopAsked` | `PARK_S` 180 s | `PARK_TRIES` 30 | yes, from a sure look |\n| `KEY_CHECK` | `KEY_CHECK_S` 10 s (trips cut at `KEY_CHECK_WINDOW_S` 12) | 3 | platforms only |\n\nOn the Lie Detector her window is also the key player's own limit: with the alarm up the player takes her plans of kind `retreat` only until it ends, and none once a test shows. `Why.kind` says what a retreat is for (`_away` tests it, not identity).\n\n**Where to** (`nearest_safe_place`, from `choose` and `park_place`; pure: the map, her danger model, the route planner and a sure look):\n\n- **Already safe.** On a wholly safe platform already, she stays.\n- **Places weighed.** On every platform she can reach in time, points every `PLACE_STEP` (20 units), kept `PLACE_IN` (15) from the ends; the route planner's time stretched by `trip_s` (1.5 x route time + 0.6 s).\n- **Danger.** The worse of every spawn point's monster at its point and the monsters the look sees, over `PLACE_SLACK` (20 units) either side; every kind that can touch her counts.\n- **Ropes.** From `attack.ropes.refuges`, at their safest height with `ROPE_MARGIN` (25) clear, accepted only at danger `ROPE_SAFE` = 0.\n- **Order.** The quickest wholly safe platform or safe rope; each way costs `WAY_BLOCKED_S` (2 s) more per move near a seen monster (`_way_cost`, by the route planner). Else the nearest place at danger `SAFE_DANGER` (1% of her HP) or less; else the safest in reach, or where she is. A park takes only a safe place (`Place.safe`).\n\n**How** (`_away`): her moves alone (`Actions.moves_only`), the `Navigator` in `AVOID` mode with dodging (`DODGE`); each go finds her (`locate`, or `sure_look` for a park), stays on a safe rope she hangs on (`safe_rope`), chooses, goes; a knock-back or a missed rope means another go while there's time.\n\n**For the agent** (`retreat_to_safety`): `_blocked` asks its ports first (its cancel, the Lie Detector's terms with no sighting time, the alarm, the game window there, not minimized, in front, the player up: each must say a plain yes) and nothing is sent otherwise (\"blocked: <why>\"). Once its `Cancel` is set (from any thread) it raises `Cancelled` at her next look or glance or before her next plan; with `alarm_ends` a park or a stop's retreat ends too once the Lie Detector's alarm is up (`AlarmUp`), her retreat from it next. What came of it is the `Outcome` (the Supervisor's `last_outcome`, in place of lab/parked.json). `park` is the same park as a function, for `nav --walk`'s end, raising `client.LieDetectorAlarm` (with the refusal's window, `Retreat.alarm`) when the Lie Detector stopped it. `away_till_alarm` is the key check's own retreat, ended at her next look once the alarm is up or the hunt's stop sends nothing more.\n\n**Measured** (README, 2026-11-05, with 10 s then): on 59 replayed live retreats, the Lie Detector's 40 end on 28 safe ropes and 12 safe platforms; in the simulator, 32 of 32 Lie Detector retreats were on a wholly safe place within 10 s.",
-   "lines": 912,
+   "lines": 954,
    "key_items": [
                  {
                   "name": "retreat_to_safety",
                   "kind": "function",
-                  "line": 394,
+                  "line": 406,
                   "signature": "def retreat_to_safety(session, terms: Why, cancel: Cancel | None = None, *, since: float | None = None, alarm_ends: bool = False) -> Outcome",
                   "summary": "Her retreat or park by its terms for whoever drives her from outside a hunt (the agent): its ports asked first, ended by its Cancel, its Outcome returned; no file."
                  },
                  {
+                  "name": "DialogUp",
+                  "kind": "class",
+                  "line": 277,
+                  "signature": "class DialogUp(Cancelled)",
+                  "summary": "A look, a glance or a plan of her retreat or park that finds the Lie Detector's pass dialog seen up (retreat_to_safety's one check, the agent's ports): she stays where she is, \"stopped: <it>\"."
+                 },
+                 {
                   "name": "nearest_safe_place",
                   "kind": "function",
-                  "line": 749,
+                  "line": 791,
                   "signature": "def nearest_safe_place(model, danger, routes, sure_look, ropes: bool, budget: float, *, park: bool = False) -> Place",
                   "summary": "Where her retreat goes, pure: the quickest safe platform or safe rope in her budget, else safe enough, else the safest in reach; a park only a safe place."
                  },
@@ -615,84 +622,84 @@
                  {
                   "name": "Cancel",
                   "kind": "class",
-                  "line": 277,
+                  "line": 284,
                   "signature": "class Cancel",
                   "summary": "Asks from any thread that a retreat or park end where she is: Cancelled at her next look, glance or plan."
                  },
                  {
                   "name": "lie_detector_window",
                   "kind": "function",
-                  "line": 341,
+                  "line": 353,
                   "signature": "def lie_detector_window(alarm: dict | None = None, poll_s: float = 0.5) -> tuple[float, float, str | None, bool] | None",
                   "summary": "Her window as the player has it: from the refusal's payload, else the alarm file, polled briefly; None: fail closed."
                  },
                  {
                   "name": "lie_detector_terms",
                   "kind": "function",
-                  "line": 334,
+                  "line": 346,
                   "signature": "def lie_detector_terms(window_s: float, form: str | None = None, closed: bool = False) -> Why",
                   "summary": "The Lie Detector's terms with its window and the form seen first; `closed` once a test is on screen."
                  },
                  {
                   "name": "Why",
                   "kind": "dataclass",
-                  "line": 302,
+                  "line": 309,
                   "signature": "class Why",
                   "summary": "What a retreat is for: label, telemetry word, seconds, goes, ropes, park, and its `kind`, `form`, `closed`."
                  },
                  {
                   "name": "away",
                   "kind": "function",
-                  "line": 512,
+                  "line": 553,
                   "signature": "def away(h, seen: float, why: Why, log: Callable[[str], None] | None = None, rng: random.Random | None = None, *, before_play: Callable[[], None] | None = None) -> Retreat",
                   "summary": "Her retreat from time `seen` for reason `why`, `h.retreating` set meanwhile."
                  },
                  {
                   "name": "_away",
                   "kind": "function",
-                  "line": 559,
+                  "line": 600,
                   "signature": "def _away(h, seen: float, why: Why, log: Callable[[str], None] | None = None, rng: random.Random | None = None, before_play: Callable[[], None] | None = None) -> Retreat",
                   "summary": "The go loop: locate her (or a sure look), a rope she's on, choose, `nav.go` in AVOID mode, again while time remains; `alarmed`/`alarm` kept on a refusal."
                  },
                  {
                   "name": "_blocked",
                   "kind": "function",
-                  "line": 439,
+                  "line": 457,
                   "signature": "def _blocked(ports, terms: Why, cancel: Cancel | None, since: float | None = None) -> str | None",
-                  "summary": "Why retreat_to_safety sends nothing: its cancel, no sighting time, the alarm, the game window, the player (fail closed on an unknown)."
+                  "summary": "Why retreat_to_safety sends nothing: its cancel, no sighting time, the alarm, the Lie Detector's pass dialog seen up (the agent's ports: DIALOG_UP, whatever the terms, her retreat from a new Lie Detector's too), the game window, the player (fail closed on an unknown)."
                  },
                  {
                   "name": "away_till_alarm",
                   "kind": "function",
-                  "line": 532,
+                  "line": 573,
                   "signature": "def away_till_alarm(h, why: Why, log: Callable[[str], None] | None = None) -> Retreat",
                   "summary": "The key check's retreat, ended once the Lie Detector's alarm is up or the hunt's stop sends nothing more."
                  },
                  {
                   "name": "park",
                   "kind": "function",
-                  "line": 656,
+                  "line": 698,
                   "signature": "def park(h, ports, log: Callable[[str], None] | None = None, rng: random.Random | None = None) -> Outcome",
                   "summary": "A park as a function (`nav --walk`'s end), on the agent's terms; raises LieDetectorAlarm when the Lie Detector stopped it."
                  },
                  {
                   "name": "choose",
                   "kind": "function",
-                  "line": 822,
+                  "line": 864,
                   "signature": "def choose(h, nav: Navigator, s: Scene, left: float, hang: bool = True) -> Place",
                   "summary": "Where to go with the time left: nearest_safe_place from the hunter's map, danger and navigator."
                  },
                  {
                   "name": "park_place",
                   "kind": "function",
-                  "line": 828,
+                  "line": 870,
                   "signature": "def park_place(h, nav: Navigator, s: Scene, hang: bool = True) -> Place",
                   "summary": "choose with no time limit: a safe place only."
                  },
                  {
                   "name": "_way_cost",
                   "kind": "function",
-                  "line": 850,
+                  "line": 892,
                   "signature": "def _way_cost(routes, src: int, x: float, seen) -> Callable[[int], float]",
                   "summary": "How much dearer the quickest way onto each platform is when moves near a seen monster cost WAY_BLOCKED_S more (DODGE), by the route planner."
                  }
@@ -878,6 +885,11 @@
                   "date": "2026-11-17",
                   "what": "The parker (`nearest_safe_place`, `retreat_to_safety`, `Outcome`, `Cancel`) for the agent; on_alarm's job moved to the Supervisor's end handler",
                   "why": "the plan's S1: one end handler, no lab files"
+                 },
+                 {
+                  "date": "2026-11-25",
+                  "what": "Nothing is sent with the Lie Detector's pass dialog seen up (`_blocked`: the agent's ports' `dialog`, DIALOG_UP), whatever the terms, her retreat from a new Lie Detector's among them, and one under way stops where she is at the first look, glance or plan that finds it seen up (`DialogUp`, \"stopped: <it>\": one begun on a look from before the game came to the front); not known holds nothing here",
+                  "why": "the owner's answer 2 of 2026-11-24's second round, \"you can not move her if the 'successfully passed' dialog is still up\": keys sent then go to the dialog, not her; a new Lie Detector's window is short, and the agent's own fail-closed wait (not known as up) is for after a clear (agent.supervisor's `_dialog_holds`)"
                  }
                 ],
    "gotchas": [
@@ -906,83 +918,90 @@
    "title": "The guard",
    "tagline": "Parks her between hunts when she's touched: its decisions, run by the agent.",
    "summary": "`Guard` and `Pass` decide when she must be parked between hunts. Since S1 they run in the agent (agent.care.GuardFeature: a pass every 0.5 s on the Supervisor's controller thread while it's idle or waits for the game), on the perception service's newest state alone. When she's touched twice in 30 s, her HP is under the stop rule, or a park is wanted, they push a phone alert and, with the game in front, the player up and nobody playing her, the Supervisor parks her in-process. Their state is in memory; their inputs are callables the agent hands them.",
-   "details_md": "**Why it exists.** On 2026-11-05 a grind was killed with `Stop-Process` at 11:15:35 (\"Stop now, i need to work\"). No retreat ran, and she was left among 7-9 monsters. She took 133 touches, her pet's potions ran out at 11:26, and she died at 11:27:48. Nothing was said for 5 h 40 min.\n\n**A pass** (`Pass.tick`, every `GUARD_S` = 0.5 s, from agent.care.GuardFeature):\n\n1. Its mode: lab/settings.toml's [guard] mode as it is now, or `run --guard MODE`'s for that run until `ctl guard` sets one (`mode`: the agent's settings, agent.host.GuardOver; on by default, decision 5).\n2. Track input (`_hands`; `hands()` answers None when Windows won't tell it).\n3. Take the perception service's newest state, at most `STATE_AGE_S` (3 s) old. No usable state for `BLIND_S` (5 min) gives one regular push unless she's known to be parked.\n4. Read `Vitals` (fed by the agent's VitalsTap, not here: `feed_vitals` False).\n5. Count her touch popups: `TOUCHES` (2) within `TOUCH_WITHIN_S` (30 s) means she's being touched.\n6. Check her HP against the stop rule on `LOW_PASSES` (2) passes in a row, unless she's known parked.\n7. A park wanted (the Supervisor's: a stop's with the game away, after a Lie Detector with no hunt to resume, a park that didn't get her there, an agent that died hunting) sets it off too. Then `Guard.act`.\n\n**`Guard.act`'s ladder**: dead, nothing more; the Lie Detector alarm up, no moves; played by hand, left alone; mode `alert`, one push and no moves; the game not in front or the player not up, one push saying why, and she parks once it's put right; otherwise the park (`start_park`: the Supervisor's `request_park`) and a 'Parking her' push, at most every `PARK_AGAIN_S` (120 s), `PARK_MOST` (3) times an episode, not within 10 s of the game coming back. An episode ends after `EPISODE_S` (300 s) with nothing setting it off; a hunt's start begins the guard afresh.\n\n**Played by hand** (`_hands`). Windows' last input also moves with the key player's injected keys, so it counts only input with the game in front, more than `BACK_S` (5 s) after the game came back, and later than the player's last plan by `KEY_SLACK_S` (1.5 s) (`player_last_key`, from lab/player.log). Such input is remembered for `HAND_S` (60 s).\n\n**No files.** Its state, its note, what's hunting and how her last park came out are the agent's, handed in as callables (`mode`, `note`, `busy`, `parked`); with none given a Pass goes by the module hooks `MODE_OF` and `HUNTING` (`read_mode`, `running_hunt`). `stop` (`gamelab stop`) and the lab files it used went in S1: `stop` is `ctl stop`'s alias.\n\n**Measured** (README): replaying the 11:15 kill, the guard would have parked her 10 s after the game's return, 2.5 minutes before her first touch. In the simulator, 0 of 8 runs died with the guard, against 5 of 8 without.",
-   "lines": 353,
+   "details_md": "**Why it exists.** On 2026-11-05 a grind was killed with `Stop-Process` at 11:15:35 (\"Stop now, i need to work\"). No retreat ran, and she was left among 7-9 monsters. She took 133 touches, her pet's potions ran out at 11:26, and she died at 11:27:48. Nothing was said for 5 h 40 min.\n\n**A pass** (`Pass.tick`, every `GUARD_S` = 0.5 s, from agent.care.GuardFeature):\n\n1. Its mode: lab/settings.toml's [guard] mode as it is now, or `run --guard MODE`'s for that run until `ctl guard` sets one (`mode`: the agent's settings, agent.host.GuardOver; on by default, decision 5).\n2. Track input (`_hands`; `hands()` answers None when Windows won't tell it).\n3. Take the perception service's newest state, at most `STATE_AGE_S` (3 s) old. No usable state for `BLIND_S` (5 min) gives one regular push unless she's known to be parked.\n4. Read `Vitals` (fed by the agent's VitalsTap, not here: `feed_vitals` False).\n5. Count her touch popups: `TOUCHES` (2) within `TOUCH_WITHIN_S` (30 s) means she's being touched.\n6. Check her HP against the stop rule on `LOW_PASSES` (2) passes in a row, unless she's known parked.\n7. A park wanted (the Supervisor's: a stop's with the game away, after a Lie Detector with no hunt to resume, a park that didn't get her there, an agent that died hunting) sets it off too. Then `Guard.act`.\n\n**`Guard.act`'s ladder**: dead, nothing more; the Lie Detector alarm up, no moves; played by hand, left alone; mode `alert`, one push and no moves; the game not in front, the player not up or the Lie Detector's pass dialog up (the agent's `dialog`: nothing moves her with it up), one push saying why, and she parks once it's put right; otherwise the park (`start_park`: the Supervisor's `request_park`) and a 'Parking her' push, at most every `PARK_AGAIN_S` (120 s), `PARK_MOST` (3) times an episode, not within 10 s of the game coming back. An episode ends after `EPISODE_S` (300 s) with nothing setting it off; a hunt's start begins the guard afresh.\n\n**Played by hand** (`_hands`). Windows' last input also moves with the key player's injected keys, so it counts only input with the game in front, more than `BACK_S` (5 s) after the game came back, and later than the player's last plan by `KEY_SLACK_S` (1.5 s) (`player_last_key`, from lab/player.log). Such input is remembered for `HAND_S` (60 s).\n\n**No files.** Its state, its note, what's hunting and how her last park came out are the agent's, handed in as callables (`mode`, `note`, `busy`, `parked`); with none given a Pass goes by the module hooks `MODE_OF` and `HUNTING` (`read_mode`, `running_hunt`). `stop` (`gamelab stop`) and the lab files it used went in S1: `stop` is `ctl stop`'s alias.\n\n**Measured** (README): replaying the 11:15 kill, the guard would have parked her 10 s after the game's return, 2.5 minutes before her first touch. In the simulator, 0 of 8 runs died with the guard, against 5 of 8 without.",
+   "lines": 431,
    "key_items": [
                  {
                   "name": "Guard.act",
                   "kind": "method",
-                  "line": 171,
+                  "line": 243,
                   "signature": "def act(self, seen: Seen, mode: str = ON) -> str | None",
                   "summary": "One pass's decision: opens or ends an episode and walks the ladder (dead, alarm, by hand, alert only, can't park yet, park). Returns 'park', 'alert' or None."
                  },
                  {
                   "name": "Guard",
                   "kind": "class",
-                  "line": 141,
+                  "line": 213,
                   "signature": "class Guard",
                   "summary": "The decision state in memory (episode, told, parks, park_at, pending, last), with `push`, `start_park` and `note_done` injected."
                  },
                  {
                   "name": "Pass.tick",
                   "kind": "method",
-                  "line": 299,
+                  "line": 376,
                   "signature": "def tick(self) -> str | None",
                   "summary": "One pass: mode, input, the note, the newest state (vitals, touches, low HP), then Guard.act."
                  },
                  {
                   "name": "Pass",
                   "kind": "class",
-                  "line": 220,
+                  "line": 293,
                   "signature": "class Pass",
-                  "summary": "A guard pass: `latest()`, `low(st)`, the game window's title, the Vitals, and the agent's callables (mode, note, busy, parked)."
+                  "summary": "A guard pass: `latest()`, `low(st)`, the game window's title, the Vitals, and the agent's callables (mode, note, busy, parked, dialog)."
                  },
                  {
                   "name": "Pass.hands",
                   "kind": "method",
-                  "line": 272,
+                  "line": 349,
                   "signature": "def hands(self, now: float) -> bool | None",
                   "summary": "Whether someone plays her now by her input (None: Windows won't tell)."
                  },
                  {
                   "name": "Pass._hands",
                   "kind": "method",
-                  "line": 250,
+                  "line": 327,
                   "signature": "def _hands(self, now: float) -> None",
                   "summary": "Tracks when the game came back to front and the last input that was someone playing."
                  },
                  {
                   "name": "Seen",
                   "kind": "dataclass",
-                  "line": 126,
+                  "line": 197,
                   "signature": "class Seen",
-                  "summary": "What one pass goes by: touched, low, note, urgent, dead, alarm, front, held, player, by_hand, hp."
+                  "summary": "What one pass goes by: touched, low, note, urgent, dead, alarm, front, held, player, dialog (the Lie Detector's pass dialog up: no park yet), by_hand, hp."
                  },
                  {
                   "name": "player_last_key",
                   "kind": "function",
-                  "line": 108,
+                  "line": 121,
                   "signature": "def player_last_key(now: float, log: Path | None = None) -> float | None",
                   "summary": "When the key player last played a plan, from lab/player.log's last 2 KB."
                  },
                  {
+                  "name": "player_lie_clicks",
+                  "kind": "function",
+                  "line": 127,
+                  "signature": "def player_lie_clicks(now: float, log: Path | None = None) -> list[tuple[float, float | None]]",
+                  "summary": "When the key player played each of the agent's own Lie Detector clicks (a lie_ok, lie_answer or lie_cursor plan's 'ran ...: ok' line), from lab/player.log's last 16 KB, oldest first, each line's whole-second stamp dated by the log's last write (`_dated`: a day-old line read as a day old, the review of S1Z-ld-dialog), with when the line was written, to the fraction, where it's the log's last (the file's last write, in that line's second: `WRITE_SLACK_S`; else None): a `ctl stop --quit`'s quiet rule takes the first input it sees no later than that write, within a second before the stamp, for that click, and one past it, or with the write not known, for someone's (the review of its fixes found a touch in the click's own tick taken for it)."
+                 },
+                 {
                   "name": "read_mode",
                   "kind": "function",
-                  "line": 97,
+                  "line": 110,
                   "signature": "def read_mode() -> str",
                   "summary": "The mode by the module hook MODE_OF: on with none set."
                  },
                  {
                   "name": "running_hunt",
                   "kind": "function",
-                  "line": 336,
+                  "line": 414,
                   "signature": "def running_hunt() -> dict | None",
                   "summary": "What hunts now by the module hook HUNTING (None with none set)."
                  },
                  {
                   "name": "GUARD_S",
                   "kind": "constant",
-                  "line": 74,
+                  "line": 77,
                   "summary": "s between passes: 0.5."
                  }
                 ],
@@ -2575,7 +2594,7 @@
                 {
                  "name": "Why",
                  "module": "gamelab/behavior/retreat.py",
-                 "line": 302,
+                 "line": 309,
                  "summary": "What a retreat is for, and the time and goes it has (lie_detector_terms(window), SAFETY, KEY_CHECK, PARK, or why_of(stop)).",
                  "fields": [
                   {
@@ -2702,7 +2721,7 @@
                 {
                  "name": "Seen",
                  "module": "gamelab/behavior/guard.py",
-                 "line": 126,
+                 "line": 197,
                  "summary": "What one guard pass goes by, from Pass.tick to Guard.act.",
                  "fields": [
                   {

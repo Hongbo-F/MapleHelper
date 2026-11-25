@@ -1,13 +1,16 @@
 """What the agent knows of the world outside a hunt, as ports: the game's window (`window`: present, minimized,
 in_front, process, bring_forward), the Lie Detector alarm (`alarm.info`: its record, None while it isn't up), the key
-player (`input`: up, and cut_running), the clock (`clock`: monotonic, time, sleep), whoever is paged (`notifier`: page,
-flush), and the desktop (`desktop`: locked, keep_awake, input_age). The Supervisor (agent.supervisor) pages through
+player (`input`: up, cut_running, and lie_clicks), the clock (`clock`: monotonic, time, sleep), whoever is paged
+(`notifier`: page, flush), the desktop (`desktop`: locked, keep_awake, input_age), and the Lie Detector's pass dialog
+(`dialog.look`: the perception service's last look at it). The Supervisor (agent.supervisor) pages through
 them, and the parker it runs (behavior.retreat.retreat_to_safety) asks them before it sends anything; the input's
-`cut_running`, the window's `process` (the park it wants kept for its next start on that game's process alone) and
-`bring_forward` (a `ctl stop --quit`'s: the agent brings the game to the front itself once its gate lets it) and the
-desktop are the agent's loop's alone (a stop's cut; the desktop locked, the PC kept awake while she hunts). LivePorts
-are the live ones, for the game window's title; the simulator's are sim.fakes.SimPorts (duck-typed: the simulator
-imports nothing of the agent for them, and never runs the loop).
+`cut_running` and `lie_clicks`, the window's `process` (the park it wants kept for its next start on that game's
+process alone) and `bring_forward` (a `ctl stop --quit`'s: the agent brings the game to the front itself once its gate
+lets it; and, after a Lie Detector, a quit's, a restart's or a hunt's resume's look at its pass dialog) and the desktop
+are the agent's loop's alone (a stop's cut; the desktop locked, the PC kept awake while she hunts; the agent's own Lie
+Detector clicks, which a quit's quiet rule doesn't count as anyone's input). LivePorts are the live ones, for the game
+window's title; the simulator's are sim.fakes.SimPorts (duck-typed: the simulator imports nothing of the agent for
+them, and never runs the loop; it has no pass dialog, nor a port for one).
 
 A page goes on a thread of its own (Notifier), so it never delays her moves: control.alarm.page beeps for about 1.2 s
 before its toast. Every hunter the agent builds pages through it too (agent.build's `page`: her key check's, her stat
@@ -37,6 +40,9 @@ HUNT_STOP = "hunt_stop"  # (gamelab.settings.Alerts) a page's kind when its call
 KINDS = frozenset(f.name for f in fields(settings.Alerts))  # the kinds of alert [alerts] knows
 FRONT_WAIT_S = 3.0  # s the game is waited for to come to the front once the agent brings it there (`bring_forward`: a
                     # `ctl stop --quit`'s, as control.window_size.FRONT_WAIT_S for a press)
+# (`dialog.look`) a state of the perception service's older than this says nothing of the pass dialog: not known (the
+# service hands one every frame, or every feed.NOT_VISIBLE_S without the game; behavior.guard.STATE_AGE_S's 3 s)
+DIALOG_AGE_S = 3.0
 
 
 class WindowPort(Protocol):
@@ -66,11 +72,18 @@ class AlarmPort(Protocol):
 
 class InputPort(Protocol):
     """The key player: whether it's running (None: couldn't be told); `cut_running`, every plan it plays or is yet to
-    take cut short (control.client.cut_running: a stop's; the agent's loop's alone)."""
+    take cut short (control.client.cut_running: a stop's; the agent's loop's alone); `lie_clicks`, when it played each
+    of the agent's own Lie Detector clicks its log's tail has (the Violetta watcher's: the pass's OK, an answer's, a
+    move on the board; each line's whole-second stamp dated, and when it was written, to the fraction, where it's the
+    log's last line: its file's last write, else None; wall times, oldest first: behavior.guard.player_lie_clicks;
+    none, or the log not read: []), by which a `ctl stop --quit`'s quiet rule tells an input it saw for the agent's own
+    click, not someone's (the agent's loop's alone; a port without it tells none)."""
 
     def up(self) -> bool | None: ...
 
     def cut_running(self) -> None: ...
+
+    def lie_clicks(self) -> list[tuple[float, float | None]]: ...
 
 
 class ClockPort(Protocol):
@@ -107,6 +120,17 @@ class DesktopPort(Protocol):
     def input_age(self) -> float | None: ...
 
 
+class DialogPort(Protocol):
+    """The Lie Detector's pass dialog ("You have successfully passed the Lie Detector Test") as the perception service's
+    looks last had it (WorldState.pass_dialog: localization.service's look on its own frames at the game's own size):
+    `look()`, (True seen, False not seen, None not known, the game behind or minimized among it; since when every look
+    has had it so; when that last look was: the clock's monotonic, None with it not known). The agent moves her only
+    with it not seen up, and after a Lie Detector, or once it has brought the game to the front itself, only once a
+    look since has it not up (agent.supervisor); ports without it (the simulator's) have no dialog."""
+
+    def look(self) -> tuple[bool | None, float | None, float | None]: ...
+
+
 class Ports(Protocol):
     """What the agent asks of the world outside a hunt (see the top)."""
     window: WindowPort
@@ -115,6 +139,7 @@ class Ports(Protocol):
     clock: ClockPort
     notifier: NotifierPort
     desktop: DesktopPort
+    dialog: DialogPort
 
 
 class Notifier:
@@ -278,14 +303,45 @@ class _Alarm:
 
 
 class _Player:
-    """Whether the key player is running (control.client.player_up), and every plan it has cut short
-    (control.client.cut_running)."""
+    """Whether the key player is running (control.client.player_up), every plan it has cut short
+    (control.client.cut_running), and when it played each of the agent's own Lie Detector clicks its log's tail has
+    (each line's whole-second stamp dated, and the log's last line's write: behavior.guard.player_lie_clicks)."""
 
     def up(self) -> bool:
         return client.player_up()
 
     def cut_running(self) -> None:
         client.cut_running()
+
+    def lie_clicks(self) -> list[tuple[float, float | None]]:
+        from ..behavior.guard import player_lie_clicks
+        return player_lie_clicks(time.time())
+
+
+class _Dialog:
+    """The Lie Detector's pass dialog as the perception service's looks last had it (DialogPort): the newest state of a
+    perception client of its own (`make()`: the agent's, made at the first ask and kept, none of its hunters', so the
+    dialog is known whether or not her idle hunter is built; it sends no keys and never brings the game forward), its
+    `pass_dialog`, since when and when that look was; not known with none made (`make` None: a dev command's ports,
+    none), the client not connected, or its newest state older than DIALOG_AGE_S. `close` lets that client go."""
+
+    def __init__(self, make: Callable[[], object] | None = None):
+        self._make, self._client = make, None
+
+    def look(self) -> tuple[bool | None, float | None, float | None]:
+        if self._client is None:
+            if self._make is None:
+                return None, None, None
+            self._client = self._make()
+        st = self._client.newest_state()
+        if st is None or time.monotonic() - st.t > DIALOG_AGE_S:
+            return None, None, None
+        return st.pass_dialog, st.pass_dialog_since, st.pass_dialog_at
+
+    def close(self) -> None:
+        client_, self._client = self._client, None
+        if client_ is not None:
+            client_.close()
 
 
 class _Desktop:
@@ -309,10 +365,11 @@ class _Desktop:
 class LivePorts:
     """The live ports, for the game window titled `title`: its window looked up by its title at each question, the
     alarm's file, the player's, the process's clock, a Notifier that pages each kind of alert by its channels (see the
-    top: `routed`, its senders the ones there as these are made) and the desktop; `log` says a page that couldn't be
-    sent."""
+    top: `routed`, its senders the ones there as these are made), the desktop, and the pass dialog through a perception
+    client `dialog()` makes (the agent's: agent.host; None, a dev command's, not known); `log` says a page that couldn't
+    be sent."""
 
-    def __init__(self, title: str, log: Callable[[str], None] = print):
+    def __init__(self, title: str, log: Callable[[str], None] = print, dialog: Callable[[], object] | None = None):
         self.title = title
         self.window = _GameWindow(title)
         self.alarm = _Alarm()
@@ -320,3 +377,4 @@ class LivePorts:
         self.clock = time
         self.notifier = Notifier(routed(log), log=log)
         self.desktop = _Desktop()
+        self.dialog = _Dialog(dialog)

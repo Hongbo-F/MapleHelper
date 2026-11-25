@@ -123,7 +123,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 2995,
+                   "line": 3001,
                    "symbol": "_agent_refusal"
                   },
                   {
@@ -1239,7 +1239,7 @@
                   },
                   {
                    "path": "gamelab/behavior/guard.py",
-                   "line": 108,
+                   "line": 121,
                    "symbol": "player_last_key"
                   }
                  ]

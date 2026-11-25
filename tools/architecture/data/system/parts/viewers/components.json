@@ -60,7 +60,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3298,
+       "line": 3308,
        "symbol": "map_args"
       }
      ]
@@ -344,12 +344,12 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3285,
+       "line": 3295,
        "symbol": ""
       },
       {
        "path": "gamelab/README.md",
-       "line": 1851,
+       "line": 1853,
        "symbol": ""
       }
      ]
@@ -659,7 +659,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3298,
+                 "line": 3308,
                  "symbol": "map_args"
                 },
                 {
@@ -674,7 +674,7 @@
                 },
                 {
                  "path": "gamelab/README.md",
-                 "line": 1851,
+                 "line": 1853,
                  "symbol": ""
                 },
                 {
@@ -716,7 +716,7 @@
      "evidence": [
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3477,
+                   "line": 3487,
                    "symbol": "main"
                   },
                   {
@@ -726,12 +726,12 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3513,
+                   "line": 3523,
                    "symbol": "check_alarm"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 2995,
+                   "line": 3001,
                    "symbol": "_agent_refusal"
                   },
                   {
@@ -788,7 +788,7 @@
      "name": "Asking the agent: `run`, `ctl`, and `stop`/`guard` (its aliases)",
      "runs_as": "library code on the caller's thread",
      "started_by": "cmd_run, cmd_ctl, cmd_stop, cmd_guard (main thread); `tour --loop` (_tour_loop)",
-     "lives": "seconds; `ctl stop` up to its park's end (agent.control.STOP_REPLY_S, 370 s at most), `ctl stop --quit` up to its reply with a Lie Detector waited out (agent.control.QUIT_REPLY_S, 1180 s at most), `run --restart` till the agent before has ended (agent.main.RESTART_WAIT_S, 960 s at most), `ctl hunt --wait` and `tour --loop` till their hunt ends",
+     "lives": "seconds; `ctl stop` up to its park's end (agent.control.STOP_REPLY_S, 370 s at most), `ctl stop --quit` up to its reply with a Lie Detector waited out (agent.control.QUIT_REPLY_S, 1270 s at most), `run --restart` till the agent before has ended (agent.main.RESTART_WAIT_S, 1050 s at most), `ctl hunt --wait` and `tour --loop` till their hunt ends",
      "does": "Sends one JSON request over the agent's control pipe and says its reply: `ctl status`, `hunt`, `stop` (`--now`: the hard stop, its answer waited for 2 s, else done here: lab/STOP and every plan cut), `park`, `guard`, `resume`, `start` (the logon task), `check`. `stop` and `guard` are `ctl stop`'s and `ctl guard`'s two-line aliases (owner question 50: the grind loops' STOP file and lab/stop_hunt.json went with S1). With no agent: exit 4, but `ctl guard X` writes the mode for the agent's next start and `ctl start` runs its logon task. `run` starts the agent elevated (the logon task, else one UAC prompt) and waits for it to answer.",
      "talks_to": [
       {
@@ -830,22 +830,22 @@
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 465,
+       "line": 479,
        "symbol": "cmd_ctl"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 225,
+       "line": 239,
        "symbol": "request"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 272,
+       "line": 286,
        "symbol": "hard_stop"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 286,
+       "line": 300,
        "symbol": "stop_here"
       },
       {
@@ -912,7 +912,7 @@
                   },
                   {
                    "path": "gamelab/agent/ctl.py",
-                   "line": 286,
+                   "line": 300,
                    "symbol": "stop_here"
                   }
                  ]
@@ -940,17 +940,17 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 1238,
+       "line": 1307,
        "symbol": "ServiceClient"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1302,
+       "line": 1371,
        "symbol": "perceive-client"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 137,
+       "line": 140,
        "symbol": "RECONNECT_S"
       },
       {
@@ -987,22 +987,22 @@
      "evidence": [
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 213,
+                   "line": 229,
                    "symbol": "ensure"
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 255,
+                   "line": 271,
                    "symbol": "_start_detached"
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 138,
+                   "line": 141,
                    "symbol": "ENSURE_EVERY_S"
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 218,
+                   "line": 234,
                    "symbol": "agent_running"
                   }
                  ]
@@ -1055,7 +1055,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 3262,
+       "line": 3272,
        "symbol": ""
       }
      ]
@@ -1290,7 +1290,7 @@
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3477,
+                 "line": 3487,
                  "symbol": "main"
                 },
                 {
@@ -1320,7 +1320,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2995,
+                 "line": 3001,
                  "symbol": "_agent_refusal"
                 },
                 {
@@ -1692,7 +1692,7 @@
                 },
                 {
                  "path": "gamelab/README.md",
-                 "line": 1877,
+                 "line": 1879,
                  "symbol": ""
                 },
                 {

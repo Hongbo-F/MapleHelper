@@ -2939,12 +2939,18 @@ def _ctl_parser(sub) -> None:
                                                        "and nobody touching the game since (the switch to this "
                                                        "console by hand counts: a click on it, a mouse move with the "
                                                        "game in front, Alt+Tab), none, at once, 0; a Lie Detector "
-                                                       "meanwhile is waited out, then, where a park is wanted after "
-                                                       "it, the same within 30 s more; not parked: said with why, "
-                                                       "paged, 1; no game running: 0 (with --now, no park)")
+                                                       "meanwhile is waited out till its pass dialog is closed "
+                                                       "(answer the test, close the dialog or leave it for the "
+                                                       "agent's click; the game behind, the agent brings it to the "
+                                                       "front to see that by the same 10 s rule), then, where a "
+                                                       "park is wanted after it, that rule within 30 s of the "
+                                                       "dialog's close; not "
+                                                       "parked: said with why, paged, 1; no game running: 0 (with "
+                                                       "--now, no park)")
     v.add_argument("--no-wait", action="store_true", help="asked, its reply not waited for (with --now, 2 s all the "
                                                           "same: past them it's done here, as `stop-player` does)")
-    v = verbs.add_parser("park", help="she parks now (or once the game is back)")
+    v = verbs.add_parser("park", help="she parks now (or once the game is back or the Lie Detector's pass dialog is "
+                                      "closed)")
     v.add_argument("--no-wait", action="store_true", help="asked, its reply not waited for")
     v = verbs.add_parser("guard", help="the guard's mode (lab/settings.toml [guard] mode): off, alert (a push, no "
                                        "moves) or on; no word: how it is. With no agent, set for its next start")
@@ -3032,7 +3038,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--restart", action="store_true", help="the agent running ended first, at once, with no park of "
                                                           "its own and no wait for the game (a park or retreat "
                                                           "moving her finishes first, and a Lie Detector under way "
-                                                          "is waited out): the park it wants passes to the new "
+                                                          "is waited out till its pass dialog is closed: answer the "
+                                                          "test, close the dialog or leave it for the agent's "
+                                                          "click, the game behind brought to the front by the "
+                                                          "agent to see that once nobody has used the keyboard or "
+                                                          "mouse for 10 s): the park it wants passes to the new "
                                                           "agent, whose guard parks her once the game is in front "
                                                           "and nobody plays her, unless it's off or on alert only "
                                                           "(none where the guard knows she's parked already, by its "

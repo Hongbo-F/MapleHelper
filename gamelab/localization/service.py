@@ -21,7 +21,10 @@ It keeps the rolling recording too (control.recording, handed to it by `perceive
 minutes in memory; `perceive --no-record` without), which `gamelab recorder` kept with a capture of its own until
 2026-10-26. And while the Lie Detector's alarm is up, its frames go to the mini-game's target tracking too
 (control.lie_tracking, handed to it by `perceive`: the newest frame kept, the tracker in a process of its own), which
-replaced the player's YOLO shadow on 2026-11-02.
+replaced the player's YOLO shadow on 2026-11-02. And every DIALOG_LOOK_S, whatever the alarm, it looks for the Lie
+Detector's pass dialog on its own frames at the game's own size (perception.violetta.OkDialog), each state saying what
+the last look saw (WorldState.pass_dialog: seen, not seen, not known), which the agent holds her moves back by; it
+never clicks it (control.violetta_live's watcher does, among its lie_tracking).
 
 The commands are its clients (`ServiceClient`, a localization.feed.Feed: what Senses reads), attaching and detaching
 as they start and end, any number at once, none of them its children:
@@ -163,6 +166,19 @@ TRACKS_S = 0.5
 # ('lv_read': level; perception.lv_number), from 2026-10-28; and her touches (worldstate's 'touch': MISS or damage,
 # perception.touches), each also said in the service's log
 EVENTS = ("died", "exp_gain", "victim", "let_go", "hp_read", "lv_read", "touch")
+# The Lie Detector's pass dialog ("You have successfully passed the Lie Detector Test": perception.violetta.OkDialog,
+# its template at its place on the game's 1366x768 client, used as it is) looked for on the service's own frames this
+# often, whoever is attached and whatever the alarm, and at once on the first frame fit to look at after none was (the
+# game come back into view: brought to the front, say), each state handing the last look on (WorldState.pass_dialog:
+# seen, not seen, or not known with no frame at the game's own size or a look that failed; since when, and when that
+# look was): the agent moves her only with it not seen up, and after a Lie Detector, or once it has brought the game to
+# the front itself, only once a look since has it not up (agent.supervisor; the owner's answer 2 of 2026-11-24's second
+# round: "you can not move her if the 'successfully passed' dialog is still up"). It never clicks, presses or brings
+# anything forward: the Violetta watcher's own look clicks its OK (control.violetta_live, as ever). Its cost on the
+# frame loop, measured on the fixtures' 1366x768 frames with OpenCV on one thread (2026-11-25): 0.5 ms a look, with the
+# dialog or without, so 0.1% of a core and one frame in seven or eight half a millisecond longer (one look more each
+# time the game comes back into view)
+DIALOG_LOOK_S = 0.5
 
 
 def saved(which: str | None = None) -> bool:
@@ -517,6 +533,16 @@ class Service:
         self._rebuild: int | None = None  # a map to look at next (an acting client's)
         self._seq = 0                     # states made while there's no runner
         self.counts = {"connected": 0, "states": 0, "dropped": 0, "fulls": 0, "epochs": 0, "refused": 0}
+        # The pass dialog's look (DIALOG_LOOK_S): its finder (perception.violetta.OkDialog, made at the first look; a
+        # test's own), when it last looked, what that look said (None: not known, so before any), since when every look
+        # has said so and when that look was, which each state carries (`_emit`, `_not_visible`), and whether the last
+        # look had no frame fit to look at (`_dialog_unfit`: the next fit one is looked at at once)
+        self.ok_dialog = None
+        self._dialog_at = float("-inf")
+        now = time.monotonic()
+        self._dialog: tuple[bool | None, float, float] = (None, now, now)
+        self._dialog_unfit = True
+        self._dialog_failed: str | None = None
         gcstats.install()  # (the collections' counts and pauses on its console line: `_say`)
         self._status = time.monotonic()
         self._frames_since = 0
@@ -790,7 +816,12 @@ class Service:
             self._keep_fulls()
         self._seq += 1
         why = getattr(self, "_why", None) or Problem("gone", "the game isn't running")
-        st = WorldState(self._seq, time.monotonic(), False, why=why.why, bad=why, epoch=self.epoch)
+        now = time.monotonic()
+        self._dialog_seen(None, now)  # (no frame to look at: whether the pass's dialog is up isn't known)
+        self._dialog_unfit = True
+        seen, since, at = self._dialog
+        st = WorldState(self._seq, now, False, why=why.why, bad=why, epoch=self.epoch, pass_dialog=seen,
+                        pass_dialog_since=since, pass_dialog_at=at)
         self._send_state(st)
         self._answer_fulls(None, st)
         with self._cond:
@@ -877,7 +908,8 @@ class Service:
                                  "epoch": self.epoch, "bad": bad})
 
     def _emit(self, st: WorldState, frame) -> None:
-        """feed.run's: each frame's state into the ring and to every client (pickled once), and published."""
+        """feed.run's: each frame's state into the ring and to every client (pickled once), with the pass dialog's last
+        look (`_look_dialog`, every DIALOG_LOOK_S), and published."""
         if st.frame is not None:
             st.slot = self.ring.put(st.seq, st.t, st.frame)
         if not st.visible:
@@ -886,9 +918,46 @@ class Service:
             self.recording.saw(st, frame, self.epoch)  # (its picture by reference: never waits)
         if self.lie_tracking is not None:
             self.lie_tracking.saw(st, frame, self.epoch)  # (the newest kept while the alarm is up: never waits)
-        self._send_state(replace(st, frame=None, epoch=self.epoch), st)
+        self._look_dialog(st, frame)
+        seen, since, at = self._dialog
+        self._send_state(replace(st, frame=None, epoch=self.epoch, pass_dialog=seen, pass_dialog_since=since,
+                                 pass_dialog_at=at), st)
         self._frames_since += 1
         self._say()
+
+    def _look_dialog(self, st: WorldState, frame) -> None:
+        """The Lie Detector's pass dialog looked for (DIALOG_LOOK_S after the last look at the soonest, by the frames'
+        time, or at once on the first frame fit to look at after the last look had none: the game come back into view,
+        brought to the front, say, its first state saying what's there) on `frame`'s full picture at the game's own
+        1366x768 (perception.violetta.OkDialog, as it is): seen or not; not known on a frame that isn't the game's, at
+        another size or not wholly on screen (the game behind or minimized among it), or a look that fails (said once).
+        Nothing but the look: no click, no key, nothing brought forward."""
+        full = getattr(frame, "full", None)
+        fit = full is not None and getattr(frame, "visible", True) and full.shape[:2] == (768, 1366)
+        if st.t - self._dialog_at < DIALOG_LOOK_S and not (fit and self._dialog_unfit):
+            return
+        self._dialog_at, self._dialog_unfit = st.t, not fit
+        seen = None
+        if fit:
+            try:
+                if self.ok_dialog is None:
+                    from ..perception.violetta import OkDialog
+                    self.ok_dialog = OkDialog()
+                seen = self.ok_dialog(full) is not None
+            except Exception as e:  # (not known: the agent's rule after a Lie Detector holds her moves on it)
+                if self._dialog_failed is None:
+                    self._dialog_failed = f"{type(e).__name__}: {e}"
+                    self.log(f"perception: the pass dialog's look failed ({self._dialog_failed}): whether it's up "
+                             "isn't known")
+        self._dialog_seen(seen, st.t)
+
+    def _dialog_seen(self, seen: bool | None, t: float) -> None:
+        """What the pass dialog's look said at `t` (None: not known), since when every look has said so (from `t` at a
+        change), and that the last look was at `t`."""
+        if seen is not self._dialog[0]:
+            self._dialog = (seen, t, t)
+        else:
+            self._dialog = (seen, self._dialog[1], t)
 
     def _send_state(self, out: WorldState, st: WorldState | None = None) -> None:
         self._seq = max(self._seq, out.seq)  # (`_not_visible`'s go on from it)
@@ -1622,6 +1691,14 @@ class ServiceClient(Feed):
                 return None
             st = newest_frame(self.states)
         return st if st is not None and st.usable and st.t >= after else None
+
+    def newest_state(self) -> WorldState | None:
+        """The newest state the service handed it, whatever it says (the game not on screen too: one saying why), while
+        it's connected and on its map; None otherwise. (The agent's look at the pass dialog: agent.ports.)"""
+        with self._cond:
+            if not self.alive or not self.on_map() or not self.states:
+                return None
+            return self.states[-1]
 
     def throw(self, t: float, side: str, attack: str | None = None, aim: tuple | None = None) -> None:
         if self.hello.throws:  # (her attack's id and aim only when told: a service started before takes the message as

@@ -12,6 +12,7 @@ gc freeze and its perception clients closed as hunters are let go of, one window
 
 import dataclasses
 import json
+import os
 import threading
 import time
 from types import SimpleNamespace
@@ -23,8 +24,8 @@ from gamelab.agent import care, ctl, marker
 from gamelab.agent.session import HuntPolicy, HuntSession, Over
 from gamelab.agent.states import State, WantedPark
 from gamelab.agent.control import QUIT_WAIT_S
-from gamelab.agent.supervisor import (BUILD_AGAIN_S, KEPT_IN_USE, NO_MAP, NO_MAP_TO_HUNT, NOT_KNOWN, QUIT_TITLE,
-                                      HardStop, Hunt, Park, Reply, Resume, Status, Stop, Supervisor)
+from gamelab.agent.supervisor import (BUILD_AGAIN_S, DIALOG_LEFT, KEPT_IN_USE, NO_MAP, NO_MAP_TO_HUNT, NOT_KNOWN,
+                                      QUIT_TITLE, HardStop, Hunt, Park, Reply, Resume, Status, Stop, Supervisor)
 from gamelab.behavior import guard as g
 from gamelab.behavior import pet as pet_module
 from gamelab.behavior import retreat
@@ -39,6 +40,7 @@ from gamelab.perception.framecheck import Problem
 from test_pet import _Actions, _Eyes, _Game, _in_play
 from test_pet import state, waiting  # noqa: F401 (fixtures: her pet's file, a PetWait on a fake window)
 from test_supervisor import EPOCH, GAME, MAP, WENT, World, _grinds, _run, _seq, _spans, states  # noqa: F401 (states)
+from test_supervisor import LIE_OVER
 from test_window_size import BACK, MONITOR, Game
 
 TITLE = "MapleStory"
@@ -130,6 +132,8 @@ def _agent(world: World, feed: Feed, *, map_id: int | None = MAP, calibrated=Non
         return session
     sup = Supervisor(world.ports(), log=said.append, build=idle, session_for=session_for, map_id=map_id, **kw)
     sup.ports.desktop.input_age = lambda: g.window.last_input_age()  # (the desk's, looked up as it's asked)
+    # (the key player's Lie Detector clicks as the live ports read them: its log's lines, the desk's player.log)
+    sup.ports.input.lie_clicks = lambda: g.player_lie_clicks(world.time())
     sup.said, sup.hunters, sup.sessions = said, hunters, sessions
     sup.tap, sup.guard, sup.pet, sup.window = care.install(sup, TITLE, calibrated=calibrated, viewer=viewer)
     return sup
@@ -639,34 +643,38 @@ def test_come_from_another_window_to_answer_the_lie_detector_by_hand_no_park_aft
 
 def _ran(world: World, what: str) -> None:
     """A line of the key player's log as it writes one for each plan it takes, played or refused ("HH:MM:SS ran <plan>:
-    <its error or ok>", control.player._serve), at the world's wall time now."""
+    <its error or ok>", control.player._serve), at the world's wall time now, its file's last write then (as the live
+    log's: behavior.guard.player_lie_clicks times its last line by it)."""
     stamp = time.strftime("%H:%M:%S", time.localtime(world.time()))
     with paths.PLAYER_LOG.open("a", encoding="utf-8") as f:
         f.write(f"{stamp} ran {what}\n")
+    os.utime(paths.PLAYER_LOG, (world.time(), world.time()))
 
 
 @pytest.mark.parametrize("scene", ["its OK left to the watcher", "the person at the game throughout"])
-def test_a_quit_waiting_out_a_lie_detector_answered_by_hand_parks_her_by_the_same_quiet_rule(monkeypatch, desk, states,
-                                                                                             scene):
-    """The owner's answers 1 of 2026-11-24 and (b) of its third round ("After a Lie Detector this is the same 10 s
-    rule"), with the real guard and Windows' last input as it reads it (the desk's). Idle, `ctl stop --quit` typed in a
-    console in front of the game (1005), the Lie Detector's alarm 1012 to 1070 (within its first 10 quiet seconds; the
-    game behind: no retreat of the agent's own), the person come to the game at 1025 to answer it by hand (a click every
-    2 s to 1059), its pass's dialog from 1060. "its OK left to the watcher": the Violetta watcher's tries at its OK in
-    the player's log as the key player writes them, three refused while the alarm is up (INPUT_CLOSED) and the next, 60
-    s after its first, played (the click the owner kept, 2026-11-22), nothing touched after 1059: once the alarm has
-    cleared and its settle is over (1072), nobody at the keyboard or mouse for 10 s by then, she parks with the game in
-    front (PARK's terms, for `ctl stop`), ok, nothing sent before it, nobody paged, nothing kept, whoever the guard's
-    check says plays her (not asked: the audit of S1Y-ld-quit found her park held for it, which says someone does for a
-    minute after the last input). "the person at the game throughout": a click every 2 s till 1100, past that wait's 30
-    s (1102): no park, not parked then with why (the keyboard or mouse in use all through), paged, the park kept for the
-    next start (as the owner's option B had it)."""
+def test_a_quit_waiting_out_a_lie_detector_answered_by_hand_parks_her_ten_quiet_seconds_after_its_pass_dialog(
+        monkeypatch, desk, states, scene):
+    """The owner's answers 1 of 2026-11-24, (b) of its third round and option B of its second round's answer 2, with the
+    real guard, Windows' last input and the key player's log as the live ports read them (the desk's). Idle, `ctl stop
+    --quit` typed in a console in front of the game (1005), the Lie Detector's alarm 1012 to 1070 (within its first 10
+    quiet seconds; the game behind: no retreat of the agent's own), the person come to the game at 1025 to answer it by
+    hand (a click every 2 s to 1059), its pass dialog up from 1060. "its OK left to the watcher": the Violetta watcher's
+    tries at its OK in the player's log as the key player writes them, three refused while the alarm is up and the
+    next, 60 s after its first, played (1121: the click the owner kept, 2026-11-22), the dialog closed by it, nothing
+    touched after 1059: the agent HALTED on the Lie Detector till the dialog is seen gone (1123), the quit's wait from
+    then, and she parks at once with the game in front (PARK's terms, for `ctl stop`), the watcher's click (Windows'
+    last input then) the agent's own, not anyone's: ok, nothing sent before it, nobody paged, nothing kept, whoever the
+    guard's check says plays her (not asked). "the person at the game throughout": a click every 2 s till 1200, its
+    pass dialog's OK among them (1063, seen gone before the alarm's clear's settle is over, 1072): no park in the 30 s
+    from then, not parked at 1102 with why (the keyboard or mouse in use all through), paged, the park kept for the
+    next start (the owner's option B)."""
     world = desk.world = World()
     went = _trips(monkeypatch, world)
     desk.front, world.front = "Windows PowerShell", False  # (the console the quit was typed in)
     sup = _heard(world, _agent(world, Feed(world)), desk)
     world.at(1005.0, lambda: setattr(desk, "input_at", world.time()))  # (the quit typed: Enter)
     world.lie_detector(1012.0, 1070.0)
+    world.pass_dialog(1060.0, True)
 
     def to_the_game():
         desk.front, world.front = TITLE, True
@@ -674,25 +682,89 @@ def test_a_quit_waiting_out_a_lie_detector_answered_by_hand_parks_her_by_the_sam
 
     def click():
         desk.input_at = world.time()
-    for t in range(1031, 1060 if scene == "its OK left to the watcher" else 1101, 2):
+    for t in range(1031, 1060 if scene == "its OK left to the watcher" else 1201, 2):
         world.at(float(t), click)
     if scene == "its OK left to the watcher":
         for t in (1061.0, 1064.0, 1067.0):  # (control.violetta_live: OK_TRIES tries OK_RETRY_S apart, refused)
-            world.at(t, lambda: _ran(world, "lie_ok-1: Lie Detector on screen: no input goes any more"))
-        world.at(1121.0, lambda: _ran(world, "lie_ok-4: ok"))  # (its next, out of its 60 s: played)
+            world.at(t, lambda: _ran(world, "105959_lie_ok_0a1b2c3d: Lie Detector on screen: no input goes any more"))
+
+        def played():  # (its next, out of its 60 s: played, Windows' last input, the dialog closed by it)
+            _ran(world, "110001_lie_ok_4e5f6a7b: ok")
+            desk.input_at = world.time()
+            world.dialog, world.dialog_since = False, world.t
+        world.at(1121.0, played)
+    else:
+        world.at(1063.0, lambda: (setattr(world, "dialog", False), setattr(world, "dialog_since", 1063.0)))
     t = _run(sup, world, 1200.0, [(1005.0, Stop(quit=True))])
-    assert ("agent: `ctl stop --quit`: the Lie Detector is over: she parks once nobody has used the keyboard or mouse "
-            "for 10 s, the agent bringing the game to the front itself, within 30 s, then the agent ends") in sup.said
-    assert world.fronted == [] and not [s for s in world.sent if s[0] < 1072.0]
+    assert LIE_OVER in sup.said
+    over = 1123.0 if scene == "its OK left to the watcher" else 1072.0
+    assert world.fronted == [] and not [s for s in world.sent if s[0] < over]
     if scene == "the person at the game throughout":
         assert went == [] and t[0].reply.said.startswith(f"not parked: {KEPT_IN_USE}; she's where she was")
         assert [page[0] for page in world.pages if page[1] == QUIT_TITLE] == [pytest.approx(1102.0, abs=0.3)]
         assert marker.read()["wanted"]["why"] == "after the Lie Detector"
         return
     (began, _, kind, how, _), = went
-    assert 1072.0 <= began <= 1072.5 and (kind, how) == ("park", "there"), (scene, t[0].reply)
+    assert 1123.0 <= began <= 1123.5 and (kind, how) == ("park", "there"), (scene, t[0].reply)
     assert t[0].reply == Reply(True, WENT.said()) and world.pages == []
     assert sup.wanted_park is None and marker.read()["wanted"] is None
+
+
+def test_after_a_lie_detector_the_guards_park_waits_for_its_pass_dialog_to_be_seen_gone(monkeypatch, desk, states):
+    """The owner's answer 2 of 2026-11-24's second round, with the real guard: idle, nobody playing her, the Lie
+    Detector 1010 to 1030, her retreat from it short of a safe place, its pass dialog up from 1028 till the Violetta
+    watcher's OK click at 1090 (the key player's log saying it, its injected click Windows' last input). No pass of the
+    guard's is made while the agent waits HALTED on the dialog (as in any halt): no "Parking her" and nothing sent till
+    it's seen gone (1092); then the park wanted after the Lie Detector is the guard's, made at its first pass (the
+    watcher's click the player's own keys to it, not someone playing her: behavior.guard.player_last_key)."""
+    monkeypatch.setattr(client, "alarm_retreat", lambda: (desk.world.t - desk.world.alarm_at, 9.0, "mini-game notice"))
+    world = desk.world = World()
+    went = _trips(monkeypatch, world, there=("park",))
+    sup = _agent(world, Feed(world))
+    world.lie_detector(1010.0, 1030.0)
+    world.pass_dialog(1028.0, True)
+
+    def clicked():
+        _ran(world, "110001_lie_ok_4e5f6a7b: ok")
+        desk.input_at = world.time()
+        world.dialog, world.dialog_since = False, world.t
+    world.at(1090.0, clicked)
+    _run(sup, world, 1200.0)
+    assert [(w[2], w[3]) for w in went] == [("lie_detector", "not there"), ("park", "there")]
+    assert went[1][0] == pytest.approx(1092.0, abs=0.6)
+    assert not [p for p in world.pages if p[0] < 1092.0] and not [s for s in world.sent if 1020.0 < s[0] < 1092.0]
+    assert _guard_pages(world) == [("Parking her", False, "guard"), ("She's parked", False, "park")]
+    assert _seq(states) == ["waiting", "idle", "retreating", "halted (lie detector)", "idle", "parking", "idle"]
+    assert _spans(states, "halted (lie detector)", 1200.0)[0][1] == pytest.approx(1092.0, abs=0.3)
+
+
+def test_a_new_start_with_the_pass_dialog_up_parks_her_only_once_its_gone(monkeypatch, desk, states):
+    """The owner's fact for every move of hers, a new agent's start among them: the park a `run --restart` passed on
+    (the crash marker's `wanted`, on game process GAME) with the Lie Detector's pass dialog still up as the new agent
+    starts (its restart's bound over, say) and nobody at the game: the agent WAITS on the dialog (her idle hunter not
+    built), the guard's episode for that park told once, "She can't park yet", the dialog its why, no park, nothing
+    sent; the dialog not seen from 1060, so seen gone at 1062 (DIALOG_GONE_S: no input of anyone's seen then, the
+    guard's own rule on input is test_after_a_lie_detector_the_guards_note_parks_her_once_unless_shes_played_by_hand's),
+    the agent IDLE, her idle hunter built, and the guard parks her at its next pass."""
+    world = desk.world = World()
+    feed = Feed(world)
+    went = _trips(monkeypatch, world)
+    kept = {"why": "`run --restart` with no hunt running (idle)", "urgent": False, "t": EPOCH + 900.0,
+            "by": "run --restart", "game": list(GAME)}
+    previous = {"pid": 4242, "created": 1, "clean": True, "state": "idle", "map": MAP, "wanted": kept}
+    world.dialog, world.dialog_since = True, 990.0
+    sup = _agent(world, feed, previous=previous)
+    seen = {}
+    world.at(1030.0, lambda: seen.update(at=(sup.snapshot().state, sup.snapshot().why, list(sup.hunters))))
+    world.pass_dialog(1060.0, False)
+    _run(sup, world, 1200.0)
+    state, why, hunters = seen["at"]
+    assert (state, why, hunters) == (State.WAITING, DIALOG_LEFT, [])
+    assert [p[1] for p in world.pages if p[0] < 1060.0] == ["She can't park yet"]
+    assert "the Lie Detector's pass dialog is up (nothing moves her with it up)" in world.pages[0][2]
+    assert not [s for s in world.sent if s[0] < 1062.0]
+    (began, _, kind, how, _), = went
+    assert (kind, how) == ("park", "there") and 1062.0 <= began <= 1063.0
 
 
 def _lie_detector_while_played(monkeypatch, desk, mode: str, scene: str) -> tuple:
@@ -2100,8 +2172,7 @@ def test_a_quit_while_shes_known_parked_waits_out_a_lie_detector_up_as_its_taken
     assert ending is None and ticket.reply == Reply(True, WENT.said()), ticket.reply
     assert [w[1:] for w in went] == [("park", "there"), ("park", "there")] and world.fronted == [1062.0]
     assert not [page for page in world.pages if page[1] == QUIT_TITLE] and marker.read()["wanted"] is None
-    assert ("agent: `ctl stop --quit`: the Lie Detector is over: she parks once nobody has used the keyboard or mouse "
-            "for 10 s, the agent bringing the game to the front itself, within 30 s, then the agent ends") in sup.said
+    assert LIE_OVER in sup.said
     assert "halted (lie detector)" in _seq(states)
     assert not [line for line in sup.said if "the guard knows she's parked" in line]
 
@@ -3127,7 +3198,7 @@ def test_the_window_fix_sets_a_wrong_size_right_in_a_quits_wait_so_she_parks_wit
     that does: the guard makes no pass, her pet isn't tended; twice BACK_S after the game's return, then STEADY_S, at
     its WAIT_POLL_S ticks), never bringing the game forward itself. The game clicked to the front by the person (1008)
     and left alone: its one Alt+Enter (1025), her idle hunter built at once, and she parks within the quit's 30 s, its
-    keys Windows' last input but the agent's own (the quit's quiet rule doesn't take them for someone's: `_quit_own`),
+    keys Windows' last input but the agent's own (the quit's quiet rule doesn't take them for someone's: `_Quiet`),
     ok, nobody paged. Nobody at it: the agent brings the game to the front itself (1012), its Alt+Enter goes (1030) and
     sets the client right, but her build comes after the wait's end (1032): not parked, the failed build's words, the
     park kept for the next start (the window fix's own gate, kept, takes most of the 30 s). Someone playing her (the
@@ -3173,7 +3244,7 @@ def test_a_quits_bring_forward_after_the_window_fixs_alt_enter_takes_its_keys_fo
     clicked to the front by the person (1008) and left alone: the window fix's one Alt+Enter (1025), Windows' last input
     since, sets the client right and her idle hunter is built at once; the game then sent behind with nobody's input (a
     window come up by itself as the client left full screen). The agent brings it to the front itself at once, its gate
-    taking those keys for the agent's own, not someone's (`front_refused`'s rule for a quit's wait, `_quit_own`, as the
+    taking those keys for the agent's own, not someone's (`front_refused`'s rule for a quit's wait, `_Quiet`, as the
     quiet rule for her park with the game in front takes them), and she parks within the quit's 30 s, ok, nobody paged.
     Taken for someone's, the gate held the game back till 10 s after them (1035), past the wait's end (1032): not
     parked, "the keyboard or mouse was in use all through its 30 s" (the review of dae952ff: untested)."""
@@ -3721,6 +3792,34 @@ def test_with_the_front_held_her_pet_is_not_tended_nor_its_client_tried(monkeypa
         world.t = t
         pet.tick(t)
     assert asked == [70.0, 75.0] and tended == [70.0]
+
+
+def test_with_the_pass_dialog_up_her_pet_is_not_tended_nor_its_client_tried(monkeypatch, desk):
+    """The review of S1Z-ld-dialog: WAITING on the Lie Detector's pass dialog seen up (or not seen gone since:
+    Supervisor.pass_dialog_up), her pet was tended every PET_EVERY_S all the same, a food's key or a fullness read's
+    double-click and Esc going to the dialog. Nothing of her pet's care then: no tend, no look at its client, so no
+    PetWait try either, said once; closed, as before."""
+    world = desk.world = World()
+    up = {"why": DIALOG_LEFT}
+    said = []
+    sup = SimpleNamespace(hunter=None, ports=world.ports(), settings=None, rebuild=lambda why: None,
+                          stopping=lambda: None, front_held=lambda: None, pass_dialog_up=lambda: up["why"])
+    pet = care.PetFeature(sup, TITLE, calibrated=lambda size: True, log=said.append)
+    sup.hunter = _hunter(world, [], Feed(world))
+    pet.adopt(sup.hunter)
+    asked, tended = [], []
+    pet.wait = lambda: asked.append(world.t) or False
+    monkeypatch.setattr(care, "resized", lambda title, eyes, calibrated: None)
+    pet.care.tend = lambda **kw: tended.append(world.t)
+    for t in (0.0, 60.0, 120.0):
+        world.t = t
+        pet.tick(t)
+    assert asked == [] and tended == [] and said == [f"pet: nothing tended ({DIALOG_LEFT})"]
+    up["why"] = None
+    for t in (130.0, 135.0):
+        world.t = t
+        pet.tick(t)
+    assert asked == [130.0, 135.0] and tended == [130.0]
 
 
 @pytest.mark.parametrize("then", ["queued", "withdrawn", "held", "dropped", "refused"])

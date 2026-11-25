@@ -282,6 +282,72 @@ def test_a_sessions_start_the_lie_detector_stops_says_where_and_hands_over_the_h
     assert len(clients) == 5
 
 
+def test_a_sessions_start_checks_its_looks_with_the_sessions_checks_before_its_steps(monkeypatch):
+    """The review of S1Z-ld-dialog: a hunt session's `checks` (agent.session.HuntSession.checks: the agent's pass
+    dialog's, Supervisor._dialog_check) are her start's hunter's at each look and glance (Senses.checks,
+    glance_checks) from before her start's steps, so one that raises at a step's look (agent.session.PassDialogUp: the
+    dialog seen up, the game brought forward by her start) ends her start there, nothing more of it sent (her stat
+    window not read), its perception client closed as for any failure; hunt_stack hands them on (the agent's host gives
+    the session's); none given, none added."""
+    from gamelab.agent.session import PassDialogUp
+    made, clients = [], []
+    _fakes(monkeypatch, made)
+    from gamelab.behavior import hunter as hunter_mod
+    built = hunter_mod.Hunter
+
+    def looking(*args, **kw):  # (her chat box's check takes a look, its checks after it)
+        h = built(*args, **kw)
+        h.senses.checks, h.senses.glance_checks = [], []
+
+        def chat(at_start, loop=None):
+            h.asked.append(("chat", at_start, loop))
+            for check in list(h.senses.checks):
+                check(SimpleNamespace(t=1.0))
+        h.collapse_chat = chat
+        return h
+    monkeypatch.setattr(hunter_mod, "Hunter", looking)
+
+    class Client(SimpleNamespace):
+        def close(self):
+            self.closes += 1
+
+    class Steps(Parts):
+        def perception(self, model, title, name, acts, throws=False, **kw):
+            super().perception(model, title, name, acts, throws, **kw)
+            clients.append(Client(name=name, closes=0))
+            return clients[-1]
+
+        def fit_start(self, title, fix, **kw):
+            super().fit_start(title, fix)
+
+        def eyes(self, model, title, perception, restore, **kw):
+            return super().eyes(model, title, perception, restore)
+    up = [False]
+
+    def check(*_):
+        if up[0]:
+            raise PassDialogUp("the Lie Detector's pass dialog is up")
+    tour = build.BuildArgs(10002073, "tour", None, None, takes_low_hp=True, loop=True)
+    h = build.hunter_for(tour, Steps(), stopped=lambda: None, checks=[check])
+    assert h.senses.checks == h.senses.glance_checks == [check] and clients[-1].closes == 0
+    assert h.asked == ["max HP", ("chat", True, True), ("stats", True, True), "strong"]
+    up[0] = True
+    with pytest.raises(PassDialogUp):
+        build.hunter_for(tour, Steps(), stopped=lambda: None, checks=[check])
+    assert made[-1].asked == ["max HP", ("chat", True, True)] and clients[-1].closes == 1  # (no stats read)
+    h = build.hunter_for(tour, Steps(), stopped=lambda: None)
+    assert h.senses.checks == [] and h.senses.glance_checks == []
+    stacks = []
+
+    def handed(*a, **kw):  # (what hunt_stack hands her start: its checks; the stack's rest not built here)
+        stacks.append(kw.get("checks"))
+        raise LookupError("handed")
+    monkeypatch.setattr(build, "hunter_for", handed)
+    with pytest.raises(LookupError):
+        build.hunt_stack(HuntPolicy(10002073), Steps(), checks=[check])
+    assert stacks == [[check]]
+
+
 def test_hunt_stack_is_tour_loops_stack_for_the_policy(monkeypatch):
     """A session's stack (hunt_stack): her hunter as `tour --loop`'s (its perception client "tour", what a command
     that hunts reads at its start: her max HP waited for with no --low-hp; the hunt loop's `loop`), with the policy's

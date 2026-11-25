@@ -16,11 +16,13 @@ hunt to resume, a park or retreat that didn't get her there, an agent that died 
 - dead (behavior.vitals: one critical push, none repeated): nothing, until she's alive;
 - the Lie Detector alarm up: no moves, as ever;
 - played by hand (Pass._hands): she's left alone with nothing said; under the stop rule one alert, still no moves;
-- the game in front and the player up: her park (`start_park`: the Supervisor's, in-process, on her hunter between
-  hunts), one push saying so, and again at most every PARK_AGAIN_S and PARK_MOST times an episode; how it came out is
-  pushed after it (GuardFeature.parked: where she ended up);
-- else one push saying why not, and she parks at the game's return (it never brings it forward, nor starts the player),
-  however long that takes: an episode with a park still wanted doesn't end. The game just back she waits BACK_S twice over.
+- the game in front, the player up and the Lie Detector's pass dialog not up (the agent's `dialog`: nothing moves her
+  with it up, the owner's answer 2 of 2026-11-24's second round): her park (`start_park`: the Supervisor's,
+  in-process, on her hunter between hunts), one push saying so, and again at most every PARK_AGAIN_S and PARK_MOST
+  times an episode; how it came out is pushed after it (GuardFeature.parked: where she ended up);
+- else one push saying why not, and she parks at the game's return, or the dialog's close (it never brings the game
+  forward, nor starts the player, nor clicks the dialog), however long that takes: an episode with a park still wanted
+  doesn't end. The game just back she waits BACK_S twice over.
 A push is critical but for a stop's note alone (the user asked for that one). An episode ends after EPISODE_S with nothing
 setting it off; a hunt's start begins the guard afresh (GuardFeature.hunt_began). Its state is in memory.
 
@@ -59,6 +61,7 @@ her input: no park at that pass (`held`), and whether someone plays her isn't kn
 Desktop's host injects its keys the same way from the console session (remoting_desktop.exe there, session 1, as the
 game and the player; read off the process list, not tried: the README's live check does)."""
 
+import os
 import re
 import time
 from collections import deque
@@ -82,11 +85,21 @@ BACK_S = 5.0         # s after the game comes back in which input is what brough
 BLIND_S = 300.0      # s with no usable state before it's said
 KEY_SLACK_S = 1.5    # s past the player's log's last line (its stamps are whole s, written as a plan ends) that's not its keys
 LOG_TAIL = 2048      # bytes of the player's log read for it: only once something's set the guard off
+LIE_TAIL = 16384     # ... and for the agent's own Lie Detector clicks (`player_lie_clicks`: a quit's quiet rule)
+DAY_RACE_S = 2.0     # (`_dated`) a line stamped up to this much past the one after it is of the same day (the player's
+                     # threads stamp their lines as they write them), more is of the day before
+WRITE_SLACK_S = 0.5  # (`player_lie_clicks`) s the log's last write may be off its last line's stamp's second and be
+                     # that line's (its stamp taken as its write begins); further, the file was touched since: not known
 PARK_AGAIN_S = 120.0 # s between parks an episode, and ...
 PARK_MOST = 3        # ... parks at most: a park that fails doesn't loop
 EPISODE_S = 300.0    # s with nothing setting it off that end an episode: what comes next is told afresh
 OFF, ALERT, ON = "off", "alert", "on"
 RAN = re.compile(rb"^(\d\d):(\d\d):(\d\d) (?:ran|spliced) ", re.M)
+STAMPED = re.compile(rb"^(\d\d):(\d\d):(\d\d) ([^\r\n]*)", re.M)  # a line of the player's log, its stamp and the rest
+# A Lie Detector click of the agent's own the key player played (control.player's 'ran <id>: ok' line, after its stamp;
+# its id control.client's, which names the plan: `lie_ok` the pass's OK, `lie_answer` a Violetta answer's click,
+# `lie_cursor` a move on the board, the last two alarm.LIE_CURSOR's; one refused says its error, not ok)
+LIE_CLICK = re.compile(rb"ran [0-9A-Za-z-]*_(?:lie_ok|lie_answer|lie_cursor)_[0-9A-Za-z-]*: ok$")
 # The module's hooks (None: none set): what hunts now (running_hunt's answer; none set, nothing), and the guard's mode
 # now (read_mode's; none set, on). A Pass goes by them when it's given no callable of its own; the agent gives its own
 # (agent.care.GuardFeature: the Supervisor's state, lab/settings.toml's [guard] mode)
@@ -108,11 +121,69 @@ def read_mode() -> str:
 def player_last_key(now: float, log: Path | None = None) -> float | None:
     """When the player last played a plan (wall clock), by its log's last 'ran' or 'spliced' line (time-only stamps: the
     newest such time not past `now`); None if its tail has none."""
+    return _last_line(RAN, LOG_TAIL, now, log)
+
+
+def player_lie_clicks(now: float, log: Path | None = None) -> list[tuple[float, float | None]]:
+    """When the key player played each of the agent's own Lie Detector clicks its log's tail (LIE_TAIL) has (LIE_CLICK:
+    the Violetta watcher's pass's OK, an answer's click or a move on the board, played: its 'ran ...: ok' line, written
+    as the plan ended), oldest first: each line's whole-second stamp dated (`_dated`: wall clock, a line of a day
+    before dated so, the review of S1Z-ld-dialog having found a day-old click's line read as today's), and when the
+    line was written, to the fraction, where it's the log's last (its file's last write: the click a moment before it,
+    `_dated`'s `written`; None for one with a line after it, and where the file's time is past `now`, the caller's
+    clock: a test's); [] with none, or the log not read. A `ctl stop --quit`'s quiet rule takes an input it sees no
+    later than a click's line was written and within a second before its stamp, one input a click, for that click, not
+    someone's, and one past that write, or with the write not known, for someone's (agent.supervisor: `_Quiet`; the
+    review of S1Z-ld-dialog's fixes found a touch of the person's in the click's own second, the click hidden by it,
+    taken for it by its stamp alone)."""
+    lines, written = _dated(LIE_TAIL, now, log)
+    last = len(lines) - 1
+
+    def wrote(i: int, at: float) -> float | None:  # (the log's last write, its last line's: in its stamp's second)
+        if i != last or written is None or not at - WRITE_SLACK_S <= written < at + 1.0 + WRITE_SLACK_S:
+            return None
+        return written
+    return [(at, wrote(i, at)) for i, (at, rest) in enumerate(lines) if LIE_CLICK.match(rest)]
+
+
+def _dated(tail: int, now: float, log: Path | None = None) -> tuple[list[tuple[float, bytes]], float | None]:
+    """Each stamped line of the player's log's last `tail` bytes (STAMPED: its time-only stamp, then the rest), in the
+    log's order, dated: the last at the newest such time not past the log's last write (its file's modification time;
+    `now`, the caller's clock, where that's sooner: a test's), each before it the newest such time not past the one
+    after it (DAY_RACE_S: lines a thread stamped a second before another's that went first are of the same day), so a
+    line of a day before, followed by today's or written as the log last was, is dated so; [] with none, or the log
+    not read. (A line's wall time, the rest of it), and when the log was last written, its last line then (its file's
+    modification time; None with no line, the log not read, or that time past `now` by more than DAY_RACE_S: another
+    clock's)."""
     try:
         with open(log or paths.PLAYER_LOG, "rb") as f:
             f.seek(0, 2)
-            f.seek(max(0, f.tell() - LOG_TAIL))
-            found = RAN.findall(f.read())
+            f.seek(max(0, f.tell() - tail))
+            found = STAMPED.findall(f.read())
+            written = os.fstat(f.fileno()).st_mtime
+    except OSError:
+        return [], None
+    out, after = [], min(now, written)
+    slack = 1.0  # (the last line: its stamp is its write's, the file's time a fraction past it)
+    for h, m, s, rest in reversed(found):
+        at = datetime.fromtimestamp(after).replace(hour=int(h), minute=int(m), second=int(s), microsecond=0)
+        if at.timestamp() > after + slack:
+            at -= timedelta(days=1)
+        after, slack = at.timestamp(), DAY_RACE_S
+        out.append((after, rest))
+    out.reverse()
+    return out, written if out and written <= now + DAY_RACE_S else None
+
+
+def _last_line(pattern: re.Pattern, tail: int, now: float, log: Path | None = None) -> float | None:
+    """The wall time of the last line of the player's log (its last `tail` bytes) `pattern` finds, by its time-only
+    stamp (its hours, minutes and seconds, the first three groups): the newest such time not past `now`; None with
+    none, or the log not read."""
+    try:
+        with open(log or paths.PLAYER_LOG, "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - tail))
+            found = pattern.findall(f.read())
     except OSError:
         return None
     if not found:
@@ -134,6 +205,7 @@ class Seen:
     front: bool = True   # the game in front
     held: bool = False   # ... only just back, or her input not told by Windows at this pass (Pass._hands): no park now
     player: bool = True  # the player up
+    dialog: bool = False  # the Lie Detector's pass dialog up (the agent's: her moves held while it is), no park yet
     by_hand: bool = False
     hp: str = ""         # her HP in words
 
@@ -200,8 +272,9 @@ class Guard:
         if mode == ALERT:
             st["pending"] = False
             return "alert" if self._alert("alert", "She needs you", f"{why}; the guard is on alert only: no moves") else None
-        if not seen.front or not seen.player:
-            whose = "the game isn't in front" if not seen.front else "the player isn't running"
+        if not seen.front or not seen.player or seen.dialog:
+            whose = ("the game isn't in front" if not seen.front else "the player isn't running" if not seen.player
+                     else "the Lie Detector's pass dialog is up (nothing moves her with it up)")
             self._alert("wait", "She can't park yet", f"{why}; {whose}: she parks once it's put right", critical)
             return None
         if seen.held or now - st.get("park_at", 0.0) < PARK_AGAIN_S:
@@ -224,17 +297,21 @@ class Pass:
     every state feeds: read alone). What it goes by besides, each a callable (the agent's GuardFeature gives each):
     `mode()` the switch (None: read_mode, the MODE_OF hook's), `note()` the note, {} for none (None: no note),
     `busy()` what hunts now (None: running_hunt, the HUNTING hook's), `parked(since)` how her last park or stop's
-    retreat came out since `since`, (there, in words) or None (None: none known)."""
+    retreat came out since `since`, (there, in words) or None (None: none known), and `dialog()` whether the Lie
+    Detector's pass dialog is up now (the agent's: her moves held while it's seen up, agent.supervisor; None: never),
+    which holds her park as the game not in front does."""
 
     def __init__(self, guard: Guard, latest: Callable, low: Callable, title: str, vitals: Vitals, *,
                  mode: Callable[[], str] | None = None, note: Callable[[], dict] | None = None,
                  busy: Callable[[], dict | None] | None = None,
-                 parked: Callable[[float], tuple[bool, str] | None] | None = None, feed_vitals: bool = True):
+                 parked: Callable[[float], tuple[bool, str] | None] | None = None, feed_vitals: bool = True,
+                 dialog: Callable[[], bool] | None = None):
         self.guard, self.latest, self.low, self.title, self.vitals = guard, latest, low, title, vitals
         self.mode = mode if mode is not None else (lambda: read_mode())
         self.note = note if note is not None else _no_note
         self.busy = busy if busy is not None else (lambda: running_hunt())
         self.parked = parked if parked is not None else _none_known
+        self.dialog = dialog
         self.feed_vitals = feed_vitals
         self.told: float | None = None  # the newest touch as of the last pass: none set it off from before the guard
         self.touches: deque[float] = deque(maxlen=TOUCHES)
@@ -326,6 +403,7 @@ class Pass:
             if self.busy() is not None:  # (a hunt, a park or a retreat going on: the agent's)
                 return None
             seen.alarm, seen.player = client.alarm_up(), client.player_up()
+            seen.dialog = self.dialog is not None and bool(self.dialog())
             # (her input not told: whether someone plays her isn't known, so no park this pass, the episode kept)
             seen.front = self.front
             seen.held = bool(self.front and now < self.front_at + 2 * BACK_S) or self.unknown

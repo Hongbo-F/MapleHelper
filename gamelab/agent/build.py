@@ -105,7 +105,7 @@ class BuildArgs:
 
 def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws: bool = True, fit=None,
                restore: bool = True, loop: bool = False, perception_kw: dict | None = None,
-               stopped: Callable[[], str | None] | None = None, page: Callable | None = None, **kw):
+               stopped: Callable[[], str | None] | None = None, page: Callable | None = None, checks=(), **kw):
     """The hunter on map `policy.map` (BuildArgs: what it's built for), logging through `parts` (sim.scenarios builds
     its stack the same way): her looks and glances from the perception service (`parts.perception`), as a command
     that sends keys and tells her throws, or with `viewer` one that does neither (`hunt look`); `throws` False: it sends
@@ -146,7 +146,10 @@ def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws:
     vitals' as kinds "backpack" and "vitals"); None (a dev command's): at once at the PC on the hunt's own thread, her
     backpack and vitals on the phone, as before.
     `policy.checks` (a hunt session's [checks]): each of CHECKS off for its hunt (`_checks_off`: Hunter.checks_off, and
-    no stat window read or chat box collapsed at its start); None: all on."""
+    no stat window read or chat box collapsed at its start); None: all on. `checks` (a hunt session's, the agent's:
+    agent.session.HuntSession.checks): what her hunter checks at each look and glance (Senses.checks, glance_checks),
+    given it as it's made, before her start's steps: the Lie Detector's pass dialog seen up raises there
+    (agent.session.PassDialogUp), so none of their keys goes into it."""
     from ..control import keymap
     from ..localization import mapdata
     refuse(stopped)
@@ -160,7 +163,7 @@ def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws:
                                   **(perception_kw or {}))
     try:
         return _hunter_on(perception, policy, parts, cfg, keys, model, viewer=viewer, throws=throws, fit=fit,
-                          restore=restore, loop=loop, stopped=stopped, page=page, **kw)
+                          restore=restore, loop=loop, stopped=stopped, page=page, checks=checks, **kw)
     except BaseException as e:
         if handed_over(e) is None:  # (a hunter handed over with the Lie Detector's alarm: its catcher closes it)
             _close_client(perception, parts.log)
@@ -169,7 +172,7 @@ def hunter_for(policy: BuildArgs, parts: Parts, *, viewer: bool = False, throws:
 
 def _hunter_on(perception, policy: BuildArgs, parts: Parts, cfg, keys, model, *, viewer: bool, throws: bool, fit,
                restore: bool, loop: bool, stopped: Callable[[], str | None] | None = None,
-               page: Callable | None = None, **kw):
+               page: Callable | None = None, checks=(), **kw):
     """hunter_for's hunter once its perception client (`perception`) is made: for her config `cfg` (its game window's
     title), her `keys` and the map (`model`), the rest as hunter_for has them."""
     from ..behavior.hunter import Hunter
@@ -197,6 +200,9 @@ def _hunter_on(perception, policy: BuildArgs, parts: Parts, cfg, keys, model, *,
         from ..perception.messages import warm
         warming = warm()
     hunter = Hunter(eyes, keys, model, log=parts.log, feed=perception, **kw)
+    for check in checks:  # (a hunt session's: at each look and glance from her start's steps on, which may raise)
+        for hook in (hunter.senses.checks, hunter.senses.glance_checks):
+            hook.append(check)
     if page is not None:  # (the agent's: her pages through its notifier, by [alerts], from her start's steps on)
         hunter.page = page
     off = _checks_off(hunter, policy, parts.log)  # (a hunt session's [checks]: none off for any other)
@@ -407,7 +413,8 @@ class FixPassed:
 
 
 def hunt_stack(policy, parts: Parts, log=None, *, perception_kw: dict | None = None,
-               stopped: Callable[[], str | None] | None = None, on=None, page: Callable | None = None) -> tuple:
+               stopped: Callable[[], str | None] | None = None, on=None, page: Callable | None = None,
+               checks=()) -> tuple:
     """A hunt session's stack (agent.session.HuntSession's build), as `tour --loop` made it: her hunter for the
     policy's map as a command that hunts (hunter_for: its low HP, potion HP and attack the policy's), a fighting
     navigator and the tour, both with the policy's seed (the route choices too, as the simulator does), the tour's
@@ -421,12 +428,15 @@ def hunt_stack(policy, parts: Parts, log=None, *, perception_kw: dict | None = N
     stack built afresh on its perception client and eyes, nothing sent and no window touched (hunter_again, which
     takes no `stopped`); None: at its start (hunter_for). The policy's [checks] (its `checks`) each off for the hunt,
     at its start and at a resume (BuildArgs.hunt: `_checks_off`). `page`: who her pages go to (the agent's notifier,
-    by [alerts]: hunter_for's; None, at once at the PC). (hunter, nav, tour)."""
+    by [alerts]: hunter_for's; None, at once at the PC). `checks`: what her start's hunter checks at each look and
+    glance from before its steps (hunter_for's: the session's, the agent's pass dialog's); none at a resume, whose
+    segments the Supervisor checks itself. (hunter, nav, tour)."""
     from ..behavior.tour import Tour
     _route.ROUTES = OWN_WAYS if policy.ways is None else policy.ways
     _hunt.GROUND_TIE = OWN_GROUND_TIE if policy.ground_tie is None else policy.ground_tie
     kw = dict(low_hp=policy.low_hp, potion_hp=policy.potion_hp, attack=policy.attack)
-    hunter = (hunter_for(BuildArgs.hunt(policy), parts, perception_kw=perception_kw, stopped=stopped, page=page, **kw)
+    hunter = (hunter_for(BuildArgs.hunt(policy), parts, perception_kw=perception_kw, stopped=stopped, page=page,
+                         checks=checks, **kw)
               if on is None else hunter_again(on, BuildArgs.hunt(policy), parts, page=page, **kw))
     nav = hunter.navigator(fighting=True, rng=random.Random(policy.seed))
     tour = Tour(hunter, nav, log=log or parts.log, rng=random.Random(policy.seed))

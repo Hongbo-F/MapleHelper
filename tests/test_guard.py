@@ -110,6 +110,108 @@ def test_game_not_in_front_one_alert_and_she_parks_at_its_return():
     assert gd.act(Seen(front=True)) == "park" and parks
 
 
+def test_the_lie_detectors_pass_dialog_up_one_alert_and_she_parks_once_its_closed():
+    """The owner's answer 2 of 2026-11-24's second round ("you can not move her if the 'successfully passed' dialog is
+    still up"): with the Lie Detector's pass dialog up (the agent's: Pass's `dialog`), no park, the episode kept, one
+    "She can't park yet" saying so, as with the game not in front; once it's closed, she parks."""
+    gd, now, pushes, parks = _guard()
+    assert gd.act(Seen(touched=True, dialog=True)) is None and not parks and gd.state["pending"]
+    assert [t for t, _, _ in pushes] == ["She can't park yet"] and "pass dialog is up" in pushes[0][1]
+    now.t += 30
+    assert gd.act(Seen(touched=True, dialog=True)) is None and len(pushes) == 1 and not parks
+    assert gd.act(Seen()) == "park" and parks
+
+
+def test_a_pass_holds_her_park_while_the_agent_says_the_pass_dialog_is_up(monkeypatch):
+    """A pass's `dialog()` (the agent's: Supervisor.pass_dialog_up, the perception service's look) asked once something
+    has set it off: up, no park; down, she parks. A Pass given none never holds for it."""
+    gd, now, pushes, parks = _guard()
+    monkeypatch.setattr(client, "alarm_up", lambda: False)
+    monkeypatch.setattr(client, "player_up", lambda: True)
+    monkeypatch.setattr(g, "running_hunt", lambda: None)
+    monkeypatch.setattr(g.window, "foreground_title", lambda: "game")
+    monkeypatch.setattr(g.window, "last_input_age", lambda: NO_INPUT_S)
+    up = [True]
+    p = Pass(gd, lambda: _state(hp=0.1), lambda st: True, "game", Vitals(), dialog=lambda: up[0])
+    assert p.tick() is None and p.tick() is None and not parks  # (low twice: set off, held)
+    assert [t for t, _, _ in pushes] == ["She can't park yet"]
+    up[0] = False
+    assert p.tick() == "park"
+    gd, now, pushes, parks = _guard()
+    p = Pass(gd, lambda: _state(hp=0.1), lambda st: True, "game", Vitals())
+    assert p.tick() is None and p.tick() == "park"
+
+
+def test_the_agents_own_lie_detector_clicks_are_its_log_s_played_lie_plans(tmp_path):
+    """behavior.guard.player_lie_clicks: the key player's played Lie Detector clicks of the agent's own (a lie_ok,
+    lie_answer or lie_cursor plan's 'ran <id>: ok' line, control.client's ids naming them), oldest first, each by its
+    whole-second stamp dated across midnight, with when its line was written where that's known (None here: a line
+    after it); one refused (its error said) or any other plan isn't one; none, or no log: []."""
+    import os
+    log = tmp_path / "player.log"
+    log.write_text("23:59:50 ran 235950_lie_answer_0a1b2c3d: ok\n"
+                   "23:59:58 ran 235958_lie_ok_0a1b2c3e: Lie Detector on screen: no input goes any more\n"
+                   "23:59:59 ran 235959_flow_f4070a0b: ok\n00:00:01 player waiting\n", encoding="utf-8")
+    at = datetime(2026, 11, 6, 0, 0, 5).timestamp()
+    os.utime(log, (at - 4.0, at - 4.0))  # (its last line written then)
+    assert g.player_lie_clicks(at, log) == [(datetime(2026, 11, 5, 23, 59, 50).timestamp(), None)]
+    with log.open("a", encoding="utf-8") as f:
+        f.write("00:00:03 ran 000003_lie_ok_0a1b2c3f: ok\n00:00:04 ran 000004_lie_cursor_0a1b2c40: ok\n")
+    os.utime(log, (at - 0.6, at - 0.6))  # (00:00:04.4)
+    assert g.player_lie_clicks(at, log) == [(datetime(2026, 11, 5, 23, 59, 50).timestamp(), None),
+                                            (datetime(2026, 11, 6, 0, 0, 3).timestamp(), None),
+                                            (datetime(2026, 11, 6, 0, 0, 4).timestamp(), at - 0.6)]
+    assert g.player_last_key(at, log) == datetime(2026, 11, 6, 0, 0, 4).timestamp()
+    log.write_text("00:00:03 ran 000003_flow_lie_okay: ok\n", encoding="utf-8")
+    assert g.player_lie_clicks(at, log) == [] and g.player_lie_clicks(at, tmp_path / "none") == []
+
+
+def test_a_lie_detector_click_s_line_is_timed_by_the_log_s_last_write_only_as_its_last_line(tmp_path):
+    """(the review of S1Z-ld-dialog's fixes) A `ctl stop --quit`'s quiet rule took any input within a second of a click
+    line's whole-second stamp for the click, so a touch of the person's right after the Violetta watcher's OK click, in
+    the tick it was played in, hid the click and was taken for it. Each click now carries when its line was written,
+    to the fraction, where that's known: the log's last line's is the file's last write (the plan over, the click a
+    moment before it); one with a line after it, or the log's last write not in its line's second (the file touched
+    since), or past `now` (another clock's: a test's), None (not known: an input then is someone's)."""
+    import os
+    log = tmp_path / "player.log"
+    now = datetime(2026, 11, 6, 12, 0, 10).timestamp()
+    log.write_text("12:00:05 ran 120005_lie_ok_0a1b2c3d: ok\n", encoding="utf-8")
+    written = datetime(2026, 11, 6, 12, 0, 5, 50000).timestamp()
+    os.utime(log, (written, written))
+    assert g.player_lie_clicks(now, log) == [(datetime(2026, 11, 6, 12, 0, 5).timestamp(), written)]
+    touched = written + 3.0  # (the file's time well past its last line's second)
+    os.utime(log, (touched, touched))
+    assert g.player_lie_clicks(now, log) == [(datetime(2026, 11, 6, 12, 0, 5).timestamp(), None)]
+    os.utime(log, (now + 60.0, now + 60.0))  # (another clock's)
+    assert g.player_lie_clicks(now, log) == [(datetime(2026, 11, 6, 12, 0, 5).timestamp(), None)]
+    with log.open("a", encoding="utf-8") as f:
+        f.write("12:00:06 Lie Detector recording over\n")
+    os.utime(log, (written + 1.0, written + 1.0))
+    assert g.player_lie_clicks(now, log) == [(datetime(2026, 11, 6, 12, 0, 5).timestamp(), None)]
+
+
+def test_a_lie_detector_click_of_a_day_before_is_dated_so_by_the_log_s_last_write(tmp_path):
+    """(the review of S1Z-ld-dialog) The player's log's stamps are time-only: a lie_ok line of a day before still in its
+    tail (an idle player writes little), its time of day 4 s before now's, was read as 4 s ago, and a person's input
+    then taken for the agent's own click. Its lines are dated by the log's last write (its file's modification time),
+    each before the one after it: the day-old line, the log's last, is a day old; one followed by today's lines (a
+    player started again since, say) is too; a thread's line stamped a second before the one before it is of the same
+    day (DAY_RACE_S)."""
+    import os
+    log = tmp_path / "player.log"
+    now = datetime(2026, 11, 6, 12, 0, 10).timestamp()
+    log.write_text("12:00:06 ran 120006_lie_ok_0a1b2c3d: ok\n", encoding="utf-8")
+    yesterday = datetime(2026, 11, 5, 12, 0, 6, 300000).timestamp()
+    os.utime(log, (yesterday, yesterday))  # (written then, nothing since)
+    assert g.player_lie_clicks(now, log) == [(datetime(2026, 11, 5, 12, 0, 6).timestamp(), yesterday)]
+    with log.open("a", encoding="utf-8") as f:
+        f.write("09:00:00 player started\n11:59:59 ran 115959_lie_ok_0a1b2c3e: ok\n11:59:58 ran 115958_flow_0a: ok\n")
+    os.utime(log, (now - 5.0, now - 5.0))
+    assert g.player_lie_clicks(now, log) == [(datetime(2026, 11, 5, 12, 0, 6).timestamp(), None),
+                                             (datetime(2026, 11, 6, 11, 59, 59).timestamp(), None)]
+
+
 def test_the_player_down_one_alert_it_is_never_started_and_she_parks_once_it_is_up():
     gd, now, pushes, parks = _guard()
     assert gd.act(Seen(touched=True, player=False)) is None and not parks

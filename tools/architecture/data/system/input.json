@@ -135,7 +135,7 @@
                 },
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 215,
+                 "line": 221,
                  "symbol": "keymap.publish"
                 },
                 {
@@ -493,17 +493,17 @@
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 1517,
+                 "line": 1586,
                  "symbol": "ServiceClient.bring_forward"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 1521,
+                 "line": 1590,
                  "symbol": "restores"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 1545,
+                 "line": 1614,
                  "symbol": "_while_open"
                 },
                 {
@@ -548,7 +548,7 @@
                 },
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 321,
+                 "line": 327,
                  "symbol": "stoppable_start"
                 },
                 {
@@ -566,7 +566,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1046,
+     "line": 1236,
      "symbol": "Supervisor.front_refused"
     },
     {
@@ -581,7 +581,7 @@
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1521,
+     "line": 1590,
      "symbol": "restores"
     },
     {
@@ -596,7 +596,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 945,
+     "line": 967,
      "symbol": "FixGate.why_not"
     },
     {
@@ -669,7 +669,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3513,
+     "line": 3523,
      "symbol": "check_alarm"
     },
     {
@@ -755,7 +755,7 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 589,
+     "line": 590,
      "symbol": "Agent._keys_after_a_death"
     }
    ]
@@ -879,12 +879,12 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 802,
+     "line": 816,
      "symbol": "PetFeature.tick"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 887,
+     "line": 909,
      "symbol": "PetFeature._gate"
     }
    ]
@@ -1029,22 +1029,22 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 885,
+     "line": 1075,
      "symbol": "Supervisor._after"
     },
     {
      "path": "gamelab/behavior/retreat.py",
-     "line": 394,
+     "line": 406,
      "symbol": "retreat_to_safety"
     },
     {
      "path": "gamelab/behavior/retreat.py",
-     "line": 559,
+     "line": 600,
      "symbol": "_away"
     },
     {
      "path": "gamelab/behavior/retreat.py",
-     "line": 571,
+     "line": 612,
      "symbol": "moves_only"
     },
     {
@@ -1073,27 +1073,27 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 647,
+     "line": 813,
      "symbol": "ParkActivity"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3911,
+     "line": 4493,
      "symbol": "Supervisor._park_now"
     },
     {
      "path": "gamelab/behavior/retreat.py",
-     "line": 394,
+     "line": 406,
      "symbol": "retreat_to_safety"
     },
     {
      "path": "gamelab/behavior/retreat.py",
-     "line": 439,
+     "line": 457,
      "symbol": "_blocked"
     },
     {
      "path": "gamelab/behavior/retreat.py",
-     "line": 327,
+     "line": 334,
      "symbol": "PARK"
     }
    ]
@@ -1122,7 +1122,7 @@
                 },
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 220,
+                 "line": 226,
                  "symbol": "read_stats"
                 },
                 {
@@ -1190,7 +1190,7 @@
                 },
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 221,
+                 "line": 227,
                  "symbol": "collapse_chat"
                 },
                 {
@@ -1239,7 +1239,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 1034,
+                 "line": 1056,
                  "symbol": "WindowFeature"
                 },
                 {
@@ -1574,12 +1574,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1940,
+     "line": 2393,
      "symbol": "Supervisor._stop_posted"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2189,
+     "line": 2642,
      "symbol": "Supervisor._cut"
     },
     {
@@ -1589,7 +1589,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1920,
+     "line": 2373,
      "symbol": "Supervisor._hard_posted"
     },
     {

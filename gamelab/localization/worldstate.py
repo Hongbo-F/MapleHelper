@@ -306,6 +306,19 @@ class WorldState:
     # Her chat box as this frame showed it (perception.chatbox.ChatBox: expanded, collapsed or unknown; the look's,
     # Observation.chat); None: not read (the simulator's eyes, a frame not visible)
     chat: object | None = None
+    # The Lie Detector's pass dialog ("You have successfully passed the Lie Detector Test") as the perception service's
+    # last look had it (localization.service: perception.violetta.OkDialog on its own frames at the game's 1366x768,
+    # every service.DIALOG_LOOK_S, and at once as the game comes back into view): True seen, False not seen, None not
+    # known (no frame of the game at its own size: the game behind, minimized or at another size, its frames unfit; or
+    # the look failed); since when every look has had it so, and when the last look was (`pass_dialog_at`: so whoever
+    # brought the game to the front knows a look came after it), both a frame's time, time.monotonic's. The agent moves
+    # her only with it not seen up, and after a Lie Detector, or once it has brought the game to the front itself, only
+    # once a look since has it not up (agent.supervisor; a hunt's look by its own frame's, `to_scene` carrying it onto
+    # its Scene). A feed that doesn't look (the simulator's, the tests' in-process ones) has none, ever: not seen,
+    # since -inf.
+    pass_dialog: bool | None = False
+    pass_dialog_since: float = float("-inf")
+    pass_dialog_at: float = float("-inf")
 
     @property
     def placed(self) -> bool:
@@ -957,7 +970,8 @@ def to_scene(st: WorldState, model: MapModel, band: tuple[float, float], mobs: b
              loot: bool = False, mesos_only: bool = False, frame: np.ndarray | None = None) -> Scene:
     """The Scene a look (Senses.look with these arguments) would have given in the frame of state `st`: her
     place; with `mobs`, the monsters seen in her band (or, if `wide`, all of them); with `loot` (and the
-    state searched for drops), the drops on her platform (or, if `wide`, every one in view)."""
+    state searched for drops), the drops on her platform (or, if `wide`, every one in view); and the Lie Detector's
+    pass dialog as the service's look had it on that frame (`pass_dialog`: the agent's check on a hunt's looks)."""
     p = None if st.where is None or st.where[2] is None else model.platform(st.where[2])
     where = None if st.where is None else Where(st.where[0], st.where[1], p, st.where[3])
     s = Scene(t=st.t, frame=st.frame if frame is None else frame, tag=st.tag, hp=st.hp, mp=st.mp, ground=st.ground,
@@ -966,7 +980,8 @@ def to_scene(st: WorldState, model: MapModel, band: tuple[float, float], mobs: b
               hp_of=getattr(st, "hp_of", None), level_of=getattr(st, "level_of", None), touch=getattr(st, "touch", None),
               feet=getattr(st, "feet", None), view=getattr(st, "view", None), view_sure=getattr(st, "view_sure", False),
               mode=getattr(st, "mode", None), confidence=getattr(st, "confidence", None),
-              chat=getattr(st, "chat", None), strips=list(getattr(st, "drops", None) or ()), seq=st.seq)
+              chat=getattr(st, "chat", None), strips=list(getattr(st, "drops", None) or ()), seq=st.seq,
+              pass_dialog=getattr(st, "pass_dialog", False))
     if mobs and s.tag is not None and s.where is not None:
         if wide:
             s.monsters = list(st.monsters)

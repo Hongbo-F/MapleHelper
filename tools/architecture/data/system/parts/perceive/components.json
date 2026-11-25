@@ -27,22 +27,22 @@
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 192,
+                 "line": 208,
                  "symbol": "only_one"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 213,
+                 "line": 229,
                  "symbol": "ensure"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 218,
+                 "line": 234,
                  "symbol": "agent_running"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 255,
+                 "line": 271,
                  "symbol": "_start_detached"
                 },
                 {
@@ -57,22 +57,22 @@
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 91,
+                 "line": 94,
                  "symbol": "STOP_EVENT_ENV"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 275,
+                 "line": 291,
                  "symbol": "stop_on_event"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 154,
+                 "line": 157,
                  "symbol": "EXIT_STUCK"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 185,
+                 "line": 201,
                  "symbol": "log_path"
                 },
                 {
@@ -82,12 +82,12 @@
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 87,
+                 "line": 90,
                  "symbol": "SAVED_MUTEX"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 927,
+                 "line": 996,
                  "symbol": "Service.close"
                 },
                 {
@@ -175,12 +175,12 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 670,
+       "line": 696,
        "symbol": "serve"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 689,
+       "line": 715,
        "symbol": "feed.run"
       },
       {
@@ -190,27 +190,27 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 808,
+       "line": 839,
        "symbol": "_poll"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 879,
+       "line": 910,
        "symbol": "_emit"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 727,
+       "line": 753,
        "symbol": "_build"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 782,
+       "line": 808,
        "symbol": "_not_visible"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 904,
+       "line": 973,
        "symbol": "_say"
       },
       {
@@ -220,12 +220,12 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 597,
+       "line": 623,
        "symbol": ""
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 620,
+       "line": 646,
        "symbol": "_follow"
       }
      ]
@@ -253,7 +253,7 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 316,
+       "line": 332,
        "symbol": "ScreenFrames"
       },
       {
@@ -306,22 +306,22 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 305,
+       "line": 321,
        "symbol": "screen_world"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 326,
+       "line": 342,
        "symbol": "WorldStep"
       },
       {
        "path": "gamelab/localization/worldstate.py",
-       "line": 328,
+       "line": 341,
        "symbol": "WorldStep"
       },
       {
        "path": "gamelab/localization/worldstate.py",
-       "line": 395,
+       "line": 408,
        "symbol": "step"
       }
      ]
@@ -344,7 +344,7 @@
      "evidence": [
       {
        "path": "gamelab/localization/worldstate.py",
-       "line": 345,
+       "line": 358,
        "symbol": "_halves"
       },
       {
@@ -384,7 +384,7 @@
       },
       {
        "path": "gamelab/localization/worldstate.py",
-       "line": 466,
+       "line": 479,
        "symbol": "close"
       }
      ]
@@ -460,17 +460,17 @@
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 753,
+                   "line": 779,
                    "symbol": "Ring"
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 754,
+                   "line": 780,
                    "symbol": "full_ring"
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 1430,
+                   "line": 1499,
                    "symbol": "Ring"
                   },
                   {
@@ -503,22 +503,22 @@
      "evidence": [
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 527,
+                   "line": 553,
                    "symbol": "listen"
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 535,
+                   "line": 561,
                    "symbol": "write_info"
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 538,
+                   "line": 564,
                    "symbol": "_accept"
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 540,
+                   "line": 566,
                    "symbol": "_accept"
                   },
                   {
@@ -556,37 +556,37 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 553,
+       "line": 579,
        "symbol": "_read"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 555,
+       "line": 581,
        "symbol": "_read"
-      },
-      {
-       "path": "gamelab/localization/service.py",
-       "line": 571,
-       "symbol": "_inbox"
-      },
-      {
-       "path": "gamelab/localization/service.py",
-       "line": 577,
-       "symbol": "_hello"
-      },
-      {
-       "path": "gamelab/localization/service.py",
-       "line": 591,
-       "symbol": ""
       },
       {
        "path": "gamelab/localization/service.py",
        "line": 597,
+       "symbol": "_inbox"
+      },
+      {
+       "path": "gamelab/localization/service.py",
+       "line": 603,
+       "symbol": "_hello"
+      },
+      {
+       "path": "gamelab/localization/service.py",
+       "line": 617,
        "symbol": ""
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 620,
+       "line": 623,
+       "symbol": ""
+      },
+      {
+       "path": "gamelab/localization/service.py",
+       "line": 646,
        "symbol": "_follow"
       }
      ]
@@ -614,27 +614,27 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 403,
+       "line": 419,
        "symbol": "Writer"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 415,
+       "line": 431,
        "symbol": "_run"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 438,
+       "line": 454,
        "symbol": "_run"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 465,
+       "line": 481,
        "symbol": "Writer"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 899,
+       "line": 968,
        "symbol": "put"
       }
      ]
@@ -667,22 +667,22 @@
      "evidence": [
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 677,
+                   "line": 703,
                    "symbol": "_watchdog"
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 710,
+                   "line": 736,
                    "symbol": "_watchdog"
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 725,
+                   "line": 751,
                    "symbol": "EXIT_STUCK"
                   },
                   {
                    "path": "gamelab/localization/service.py",
-                   "line": 152,
+                   "line": 155,
                    "symbol": "STUCK_S"
                   },
                   {
@@ -715,12 +715,12 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 275,
+       "line": 291,
        "symbol": "stop_on_event"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 91,
+       "line": 94,
        "symbol": "STOP_EVENT_ENV"
       },
       {
@@ -758,22 +758,22 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1097,
+       "line": 1166,
        "symbol": "Publisher"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1119,
+       "line": 1188,
        "symbol": "session"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1162,
+       "line": 1231,
        "symbol": "scene"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1215,
+       "line": 1284,
        "symbol": "perf"
       }
      ]
@@ -859,7 +859,7 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 237,
+       "line": 253,
        "symbol": "log_path"
       }
      ]

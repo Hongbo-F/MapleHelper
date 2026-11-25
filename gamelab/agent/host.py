@@ -25,7 +25,9 @@ sends every plan, behind an interface that keeps the process's code (agent.main,
   marker as the process read it before writing its own (`previous`), and the care features (agent.care.install: one
   Vitals, the guard, her pet, and the window fix while her idle hunter can't be built at the client's size, whose
   `viewer` is a perception client of its own, FIT_NAME, that doesn't act: it sends no keys and never brings the game
-  forward). Every hunter it builds, and that viewer, reaches the agent's perceive alone: its client starts no perceive
+  forward), and the Lie Detector's pass dialog read off one more such client, DIALOG_NAME (LivePorts' `dialog`, made
+  at its first look, the loop's first tick, and let go of at its end: the dialog known whatever hunter the agent
+  holds). Every hunter it builds, and those clients, reaches the agent's perceive alone: its client starts no perceive
   (`ensure` None: one started by WMI would be outside the agent's Jobs) and checks the pipe's server is the Keeper's
   perceive before it unpickles a thing (`server_pid`). The parts are gamelab.__main__'s (_MainParts, handed in from the
   top: this layer never imports gamelab.__main__), their window fixer the agent's (control.window_size.FIXER: the hour's
@@ -45,6 +47,9 @@ from .desktop import SessionEvent
 NO_CONTROLLER = "no controller (run --no-controller): nothing sends a plan"
 IDLE_NAME = "agent"  # her idle hunter's command name (its perception client's)
 FIT_NAME = "agent-fit"  # the window fix's perception client's name, before her idle hunter is built (agent.care)
+# ... and the client the Lie Detector's pass dialog is read off (agent.ports' `dialog`: the perception service's look at
+# it on every state), the agent's from its loop's start to its end whatever hunter it holds, sending no keys
+DIALOG_NAME = "agent-dialog"
 PAGE_KIND = "guard"  # the process's pages' kind of alert ([alerts] guard: the phone): perception failing blinds it
 
 
@@ -215,7 +220,11 @@ def build_controller(port: AgentPort, settings: Callable, args, parts, *, previo
     parts.waits = False  # (her eyes never wait for a minimized game on the loop's thread: GameAway, as `unminimized`)
     perception_kw = {"ensure": None, "server_pid": lambda: port.pid("perceive")}
     fit = unminimized(title)  # (her idle build's: a minimized game fails it, never waited for on the loop's thread)
-    ports = LivePorts(title, log=log)
+
+    def dialog():  # (the pass dialog's looks, the perception service's: a client of their own that sends no keys)
+        from ..localization import service
+        return service.ServiceClient(DIALOG_NAME, title=title, log=log, **perception_kw)
+    ports = LivePorts(title, log=log, dialog=dialog)
 
     def record(name: str, map_id: int | None):
         return telemetry_activity(name, map_id, log)
@@ -227,8 +236,10 @@ def build_controller(port: AgentPort, settings: Callable, args, parts, *, previo
                           perception_kw=perception_kw, page=page)
 
     def session_for(policy) -> HuntSession:
-        def stack(p):  # (its start sends nothing once its stop has nothing more sent: a held or a hard stop)
-            return hunt_stack(p, parts, log, perception_kw=perception_kw, stopped=session.stop.stopping, page=page)
+        def stack(p):  # (its start sends nothing once its stop has nothing more sent: a held or a hard stop; nor with
+            # the pass dialog seen up at a look of its start's steps: the session's `checks`, the Supervisor's)
+            return hunt_stack(p, parts, log, perception_kw=perception_kw, stopped=session.stop.stopping, page=page,
+                              checks=session.checks)
         # (at a resume after an answered Lie Detector: built afresh on the hunter before's client and eyes, nothing
         # sent: agent.build.hunter_again)
         session = HuntSession(policy, stack, log=log, telemetry=record,

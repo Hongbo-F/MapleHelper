@@ -410,6 +410,70 @@ def test_a_client_that_hears_nothing_from_the_service_reconnects(tmp_path, monke
         svc.stop()
 
 
+def _violetta(name: str) -> np.ndarray:
+    """A frame of the 2026-11-03 Violetta game (tests/fixtures/violetta, the game's own 1366x768 client, RGB)."""
+    from PIL import Image
+    return np.asarray(Image.open(Path(__file__).parent / "fixtures" / "violetta" / f"2026-11-03_013920_{name}.png")
+                      .convert("RGB"))
+
+
+def test_the_service_looks_for_the_pass_dialog_on_its_own_frames_and_hands_it_on_with_each_state(monkeypatch):
+    """The owner's answer 2 of 2026-11-24's second round: the perception service looks for the Lie Detector's pass
+    dialog ("You have successfully passed the Lie Detector Test": perception.violetta.OkDialog, as it is) on its own
+    frames every DIALOG_LOOK_S, whatever the alarm, and at once on the first frame fit to look at after none was (the
+    game come back into view: its first state saying what's there), and every state it sends its clients carries what
+    the last look saw, since when and when that look was (WorldState.pass_dialog, pass_dialog_since, pass_dialog_at):
+    seen on a frame with it at the game's own 1366x768, not seen on one without, not known on a frame at another size,
+    one not wholly on screen, with no frame at all (no game window: a state saying why) or a look that fails (said
+    once); between looks, the last one's. It never clicks, presses nor brings anything forward."""
+    from gamelab import window as window_mod
+    from gamelab.control import client as client_mod
+    from gamelab.perception import violetta
+    touched = []
+    for obj, name in ((client_mod, "send"), (client_mod, "submit"), (client_mod, "click_lie_ok"),
+                      (client_mod, "click_lie_answer"), (window_mod, "bring_to_front")):
+        monkeypatch.setattr(obj, name, lambda *a, _n=name, **k: touched.append(_n))
+    svc = _svc()
+    got = []
+    c = service._Client.__new__(service._Client)  # (a client attached, its writer what it's handed: no thread)
+    c.id, c.conn, c.hello, c.since = 1, None, Hello("agent-dialog", 1), 0.0
+    c.writer = SimpleNamespace(put=lambda data, keep=False: got.append(pickle.loads(data)[1]), close=lambda: None,
+                               dropped=0)
+    svc.clients[c.id] = c
+    looks = []
+    real = violetta.OkDialog()  # (as it is: its template at its place)
+    svc.ok_dialog = lambda full: looks.append(full.shape) or real(full)
+    passed, standing = _violetta("passed"), _violetta("standing")
+    other = np.zeros((1080, 1920, 3), np.uint8)
+
+    def emit(t, full, visible=True):
+        svc._emit(WorldState(len(got) + 1, t, visible), SimpleNamespace(full=full, t=t, visible=visible))
+        return got[-1].pass_dialog, got[-1].pass_dialog_since, got[-1].pass_dialog_at
+    assert emit(10.0, passed) == (True, 10.0, 10.0)
+    assert emit(10.2, standing) == (True, 10.0, 10.0)  # (no look within DIALOG_LOOK_S: the last one's)
+    assert emit(10.5, standing) == (False, 10.5, 10.5)
+    assert emit(11.0, standing) == (False, 10.5, 11.0)
+    assert emit(11.5, other) == (None, 11.5, 11.5)  # (another size: not known)
+    assert emit(12.0, passed, visible=False) == (None, 11.5, 12.0)  # (not wholly on screen)
+    assert emit(12.1, passed) == (True, 12.1, 12.1)  # (back in view: looked at at once, not DIALOG_LOOK_S on)
+    assert emit(12.3, standing) == (True, 12.1, 12.1)  # (then every DIALOG_LOOK_S again)
+    assert looks == [(768, 1366, 3)] * 4  # (10.0, 10.5, 11.0, 12.1: never on a frame of another size or not shown)
+    svc._why = None
+    svc._not_visible()  # (no game window: a state saying why, the dialog not known)
+    assert (got[-1].visible, got[-1].pass_dialog) == (False, None)
+    said = []
+    svc.log = said.append
+    svc.ok_dialog = lambda full: 1 / 0  # (a look that fails: not known, said once)
+    assert emit(got[-1].t + 1.0, passed)[0] is None and emit(got[-1].t + 1.0, passed)[0] is None
+    assert len([line for line in said if "the pass dialog's look failed" in line]) == 1
+    assert touched == [] and service.DIALOG_LOOK_S == 0.5
+    # A service that makes its own finder: the real one (perception.violetta.OkDialog, its template), made at its first
+    # look, the frame loop's: seen on the frame with it.
+    svc = _svc()
+    svc._emit(WorldState(1, 1.0, True), SimpleNamespace(full=passed, t=1.0, visible=True))
+    assert isinstance(svc.ok_dialog, violetta.OkDialog) and svc._dialog == (True, 1.0, 1.0)
+
+
 def test_a_client_closed_between_its_poll_and_its_read_ends_quietly(monkeypatch):
     # `close` closes the connection from another thread: between the reader's poll and its read the handle is gone
     # (multiprocessing raises TypeError then: ReadFile on None). Closing, that's the end; otherwise it's a bug, raised.

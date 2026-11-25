@@ -82,6 +82,10 @@ class Scene(Observation):
                                   # _look_ahead) for what a trip's `until` would say there: nothing it decides is kept
     seq: int | None = None        # with a continuous feed, the frame number of the state it's of (worldstate.WorldState:
                                   # the perception service's, its recording's `seq`); None without
+    pass_dialog: bool | None = False  # with a continuous feed, the Lie Detector's pass dialog as the perception service
+                                      # looked at it on this look's frame (WorldState.pass_dialog: True seen, False not,
+                                      # None not known), which the agent's check on a hunt's looks goes by first
+                                      # (agent.supervisor's `_dialog_check`); False without
 
     @classmethod
     def of(cls, obs: Observation) -> "Scene":

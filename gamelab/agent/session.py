@@ -162,6 +162,28 @@ class GameWatch:
         self.since = None
 
 
+class PassDialogUp(HuntStop):
+    """(the agent's check on a hunt's looks and glances, from its start's steps on: Supervisor._dialog_check) The Lie
+    Detector's pass dialog seen up while she hunts, or as her hunt starts (the owner's answer 2 of 2026-11-24's second
+    round: "you can not move her if the 'successfully passed' dialog is still up"): a hunt asked with it not known (the
+    game behind, a dialog left up before the agent started), its looks having brought the game forward. Nothing more is
+    sent into it, and no retreat (nothing moves her with it up). Raised at a segment's look or glance, it's a stop for
+    whoever is at the PC to put right, for later: the hunt over there (Over.STOP), said and paged (its `page`), a park
+    wanted after it, the guard's (held while the dialog is up). Raised at her start's steps' looks, her start fails
+    there: the hunt never starts (Over.BUILD_FAILED; its reply "the hunt didn't start (PassDialogUp: ...)", the agent's
+    log the same), nobody paged and no park wanted after it, as for any start that fails."""
+    label = "PASS DIALOG"
+    title = "Pass dialog"
+    event = "pass_dialog_stop"
+    ends = "where she is, nothing more sent: close the dialog at the game"
+    after = "The hunt ended where she is: the Lie Detector's pass dialog is up."
+    later = True
+
+    def page(self) -> tuple[str, str]:
+        """Its page, its words (the Supervisor's DIALOG_LEFT: they say to close it at the game) once."""
+        return ("MapleStory: the hunt stopped", f"the hunt stopped: {self}")
+
+
 class FrontTaken(Exception):
     """The game sent behind its policy's focus_losses times within focus_loss_window_s while she hunted (FrontWatch):
     someone is using the PC. Raised at the segment's hunter's next look, glance or look with nothing to act on; the
@@ -516,6 +538,10 @@ class HuntSession:
         self.retreats: list[dict] = []  # her retreats' and parks' records (Retreat.record), each with its "for"
         self.started: float | None = None   # the clock's monotonic at its start
         self.deadline: float | None = None  # ... and when its minutes are over (None: until stopped)
+        # what its start's hunter checks at each look and glance from before its start's steps (Senses.checks and
+        # glance_checks: agent.build.hunter_for's `checks`, the agent's host hands them on; the Supervisor's pass
+        # dialog's, which may raise: Supervisor._dialog_check)
+        self.checks: list[Callable] = []
 
     def start(self) -> None:
         """Its stack built (`build`), once a session, its budget counted from now, its hunter's stop this session's

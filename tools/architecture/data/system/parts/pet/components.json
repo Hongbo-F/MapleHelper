@@ -15,7 +15,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/main.py",
-     "line": 216,
+     "line": 217,
      "symbol": "cmd_run"
     },
     {
@@ -35,17 +35,17 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 466,
+     "line": 467,
      "symbol": "Agent.run"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 1203,
+     "line": 1225,
      "symbol": "install"
     },
     {
      "path": "gamelab/agent/host.py",
-     "line": 200,
+     "line": 205,
      "symbol": "build_controller"
     }
    ],
@@ -78,22 +78,22 @@
      "evidence": [
       {
        "path": "gamelab/agent/main.py",
-       "line": 466,
+       "line": 467,
        "symbol": "Agent.run"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 496,
+       "line": 497,
        "symbol": "Agent.startup"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 512,
+       "line": 513,
        "symbol": "Agent._startup"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 872,
+       "line": 873,
        "symbol": "Agent.shutdown"
       },
       {
@@ -103,7 +103,7 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 1076,
+       "line": 1077,
        "symbol": "Agent._settings_look"
       },
       {
@@ -113,7 +113,7 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 589,
+       "line": 590,
        "symbol": "Agent._keys_after_a_death"
       }
      ]
@@ -229,7 +229,7 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 275,
+       "line": 291,
        "symbol": "stop_on_event"
       },
       {
@@ -287,37 +287,37 @@
      "evidence": [
       {
        "path": "gamelab/agent/host.py",
-       "line": 118,
+       "line": 123,
        "symbol": "SupervisorController.run"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1708,
+       "line": 2161,
        "symbol": "Supervisor.loop"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2444,
+       "line": 2905,
        "symbol": "Supervisor._tick"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 260,
+       "line": 312,
        "symbol": "TICK_S"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1801,
+       "line": 2254,
        "symbol": "Supervisor.submit"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 4343,
+       "line": 4989,
        "symbol": "Supervisor._to"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1715,
+       "line": 2168,
        "symbol": "set_front_gate"
       }
      ]
@@ -350,32 +350,32 @@
      "evidence": [
       {
        "path": "gamelab/agent/session.py",
-       "line": 485,
+       "line": 507,
        "symbol": "HuntSession"
       },
       {
        "path": "gamelab/agent/session.py",
-       "line": 614,
+       "line": 640,
        "symbol": "Segment"
       },
       {
        "path": "gamelab/agent/session.py",
-       "line": 555,
+       "line": 581,
        "symbol": "HuntSession.rebuild"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1155,
+       "line": 1542,
        "symbol": "Supervisor.run_session"
       },
       {
        "path": "gamelab/agent/build.py",
-       "line": 409,
+       "line": 415,
        "symbol": "hunt_stack"
       },
       {
        "path": "gamelab/agent/session.py",
-       "line": 171,
+       "line": 193,
        "symbol": "FrontWatch"
       },
       {
@@ -403,42 +403,42 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2716,
+       "line": 3234,
        "symbol": "Supervisor._idle_hunter"
       },
       {
        "path": "gamelab/agent/host.py",
-       "line": 251,
+       "line": 262,
        "symbol": "unminimized"
       },
       {
        "path": "gamelab/agent/host.py",
-       "line": 46,
+       "line": 48,
        "symbol": "IDLE_NAME"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 295,
+       "line": 347,
        "symbol": "BUILD_AGAIN_S"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 405,
+       "line": 500,
        "symbol": "NO_MAP"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2372,
+       "line": 2830,
        "symbol": "Supervisor._start"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3841,
+       "line": 4416,
        "symbol": "Supervisor._on_resume"
       },
       {
        "path": "gamelab/agent/host.py",
-       "line": 239,
+       "line": 250,
        "symbol": "map_id"
       }
      ]
@@ -471,37 +471,37 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 333,
+       "line": 337,
        "symbol": "GuardFeature"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 388,
+       "line": 393,
        "symbol": "GuardFeature.tick"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 379,
+       "line": 384,
        "symbol": "GuardFeature.drain"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 502,
+       "line": 507,
        "symbol": "GuardFeature.by_hand"
       },
       {
        "path": "gamelab/behavior/guard.py",
-       "line": 141,
+       "line": 213,
        "symbol": "Guard"
       },
       {
        "path": "gamelab/behavior/guard.py",
-       "line": 220,
+       "line": 293,
        "symbol": "Pass"
       },
       {
        "path": "gamelab/behavior/guard.py",
-       "line": 74,
+       "line": 77,
        "symbol": "GUARD_S"
       }
      ]
@@ -529,17 +529,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 264,
+       "line": 268,
        "symbol": "VitalsTap"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 300,
+       "line": 304,
        "symbol": "VitalsTap.drain"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 293,
+       "line": 297,
        "symbol": "VitalsTap.on_state"
       },
       {
@@ -572,17 +572,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 753,
+       "line": 764,
        "symbol": "PetFeature"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 802,
+       "line": 816,
        "symbol": "PetFeature.tick"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 120,
+       "line": 124,
        "symbol": "PET_EVERY_S"
       },
       {
@@ -597,7 +597,7 @@
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 251,
+       "line": 255,
        "symbol": "share_pet"
       }
      ]
@@ -625,17 +625,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 1034,
+       "line": 1056,
        "symbol": "WindowFeature"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 934,
+       "line": 956,
        "symbol": "FixGate"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 945,
+       "line": 967,
        "symbol": "FixGate.why_not"
       },
       {
@@ -650,7 +650,7 @@
       },
       {
        "path": "gamelab/agent/host.py",
-       "line": 47,
+       "line": 49,
        "symbol": "FIT_NAME"
       }
      ]
@@ -678,27 +678,27 @@
      "evidence": [
       {
        "path": "gamelab/agent/main.py",
-       "line": 688,
+       "line": 689,
        "symbol": "Agent._serve_ctl"
       },
       {
        "path": "gamelab/agent/control.py",
-       "line": 332,
+       "line": 340,
        "symbol": "ControlServer"
       },
       {
        "path": "gamelab/agent/control.py",
-       "line": 350,
+       "line": 358,
        "symbol": "ControlServer.serve"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 708,
+       "line": 709,
        "symbol": "Agent._post"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 752,
+       "line": 753,
        "symbol": "Agent._stop_now"
       }
      ]
@@ -741,12 +741,12 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 993,
+       "line": 994,
        "symbol": "Agent._foreground"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1023,
+       "line": 1213,
        "symbol": "Supervisor.foreground"
       }
      ]
@@ -755,9 +755,9 @@
      "id": "perceive-clients",
      "name": "Its perception clients (`perceive-client` threads)",
      "runs_as": "thread",
-     "started_by": "each hunter it builds (her idle hunter, a session's) and the window fix's viewer",
+     "started_by": "each hunter it builds (her idle hunter, a session's), the window fix's viewer and the pass dialog's client (LivePorts' `dialog`, at the loop's first tick)",
      "lives": "as long as their hunter",
-     "does": "Each a ServiceClient of the agent's own perceive alone: it starts none (`ensure` None) and checks the pipe's server is the Keeper's perceive before it unpickles a thing (`server_pid`). Her idle hunter's and a session's act (send keys); the window fix's (`agent-fit`) doesn't. The Keeper reads when the newest of them last heard from perceive, to kill a perceive gone silent.",
+     "does": "Each a ServiceClient of the agent's own perceive alone: it starts none (`ensure` None) and checks the pipe's server is the Keeper's perceive before it unpickles a thing (`server_pid`). Her idle hunter's and a session's act (send keys); the window fix's (`agent-fit`) and the Lie Detector's pass dialog's (`agent-dialog`: its looks at the dialog, for the agent's holds on her moves) don't. The Keeper reads when the newest of them last heard from perceive, to kill a perceive gone silent.",
      "rate": "states at 15 a second",
      "talks_to": [
       {
@@ -774,17 +774,17 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 1238,
+       "line": 1307,
        "symbol": "ServiceClient"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1375,
+       "line": 1444,
        "symbol": "ServiceClient._not_its_server"
       },
       {
        "path": "gamelab/agent/host.py",
-       "line": 161,
+       "line": 166,
        "symbol": "SupervisorController.perception_heard_at"
       },
       {
@@ -812,22 +812,22 @@
      "evidence": [
       {
        "path": "gamelab/agent/ports.py",
-       "line": 120,
+       "line": 145,
        "symbol": "Notifier"
       },
       {
        "path": "gamelab/agent/ports.py",
-       "line": 145,
+       "line": 170,
        "symbol": "Notifier._run"
       },
       {
        "path": "gamelab/agent/ports.py",
-       "line": 177,
+       "line": 202,
        "symbol": "routed"
       },
       {
        "path": "gamelab/agent/ports.py",
-       "line": 170,
+       "line": 195,
        "symbol": "channels"
       }
      ]
@@ -865,7 +865,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 4421,
+       "line": 5067,
        "symbol": "Supervisor._mark"
       }
      ]
@@ -909,12 +909,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 708,
+       "line": 874,
        "symbol": "telemetry_activity"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2404,
+       "line": 2862,
        "symbol": "gcstats.report_every"
       },
       {

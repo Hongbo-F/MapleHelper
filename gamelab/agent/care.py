@@ -25,8 +25,12 @@ HardStopped), or cut by it once written.
   made after the tick, in-process, on her idle hunter: under a second, where `nav --park --tell` took about 6 s to
   start), its page the critical phone push "Parking her" (owner question 53) and how each of its parks came out
   pushed after it as `--tell` did ("She's parked", "She can't park"; nothing for one stopped by hand, nor for one
-  the Lie Detector's alarm ended or blocked). No pass with no game window (owner question 60: a closed game can't
-  touch her, and a park wanted stays wanted), nor with the client unfit to read (`calibrated` given). An episode
+  the Lie Detector's alarm ended or blocked). Its park held while the Lie Detector's pass dialog is seen up (the
+  Supervisor's `pass_dialog_up`, Pass's `dialog`: the owner's answer 2 of 2026-11-24's second round, nothing moves her
+  with it up), the episode kept, "She can't park yet" said once an episode, as with the game not in front; after a
+  Lie Detector no pass at all till it's seen gone, the agent halted on it. No pass with no game window (owner question
+  60: a closed game can't touch her, and a park wanted stays wanted), nor with the client unfit to read (`calibrated`
+  given). An episode
   pending on a game since started again (another process than the one it was set off on: she's at login or in town) is
   stood down at its next pass, said, as the Supervisor stands it down with a park wanted on the game before
   (`_relaunched`, `on_stood_down`). Her input (the game in front, Windows' last input, the player's keys) is looked at
@@ -356,7 +360,8 @@ class GuardFeature:
         self.guard = Guard(_pager(self.supervisor, "guard"), self._start_park, log=self.log, clock=self.clock,
                            note_done=self._note_done)
         self.pass_ = Pass(self.guard, self._latest, self._low, self.title, self.vitals, mode=self._pass_mode,
-                          note=self._note, busy=self._busy, parked=self._parked, feed_vitals=False)
+                          note=self._note, busy=self._busy, parked=self._parked, feed_vitals=False,
+                          dialog=self._dialog)
         self._episode_on = None  # the game's process its episode was set off on, while it's pending (`_relaunched`)
         self._looked_at = float("-inf")  # when her input was last looked at for them (the Supervisor's monotonic) ...
         self._since = float("inf")       # ... and since when it's been looked at all along (`_look`), ...
@@ -730,6 +735,12 @@ class GuardFeature:
         want = self.supervisor.wanted_park
         return {} if want is None else {"why": want.why, "urgent": want.urgent}
 
+    def _dialog(self) -> bool:
+        """(its Pass's `dialog`) Whether the Lie Detector's pass dialog is seen up now (the Supervisor's
+        `pass_dialog_up`: no move of hers starts while it is): its park held, the episode kept, "She can't park yet"
+        said once an episode, as with the game not in front; she parks once it's closed."""
+        return self.supervisor.pass_dialog_up() is not None
+
     def _note_done(self) -> None:
         self.supervisor.wanted_park = None
 
@@ -769,7 +780,9 @@ class PetFeature:
     before_play, while it tends: Stopping), nor its try's next Alt+Enter (the PetWait's `stopped`: the gate's,
     FixGate.stopped, which asks it first). After a hunt taken over, until `ctl hunt`
     (Supervisor.front_held: someone is using the PC, the owner's answer 2 of 2026-11-19), nothing: no tend, the game in
-    front or not, and no look at the client, so no PetWait try either, said once. `log` its lines."""
+    front or not, and no look at the client, so no PetWait try either, said once; so too while the Lie Detector's pass
+    dialog is seen up, or not seen gone since (Supervisor.pass_dialog_up: its keys, a food's, a fullness read's
+    double-click and Esc, would go to the dialog; the review of S1Z-ld-dialog), till it's closed. `log` its lines."""
     name = "pet"
 
     def __init__(self, supervisor, title: str, care: PetCare | None = None, *, log: Callable[[str], None] = print,
@@ -789,6 +802,7 @@ class PetFeature:
         self._poll = float("-inf")  # ... and the next look at the client
         self._gone = False        # no game window since the last look: `back` once it's there again
         self._held_said = False   # (a hunt taken over) said that nothing is tended till `ctl hunt`
+        self._dialog_said = False  # (the Lie Detector's pass dialog up) said that nothing is tended till it's closed
 
     def adopt(self, hunter) -> None:
         """A hunter the agent builds or takes: the one PetCare its own (share_pet), its wait (with `calibrated`) for its
@@ -822,6 +836,14 @@ class PetFeature:
                 self.log(f"pet: nothing tended ({held}: someone is using the PC)")
             return
         self._held_said = False
+        # (the Lie Detector's pass dialog seen up, or not seen gone since: no food, no fullness read, no client look,
+        # so no PetWait try either, till it's closed; keys then would go to the dialog: Supervisor.pass_dialog_up)
+        if (up := getattr(self.supervisor, "pass_dialog_up", lambda: None)()) is not None:
+            if not self._dialog_said:
+                self._dialog_said = True
+                self.log(f"pet: nothing tended ({up})")
+            return
+        self._dialog_said = False
         due = now >= self._next
         # (the client looked at every WAIT_POLL_S, and once more right before a tend a look said may go)
         if there and self.calibrated is not None and (now >= self._poll or (due and not self.waiting)):

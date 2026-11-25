@@ -86,21 +86,29 @@ FRONT_QUIET_S = 10.0
 # taking, the agent waits for her park before it ends, idle, waiting for the game or as her hunt's stop: once nobody has
 # used the keyboard or mouse for FRONT_QUIET_S, it brings the game to the front itself and she parks
 # (agent.supervisor's `_quit_tick`, `_quit_front`, `_quit_hunt`); while input goes on it waits, and past this it ends
-# with her not parked; said at once in the console that asks it (agent.ctl.QUIT_ASKED), and again from a Lie
-# Detector's clear's settle it waited out. (`run --restart` waits for no game at all.)
+# with her not parked; said at once in the console that asks it (agent.ctl.QUIT_ASKED), and again from the end of a Lie
+# Detector it waited out, for her moves: its pass dialog seen gone. (`run --restart` waits for no game at all.)
 QUIT_WAIT_S = 30.0
 # (the owner's answer 1 of 2026-11-24) s a quit waits out a Lie Detector come in it at most, from its sighting: the
 # longest cycle the game makes by the alarm's own rules (control.lie_recorder.CAP_S: a test left unanswered and the
 # Truth Booth it sends her to, then the cycle's end, with two minutes to spare); its alarm still up past it, the quit
 # ends with her not parked (agent.supervisor's `_lie_ends`)
 QUIT_LIE_S = 600.0
+# (the owner's answer 2 of 2026-11-24's second round) s from a Lie Detector's clear to the Violetta watcher's last look
+# at its pass dialog (control.violetta_live.AFTER_S after the alarm went: its OK clicked within it where it can be,
+# about a minute after it showed), the Lie Detector over for her moves only once the dialog is seen gone
+# (agent.supervisor's `_cleared`): still up past it, it's paged once (nothing of the agent's clicks it then), and a quit
+# (or `run --restart`) waiting it out ends, the quit with her not parked, the dialog's words in their replies; one taken
+# later in that wait ends QUIT_WAIT_S from its taking at the soonest (agent.supervisor's `_dialog_bound`)
+PASS_DIALOG_S = 90.0
 # s `ctl stop --quit` waits for its reply: the agent's own wait for it (agent.supervisor.QUIT_SAY_S: its wait for the
-# quiet and the game and her park, a Lie Detector waited out, its wait again and her park, 1172 s), with a margin ...
-QUIT_REPLY_S = 1180.0
+# quiet and the game and her park, a Lie Detector waited out to its pass dialog's close, its wait again and her park,
+# 1262 s), with a margin ...
+QUIT_REPLY_S = 1270.0
 # ... and `run --restart` for its own (agent.supervisor.RESTART_SAY_S: no wait for the game nor a park of the agent's
-# own, only a park or retreat moving her as it came and a Lie Detector under way, 842 s; seconds where neither is),
-# then for the agent's end (agent.main.RESTART_WAIT_S)
-RESTART_REPLY_S = 850.0
+# own, only a park or retreat moving her as it came and a Lie Detector under way to its pass dialog's close, 932 s;
+# seconds where neither is), then for the agent's end (agent.main.RESTART_WAIT_S)
+RESTART_REPLY_S = 940.0
 REPLY_S = 70.0
 STATUS_S = 10.0
 MAX_MINUTES = 1440.0     # a hunt's minutes at most (a day)

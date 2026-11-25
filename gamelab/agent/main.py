@@ -125,9 +125,10 @@ FAST = {"controller": 1.0, "player": 2.5, "perceive": 0.0, "threads": 0.25, "pag
 AGENT_UP_WAIT_S = 30.0     # s `run` waits for the agent it started to be up
 # s `run --restart` waits for the agent it asked to end (its quit, `restart`) to be gone: its reply (agent.control.
 # RESTART_REPLY_S: no wait for the game nor a park of its own, but a park or retreat moving her as it came, 180 s at
-# most, and a Lie Detector under way waited out, control.QUIT_LIE_S: the owner's answers 1 of 2026-11-24 and (a) of its
-# third round), then its shutdown's waits ([AGT] 4.1: 80 s at most, and its pages' PAGES_OUT_S), with a margin
-RESTART_WAIT_S = 960.0
+# most, and a Lie Detector under way waited out, control.QUIT_LIE_S, to its pass dialog's close, control.PASS_DIALOG_S:
+# the owner's answers 1 of 2026-11-24, 2 of its second round and (a) of its third), then its shutdown's waits ([AGT]
+# 4.1: 80 s at most, and its pages' PAGES_OUT_S), with a margin
+RESTART_WAIT_S = 1050.0
 TASK_WAIT_S = 30.0         # s an unelevated `run --install-task` waits for its elevated self to register it
 HELD_NOW = "stopped by `ctl stop --now`: held until `ctl resume`"  # the key player's why while the hard stop holds it
 # (`ctl resume`'s reply) a lab/STOP touched by someone since it was asked: a hard stop of its own, which stands

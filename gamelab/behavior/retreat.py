@@ -274,6 +274,13 @@ class AlarmUp(Cancelled):
     it's to make next."""
 
 
+class DialogUp(Cancelled):
+    """(retreat_to_safety, the agent's ports: their `dialog`) A look, a glance or a plan of her retreat or park found
+    the Lie Detector's pass dialog seen up (one begun on a look from before it, the game just brought to the front,
+    say): it ends where she is, as at its cancel, "stopped: <it>", nothing more sent into it (the owner's answer 2 of
+    2026-11-24's second round; the review of S1Z-ld-dialog found her park's plans going on with it seen up)."""
+
+
 class Cancel:
     """Asks, from any thread, that a retreat or a park end where she is (gamelab.agent's: a hunt asked for while she
     parks, a stop): once it's set, `retreat_to_safety` raises Cancelled at her next look or glance (a chain's watch, a
@@ -329,6 +336,11 @@ WINDOW_POLL_S = 0.05  # (lie_detector_window) the alarm file looked for this oft
 # Why she has no time at all once the player has closed her window, its test on screen (Why.closed: the refusal's), in
 # place of alarm.retreat_over's words for a window of 0 s (a test seen first, or a warning seen with its time not known)
 CLOSED = "the Lie Detector's test is on screen: no retreat"
+# Why nothing is sent with the Lie Detector's pass dialog seen up (`_blocked`: the ports' `dialog`, the perception
+# service's look; the owner's answer 2 of 2026-11-24's second round, "you can not move her if the 'successfully passed'
+# dialog is still up", for every move of hers, her retreat from a new Lie Detector's among them: keys sent then go to
+# the dialog, not her)
+DIALOG_UP = "the Lie Detector's pass dialog is up: nothing moves her with it up"
 
 
 def lie_detector_terms(window_s: float, form: str | None = None, closed: bool = False) -> Why:
@@ -396,8 +408,9 @@ def retreat_to_safety(session, terms: Why, cancel: Cancel | None = None, *, sinc
     """Her retreat or park by `terms` (`away`), for whoever drives her from outside a hunt (gamelab.agent: a park, a
     stop's or the Lie Detector's retreat): `session` is anything with the `hunter` that knows her map (its senses,
     danger model, actions), the `log` and `rng` her trips go by, and the `ports` it asks first (`_blocked`). Unless
-    all's well there (the cancel not set, the Lie Detector alarm not up but for its own retreat, the game window there,
-    not minimized and in front: nothing here brings it forward, the player up), nothing is chosen or sent: "blocked:
+    all's well there (the cancel not set, the Lie Detector alarm not up but for its own retreat, its pass dialog not
+    seen up, the game window there, not minimized and in front: nothing here brings it forward, the player up),
+    nothing is chosen or sent: "blocked:
     <why>", said in the log. While it runs, `cancel` set (from any thread) raises Cancelled at her next look or glance
     (a Senses.checks and glance_checks entry: a chain's watch and a hang on a rope glance for seconds with no look; and
     a Senses.waits one: a look failing its checks takes them again for LOST_S, its window fix not made then, hands off),
@@ -408,7 +421,9 @@ def retreat_to_safety(session, terms: Why, cancel: Cancel | None = None, *, sinc
     check: AlarmUp, "stopped: the Lie Detector alarm is up"): the player takes its plans (kind alarm.RETREAT, as her
     retreat from the Lie Detector) all through that retreat's window and the navigator doesn't look at the alarm for
     them, so it would go on for its own place, however far, till the window's end cut it; ended at once, her retreat
-    from it, whoever runs it's to make next, has what's left of the window. From `since` (time.monotonic: the
+    from it, whoever runs it's to make next, has what's left of the window. With ports that have a pass dialog (the
+    agent's), any terms end there too, by the same one check, once it's seen up (DialogUp, "stopped: <it>"): one begun
+    on a look from before the game came to the front sends nothing more into it. From `since` (time.monotonic: the
     sighting, the stop; by default now), which the Lie Detector's terms can't go without: their time runs from the
     sighting, and from now it would never be too late, so without it nothing is sent ("when the Lie Detector was seen
     isn't known", as control.player.alarm_refusal refuses such a retreat); nor with one that isn't a time of this
@@ -420,7 +435,10 @@ def retreat_to_safety(session, terms: Why, cancel: Cancel | None = None, *, sinc
         (session.log or h.log)(f"{terms.label}: nothing sent: {why}")
         return Outcome(False, None, f"blocked: {why}", 0.0)
     alarm_up = session.ports.alarm.info if alarm_ends and terms.kind != "lie_detector" else None
-    check = None if cancel is None and alarm_up is None else _cancel_check(cancel, alarm_up)
+    ports = session.ports
+    dialog_up = (lambda: _dialog_up(ports)) if getattr(ports, "dialog", None) is not None else None
+    check = (None if cancel is None and alarm_up is None and dialog_up is None else
+             _cancel_check(cancel, alarm_up, dialog_up=dialog_up))
     # (a failing look's too, Senses.waits: it loops for seconds, LOST_S, with no look passed to ask it at)
     hooks = () if check is None else tuple(hook for hook in (h.senses.checks, h.senses.glance_checks,
                                                              getattr(h.senses, "waits", None)) if hook is not None)
@@ -441,10 +459,12 @@ def _blocked(ports, terms: Why, cancel: Cancel | None, since: float | None = Non
     terms with no sighting to go from (`since`), a `since` that isn't a time this clock has come to (`_past`: one to
     come, a wall clock's time, not a number: from it her window would never close, nor would it be too late), or by
     `ports` (gamelab.agent's, the simulator's): `alarm.info()` (the Lie Detector alarm's record, None while it isn't
-    up), `window.present()`, `window.minimized()`, `window.in_front()` (the game window's), `input.up()` (the key player
-    running). Each of those four lets her go only on a plain True (minimized(): False); the other bool blocks with its
-    words, and any other answer (None: the port couldn't tell) blocks too, saying it isn't known (fail closed: a
-    minimized game can still be the window in front, so in_front() doesn't stand in for an unknown minimized())."""
+    up), the Lie Detector's pass dialog seen up (`dialog.look()`, the agent's ports' alone: DIALOG_UP, whatever the
+    terms; `_dialog_up`), `window.present()`, `window.minimized()`, `window.in_front()` (the game window's),
+    `input.up()` (the key player running). Each of those four lets her go only on a plain True (minimized(): False);
+    the other bool blocks with its words, and any other answer (None: the port couldn't tell) blocks too, saying it
+    isn't known (fail closed: a minimized game can still be the window in front, so in_front() doesn't stand in for an
+    unknown minimized())."""
     if cancel is not None and cancel.is_set():
         return "cancelled"
     ld = terms.kind == "lie_detector"
@@ -452,6 +472,8 @@ def _blocked(ports, terms: Why, cancel: Cancel | None, since: float | None = Non
         return "when the Lie Detector was seen isn't known" if ld else "when it began isn't known"  # with no start)
     if terms.kind != "lie_detector" and ports.alarm.info() is not None:  # (`gamelab stop`'s words, as they were)
         return "the Lie Detector alarm is up: nothing moves her"
+    if _dialog_up(ports):  # (any terms, the Lie Detector's own too: she can't move with it up)
+        return DIALOG_UP
     for ask, well, no, what in (
             (ports.window.present, True, "no game window", "whether the game window is there"),
             (ports.window.minimized, False, "the game is minimized", "whether the game is minimized"),
@@ -462,13 +484,28 @@ def _blocked(ports, terms: Why, cancel: Cancel | None, since: float | None = Non
     return None
 
 
+def _dialog_up(ports) -> bool:
+    """Whether the Lie Detector's pass dialog is seen up now (the ports' `dialog.look()`: the perception service's last
+    look, agent.ports; ports without it, the simulator's, have none): only a plain True, so a look that can't tell (not
+    known, or one that fails) holds nothing here; the agent holds her moves on it after a Lie Detector itself
+    (agent.supervisor)."""
+    dialog = getattr(ports, "dialog", None)
+    if dialog is None:
+        return False
+    try:
+        return dialog.look()[0] is True
+    except Exception:
+        return False
+
+
 def _past(t) -> bool:
     """Whether `t` is a time of time.monotonic's that has come: a finite number, now or before."""
     return isinstance(t, (int, float)) and not isinstance(t, bool) and math.isfinite(t) and t <= time.monotonic()
 
 
 def _cancel_check(cancel: Cancel | None, alarm_up: Callable[[], object] | None = None,
-                  stopping: Callable[[], str | None] | None = None) -> Callable[..., None]:
+                  stopping: Callable[[], str | None] | None = None,
+                  dialog_up: Callable[[], bool] | None = None) -> Callable[..., None]:
     """`cancel` as one check, at a look (a Senses.checks entry), at a glance (a Senses.glance_checks entry) and before a
     plan (`_asked_before_plans`): Cancelled at the first of them that finds it set, once (`_away` ends the retreat
     there, and her last look, `_end`'s, which says where she is, goes through; if that look is the first, `_end` says
@@ -476,7 +513,8 @@ def _cancel_check(cancel: Cancel | None, alarm_up: Callable[[], object] | None =
     agent's own sent, Hunter.stopping) as the cancel, once it says why. With `alarm_up` (retreat_to_safety's
     `alarm_ends`: the Lie Detector alarm's record, None while it isn't up), AlarmUp at the first of them that finds it
     up, the cancel not set: once, whichever (at `_end`'s look the first, how her retreat went stands, and the look is
-    taken again)."""
+    taken again). With `dialog_up` (retreat_to_safety's, the agent's ports: `_dialog_up`), DialogUp so at the first
+    that finds the Lie Detector's pass dialog seen up."""
     raised = False
 
     def check(*_) -> None:
@@ -489,6 +527,9 @@ def _cancel_check(cancel: Cancel | None, alarm_up: Callable[[], object] | None =
         if alarm_up is not None and alarm_up() is not None:
             raised = True
             raise AlarmUp("the Lie Detector alarm is up")
+        if dialog_up is not None and dialog_up():
+            raised = True
+            raise DialogUp(DIALOG_UP)
     return check
 
 
@@ -643,7 +684,8 @@ def _away(h, seen: float, why: Why, log: Callable[[str], None] | None = None,
         out.result, out.alarmed = f"stopped: {e}", True
         out.alarm = getattr(e, "alarm", None)  # (her window by the player's clock: `park` raises it again with it)
     except Cancelled as e:  # (retreat_to_safety's cancel, at the look, glance or plan after it was set, or the alarm
-        out.result = f"stopped: {e}" if isinstance(e, AlarmUp) else "cancelled"  # found up then, AlarmUp: she stays)
+        # found up then, AlarmUp, or the pass dialog seen up, DialogUp: she stays)
+        out.result = f"stopped: {e}" if isinstance(e, (AlarmUp, DialogUp)) else "cancelled"
         out.alarmed = isinstance(e, AlarmUp)
     except client.PlayerError as e:  # (its words can name another window: the log's, not what's said on the phone)
         log(f"{why.label}: retreat: {e}")
@@ -886,14 +928,14 @@ def _end(out: Retreat, seen: float, log, nav: Navigator | None, s: Scene | None 
     """The retreat over: her last look (`s`, or one taken now), from the sighting (or the stop) to it (`took`), said.
     A look taken now that's the first to find `retreat_to_safety`'s cancel set (set after the last look of the retreat
     before it: Cancelled, once) ends it "cancelled", and is taken again: where she is is still known. One that's the
-    first to find the Lie Detector alarm up (AlarmUp: her trips over before it came) is taken again, how it went
-    standing."""
+    first to find the Lie Detector alarm up (AlarmUp: her trips over before it came), or its pass dialog seen up
+    (DialogUp), is taken again, how it went standing."""
     try:
         if nav is not None and s is None:
             try:
                 s = nav.mover.locate(tries=LOCATE_TRIES)
             except Cancelled as e:  # (the cancel's check is spent by it: the look goes through now)
-                if not isinstance(e, AlarmUp):
+                if not isinstance(e, (AlarmUp, DialogUp)):
                     out.result = "cancelled"
                 s = nav.mover.locate(tries=LOCATE_TRIES)
     except Exception:  # (no dot: where she is isn't known)

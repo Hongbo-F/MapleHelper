@@ -969,6 +969,77 @@ def test_retreat_to_safety_sends_nothing_when_blocked(monkeypatch):
     assert went[-1][1] is retreat.PARK and out.there and hooked[-1] is False  # (no cancel: nothing asked)
 
 
+def test_retreat_to_safety_sends_nothing_with_the_lie_detectors_pass_dialog_seen_up(monkeypatch):
+    """The owner's answer 2 of 2026-11-24's second round ("you can not move her if the 'successfully passed' dialog is
+    still up", for every move of hers): ports with the pass dialog (the agent's: `dialog.look()`, the perception
+    service's last look) seen up block every retreat and park, her retreat from a new Lie Detector's among them
+    (retreat.DIALOG_UP: keys sent then would go to the dialog, not her), nothing chosen or sent; not seen, not known
+    (another size, the look failing: the agent holds her moves on that itself after a Lie Detector) or a look that
+    raises hold nothing here, nor do ports without it (the simulator's)."""
+    went, said = [], []
+    done = retreat.Retreat(1.0, Place(26, None, "a safe platform", 2.0), "arrived", 3.5, (26, 120.0))
+    h = SimpleNamespace(senses=SimpleNamespace(checks=[], glance_checks=[]), log=said.append)
+    monkeypatch.setattr(retreat, "away", lambda h, seen, why, log=None, rng=None, *, before_play=None:
+                        went.append(why.kind) or done)
+
+    def broken():
+        raise OSError("no look")
+
+    def session(look):
+        ports = _Ports()
+        if look is not None:
+            ports.dialog = SimpleNamespace(look=look)
+        return SimpleNamespace(hunter=h, log=said.append, rng=None, ports=ports)
+    ld = dataclasses.replace(retreat.LIE_DETECTOR, seconds=9.0, window=9.0)
+    for terms in (retreat.PARK, retreat.SAFETY, retreat.KEY_CHECK, ld):
+        out = retreat.retreat_to_safety(session(lambda: (True, 12.0)), terms, since=time.monotonic() - 1.0)
+        assert out == retreat.Outcome(False, None, f"blocked: {retreat.DIALOG_UP}", 0.0), terms.label
+        assert said[-1] == f"{terms.label}: nothing sent: {retreat.DIALOG_UP}"
+    assert went == []
+    for look in (lambda: (False, 12.0), lambda: (None, None), broken, None):
+        assert retreat.retreat_to_safety(session(look), retreat.PARK).there
+    assert went == ["park"] * 4
+
+
+def test_a_park_ends_at_her_next_look_glance_or_plan_once_the_pass_dialog_is_seen_up():
+    """The review of S1Z-ld-dialog: a park begun on a look from before the game came to the front (the pass dialog not
+    known then, so not blocked: the agent's own bring-forward, its first look a moment on) sent its plans on with the
+    dialog seen up. With ports that have a pass dialog (the agent's), retreat_to_safety's one check, at a look, a
+    glance and before a plan, ends it at the first that finds it seen up: DialogUp, "stopped: <it>", nothing sent from
+    that look on, her last look saying where she is, its hooks taken off after it. In the simulator: a park from Tree
+    Dungeon's floor, the dialog seen up 1.5 s in; with it not known all through, she gets there."""
+    tree_map()
+
+    def run(sim, seen_at=1.5):
+        tour = sim.tour_stack()
+        senses, looks, at, up = tour.h.senses, [], {}, [None]
+        checks, start = list(senses.checks), len(sim.trace.plans)
+        senses.listeners.append(lambda s: looks.append(len(sim.trace.plans)))  # (the plans sent by each look)
+
+        def show(w):
+            at.update(look=len(looks), sent=len(sim.trace.plans))  # (the look after this one raises)
+            up[0] = True
+        if seen_at is not None:
+            sim.world.call_at(sim.clock.now + seen_at, show)
+        ports = _Ports()
+        ports.dialog = SimpleNamespace(look=lambda: (up[0], None, None))
+        session = SimpleNamespace(hunter=tour.h, log=sim.log, rng=random.Random(1), ports=ports)
+        out = retreat.retreat_to_safety(session, retreat.PARK, retreat.Cancel(), alarm_ends=True)
+        return {"outcome": out.outcome, "there": out.there, "where": out.retreat.where, "looks": looks, "at": at,
+                "start": start, "sent": len(sim.trace.plans), "checks": senses.checks == checks}
+
+    tr = scenarios.run_scenario(scenarios.Scenario("park_dialog_up", run, (33, 0.0), map_id=TREE))
+    out, log = tr["result"], "\n".join(tr["log"])
+    assert isinstance(out, dict), (out, log)
+    assert out["at"] and out["at"]["sent"] > out["start"], log  # (she was on her way when it showed)
+    cut = out["at"]["look"]
+    assert out["outcome"] == f"stopped: {retreat.DIALOG_UP}" and not out["there"] and out["where"] is not None, log
+    assert out["sent"] == out["looks"][cut] and out["checks"], log  # (nothing sent from that look on)
+    tr = scenarios.run_scenario(scenarios.Scenario("park_dialog_unknown", lambda sim: run(sim, None), (33, 0.0),
+                                                   map_id=TREE))
+    assert tr["result"]["there"], "\n".join(tr["log"])
+
+
 def test_a_cancel_ends_a_park_at_its_next_look():
     """The agent's park (retreat.retreat_to_safety) ends where she is once its Cancel is set, from any thread (a hunt
     asked for while she parks, a stop): the look after it raises Cancelled (a Senses.checks entry, gone with the park;

@@ -1950,12 +1950,14 @@ def test_run_restart_stops_the_agent_then_starts_one(monkeypatch, capsys):
     assert out.splitlines()[:2] == [ctl.RESTART_ASKED, "(the reply comes)"]
     assert ctl.RESTART_ASKED == ("`run --restart`: the agent running ends at once, with no park of its own and no wait "
                                  "for the game (a park or retreat moving her finishes first, and a Lie Detector under "
-                                 "way is waited out: answer it at the game). The park it wants passes to the new "
-                                 "agent, whose guard parks her once the game is in front and nobody plays her, unless "
-                                 "it's off or on alert only; none passes if the guard knows she's parked already (this "
-                                 "agent's last park got her there and nobody has touched the game since: typed by hand "
-                                 "at the PC that's seldom so, as the switch to this console counts as touching the "
-                                 "game)")
+                                 "way is waited out till its pass dialog is closed: answer the test at the game, then "
+                                 "close the dialog or leave it for the agent's click; with the game behind, the agent "
+                                 "brings it to the front itself to see that once nobody has used the keyboard or mouse "
+                                 "for 10 s). The park it wants passes to the new agent, whose guard parks her once the "
+                                 "game is in front and nobody plays her, unless it's off or on alert only; none passes "
+                                 "if the guard knows she's parked already (this agent's last park got her there and "
+                                 "nobody has touched the game since: typed by hand at the PC that's seldom so, as the "
+                                 "switch to this console counts as touching the game)")
     assert ctl.QUIT_ASKED == ("`ctl stop --quit`: she parks, then the agent ends. Keep your hands off the keyboard and "
                               "mouse: once nobody has used either for 10 s, the agent brings the game to the front "
                               "itself and parks her (while they're in use it waits, 30 s at most; past that, or with "
@@ -1963,14 +1965,17 @@ def test_run_restart_stops_the_agent_then_starts_one(monkeypatch, capsys):
                               "knows she's parked already (this agent's last park got her there and nobody has touched "
                               "the game since), it ends at once; typed by hand at the PC that's seldom so, as the "
                               "switch to this console counts as touching the game (a click on it, a mouse move with "
-                              "the game in front, Alt+Tab from it). A Lie Detector meanwhile is waited out: answer it "
-                              "at the game, and once it's over she parks by the same rule, within 30 s more, where a "
-                              "park is wanted after it")
+                              "the game in front, Alt+Tab from it). A Lie Detector meanwhile is waited out: answer the "
+                              "test at the game, close its pass dialog (\"You have successfully passed\") or leave it "
+                              "for the agent's click about a minute after it shows, then keep your hands off the "
+                              "keyboard and mouse for 10 s (the agent brings the game to the front itself then to see "
+                              "the dialog closed): she parks then by the same rule, within 30 s of the dialog's "
+                              "close, where a park is wanted after it")
     assert "the agent: she parked; the agent stops now (ctl stop --quit)" in out
     assert "the agent has ended: starting it again" in out and "the agent: pid 77" in out
     assert main.cmd_run(cli.build_parser().parse_args(["run", "--restart"]), None) == 0  # (none running: started)
     assert "no agent runs: starting one" in capsys.readouterr().out and ran == ["task", "task"] and len(asked) == 1
-    assert main.RESTART_WAIT_S == 960.0
+    assert main.RESTART_WAIT_S == 1050.0
     # Not answered: not restarted.
     monkeypatch.setattr(winsec, "agent_running", lambda: True)
     monkeypatch.setattr(ctl, "request", lambda *a, **k: None)
@@ -1982,7 +1987,7 @@ def test_run_restart_stops_the_agent_then_starts_one(monkeypatch, capsys):
     monkeypatch.setattr(ctl, "request", lambda *a, **k: Reply(False, "not parked: too late; the agent stops now (run "
                                                                      "--restart)"))
     assert main._restart(clock=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s)) == 1
-    assert "hasn't ended in 960 s: not restarted" in capsys.readouterr().out and clock[0] >= 960.0
+    assert "hasn't ended in 1050 s: not restarted" in capsys.readouterr().out and clock[0] >= 1050.0
     # Answered but not taken (busy, or it failed to take it): not restarted, at once, nothing waited for.
     for said in (control.BUSY.format(n=control.MAX_CONNECTIONS), "the agent failed to take it (RuntimeError: x)",
                  "bad request: version 1: this agent's is 2"):
@@ -2015,14 +2020,21 @@ def test_a_quits_clients_wait_out_its_lie_detector_and_restart_only_once_the_age
     from gamelab.agent import supervisor as sup_mod
     from gamelab.behavior.retreat import PARK_S
     from gamelab.control import lie_recorder
+    from gamelab.control import violetta_live
     assert control.QUIT_LIE_S == lie_recorder.CAP_S == 600.0 and control.QUIT_WAIT_S == 30.0
-    longest = (sup_mod.STOP_SAY_S + control.QUIT_LIE_S + sup_mod.RESUME_SETTLE_S + control.QUIT_WAIT_S + PARK_S)
+    # (the owner's answer 2 of 2026-11-24's second round: a Lie Detector waited out till its pass dialog is seen gone,
+    # PASS_DIALOG_S from its clear at most: the Violetta watcher's last look, its OK clicked within it where it can be)
+    assert control.PASS_DIALOG_S == violetta_live.AFTER_S == 90.0
+    lie = control.QUIT_LIE_S + sup_mod.RESUME_SETTLE_S + control.PASS_DIALOG_S
+    longest = sup_mod.STOP_SAY_S + lie + control.QUIT_WAIT_S + PARK_S
     assert sup_mod.QUIT_SAY_S >= longest + sup_mod.REPLY_S and control.QUIT_REPLY_S > sup_mod.QUIT_SAY_S
-    restart = PARK_S + control.QUIT_LIE_S + sup_mod.RESUME_SETTLE_S  # (a park moving her, then a Lie Detector)
+    restart = PARK_S + lie  # (a park moving her, then a Lie Detector to its pass dialog's close)
     assert sup_mod.RESTART_SAY_S >= restart + sup_mod.REPLY_S and control.RESTART_REPLY_S > sup_mod.RESTART_SAY_S
     assert main.RESTART_WAIT_S >= control.RESTART_REPLY_S + sum(main.NORMAL.values())
-    assert (sup_mod.RESTART_SAY_S, control.RESTART_REPLY_S, main.RESTART_WAIT_S) == (842.0, 850.0, 960.0)
-    assert (sup_mod.QUIT_SAY_S, control.QUIT_REPLY_S) == (1172.0, 1180.0)  # (its waits 30 s each, not a minute)
+    assert (sup_mod.RESTART_SAY_S, control.RESTART_REPLY_S, main.RESTART_WAIT_S) == (932.0, 940.0, 1050.0)
+    assert (sup_mod.QUIT_SAY_S, control.QUIT_REPLY_S) == (1262.0, 1270.0)  # (its waits 30 s each, not a minute)
+    # (a `ctl stop` or `ctl park` waiting with the quit is told so at once all through its Lie Detector, the pass
+    # dialog's wait among it, `_with_quit`: no bound of theirs to cover it; past their own wait, told so all the same)
     # `ctl stop --quit` waits QUIT_REPLY_S for its reply; `ctl stop` and `ctl park`, STOP_REPLY_S.
     waits = []
     monkeypatch.setattr(ctl, "request", lambda verb, args=None, timeout=None, **kw: waits.append((verb, args, timeout))
