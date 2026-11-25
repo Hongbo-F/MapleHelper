@@ -2,8 +2,9 @@
 window fixer), in place of the pet host (`pet --every 1`, deleted) and the guard it ran, which the
 babysitter killed whenever a hunt or `nav` started. The Supervisor (agent.supervisor) ticks them on its controller
 thread (`tick(now)`: IDLE or WAITING alone, never with the Lie Detector's alarm up, never halted: halted, only what
-sends no input goes on, the VitalsTap's drain and the guard's look at her input; in a `ctl stop --quit`'s wait, the
-window fix's `quit_tick(now)` alone), and calls their hooks where they have
+sends no input goes on, the VitalsTap's drain and the guard's look at her input, but the window fix's `quit_tick(now)`
+in a Lie Detector's pass dialog's wait whose look the client's size keeps from being made; in a `ctl stop --quit`'s
+wait, the window fix's `quit_tick(now)` alone), and calls their hooks where they have
 them: `drain()` at every tick in every state and at every look at the alarm while a hunt waits on it, `adopt(hunter)`
 for each hunter it builds or takes, `parked(outcome, by)` for how each retreat and park came out, `hunt_began()`,
 `on_start(marker)`, `on_stood_down(by)` (a park stopped by `ctl stop`, a hard stop, a park wanted dropped as the game
@@ -91,7 +92,11 @@ HardStopped), or cut by it once written.
 - WindowFeature: the window fix. While the agent waits on her idle build that failed at a size her eyes aren't
   calibrated for (Supervisor.idle_build_failed; in a `ctl stop --quit`'s wait too, `quit_tick`, the one feature ticked
   then, so she parks within it where there's time for it, none begun once that wait is over; its last Alt+Enter's
-  answer kept, `pressed_at`, which that quit takes for the agent's own input), the client set right with Alt+Enter
+  answer kept, `pressed_at`, which that quit takes for the agent's own input), or on a Lie Detector's pass dialog whose
+  look isn't known with the game in front at a size her eyes aren't calibrated for (Supervisor.dialog_unseen: the
+  perception service looks for it at the game's own 1366x768 alone, so that wait would never end by itself; HALTED on a
+  Lie Detector's clear, its `quit_tick` through the Supervisor's `_quit_fix`, or WAITING on it seen up; the audit of
+  ded92acf), the client set right with Alt+Enter
   twice (control.window_size.SizeFix, counted in its FIXER with the hunts' and her pet's tries, its plans with no focus,
   by the FixGate), the HUD and the Lie Detector looked for on the picture of a perception client of its own that sends
   no keys (`viewer`); set right, her idle hunter built at once (Supervisor.build_soon); given up, its viewer let go of,
@@ -1057,19 +1062,22 @@ class WindowFeature:
     """The game's client set to a size her eyes are calibrated for, between hunts, when her idle hunter can't be built
     at the size it is (the owner's answer 4 of 2026-11-19: at the agent's start full screen, say, her idle build fails,
     and with no idle hunter there's no guard's pass, no tend, no PetWait and no park). Every WAIT_POLL_S (the
-    Supervisor's `now`) while the agent waits on her failed idle build (Supervisor.idle_build_failed), the client looked
-    at (client_fit, the window alone: no capture); at a size her eyes have no calibration for, an episode (said once,
-    with what the person may do by what will come, which is also the Supervisor's `build_help`, what a hunt asked
-    meanwhile is told: `_help`), and the one window fix (control.window_size.SizeFix: Alt+Enter twice, STEADY_S,
-    AGAIN_S, TRIES, UNPRESSED, HOURLY in window_size.FIXER, the HUD seen and the Lie Detector looked for before each
-    Alt+Enter on its picture) when its gate allows (`gate`, FixGate.why_not; none: STEADY_S afresh, its why said once
-    an episode), on the perception service's picture through a client of its own that sends no keys (`viewer()`: made
-    once a try may come, closed whenever none may, at the episode's end, while the game is minimized and once the fix
-    has given up), never bringing the game forward (`in_front_only`), cut short by the gate (FixGate.stopped). Set
-    right, by it or by hand: her idle hunter tried again at once (Supervisor.build_soon). Given up: its viewer closed
-    and not made again, paged once (alert "guard", regular), and it waits for the person (the client set right, the
-    episode over: `_gave_up`). Nothing with no `calibrated` or no `viewer`. Only on the controller thread, as every
-    Alt+Enter of the agent's (window_size: one try at a time)."""
+    Supervisor's `now`) while the agent waits on her failed idle build (Supervisor.idle_build_failed), or on a Lie
+    Detector's pass dialog whose look isn't known with the game in front (Supervisor.dialog_unseen: the perception
+    service looks for it at the game's own 1366x768 alone, so at another size that wait never ends by itself, the agent
+    halted for good; its first line says so, DIALOG_SIZE; the audit of ded92acf), the client looked at (client_fit, the
+    window alone: no capture); at a size her eyes have no calibration for, an episode (said once, with what the person
+    may do by what will come, which is also the Supervisor's `build_help`, what a hunt asked meanwhile is told:
+    `_help`), and the one window fix (control.window_size.SizeFix: Alt+Enter twice, STEADY_S, AGAIN_S, TRIES, UNPRESSED,
+    HOURLY in window_size.FIXER, the HUD seen and the Lie Detector looked for before each Alt+Enter on its picture) when
+    its gate allows (`gate`, FixGate.why_not; none: STEADY_S afresh, its why said once an episode), on the perception
+    service's picture through a client of its own that sends no keys (`viewer()`: made once a try may come, closed
+    whenever none may, at the episode's end, while the game is minimized and once the fix has given up), never bringing
+    the game forward (`in_front_only`), cut short by the gate (FixGate.stopped). Set right, by it or by hand: her idle
+    hunter tried again at once (Supervisor.build_soon). Given up: its viewer closed and not made again, paged once
+    (alert "guard", regular), and it waits for the person (the client set right, the episode over: `_gave_up`). Nothing
+    with no `calibrated` or no `viewer`. Only on the controller thread, as every Alt+Enter of the agent's (window_size:
+    one try at a time)."""
     name = "window"
 
     def __init__(self, supervisor, title: str, gate: FixGate, *,
@@ -1091,18 +1099,22 @@ class WindowFeature:
             return
         self._next = now + WAIT_POLL_S
         sup = self.supervisor
-        if sup.idle_build_failed() is None:  # (built, or none wanted, or the agent waits on the game or the desktop)
+        built = sup.idle_build_failed() is None
+        dialog = getattr(sup, "dialog_unseen", lambda: None)() if built else None
+        if built and dialog is None:  # (built, or none wanted, or the agent waits on the game or the desktop)
             return self._over(gone=sup.hunter is not None or sup.ports.window.present() is False)
         problem = client_fit(self.title, None, None, calibrated=self.calibrated)
         if problem is None or problem.kind != "size":
             if self.unfit is not None:
-                self.log("window: the client is fit again: her idle hunter is built at once")
+                self.log("window: the client is fit again" + (": her idle hunter is built at once" if dialog is None
+                                                              else ""))
                 sup.build_soon("the game's client is a size her eyes are calibrated for again")
             return self._over(gone=True)
         helps = self._help()
         if self.unfit is None:  # (said by what will come, as a hunt asked meanwhile is told: the review of S1U-agent)
             self.unfit = self._size_words()
-            self.log(f"window: the client is {self.unfit}: her idle hunter can't be built at this size; {helps}")
+            held = "her idle hunter can't be built at this size" if dialog is None else dialog
+            self.log(f"window: the client is {self.unfit}: {held}; {helps}")
         sup.build_help = helps
         if self.fix.gave_up is not None:  # (no try till the client is set right, the episode over then: no viewer)
             return self._gave_up()

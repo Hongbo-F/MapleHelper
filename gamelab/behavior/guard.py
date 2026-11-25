@@ -131,11 +131,12 @@ def player_lie_clicks(now: float, log: Path | None = None) -> list[tuple[float, 
     before dated so, the review of S1Z-ld-dialog having found a day-old click's line read as today's), and when the
     line was written, to the fraction, where it's the log's last (its file's last write: the click a moment before it,
     `_dated`'s `written`; None for one with a line after it, and where the file's time is past `now`, the caller's
-    clock: a test's); [] with none, or the log not read. A `ctl stop --quit`'s quiet rule takes an input it sees no
-    later than a click's line was written and within a second before its stamp, one input a click, for that click, not
-    someone's, and one past that write, or with the write not known, for someone's (agent.supervisor: `_Quiet`; the
-    review of S1Z-ld-dialog's fixes found a touch of the person's in the click's own second, the click hidden by it,
-    taken for it by its stamp alone)."""
+    clock: a test's); [] with none, or the log not read. A `ctl stop --quit`'s quiet rule takes every input it sees of a
+    click's plan (its pointer's trail, its press and release: within agent.supervisor.CLICK_S before its release, the
+    newest input seen no later than its line was written) for that click, not someone's, and one past that write, or
+    with the write not known, for someone's (agent.supervisor: `_Quiet`; the review of S1Z-ld-dialog's fixes found a
+    touch of the person's in the click's own second, the click hidden by it, taken for it by its stamp alone, and the
+    review of its last version a click taken as one input, its trail's first move someone's)."""
     lines, written = _dated(LIE_TAIL, now, log)
     last = len(lines) - 1
 

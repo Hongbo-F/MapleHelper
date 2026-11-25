@@ -24,8 +24,9 @@ from gamelab.agent import care, ctl, marker
 from gamelab.agent.session import HuntPolicy, HuntSession, Over
 from gamelab.agent.states import State, WantedPark
 from gamelab.agent.control import QUIT_WAIT_S
-from gamelab.agent.supervisor import (BUILD_AGAIN_S, DIALOG_LEFT, KEPT_IN_USE, NO_MAP, NO_MAP_TO_HUNT, NOT_KNOWN,
-                                      QUIT_TITLE, HardStop, Hunt, Park, Reply, Resume, Status, Stop, Supervisor)
+from gamelab.agent.supervisor import (BUILD_AGAIN_S, CLICK_S, DIALOG_LEFT, DIALOG_SIZE, DIALOG_UNKNOWN, KEPT_IN_USE,
+                                      NO_MAP, NO_MAP_TO_HUNT, NOT_KNOWN, QUIT_TITLE, RESUME_WAITS, SET_LATE, HardStop,
+                                      Hunt, Park, Reply, Resume, Status, Stop, Supervisor)
 from gamelab.behavior import guard as g
 from gamelab.behavior import pet as pet_module
 from gamelab.behavior import retreat
@@ -662,8 +663,9 @@ def test_a_quit_waiting_out_a_lie_detector_answered_by_hand_parks_her_ten_quiet_
     tries at its OK in the player's log as the key player writes them, three refused while the alarm is up and the
     next, 60 s after its first, played (1121: the click the owner kept, 2026-11-22), the dialog closed by it, nothing
     touched after 1059: the agent HALTED on the Lie Detector till the dialog is seen gone (1123), the quit's wait from
-    then, and she parks at once with the game in front (PARK's terms, for `ctl stop`), the watcher's click (Windows'
-    last input then) the agent's own, not anyone's: ok, nothing sent before it, nobody paged, nothing kept, whoever the
+    then, and she parks at once with the game in front (PARK's terms, for `ctl stop`), the watcher's click (played as
+    the key player plays one: its pointer's trail, the button down and up, each Windows' last input in turn, then its
+    line) the agent's own, not anyone's: ok, nothing sent before it, nobody paged, nothing kept, whoever the
     guard's check says plays her (not asked). "the person at the game throughout": a click every 2 s till 1200, its
     pass dialog's OK among them (1063, seen gone before the alarm's clear's settle is over, 1072): no park in the 30 s
     from then, not parked at 1102 with why (the keyboard or mouse in use all through), paged, the park kept for the
@@ -688,9 +690,15 @@ def test_a_quit_waiting_out_a_lie_detector_answered_by_hand_parks_her_ten_quiet_
         for t in (1061.0, 1064.0, 1067.0):  # (control.violetta_live: OK_TRIES tries OK_RETRY_S apart, refused)
             world.at(t, lambda: _ran(world, "105959_lie_ok_0a1b2c3d: Lie Detector on screen: no input goes any more"))
 
-        def played():  # (its next, out of its 60 s: played, Windows' last input, the dialog closed by it)
-            _ran(world, "110001_lie_ok_4e5f6a7b: ok")
+        def moved():  # (each injected input of its click Windows' last input in turn)
             desk.input_at = world.time()
+        for k in range(5):  # (its next, out of its 60 s, played as the key player plays it: its pointer's trail of
+            world.at(1121.0 - CLICK_S + 0.1 * k, moved)  # moves from the plan's start, the button down, then up)
+        world.at(1121.0 - client.LIE_CLICK_HOLD / 1000.0, moved)
+
+        def played():  # (its release, then its line as the plan ends, the dialog closed by it)
+            desk.input_at = world.time()
+            _ran(world, "110001_lie_ok_4e5f6a7b: ok")
             world.dialog, world.dialog_since = False, world.t
         world.at(1121.0, played)
     else:
@@ -3198,10 +3206,11 @@ def test_the_window_fix_sets_a_wrong_size_right_in_a_quits_wait_so_she_parks_wit
     that does: the guard makes no pass, her pet isn't tended; twice BACK_S after the game's return, then STEADY_S, at
     its WAIT_POLL_S ticks), never bringing the game forward itself. The game clicked to the front by the person (1008)
     and left alone: its one Alt+Enter (1025), her idle hunter built at once, and she parks within the quit's 30 s, its
-    keys Windows' last input but the agent's own (the quit's quiet rule doesn't take them for someone's: `_Quiet`),
-    ok, nobody paged. Nobody at it: the agent brings the game to the front itself (1012), its Alt+Enter goes (1030) and
-    sets the client right, but her build comes after the wait's end (1032): not parked, the failed build's words, the
-    park kept for the next start (the window fix's own gate, kept, takes most of the 30 s). Someone playing her (the
+    keys Windows' last input but the agent's own (the quit's quiet rule doesn't take them for someone's: `_Quiet`), ok,
+    nobody paged. Nobody at it: the agent brings the game to the front itself (1012), its Alt+Enter goes (1030) and sets
+    the client right, but her build comes after the wait's end (1032): not parked, its words saying the client was set
+    right too late (SET_LATE: the review of S1Z-quit-now found the failed build's words said of a client already right),
+    the park kept for the next start (the window fix's own gate, kept, takes most of the 30 s). Someone playing her (the
     game clicked at 1010, keys at it from then): no Alt+Enter, and once the wait is over the reply says why, naming the
     client's size."""
     world = desk.world = World()
@@ -3228,14 +3237,122 @@ def test_the_window_fix_sets_a_wrong_size_right_in_a_quits_wait_so_she_parks_wit
         assert went[0][0] < 1032.0 and world.pages == [] and sup._own_keys_at == pytest.approx(1025.0, abs=0.5)
         assert "agent: her idle hunter tried again at once: the game's client set right with Alt+Enter" in sup.said
         return
-    if person == "nobody at it":
+    if person == "nobody at it":  # (the client set right as the wait ends: said so, not the failed build's words of a
+        # client already right, the review of S1Z-quit-now)
         assert world.fronted == [1012.0] and [round(p["t"], 2) for p in game.plans] == [1030.0], _windows(sup)
         assert game.area == BACK and went == [] and marker.read()["wanted"]["game"] == list(GAME)
-    else:
-        assert game.plans == [] and went == [] and world.sent == [] and world.fronted == []
-        assert "window: no Alt+Enter: someone's playing her" in sup.said
+        assert t[0].reply.said.startswith(f"not parked: {SET_LATE}; ")
+        return
+    assert game.plans == [] and went == [] and world.sent == [] and world.fronted == []
+    assert "window: no Alt+Enter: someone's playing her" in sup.said
     assert t[0].reply.said.startswith(f"not parked: her idle hunter not built on map {MAP} (RuntimeError: not "
                                       "calibrated at 3840x2160 yet")
+
+
+def _dialog_at_its_own_size(world: World, game: Game, sup: Supervisor) -> None:
+    """The pass dialog's look as the perception service makes it (localization.service: on the game's own 1366x768
+    frames alone): not known while the fake game's client is another size, and from the first look at its own size on,
+    the world's verdict since then at the soonest."""
+    real, fit = sup.ports.dialog.look, []
+
+    def look():
+        seen, since, at = real()
+        area = game.client_rect(1)
+        if (area["width"], area["height"]) != (1366, 768):
+            fit.clear()
+            return None, since, at
+        fit[:] = fit or [world.t]
+        return seen, None if since is None else max(since, fit[0]), at
+    sup.ports.dialog.look = look
+
+
+def test_the_window_fix_sets_the_client_right_for_a_pass_dialog_not_known_at_another_size(monkeypatch, desk, states):
+    """The audit of ded92acf, by the owner's decision of 2026-11-19 (the agent sets a wrong window size right itself):
+    idle, the client full screen (no calibration for 3840x2160: her idle build failing, WAITING on it), the person
+    playing her that way to 1045 (a key every 0.5 s), the Lie Detector 1010 to 1040 answered at the game (no idle
+    hunter: no retreat of the agent's own). Its pass dialog is looked for at the game's own 1366x768 alone, so after the
+    clear's settle (1042) its look isn't known: HALTED on it (DIALOG_UNKNOWN), where no feature ticked, so the agent
+    stayed halted for good, no guard's pass and no park after the Lie Detector, paged once at 1130 "close it at the game
+    if it is". Now the window fix ticks in that wait by its own rules and gate (the game in front, nobody playing her:
+    HAND_S after their last key, then STEADY_S): its one Alt+Enter, never bringing the game forward, the client set
+    right, the dialog's look known (not seen) and seen gone DIALOG_GONE_S on, the Lie Detector over for her moves; her
+    idle hunter built at once, IDLE, and the park wanted after the Lie Detector the guard's, made then. Nothing sent
+    before, nothing paged for the dialog."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, full=True)
+    went = _trips(monkeypatch, world)
+    sup = _fit_agent(monkeypatch, world, game)
+    _dialog_at_its_own_size(world, game, sup)
+    _plays(world, desk, 1000.5, 1045.0)
+    world.lie_detector(1010.0, 1040.0)
+    whys = []
+    world.at(1100.0, lambda: whys.append((sup.snapshot().state, sup.snapshot().why)))
+    _run(sup, world, 1300.0)
+    assert whys == [(State.HALTED, DIALOG_UNKNOWN)]
+    (press,) = [round(p["t"], 2) for p in game.plans]
+    assert 1105.0 <= press <= 1125.0 and game.area == BACK and sup.fronted == [], _windows(sup)
+    assert all(p["focus"] is False for p in game.plans) and not [s for s in world.sent if s[0] < press]
+    halted = _spans(states, "halted (lie detector)", 1300.0)
+    assert len(halted) == 1 and press < halted[0][1] <= press + 8.0 and _seq(states)[-3:] == ["idle", "parking", "idle"]
+    assert [(w[2], w[3]) for w in went] == [("park", "there")] and went[0][0] >= halted[0][1]
+    assert "agent: no park of its own after the Lie Detector: a park wanted, the guard's (by hand or not)" in sup.said
+    assert [p for p in world.pages if p[1] == "MapleStory: the pass's dialog is still up"] == []
+
+
+@pytest.mark.parametrize("case", ["a hunt's resume", "waiting on it seen up"])
+def test_the_window_fix_sets_the_client_right_for_a_hunts_resume_or_a_dialog_seen_up_not_known_since(monkeypatch, desk,
+                                                                                                    states, case):
+    """The audit of ded92acf, as above, where else the agent waits on the pass dialog's look with the game in front:
+    - "a hunt's resume": a `ctl hunt` until stopped at 1366x768, the Lie Detector 1031 to 1050 answered at the game
+      (keys to 1045), the client put full screen at 1045 inside the cycle: its resume waited on the dialog's look,
+      not known at that size (RESUME_WAITS: DIALOG_UNKNOWN), for good, no resume. Now the window fix ticks in that
+      wait by its own gate, its line naming the dialog: its one Alt+Enter, the client set right, the dialog seen gone,
+      and the hunt resumes (its stack built afresh);
+    - "waiting on it seen up": the pass dialog seen up as the agent starts (WAITING on it, DIALOG_LEFT, her idle hunter
+      not built), the client put full screen at 1005 (its look not known since: up still, as seen up and not seen
+      gone): WAITING on it for good. Now the window fix sets the client right, the dialog seen up again, and once it's
+      closed (1200) and seen gone the agent goes IDLE, her idle hunter built."""
+    world = desk.world = World()
+    hunt = case == "a hunt's resume"
+    game = _game(monkeypatch, world, size=(1366, 768))
+    _trips(monkeypatch, world)
+    sessions = []
+
+    def session_for(policy):
+        def stack(policy):
+            h = _hunter(world, [], Feed(world))
+            return h, SimpleNamespace(), SimpleNamespace(h=h)
+        sessions.append(made := HuntSession(policy, stack, clock=world, log=lambda line: None, freeze=False,
+                                            again=lambda policy, before: stack(policy)))
+        return made
+    sup = _fit_agent(monkeypatch, world, game, session_for=session_for)
+    _dialog_at_its_own_size(world, game, sup)
+    if hunt:
+        _grinds(monkeypatch, world)
+        world.lie_detector(1031.0, 1050.0)
+        _plays(world, desk, 1031.5, 1045.0)
+        world.at(1045.0, lambda: setattr(game, "area", dict(MONITOR)))
+        posts = [(1001.0, Hunt(HuntPolicy(0, None)))]
+    else:
+        world.dialog, world.dialog_since = True, 990.0
+        world.at(1005.0, lambda: (setattr(game, "area", dict(MONITOR)), setattr(desk, "input_at", world.time())))
+        world.pass_dialog(1200.0, False)
+        posts = []
+    whys = []
+    world.at(1100.0, lambda: whys.append((sup.snapshot().state, sup.snapshot().why, sup.hunter is None)))
+    _run(sup, world, 1300.0, posts)
+    (press,) = [round(p["t"], 2) for p in game.plans]
+    assert game.area == BACK and sup.fronted == [] and all(p["focus"] is False for p in game.plans), _windows(sup)
+    assert f"window: the client is full screen (3840x2160): {DIALOG_SIZE}; the agent sets it back with Alt+Enter " \
+           "twice once the game is in front and nobody plays her: bring the game to the front and leave it alone, or " \
+           "set its client back to 1366x768 yourself" in sup.said, _windows(sup)
+    if hunt:
+        assert whys == [(State.HALTED, f"{RESUME_WAITS}: {DIALOG_UNKNOWN}", False)]
+        assert 1105.0 <= press <= 1125.0 and sessions[0].resumes == 1
+        assert press < _spans(states, "hunting", 1300.0)[1][0] <= press + 8.0
+        return
+    assert whys == [(State.WAITING, DIALOG_LEFT, True)] and 1005.0 < press < 1100.0
+    assert _spans(states, "waiting", 1300.0)[-1][1] == pytest.approx(1202.0, abs=0.3) and _seq(states)[-1] == "idle"
 
 
 def test_a_quits_bring_forward_after_the_window_fixs_alt_enter_takes_its_keys_for_the_agents_own(monkeypatch, desk,

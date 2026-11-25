@@ -64,7 +64,7 @@
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 300,
+                 "line": 303,
                  "symbol": "stop_here"
                 },
                 {
@@ -134,7 +134,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3001,
+                 "line": 3003,
                  "symbol": "_agent_refusal"
                 },
                 {
@@ -334,12 +334,12 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 217,
+     "line": 227,
      "symbol": "cmd_run"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 284,
+     "line": 294,
      "symbol": "relaunch_elevated"
     },
     {
@@ -369,37 +369,37 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 497,
+     "line": 511,
      "symbol": "Agent.startup"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 467,
+     "line": 481,
      "symbol": "Agent.run"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 873,
+     "line": 887,
      "symbol": "Agent.shutdown"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 584,
+     "line": 598,
      "symbol": "agent-controller"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 587,
+     "line": 601,
      "symbol": "agent-desktop"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 689,
+     "line": 703,
      "symbol": "Agent._serve_ctl"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 753,
+     "line": 767,
      "symbol": "Agent._stop_now"
     },
     {
@@ -424,7 +424,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3001,
+     "line": 3003,
      "symbol": "_agent_refusal"
     },
     {
@@ -434,7 +434,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2161,
+     "line": 2238,
      "symbol": "Supervisor.loop"
     },
     {
@@ -510,22 +510,22 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3001,
+                 "line": 3003,
                  "symbol": "_agent_refusal"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2973,
+                 "line": 2975,
                  "symbol": "_drives_game"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3525,
+                 "line": 3527,
                  "symbol": "LieDetectorAlarm"
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1058,
+                 "line": 1108,
                  "symbol": "Supervisor.run_once"
                 },
                 {
@@ -948,17 +948,17 @@
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 479,
+                 "line": 482,
                  "symbol": "cmd_ctl"
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 286,
+                 "line": 289,
                  "symbol": "hard_stop"
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 300,
+                 "line": 303,
                  "symbol": "stop_here"
                 },
                 {
@@ -1068,7 +1068,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3001,
+                 "line": 3003,
                  "symbol": "_agent_refusal"
                 },
                 {
@@ -1284,7 +1284,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3529,
+     "line": 3531,
      "symbol": ""
     },
     {
@@ -1453,7 +1453,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3001,
+                 "line": 3003,
                  "symbol": "_agent_refusal"
                 }
                ]
@@ -1570,7 +1570,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/main.py",
-     "line": 217,
+     "line": 227,
      "symbol": "cmd_run"
     },
     {
@@ -1763,7 +1763,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1098,
+     "line": 1148,
      "symbol": "notifier.page"
     },
     {

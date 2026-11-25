@@ -110,7 +110,9 @@ HELD_ASKED = ("`ctl stop` asked: the hunt ends with `tour --loop`, where she is 
 # answer (b) of 2026-11-24's third round): she parks once nobody has used the keyboard or mouse for FRONT_QUIET_S, the
 # agent bringing the game to the front itself (agent.supervisor's `_quit_front`, through its gate: Windows telling the
 # foreground, a key player up; a hunt's stop the same, `_quit_hunt`), so hands off; while they're in use it waits,
-# QUIT_WAIT_S at most, then ends with her where she is; a Lie Detector come meanwhile waited out (the owner's answer 1
+# QUIT_WAIT_S at most, then ends with her where she is; asked as her hunt's stack is built, that start brings the game
+# forward at once as any hunt's start does, and she parks at its first look (the review of S1Z-quit-now found it left
+# out); a Lie Detector come meanwhile waited out (the owner's answer 1
 # of 2026-11-24: the agent and its key player stay up through it, till its pass dialog is seen gone, then the same rule
 # from the dialog's close where a park is wanted after it, the agent's own Lie Detector clicks aside: the owner's
 # answer 2 of its second round and its option B, `_quit_waits_out`, `_cleared`, `_quit_lie_over`, so what's asked of
@@ -124,15 +126,16 @@ HELD_ASKED = ("`ctl stop` asked: the hunt ends with `tour --loop`, where she is 
 QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends. Keep your hands off the keyboard and mouse: once "
               f"nobody has used either for {FRONT_QUIET_S:g} s, the agent brings the game to the front itself and "
               f"parks her (while they're in use it waits, {control.QUIT_WAIT_S:g} s at most; past that, or with no "
-              "park to be made, the agent ends with her where she is, and says so). If the guard knows she's parked "
-              "already (this agent's last park got her there and nobody has touched the game since), it ends at once; "
-              "typed by hand at the PC that's seldom so, as the switch to this console counts as touching the game (a "
-              "click on it, a mouse move with the game in front, Alt+Tab from it). A Lie Detector meanwhile is waited "
-              "out: answer the test at the game, close its pass dialog (\"You have successfully passed\") or leave it "
-              "for the agent's click about a minute after it shows, then keep your hands off the keyboard and mouse "
-              f"for {FRONT_QUIET_S:g} s (the agent brings the game to the front itself then to see the dialog closed): "
-              f"she parks then by the same rule, within {control.QUIT_WAIT_S:g} s of the dialog's close, where a park "
-              "is wanted after it")
+              "park to be made, the agent ends with her where she is, and says so; a hunt's start under way brings "
+              "the game forward at once, as a hunt's start does, and she parks at its first look). If the guard knows "
+              "she's parked already (this agent's last park got her there and nobody has touched the game since), it "
+              "ends at once; typed by hand at the PC that's seldom so, as the switch to this console counts as "
+              "touching the game (a click on it, a mouse move with the game in front, Alt+Tab from it). A Lie Detector "
+              "meanwhile is waited out: answer the test at the game, close its pass dialog (\"You have successfully "
+              "passed\") or leave it for the agent's click about a minute after it shows, then keep your hands off the "
+              f"keyboard and mouse for {FRONT_QUIET_S:g} s (the agent brings the game to the front itself then to see "
+              f"the dialog closed): she parks then by the same rule, within {control.QUIT_WAIT_S:g} s of the dialog's "
+              "close, where a park is wanted after it")
 # ... and `run --restart` (`say_restart_asked`; the owner's answer (a) of 2026-11-24's third round: agent.supervisor's
 # `_restart_ends`): the agent running ends at once with no park of its own and no wait for the game, but for a park or
 # retreat moving her and a Lie Detector under way, till its pass dialog is closed (the agent's own OK click on it kept:

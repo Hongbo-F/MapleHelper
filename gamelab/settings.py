@@ -127,7 +127,7 @@ class Alerts:
     truth_booth: tuple[str, ...] = ("phone", "text")
     lie_detector_gone: tuple[str, ...] = ("phone",)
     safety_stop: tuple[str, ...] = ("pc", "phone")  # until S1 the PC's alone
-    hunt_stop: tuple[str, ...] = ("pc",)            # out of darts, out of MP, too strong, HP not read
+    hunt_stop: tuple[str, ...] = ("pc",)            # out of darts or MP, too strong, HP not read, the pass dialog up
     key_check: tuple[str, ...] = ("pc",)
     stat_window: tuple[str, ...] = ("pc",)
     pet_food: tuple[str, ...] = ("pc",)
@@ -614,12 +614,13 @@ _LAYOUT = (
     ("alerts", 'channels: "pc" (beeps and a toast), "phone" (Bark), "text" (SMTP)', (
         ("lie_detector",), ("truth_booth",), ("lie_detector_gone",),
         ("safety_stop", "until S1 \"pc\" alone"),
-        ("hunt_stop", "out of darts, out of MP, too strong, HP not read"),
+        ("hunt_stop", "out of darts, out of MP, too strong, HP not read, the Lie",
+         "Detector's pass dialog seen up as she hunts"),
         ("key_check",), ("stat_window",), ("pet_food",),
         ("guard", "the guard's pushes, and the agent's own: perceive restarting again",
          "and again, its control pipe failed, its start failed once its controller",
          "was made, the desktop locked, `ctl stop --quit` ending it with her not",
-         "parked"),
+         "parked, a Lie Detector's pass dialog still up 90 s after its clear"),
         ("park",), ("vitals",), ("backpack",),
     )),
     ("recording", None, (

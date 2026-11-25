@@ -142,6 +142,16 @@ SETTINGS_BROKEN = "MapleStory: lab/settings.toml is broken"  # (the PC's page of
 SETTINGS_SAID_MAX = 300
 LOG_MAX_BYTES = 5 * 1024 * 1024
 NOT_UP = f"the agent hasn't answered in {AGENT_UP_WAIT_S:g} s: see lab/agent.log"
+# (`run --restart --guard MODE`, said after the old agent's reply, whose words on the park it passes on go by
+# lab/settings.toml's [guard] mode: the new agent's guard is by `--guard` for its run, agent.host.GuardOver; the review
+# of S1Z-quit-now found "its guard's once the game is in front" said with `--guard off`)
+RESTART_GUARD = {"off": "the new agent's guard is off for its run (`--guard off`, over lab/settings.toml's [guard] "
+                        "mode): nothing parks her, the park passed on among it",
+                 "alert": "the new agent's guard is on alert only for its run (`--guard alert`, over "
+                          "lab/settings.toml's [guard] mode): it pages, and nothing parks her, the park passed on "
+                          "among it",
+                 "on": "the new agent's guard is on for its run (`--guard on`, over lab/settings.toml's [guard] mode): "
+                       "it makes the park passed on once the game is in front and nobody plays her"}
 # (`run --foreground` in a console that isn't elevated, `--restart` too: refused, and what starts it elevated)
 FOREGROUND_UNELEVATED = ("`run --foreground` runs the agent in this process, which must be elevated: `python -m "
                          "gamelab {run}` starts it elevated (one UAC prompt, or the logon task)")
@@ -243,7 +253,7 @@ def cmd_run(args, parts) -> int:
             # says it starts one; `--foreground`'s start here refuses her itself, a dead player's keys let go of first)
             print(f"error: {cant} ({character.ENV})")
             return 2
-        code = _restart()
+        code = _restart(guard=getattr(args, "guard", None))
         if code is not None:
             return code
     elif winsec.agent_running():
@@ -317,15 +327,17 @@ def quit_taken(reply) -> bool:
     return f"; {STOPS_NOW} (" in said or said.startswith(f"{STOPPING} (")
 
 
-def _restart(*, clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep) \
-        -> int | None:
+def _restart(*, clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
+             guard: str | None = None) -> int | None:
     """`run --restart`: the agent running asked to end (its quit as `run --restart`'s, the `restart` flag: the owner's
     answer (a) of 2026-11-24's third round: at once, with no park of its own and no wait for the game, the park it
     wants passed to the new agent through lab/session.json, whose guard makes it once the game is in front and nobody
     plays her, unless it's off or on alert only; a park or retreat moving her, and a Lie Detector under way, over
     first, its alarm and its player up all through it, the owner's answer 1 of 2026-11-24; none where the guard knows
     she's parked already, the owner's answer 1 of its second round; what comes of it said once the quit is written:
-    agent.ctl.say_restart_asked; its reply waited for agent.control.RESTART_REPLY_S) and, once it has taken that
+    agent.ctl.say_restart_asked; its reply waited for agent.control.RESTART_REPLY_S, said, and with `guard` (`run
+    --guard`'s, which holds over lab/settings.toml's for the new agent's run) what the new agent's guard does with the
+    park passed on, RESTART_GUARD, the reply's words going by the file's mode) and, once it has taken that
     (`quit_taken`), waited for RESTART_WAIT_S at most from the ask to be gone (its mutex let go of, looked at every
     elevate.POLL_S), on `clock` and `sleep`; None to start one then (never before the agent asked has ended), as `run`
     does, else the exit code (it didn't answer, didn't take it, or hasn't ended: 1; lab/settings.toml can't be taken,
@@ -349,6 +361,8 @@ def _restart(*, clock: Callable[[], float] = time.monotonic, sleep: Callable[[fl
               "stop --now --quit` stops it with no park)")
         return 1
     print(f"the agent: {reply.said}")
+    if guard in RESTART_GUARD and quit_taken(reply):  # (its words go by the file's mode: `--guard`'s holds over it)
+        print(RESTART_GUARD[guard])
     if not quit_taken(reply):
         print("the agent didn't take `run --restart`'s `ctl stop --quit`: not restarted (`run --restart` again asks it "
               "again; an agent started before `run --restart` had its own flag: `ctl stop --quit`, then `run`)")

@@ -1629,6 +1629,10 @@ def test_a_held_hunt_and_its_ends_stop_name_it_on_the_wire():
     assert posted == [Hunt(ask.policy(settings.DEFAULT), held=name)]
     assert control._what(ask, {}) == "ctl hunt (`tour --loop`'s)"
     assert control._what(Stop(held=name), {"quit": False}) == "ctl stop (`tour --loop`'s end)"
+    # (`run --restart`'s quit so named, but with `--now`: the review of S1Z-quit-now found it untested)
+    assert control._what(Stop(quit=True, restart=True), {"quit": True, "restart": True}) == ("ctl stop --quit (`run "
+                                                                                              "--restart`'s)")
+    assert control._what(Stop(now=True), {"quit": True, "restart": True}) == "ctl stop --now --quit"
 
 
 @windows
@@ -1874,8 +1878,11 @@ def test_a_quit_or_restart_while_the_guard_knows_shes_parked_ends_the_agent_at_o
             agent.shutdown(agent._why)  # (its main thread's, once its end is asked: the controller's end, the marker)
             order.append("ended")  # (its mutex let go of next)
     finally:
-        for thread in threads:
-            thread.join(10.0)
+        for thread in threads:  # (`run --restart`'s, the mutex let go of: its only wait left is `_restart`'s poll, so
+            # joined till it has ended, never left running past the test's end, where the logon task it starts next
+            # would be the real one: the review of S1Z-parked-quit; faulthandler_timeout names a hang. The quit's can
+            # reach no more than a closed pipe)
+            thread.join() if asked == "run --restart" else thread.join(10.0)
     assert threads and not any(thread.is_alive() for thread in threads)
     assert codes == [0] and agent._why == asked
     out = capsys.readouterr().out.splitlines()
@@ -1961,7 +1968,9 @@ def test_run_restart_stops_the_agent_then_starts_one(monkeypatch, capsys):
     assert ctl.QUIT_ASKED == ("`ctl stop --quit`: she parks, then the agent ends. Keep your hands off the keyboard and "
                               "mouse: once nobody has used either for 10 s, the agent brings the game to the front "
                               "itself and parks her (while they're in use it waits, 30 s at most; past that, or with "
-                              "no park to be made, the agent ends with her where she is, and says so). If the guard "
+                              "no park to be made, the agent ends with her where she is, and says so; a hunt's start "
+                              "under way brings the game forward at once, as a hunt's start does, and she parks at its "
+                              "first look). If the guard "
                               "knows she's parked already (this agent's last park got her there and nobody has touched "
                               "the game since), it ends at once; typed by hand at the PC that's seldom so, as the "
                               "switch to this console counts as touching the game (a click on it, a mouse move with "
@@ -2003,6 +2012,34 @@ def test_run_restart_stops_the_agent_then_starts_one(monkeypatch, capsys):
     monkeypatch.setattr(ctl, "request", lambda *a, **k: Reply(False, "the agent is stopping (Ctrl+C)"))
     assert main.cmd_run(cli.build_parser().parse_args(["run", "--restart"]), None) == 0 and len(ran) == 3
     assert "the agent has ended: starting it again" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("mode", ["off", "alert", "on"])
+def test_run_restart_with_guard_says_what_the_new_agents_guard_does_with_the_park_passed_on(monkeypatch, capsys,
+                                                                                           mode):
+    """The review of S1Z-quit-now: the old agent's reply says whose the park passed on is by lab/settings.toml's [guard]
+    mode ("its guard's once the game is in front and nobody plays her"), but `run --restart --guard M` starts the new
+    agent with M held over the file for its run (run_flags: agent.host.GuardOver), so with off or on alert only nothing
+    parks her. Said after the reply now, by `--guard`'s mode (main.RESTART_GUARD); with no `--guard`, nothing more."""
+    ran = []
+    for guard in (mode, None):
+        running = iter([True, True, False])
+        monkeypatch.setattr(winsec, "agent_running", lambda running=running: next(running, False))
+        reply = ("not parked: `run --restart` ends the agent at once, with no park of its own; ...; the agent stops "
+                 "now (run --restart)")
+        monkeypatch.setattr(ctl, "request", lambda *a, reply=reply, **k: Reply(False, reply))
+        monkeypatch.setattr(main.task, "installed", lambda: True)
+        monkeypatch.setattr(main.task, "start", lambda: ran.append("task") or 0)
+        monkeypatch.setattr(main.elevate, "relaunch_elevated", lambda argv: ran.append(argv) or 42)  # (with flags)
+        monkeypatch.setattr(main.elevate, "wait_until_up", lambda timeout: {"agent": {"pid": 77}})
+        argv = ["run", "--restart"] + ([] if guard is None else ["--guard", guard])
+        assert main.cmd_run(cli.build_parser().parse_args(argv), None) == 0
+        out = capsys.readouterr().out.splitlines()
+        said = [line for line in out if line.startswith("the new agent's guard")]
+        assert said == ([main.RESTART_GUARD[mode]] if guard else []), out
+        if guard:
+            assert out.index(said[0]) == out.index(next(line for line in out if line.startswith("the agent: "))) + 1
+    assert "nothing parks her" in main.RESTART_GUARD["off"] and "nothing parks her" in main.RESTART_GUARD["alert"]
 
 
 def test_a_quits_clients_wait_out_its_lie_detector_and_restart_only_once_the_agent_has_ended(monkeypatch, capsys):

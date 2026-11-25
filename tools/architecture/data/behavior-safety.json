@@ -919,54 +919,54 @@
    "tagline": "Parks her between hunts when she's touched: its decisions, run by the agent.",
    "summary": "`Guard` and `Pass` decide when she must be parked between hunts. Since S1 they run in the agent (agent.care.GuardFeature: a pass every 0.5 s on the Supervisor's controller thread while it's idle or waits for the game), on the perception service's newest state alone. When she's touched twice in 30 s, her HP is under the stop rule, or a park is wanted, they push a phone alert and, with the game in front, the player up and nobody playing her, the Supervisor parks her in-process. Their state is in memory; their inputs are callables the agent hands them.",
    "details_md": "**Why it exists.** On 2026-11-05 a grind was killed with `Stop-Process` at 11:15:35 (\"Stop now, i need to work\"). No retreat ran, and she was left among 7-9 monsters. She took 133 touches, her pet's potions ran out at 11:26, and she died at 11:27:48. Nothing was said for 5 h 40 min.\n\n**A pass** (`Pass.tick`, every `GUARD_S` = 0.5 s, from agent.care.GuardFeature):\n\n1. Its mode: lab/settings.toml's [guard] mode as it is now, or `run --guard MODE`'s for that run until `ctl guard` sets one (`mode`: the agent's settings, agent.host.GuardOver; on by default, decision 5).\n2. Track input (`_hands`; `hands()` answers None when Windows won't tell it).\n3. Take the perception service's newest state, at most `STATE_AGE_S` (3 s) old. No usable state for `BLIND_S` (5 min) gives one regular push unless she's known to be parked.\n4. Read `Vitals` (fed by the agent's VitalsTap, not here: `feed_vitals` False).\n5. Count her touch popups: `TOUCHES` (2) within `TOUCH_WITHIN_S` (30 s) means she's being touched.\n6. Check her HP against the stop rule on `LOW_PASSES` (2) passes in a row, unless she's known parked.\n7. A park wanted (the Supervisor's: a stop's with the game away, after a Lie Detector with no hunt to resume, a park that didn't get her there, an agent that died hunting) sets it off too. Then `Guard.act`.\n\n**`Guard.act`'s ladder**: dead, nothing more; the Lie Detector alarm up, no moves; played by hand, left alone; mode `alert`, one push and no moves; the game not in front, the player not up or the Lie Detector's pass dialog up (the agent's `dialog`: nothing moves her with it up), one push saying why, and she parks once it's put right; otherwise the park (`start_park`: the Supervisor's `request_park`) and a 'Parking her' push, at most every `PARK_AGAIN_S` (120 s), `PARK_MOST` (3) times an episode, not within 10 s of the game coming back. An episode ends after `EPISODE_S` (300 s) with nothing setting it off; a hunt's start begins the guard afresh.\n\n**Played by hand** (`_hands`). Windows' last input also moves with the key player's injected keys, so it counts only input with the game in front, more than `BACK_S` (5 s) after the game came back, and later than the player's last plan by `KEY_SLACK_S` (1.5 s) (`player_last_key`, from lab/player.log). Such input is remembered for `HAND_S` (60 s).\n\n**No files.** Its state, its note, what's hunting and how her last park came out are the agent's, handed in as callables (`mode`, `note`, `busy`, `parked`); with none given a Pass goes by the module hooks `MODE_OF` and `HUNTING` (`read_mode`, `running_hunt`). `stop` (`gamelab stop`) and the lab files it used went in S1: `stop` is `ctl stop`'s alias.\n\n**Measured** (README): replaying the 11:15 kill, the guard would have parked her 10 s after the game's return, 2.5 minutes before her first touch. In the simulator, 0 of 8 runs died with the guard, against 5 of 8 without.",
-   "lines": 431,
+   "lines": 432,
    "key_items": [
                  {
                   "name": "Guard.act",
                   "kind": "method",
-                  "line": 243,
+                  "line": 244,
                   "signature": "def act(self, seen: Seen, mode: str = ON) -> str | None",
                   "summary": "One pass's decision: opens or ends an episode and walks the ladder (dead, alarm, by hand, alert only, can't park yet, park). Returns 'park', 'alert' or None."
                  },
                  {
                   "name": "Guard",
                   "kind": "class",
-                  "line": 213,
+                  "line": 214,
                   "signature": "class Guard",
                   "summary": "The decision state in memory (episode, told, parks, park_at, pending, last), with `push`, `start_park` and `note_done` injected."
                  },
                  {
                   "name": "Pass.tick",
                   "kind": "method",
-                  "line": 376,
+                  "line": 377,
                   "signature": "def tick(self) -> str | None",
                   "summary": "One pass: mode, input, the note, the newest state (vitals, touches, low HP), then Guard.act."
                  },
                  {
                   "name": "Pass",
                   "kind": "class",
-                  "line": 293,
+                  "line": 294,
                   "signature": "class Pass",
                   "summary": "A guard pass: `latest()`, `low(st)`, the game window's title, the Vitals, and the agent's callables (mode, note, busy, parked, dialog)."
                  },
                  {
                   "name": "Pass.hands",
                   "kind": "method",
-                  "line": 349,
+                  "line": 350,
                   "signature": "def hands(self, now: float) -> bool | None",
                   "summary": "Whether someone plays her now by her input (None: Windows won't tell)."
                  },
                  {
                   "name": "Pass._hands",
                   "kind": "method",
-                  "line": 327,
+                  "line": 328,
                   "signature": "def _hands(self, now: float) -> None",
                   "summary": "Tracks when the game came back to front and the last input that was someone playing."
                  },
                  {
                   "name": "Seen",
                   "kind": "dataclass",
-                  "line": 197,
+                  "line": 198,
                   "signature": "class Seen",
                   "summary": "What one pass goes by: touched, low, note, urgent, dead, alarm, front, held, player, dialog (the Lie Detector's pass dialog up: no park yet), by_hand, hp."
                  },
@@ -982,7 +982,7 @@
                   "kind": "function",
                   "line": 127,
                   "signature": "def player_lie_clicks(now: float, log: Path | None = None) -> list[tuple[float, float | None]]",
-                  "summary": "When the key player played each of the agent's own Lie Detector clicks (a lie_ok, lie_answer or lie_cursor plan's 'ran ...: ok' line), from lab/player.log's last 16 KB, oldest first, each line's whole-second stamp dated by the log's last write (`_dated`: a day-old line read as a day old, the review of S1Z-ld-dialog), with when the line was written, to the fraction, where it's the log's last (the file's last write, in that line's second: `WRITE_SLACK_S`; else None): a `ctl stop --quit`'s quiet rule takes the first input it sees no later than that write, within a second before the stamp, for that click, and one past it, or with the write not known, for someone's (the review of its fixes found a touch in the click's own tick taken for it)."
+                  "summary": "When the key player played each of the agent's own Lie Detector clicks (a lie_ok, lie_answer or lie_cursor plan's 'ran ...: ok' line), from lab/player.log's last 16 KB, oldest first, each line's whole-second stamp dated by the log's last write (`_dated`: a day-old line read as a day old, the review of S1Z-ld-dialog), with when the line was written, to the fraction, where it's the log's last (the file's last write, in that line's second: `WRITE_SLACK_S`; else None): a `ctl stop --quit`'s quiet rule takes every input it sees of that click's plan (its pointer's trail, its press and release: within agent.supervisor.CLICK_S before its release, the newest input seen no later than that write) for that click, and one past that write, or with the write not known, for someone's (the review of its fixes found a touch in the click's own tick taken for it; the review of its last version, a click taken as one input, its trail's first move someone's)."
                  },
                  {
                   "name": "read_mode",
@@ -994,7 +994,7 @@
                  {
                   "name": "running_hunt",
                   "kind": "function",
-                  "line": 414,
+                  "line": 415,
                   "signature": "def running_hunt() -> dict | None",
                   "summary": "What hunts now by the module hook HUNTING (None with none set)."
                  },
@@ -2721,7 +2721,7 @@
                 {
                  "name": "Seen",
                  "module": "gamelab/behavior/guard.py",
-                 "line": 197,
+                 "line": 198,
                  "summary": "What one guard pass goes by, from Pass.tick to Guard.act.",
                  "fields": [
                   {

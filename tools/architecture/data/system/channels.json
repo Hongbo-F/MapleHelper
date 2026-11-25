@@ -64,22 +64,22 @@
     },
     {
      "path": "gamelab/agent/ctl.py",
-     "line": 239,
+     "line": 242,
      "symbol": "request"
     },
     {
      "path": "gamelab/agent/ctl.py",
-     "line": 193,
+     "line": 196,
      "symbol": "_open"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 689,
+     "line": 703,
      "symbol": "Agent._serve_ctl"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 709,
+     "line": 723,
      "symbol": "Agent._post"
     },
     {
@@ -117,12 +117,12 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 500,
+     "line": 514,
      "symbol": "create_mutex"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 977,
+     "line": 991,
      "symbol": "Agent._let_go"
     },
     {
@@ -137,7 +137,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3001,
+     "line": 3003,
      "symbol": "_agent_refusal"
     },
     {
@@ -147,7 +147,7 @@
     },
     {
      "path": "gamelab/agent/ctl.py",
-     "line": 167,
+     "line": 170,
      "symbol": "NOT_SERVED"
     }
    ]
@@ -196,12 +196,12 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 5067,
+     "line": 5188,
      "symbol": "Supervisor._mark"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 1119,
+     "line": 1133,
      "symbol": "Agent._mark_children"
     },
     {
@@ -216,7 +216,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2992,
+     "line": 2994,
      "symbol": "_agent_pid"
     }
    ]
@@ -337,32 +337,32 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 1077,
+     "line": 1091,
      "symbol": "Agent._settings_look"
     },
     {
      "path": "gamelab/settings.py",
-     "line": 826,
+     "line": 827,
      "symbol": "save"
     },
     {
      "path": "gamelab/settings.py",
-     "line": 925,
+     "line": 926,
      "symbol": "ensure"
     },
     {
      "path": "gamelab/settings.py",
-     "line": 886,
+     "line": 887,
      "symbol": "imports"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2653,
+     "line": 2738,
      "symbol": "Supervisor._guard"
     },
     {
      "path": "gamelab/agent/ctl.py",
-     "line": 792,
+     "line": 795,
      "symbol": "_guard_file"
     },
     {
@@ -407,7 +407,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 795,
+     "line": 800,
      "symbol": "self.care.switches"
     }
    ]
@@ -921,12 +921,12 @@
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 300,
+                 "line": 303,
                  "symbol": "stop_here"
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 2642,
+                 "line": 2727,
                  "symbol": "Supervisor._cut"
                 },
                 {
@@ -1153,12 +1153,12 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1530,
+                 "line": 1605,
                  "symbol": "Supervisor._player_held"
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 2034,
+                 "line": 2111,
                  "symbol": "Supervisor._resume_waits"
                 },
                 {
@@ -1205,7 +1205,7 @@
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 300,
+                 "line": 303,
                  "symbol": "stop_here"
                 },
                 {
@@ -1235,12 +1235,12 @@
                 },
                 {
                  "path": "gamelab/agent/main.py",
-                 "line": 833,
+                 "line": 847,
                  "symbol": "Agent._hard_stop_told"
                 },
                 {
                  "path": "gamelab/agent/main.py",
-                 "line": 639,
+                 "line": 653,
                  "symbol": "Agent._touch_stop"
                 },
                 {
@@ -1643,7 +1643,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1098,
+                 "line": 1148,
                  "symbol": "notifier.page"
                 },
                 {
@@ -1736,7 +1736,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 172,
+                 "line": 177,
                  "symbol": "_pager"
                 },
                 {
@@ -1848,7 +1848,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 255,
+                 "line": 260,
                  "symbol": "share_pet"
                 }
                ]
@@ -1894,7 +1894,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 189,
+                 "line": 194,
                  "symbol": "follow_keys"
                 },
                 {
@@ -1954,7 +1954,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1122,
+                 "line": 1172,
                  "symbol": "keep_recent"
                 },
                 {
@@ -2184,7 +2184,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 874,
+                 "line": 924,
                  "symbol": "telemetry_activity"
                 }
                ]
@@ -2264,7 +2264,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3295,
+     "line": 3297,
      "symbol": "s.add_argument"
     },
     {
@@ -2452,7 +2452,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3001,
+                 "line": 3003,
                  "symbol": "_agent_refusal"
                 }
                ]
@@ -2574,7 +2574,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1236,
+                 "line": 1286,
                  "symbol": "Supervisor.front_refused"
                 },
                 {
@@ -2705,12 +2705,12 @@
                 },
                 {
                  "path": "gamelab/behavior/guard.py",
-                 "line": 327,
+                 "line": 328,
                  "symbol": "Pass._hands"
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 384,
+                 "line": 389,
                  "symbol": "GuardFeature.drain"
                 },
                 {
@@ -2725,7 +2725,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1519,
+                 "line": 1594,
                  "symbol": "Supervisor._input_age"
                 }
                ]
