@@ -34,8 +34,10 @@ no character and loads nothing of the stack.
   game runs: nothing to park), else 1, saying plainly where she is and that nothing watches her until the agent starts
   again (paged; the park kept for its next start, on the same game and map: agent.supervisor; and with the Lie
   Detector's alarm still up as it ends, until it runs with that alarm cleared: it stays up and the next start halts on
-  it till `clear-alarm`, watching nothing meanwhile); with `--now`, no park, none kept. `--no-wait`: asked, its reply
-  not waited for.
+  it till `clear-alarm`, watching nothing meanwhile); with `--now`, no park, none kept. A `ctl stop` or `ctl park`
+  asked while a quit waits (from another console, say) waits with it, its reply the quit's, but told at once that it
+  waits with it while the quit waits out a Lie Detector, and so past its own wait, 1 (agent.supervisor's `_with_quit`:
+  its reply would come past this wait, agent.control.STOP_REPLY_S). `--no-wait`: asked, its reply not waited for.
 - `ctl park [--no-wait]`: she parks now (or once the game is back).
 - `ctl guard [off|alert|on]`: the guard's mode set (lab/settings.toml [guard] mode, through the agent), or said.
 - `ctl resume [--map M]`: out of a hard stop (the key player started again), an error's halt, or the Truth Booth's

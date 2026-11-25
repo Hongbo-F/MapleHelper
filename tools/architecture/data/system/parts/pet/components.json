@@ -292,32 +292,32 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1594,
+       "line": 1602,
        "symbol": "Supervisor.loop"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2276,
+       "line": 2307,
        "symbol": "Supervisor._tick"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 224,
+       "line": 225,
        "symbol": "TICK_S"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1680,
+       "line": 1694,
        "symbol": "Supervisor.submit"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3885,
+       "line": 3928,
        "symbol": "Supervisor._to"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1601,
+       "line": 1609,
        "symbol": "set_front_gate"
       }
      ]
@@ -365,7 +365,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1042,
+       "line": 1050,
        "symbol": "Supervisor.run_session"
       },
       {
@@ -403,7 +403,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2522,
+       "line": 2553,
        "symbol": "Supervisor._idle_hunter"
       },
       {
@@ -418,22 +418,22 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 254,
+       "line": 255,
        "symbol": "BUILD_AGAIN_S"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 325,
+       "line": 333,
        "symbol": "NO_MAP"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2205,
+       "line": 2235,
        "symbol": "Supervisor._start"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3389,
+       "line": 3431,
        "symbol": "Supervisor._on_resume"
       },
       {
@@ -683,12 +683,12 @@
       },
       {
        "path": "gamelab/agent/control.py",
-       "line": 310,
+       "line": 312,
        "symbol": "ControlServer"
       },
       {
        "path": "gamelab/agent/control.py",
-       "line": 328,
+       "line": 330,
        "symbol": "ControlServer.serve"
       },
       {
@@ -746,7 +746,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 930,
+       "line": 938,
        "symbol": "Supervisor.foreground"
       }
      ]
@@ -865,7 +865,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3963,
+       "line": 4006,
        "symbol": "Supervisor._mark"
       }
      ]
@@ -909,12 +909,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 622,
+       "line": 630,
        "symbol": "telemetry_activity"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2236,
+       "line": 2267,
        "symbol": "gcstats.report_every"
       },
       {

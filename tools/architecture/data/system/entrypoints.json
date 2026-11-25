@@ -64,7 +64,7 @@
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 255,
+                 "line": 257,
                  "symbol": "stop_here"
                 },
                 {
@@ -434,7 +434,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1594,
+     "line": 1602,
      "symbol": "Supervisor.loop"
     },
     {
@@ -525,7 +525,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 775,
+                 "line": 783,
                  "symbol": "Supervisor.run_once"
                 },
                 {
@@ -948,17 +948,17 @@
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 432,
+                 "line": 434,
                  "symbol": "cmd_ctl"
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 241,
+                 "line": 243,
                  "symbol": "hard_stop"
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 255,
+                 "line": 257,
                  "symbol": "stop_here"
                 },
                 {
@@ -1763,7 +1763,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 815,
+     "line": 823,
      "symbol": "notifier.page"
     },
     {

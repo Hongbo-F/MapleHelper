@@ -83,8 +83,8 @@ PERCEIVE_STOP_S; the control pipe's and the desktop's threads ended; every Job h
 viewer's kill what's left); the marker clean; its pages so far let go (PAGES_OUT_S at most: its controller's notifier's
 and its own PC page's, and the pushes and texts they started, `_pages_out`); no park kept for its next start where a
 lab/STOP was touched by hand as it shut down (`_unkeep`: a hard stop that found the control pipe closed, owner question
-73); the mutex let go of. The player goes before perceive (the controller needs perception until its end, the player doesn't),
-perceive last (its recording's queued saves).
+73); the mutex let go of. The player goes before perceive (the controller needs perception until its end,
+the player doesn't), perceive last (its recording's queued saves).
 `fast` fits END_SESSION_S: Windows gives WM_ENDSESSION about 5 s (no wait for its pages then).
 """
 

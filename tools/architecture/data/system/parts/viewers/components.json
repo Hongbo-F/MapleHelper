@@ -830,22 +830,22 @@
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 432,
+       "line": 434,
        "symbol": "cmd_ctl"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 194,
+       "line": 196,
        "symbol": "request"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 241,
+       "line": 243,
        "symbol": "hard_stop"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 255,
+       "line": 257,
        "symbol": "stop_here"
       },
       {
@@ -912,7 +912,7 @@
                   },
                   {
                    "path": "gamelab/agent/ctl.py",
-                   "line": 255,
+                   "line": 257,
                    "symbol": "stop_here"
                   }
                  ]

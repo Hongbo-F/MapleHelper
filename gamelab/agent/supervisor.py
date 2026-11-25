@@ -116,7 +116,8 @@ only once the game is back with nothing in between: any halt drops it, said. Its
   window fix by its own rules and gate, which may set a wrong client size right with the game in front, `_quit_fix`: no
   try begun once that wait is over, and one ended at its gate's next check by a stop or a park waiting with the quit,
   none after it, `command_waiting`; nothing of the agent's bringing the game forward, `front_refused`; a stop or a park
-  posted waits with it, a hunt is refused, and a plain `ctl stop` stops the park it makes, or her retreat from the Lie
+  posted waits with it, its reply the quit's (told so at once while it waits out a Lie Detector, and so past its own
+  wait, `_with_quit`), a hunt is refused, and a plain `ctl stop` stops the park it makes, or her retreat from the Lie
   Detector come meanwhile, where she is, as it stops any; waiting on her idle hunter's failed build, tried again
   meanwhile, or on the desktop locked, she parks once that's over too), then she parks, or with none to be made none (no
   idle hunter; no game window; a hard stop, HALTED(STOPPED); her park failing; the agent's other ends); halted on the
@@ -269,6 +270,12 @@ QUITTING = "the agent is stopping: `ctl stop --quit` parks her first once the ga
 QUIT_HOLDS = ("`ctl stop --quit` waits for the person to bring the game to the front so she can park: nothing of the "
               "agent's brings it")
 QUIT_TITLE = "MapleStory: she isn't parked"
+# (a `ctl stop` or `ctl park` waiting with a `ctl stop --quit`) what it's told before the quit's end, after what the
+# quit waits for (QUITTING; out a Lie Detector, QUIT_WAITS_OUT: `_with_quit`), not "no answer ...: it stands": at once
+# while the quit waits out a Lie Detector (one waiting with it as that starts among them), and past its own wait
+# (STOP_SAY_S + REPLY_S) whatever the quit waits for, the quit's own reply coming minutes on maybe, past that console's
+# wait (agent.control.STOP_REPLY_S: the minor of run H's hand-off)
+WITH_QUIT = "waits with it, and the quit's own reply says how she came out"
 # (the owner's answer 1 of 2026-11-24) A `ctl stop --quit` with the Lie Detector come waits it out, the agent and its
 # key player up all through it: what HALTED's why adds meanwhile (`ctl status`, lab/agent.log: `_lie_why`), her park
 # after it only where one is wanted then (none where her retreat or park in that cycle got her there, nor after a hunt
@@ -297,8 +304,9 @@ ALARM_STAYS = ("the Lie Detector's alarm stays up: the agent's next start halts 
                f"watched ({UNWATCHED}), until `python -m gamelab clear-alarm` (once the Lie Detector has been off the "
                f"screen {END_S:g} s)")
 STAYS_PARK = "and the park it wants is made only after that"  # (... with a park kept for that start)
-# (the agent's start with the alarm up: `_start`) HALTED's why, and `ctl resume`'s words, while it's up: the agent
-# before ended with it up, and nothing clears it but `clear-alarm` (its key player held while it's up)
+# (the agent's start with the alarm up: `_start`) HALTED's why, and `ctl resume`'s words, while it's up (halted on it
+# again in that run too, after a hard stop's `ctl resume`, say: `_lie_why`): the agent before ended with it up, and
+# nothing clears it but `clear-alarm` (its key player held while it's up)
 ALARM_LEFT = ("the Lie Detector's alarm was up as the agent started: nothing clears it but `python -m gamelab "
               f"clear-alarm` (once the Lie Detector has been off the screen {END_S:g} s), and nothing moves or watches "
               f"her till then ({UNWATCHED})")
@@ -509,15 +517,15 @@ class _QuitWait:
     waiting again once a park or retreat made or let run for it came out short for the game not in front (`_quit_after`,
     `_quit_again`), or waiting out the Lie Detector come in it (`_quit_after`, `_quit_tick`): its tickets (its own, and
     each stop or park that waits with it: `_quit_posted`, and a plain `ctl stop` that stopped her park or retreat
-    inside it: `_stop_posted`), when its wait for the game in front is over (`until`, the ports' monotonic: QUIT_WAIT_S
-    from when the quit was taken or the Lie Detector it waited out was over, `_quit_at`; none while it waits one out),
-    what its reply adds (`more`: a hunt asked for while the game was away withdrawn), whether her park for it runs
-    (`parking`), and how her last retreat or park had come out as it was taken (`since`: the Supervisor's last_outcome
-    then, so its reply tells one made since, `_left`). The owner's answer 1 of 2026-11-24: whether it waits out the Lie
-    Detector now (`lie`: halted on it, or its alarm up, no countdown meanwhile, the agent halted on it next, or as at a
-    clear of its own with that alarm gone first, `_lie_gone`; `told`, said so; its wait for the game after it, `until`
-    again, is as its first); and whether an error's halt has been lifted for it once (`lifted`: as `ctl park` lifts
-    one)."""
+    inside it: `_stop_posted`; those told so before its end keep that reply, `_with_quit`), when its wait for the game
+    in front is over (`until`, the ports' monotonic: QUIT_WAIT_S from when the quit was taken or the Lie Detector it
+    waited out was over, `_quit_at`; none while it waits one out), what its reply adds (`more`: a hunt asked for while
+    the game was away withdrawn), whether her park for it runs (`parking`), and how her last retreat or park had come
+    out as it was taken (`since`: the Supervisor's last_outcome then, so its reply tells one made since, `_left`). The
+    owner's answer 1 of 2026-11-24: whether it waits out the Lie Detector now (`lie`: halted on it, or its alarm up, no
+    countdown meanwhile, the agent halted on it next, or as at a clear of its own with that alarm gone first,
+    `_lie_gone`; `told`, said so; its wait for the game after it, `until` again, is as its first); and whether an
+    error's halt has been lifted for it once (`lifted`: as `ctl park` lifts one)."""
     tickets: list
     until: float
     more: str = ""
@@ -1640,7 +1648,9 @@ class Supervisor:
         is over (STOP_SAY_S at most, and REPLY_S more), a `ctl stop --quit` once it's over (QUIT_SAY_S at most: a Lie
         Detector come in it waited out, the owner's answer 1 of 2026-11-24), the rest REPLY_S at most; past that, a
         reply that says what's going on (the command stands; a quit's, that she isn't known to be parked, with the
-        alarm's words if it's up: agent.main asks the agent's end after it all the same), a hunt's as
+        alarm's words if it's up: agent.main asks the agent's end after it all the same; a stop's or a park's waiting
+        with a `ctl stop --quit` whose wait goes on past its own, what it waits with, `_with_quit`: the minor of run
+        H's hand-off found it told "no answer ...: it stands", the quit going on as asked), a hunt's as
         `_hunt_unanswered` has it."""
         quit_ = isinstance(ticket.cmd, Stop) and ticket.cmd.quit
         if timeout is None:
@@ -1654,6 +1664,10 @@ class Supervisor:
         if quit_:
             return Reply(False, f"no answer in {timeout:g} s ({self._state_text()}): she isn't known to be parked"
                          + ("" if not self._alarm_up() else f"; {self._alarm_stays()}"))
+        with self._lock:
+            wait = self._quitting
+            if wait is not None and ticket in wait.tickets:
+                return self._with_quit(ticket.cmd, wait)
         return Reply(False, f"no answer in {timeout:g} s ({self._state_text()}): it stands")
 
     def _hunt_unanswered(self, ticket: Ticket, timeout: float) -> Reply:
@@ -1691,11 +1705,12 @@ class Supervisor:
         running park's cancel (the hunt's next). A hunt or a park the state refuses (a hunt running, stopped by hand,
         another hunt asked for first, a held one whose stop came first) is answered at once; the rest wait for the
         loop. While a `ctl stop --quit` waits for the game (`_quitting`), a stop or a park waits with it, answered as it
-        is, and a hunt is refused at once (QUITTING: `_quit_posted`; so from the quit's taking on, whatever runs for it,
-        never cancelling it: `_hunt_posted`); while its park runs, or her retreat from the Lie Detector come in its
-        wait, a park waits so too, but a plain `ctl stop` stops that park or retreat where she is at her next look, as
-        it stops any (`_stops_quits_own`, `_stop_posted`: answered with the quit; the review of S1X-quit found it held
-        back with the quit, her park run whole). Once the agent's end is asked (`shutdown`, or a
+        is (told so at once while it waits out a Lie Detector, its reply minutes on maybe: `_with_quit`, and so past its
+        own wait, `answer`), and a hunt is refused at once (QUITTING: `_quit_posted`; so from the quit's taking on,
+        whatever runs for it, never cancelling it: `_hunt_posted`); while its park runs, or her retreat from the Lie
+        Detector come in its wait, a park waits so too, but a plain `ctl stop` stops that park or retreat where she is
+        at her next look, as it stops any (`_stops_quits_own`, `_stop_posted`: answered with the quit; the review of
+        S1X-quit found it held back with the quit, her park run whole). Once the agent's end is asked (`shutdown`, or a
         `ctl stop --quit` answered: `_quit_said`) every command is answered so at once, but a hard stop still shuts the
         gate and cuts every plan first (the alarm up too: the agent's end cuts nothing with it up), what runs cancelled
         as the end has it, and leaves no park wanted, none kept for the agent's next start either, its crash marker
@@ -1834,7 +1849,8 @@ class Supervisor:
         `_quit_after`'s `lie`); a hunt's wait on the Lie Detector, waited out so too, its words (`_said_wait_quit`) the
         reply only where it isn't (a hard stop, the agent's end). A plain `ctl stop` that stops the park or the retreat
         run inside a `ctl stop --quit` (its park, her retreat from the Lie Detector come in its wait:
-        `_stops_quits_own`) waits for the quit's reply (its tickets: the agent ends next)."""
+        `_stops_quits_own`) waits for the quit's reply (its tickets: the agent ends next; told so before it once the
+        quit waits out a Lie Detector: `_with_quit`)."""
         state, session, running = self.state, self.session, self._cancel
         quit_ = getattr(ticket.cmd, "quit", False)
         if quit_:
@@ -1876,12 +1892,25 @@ class Supervisor:
 
     def _quit_posted(self, ticket: Ticket) -> None:
         """(the lock held) A command posted while a `ctl stop --quit` waits for the game or parks her for it
-        (`_quitting`): a stop or a park waits with it, its reply the quit's (`_quit_answer`: the agent ends next), but
-        a plain stop of the park or retreat run inside it (`_stops_quits_own`: `_stop_posted`'s); a hunt refused at once
-        (QUITTING)."""
+        (`_quitting`): a stop or a park waits with it, its reply the quit's (`_quit_answer`: the agent ends next; told
+        so at once while the quit waits out a Lie Detector, `_with_quit`: the quit's own reply minutes on maybe, past
+        its console's wait), but a plain stop of the park or retreat run inside it (`_stops_quits_own`:
+        `_stop_posted`'s); a hunt refused at once (QUITTING)."""
         if isinstance(ticket.cmd, Hunt):
             return ticket.answer(Reply(False, QUITTING))
         self._quitting.tickets.append(ticket)
+        if self._quitting.lie and not getattr(ticket.cmd, "quit", False):
+            ticket.answer(self._with_quit(ticket.cmd, self._quitting))
+
+    def _with_quit(self, cmd, wait: _QuitWait) -> Reply:
+        """What a `ctl stop` or `ctl park` (`cmd`) waiting with the `ctl stop --quit` `wait` is told before the quit's
+        end: at once while it waits out a Lie Detector (`_quit_posted`, `_quit_waits_out`), and past its own wait
+        (`answer`): what the quit waits for and what comes of it (out the Lie Detector, QUIT_WAITS_OUT; else QUITTING),
+        and that it waits with it (WITH_QUIT), not ok (she isn't known to be parked, as "no answer ...: it stands" had
+        it). It waits with it all the same: a try of the window fix's in the quit's wait ended for it, none after it
+        (`command_waiting`), and the quit's end answering it again, which keeps this reply (Ticket.answer)."""
+        head = f"the Lie Detector: {QUIT_WAITS_OUT}" if wait.lie else QUITTING
+        return Reply(False, f"{head}; `{CTL_PARK if isinstance(cmd, Park) else CTL_STOP}` {WITH_QUIT}")
 
     def _stops_quits_own(self, cmd) -> bool:
         """(the lock held, a `ctl stop --quit` waiting: `_quitting`) Whether `cmd` is a plain `ctl stop` posted while a
@@ -1893,7 +1922,8 @@ class Supervisor:
     def _answered_at_end(self, ticket: Ticket, said: Callable[[], Reply]) -> None:
         """(the lock held) The ticket of a stop of a running park or retreat answered as it ends (`_end_tickets`, by
         `said`), or, run inside a `ctl stop --quit` (`_quitting`: its park, her retreat come in its wait), with the
-        quit's reply (its tickets: `_quit_answer`, the agent's end next)."""
+        quit's reply (its tickets: `_quit_answer`, the agent's end next; told so before it once the quit waits out a
+        Lie Detector, `_quit_waits_out`'s `_with_quit`)."""
         if self._quitting is not None:
             self._quitting.tickets.append(ticket)
         else:
@@ -2213,7 +2243,8 @@ class Supervisor:
         agent before was in ended with it: owner question 73's "while the agent runs"). An alarm up as it starts is the
         agent before's, which no key player clears now (one refuses to start with it up, and the Keeper holds it):
         halted on it till `clear-alarm` (ALARM_LEFT; its record kept, `_left_up`, for `ctl resume`'s words while that
-        alarm is up: `_left_alarm`), and a park wanted made only after that, said."""
+        alarm is up, and HALTED's why halted on it again: `_left_alarm`, `_lie_why`), and a park wanted made only after
+        that, said."""
         clock = self.ports.clock
         self._created, self._started = client.started(self._pid), clock.time()
         if not self.map_id:
@@ -2606,9 +2637,10 @@ class Supervisor:
         guard's), its failed idle build not tried again before (`_idle_hunter`: one posted after the try's last check,
         in its last Alt+Enter's settle, is taken so too); her pet's IDLE (she parks then, as `ctl stop` and `ctl park`
         have it there). With a quit, the window fix's try in its wait for the game (`_quit_fix`) so too, as between
-        hunts, and none after it in that wait (one answered with the quit, never taken by the loop): the review of
-        ce2e65da found its second Alt+Enter played after a stop asked. A hunt or a `ctl resume` isn't one: a queued hunt
-        is what the window fix's try makes possible. (A hard stop isn't queued: `stopping`.)"""
+        hunts, and none after it in that wait (one answered with the quit, or told so before it, `_with_quit`, never
+        taken by the loop): the review of ce2e65da found its second Alt+Enter played after a stop asked. A hunt or a
+        `ctl resume` isn't one: a queued hunt is what the window fix's try makes possible. (A hard stop isn't queued:
+        `stopping`.)"""
         with self._lock:
             queued = self._queued_command()
             wait = self._quitting
@@ -2971,10 +3003,12 @@ class Supervisor:
         owner's answer 1 of 2026-11-24: it waits it out, no countdown meanwhile, the agent and its key player up all
         through (the alarm, the recording, her retreat where one was made, every input stopping at the countdown's end
         or once a test shows, the pages: as with no quit asked), said once (`told`), in lab/agent.log and in HALTED's
-        why (`ctl status`: `_lie_why`); at the clear, once its settle is over, `_cleared` answers it or has it wait for
-        the game again (`_quit_lie_over`). But for a halt that won't clear by itself (`_lie_ends`: no key player up to
-        clear its alarm; its alarm still up past the longest cycle the game makes, QUIT_LIE_S from its sighting): then
-        answered with no park, the alarm up (its words: `_quit_answer`)."""
+        why (`ctl status`: `_lie_why`), and to each stop or park waiting with it then (`_with_quit`: its reply, the
+        quit's, minutes on maybe, past its console's wait; one posted from then on is told so as it's posted,
+        `_quit_posted`); at the clear, once its settle is over, `_cleared` answers it or has it wait for the game again
+        (`_quit_lie_over`). But for a halt that won't clear by itself (`_lie_ends`: no key player up to clear its alarm;
+        its alarm still up past the longest cycle the game makes, QUIT_LIE_S from its sighting): then answered with no
+        park, the alarm up (its words: `_quit_answer`)."""
         if (why := self._lie_ends()) is not None:
             return self._quit_over(wait, Reply(False, f"not parked: {why}"))
         if wait.told:
@@ -2982,10 +3016,13 @@ class Supervisor:
         with self._lock:
             wait.lie = wait.told = True
             wait.parking, wait.until = False, float("inf")
+            waiting = [ticket for ticket in wait.tickets if not getattr(ticket.cmd, "quit", False)]
         self.log(f"agent: the Lie Detector: {QUIT_WAITS_OUT} (its alarm, its recording, her retreat where one is made "
                  "and its pages go on as with no quit asked)")
         self._to(State.HALTED, Halt.LIE_DETECTOR, why=self._lie_why(ALARM_UP if self._cleared_at is None else
                                                                      ALARM_CLEARED))
+        for ticket in waiting:
+            ticket.answer(self._with_quit(ticket.cmd, wait))
 
     def _lie_ends(self) -> str | None:
         """(HALTED on the Lie Detector, a `ctl stop --quit` waiting it out) Why its halt won't clear by itself (None:
@@ -3064,8 +3101,13 @@ class Supervisor:
         self._to(State.HALTED, Halt.LIE_DETECTOR, why=self._lie_why(ALARM_CLEARED))
 
     def _lie_why(self, why: str) -> str:
-        """HALTED's why on the Lie Detector (`why`: ALARM_UP, ALARM_CLEARED), with QUIT_WAITS_OUT while a `ctl stop
-        --quit` waits it out (`ctl status`, lab/agent.log)."""
+        """HALTED's why on the Lie Detector (`why`: ALARM_UP, ALARM_CLEARED), ALARM_LEFT in place of ALARM_UP while the
+        alarm up is the one up as the agent started (`_left_alarm`: halted on it again after a hard stop's `ctl
+        resume`, say), as the start's halt and `ctl resume` word it (the minor of run H's hand-off found ALARM_UP said
+        there while `ctl resume` said ALARM_LEFT), with QUIT_WAITS_OUT while a `ctl stop --quit` waits it out (`ctl
+        status`, lab/agent.log)."""
+        if why == ALARM_UP and self._left_alarm():
+            why = ALARM_LEFT
         wait = self._quitting
         return why if wait is None or not wait.lie else f"{why}; {QUIT_WAITS_OUT}"
 
@@ -3241,25 +3283,25 @@ class Supervisor:
         self._quit_answer(tickets, reply, wait.more, wait.since)
 
     def _quit_answer(self, tickets: list, reply: Reply, more: str = "", since=None) -> None:
-        """A `ctl stop --quit`'s end, and of each stop or park that waited with it (`_quit_posted`): `reply`, how she
-        came out (its park's, her hunt's stop's, the park or the retreat it let end; with none made, why), `more` its
-        words after it (a hunt asked for while the game was away withdrawn). Parked (ok, no park wanted): so. No game
-        running (no game window: her character in no game), nothing to park, ok, said, nobody paged (NOTHING_TO_PARK:
-        the review of S1X-quit found a push for nothing at such an end, a common one). Not: said plainly, where she is
-        (`_left`: where the park or retreat made for it left her, one come since `since`; else where she was) and that
-        nothing watches her until the agent starts again (no park of the guard's promised: the guard ends with the
-        agent), with the park its next start wants when one is kept for it (`_kept_for_next`: on this game and map, as
-        marker.carried has it; whose, by the guard's mode as that start reads it, `_wanted`'s words: off or on alert
-        only, nothing parks her then; the review of 2a30a90b found "on this game" said of a park another map's start
-        drops, and the guard's mode not said), in the log and in a page as the agent's own go ([alerts] guard, not
-        critical, as the guard's push for a stop's note: whoever typed it may have walked away; the agent's shutdown
-        waits for it, agent.main). From then on nothing more of the agent's own starts or is sent (`_quit_said`:
-        `stopping`, `_tick`) until its end, which agent.main asks once the reply is in. With the Lie Detector's alarm up
-        then (the agent ends with it: a hard stop, the Truth Booth, a halt that won't clear by itself, the agent's end
-        by Ctrl+C or the like), its reply, its log and its page say so plainly (`_alarm_stays`: the next start halts on
-        it till `clear-alarm`, watching nothing meanwhile, UNWATCHED, a park kept for it made only after that), and that
-        nothing watches her until the agent runs with that alarm cleared, not until it starts again (the audit of
-        S1Y-ld-quit)."""
+        """A `ctl stop --quit`'s end, and of each stop or park that waited with it (`_quit_posted`; one told so before
+        it keeps that reply, `_with_quit`): `reply`, how she came out (its park's, her hunt's stop's, the park or the
+        retreat it let end; with none made, why), `more` its words after it (a hunt asked for while the game was away
+        withdrawn). Parked (ok, no park wanted): so. No game running (no game window: her character in no game), nothing
+        to park, ok, said, nobody paged (NOTHING_TO_PARK: the review of S1X-quit found a push for nothing at such an
+        end, a common one). Not: said plainly, where she is (`_left`: where the park or retreat made for it left her,
+        one come since `since`; else where she was) and that nothing watches her until the agent starts again (no park
+        of the guard's promised: the guard ends with the agent), with the park its next start wants when one is kept for
+        it (`_kept_for_next`: on this game and map, as marker.carried has it; whose, by the guard's mode as that start
+        reads it, `_wanted`'s words: off or on alert only, nothing parks her then; the review of 2a30a90b found "on this
+        game" said of a park another map's start drops, and the guard's mode not said), in the log and in a page as the
+        agent's own go ([alerts] guard, not critical, as the guard's push for a stop's note: whoever typed it may have
+        walked away; the agent's shutdown waits for it, agent.main). From then on nothing more of the agent's own starts
+        or is sent (`_quit_said`: `stopping`, `_tick`) until its end, which agent.main asks once the reply is in. With
+        the Lie Detector's alarm up then (the agent ends with it: a hard stop, the Truth Booth, a halt that won't clear
+        by itself, the agent's end by Ctrl+C or the like), its reply, its log and its page say so plainly
+        (`_alarm_stays`: the next start halts on it till `clear-alarm`, watching nothing meanwhile, UNWATCHED, a park
+        kept for it made only after that), and that nothing watches her until the agent runs with that alarm cleared,
+        not until it starts again (the audit of S1Y-ld-quit)."""
         stays = self._alarm_stays() if self._alarm_up() else ""
         if reply.ok and self.wanted_park is None:
             said = Reply(True, reply.said + more + (f"; {stays}" if stays else ""))
@@ -3422,9 +3464,10 @@ class Supervisor:
     def _left_alarm(self) -> bool:
         """Whether the Lie Detector's alarm up now is the one up as the agent started (`_left_up`, the agent before's:
         its record, its sighting's `at` alike), which no key player of this agent's clears (one refuses to start with
-        it up, and the Keeper holds it); not one come later in its run, after that one's clear and a Truth Booth's
-        `ctl resume`, say, or a hard stop's (the review of ce2e65da found `ctl resume` told that only `clear-alarm`
-        clears a later one, its key player up to clear it itself). One that can't be read: no."""
+        it up, and the Keeper holds it: ALARM_LEFT, in `ctl resume`'s words and HALTED's why, `_lie_why`); not one come
+        later in its run, after that one's clear and a Truth Booth's `ctl resume`, say, or a hard stop's (the review of
+        ce2e65da found `ctl resume` told that only `clear-alarm` clears a later one, its key player up to clear it
+        itself). One that can't be read: no."""
         left = self._left_up
         if left is None:
             return False

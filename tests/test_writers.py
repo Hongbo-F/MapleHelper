@@ -16,7 +16,10 @@ from gamelab import gcstats, telemetry
 
 
 class Held:
-    """A file whose writes wait for `gate` (a disk that stalls), as the recorder's file."""
+    """A file whose writes wait for `gate` (a disk that stalls), as the recorder's file. A test that holds it sets the
+    gate in its `finally`, before telemetry.stop(): the stop's close waits for the file's lock, which the writer holds
+    while it writes what it took, each line waiting up to 10 s, so a check that failed before the test's own set had
+    the test wait hours for 2000 lines, not fail (the minor of run H's hand-off: 7 full runs hung on it)."""
 
     def __init__(self, f, gate: threading.Event):
         self.f, self.gate, self.writes = f, gate, 0
@@ -46,6 +49,7 @@ def test_a_write_held_up_by_the_disk_holds_up_no_emit_and_nothing_is_lost_or_reo
         gate.set()
         assert telemetry.flush(10.0)
     finally:
+        gate.set()  # (a check failed before the set above: the held lines go, and it fails at once: see Held)
         telemetry.stop()
     assert [r["i"] for r in telemetry.read(path) if r["topic"] == "scene"] == list(range(2000))
     assert sink.dropped == 0
@@ -63,6 +67,7 @@ def test_past_its_bound_the_newest_records_are_dropped_and_counted(tmp_path):
         gate.set()
         assert telemetry.flush(10.0)
     finally:
+        gate.set()  # (whatever raised before the set above: the held lines go, and it fails at once: see Held)
         telemetry.stop()
     lines = [r["text"] for r in telemetry.read(path)]
     assert sink.dropped >= 300 - 50 - 50 and lines == [f"line {i}" for i in range(len(lines))]  # the oldest kept

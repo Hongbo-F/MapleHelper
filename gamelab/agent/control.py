@@ -65,8 +65,10 @@ MAX_REPLY = 1 << 20      # a reply's bytes at most (a status: the agent, its con
 READ_S = 2.0             # s a client is given to send its request once connected
 MAX_CONNECTIONS = 8      # connections answered at once; the next is told it's busy
 # What a client waits for its reply: `ctl stop` and `ctl park` (and the hard stop) till her park is over, the
-# Supervisor's STOP_SAY_S (300) and REPLY_S (60), with a margin (`ctl stop --quit` longer: QUIT_REPLY_S below); any
-# other command the Supervisor's REPLY_S (a hunt's start builds her stack: about 6 s), with a margin; a status at once.
+# Supervisor's STOP_SAY_S (300) and REPLY_S (60), with a margin (`ctl stop --quit` longer: QUIT_REPLY_S below; one
+# waiting with a quit is told so by then, at once while it waits out a Lie Detector: the Supervisor's `_with_quit`);
+# any other command the Supervisor's REPLY_S (a hunt's start builds her stack: about 6 s), with a margin; a status at
+# once.
 STOP_REPLY_S = 370.0
 # (`ctl stop --quit`, `run --restart`'s; the owner's answer 2 of 2026-11-22) s the agent waits, idle or waiting for the
 # game, for the person to bring the game to the front so she can park before it ends (agent.supervisor's `_quit_tick`;

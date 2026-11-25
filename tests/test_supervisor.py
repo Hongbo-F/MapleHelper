@@ -40,10 +40,10 @@ from gamelab.agent.states import Halt, State
 from gamelab.agent.control import QUIT_WAIT_S
 from gamelab.agent.supervisor import (ALARM_CLEARED, ALARM_LEFT, ALARM_STAYS, ALARM_UP, BY_HAND, FLUSH_S, NO_CLEARER,
                                       NOT_KNOWN, NOTHING_TO_PARK, ONE_HUNT, QUIT_HOLDS, QUIT_SAY_S, QUIT_TITLE,
-                                      QUIT_WAITS_OUT, QUITTING, RAN_ON, RESUME_HUNTED, RESUME_SETTLE_S, SESSION_ENDING,
-                                      STAYS_PARK, TAKEN_NO_PARK, TICK_S, UNSEEN_TEST_S, Done, FnActivity, Guard,
-                                      HardStop, Hunt, Park, Reply, Resume, Status, Stop, Supervisor, WantedPark,
-                                      telemetry_activity)
+                                      QUIT_WAITS_OUT, QUITTING, RAN_ON, REPLY_S, RESUME_HUNTED, RESUME_SETTLE_S,
+                                      SESSION_ENDING, STAYS_PARK, STOP_SAY_S, TAKEN_NO_PARK, TICK_S, UNSEEN_TEST_S,
+                                      WITH_QUIT, Done, FnActivity, Guard, HardStop, Hunt, Park, Reply, Resume, Status,
+                                      Stop, Supervisor, Ticket, WantedPark, telemetry_activity)
 from gamelab.behavior import darts, retreat
 from gamelab.behavior.darts import OUT_OF_MP_EXIT, OutOfDarts, OutOfMp
 from gamelab.behavior.retreat import Place, Retreat
@@ -1737,10 +1737,12 @@ def test_a_plain_stop_stops_the_quits_park_or_a_retreat_in_its_wait_where_she_is
     for her retreat from the Lie Detector come as the game came to the front in the quit's wait (nothing cut: the
     alarm is up). The review of S1X-quit found it held back with the quit, the park or retreat run whole, where `ctl
     stop` is sent with the game left in front (a script, a scheduled task, a shell with no window of its own). Each
-    is answered with the quit's reply, the agent's end next: where its park left her; once the Lie Detector it then
-    waits out is over (the owner's answer 1 of 2026-11-24), how its park after it came out (the person off her keys: as
-    the guard's park wanted after it would have); a `ctl park` asked as the park ran still waits with the quit, and a
-    plain `ctl stop` before its park begins too (see the test above)."""
+    is answered with the quit's reply, the agent's end next: where its park left her; the one that stopped her retreat
+    told, as the quit starts to wait out that Lie Detector (the owner's answer 1 of 2026-11-24), that it waits with it,
+    the quit's reply, how its park after it came out (the person off her keys: as the guard's park wanted after it
+    would have), coming only once it's over, minutes on maybe (the minor of run H's hand-off: the test below); a `ctl
+    park` asked as the park ran still waits with the quit, and a plain `ctl stop` before its park begins too (see the
+    test above)."""
     _grinds(monkeypatch, world := World())
     went = _moves(monkeypatch, world, took={"park": 30.0})
     guard = _Guard(world)
@@ -1768,7 +1770,77 @@ def test_a_plain_stop_stops_the_quits_park_or_a_retreat_in_its_wait_where_she_is
     assert [w[1:] for w in went] == [("LIE DETECTOR", "lie_detector", "cancelled"), ("PARK", "park", "there")]
     assert 1031.0 <= went[0][0] <= 1031.25 and 1052.0 <= went[1][0] - 2.0 <= 1052.5  # (its clear's settle over)
     assert world.cuts == [] and _seq(states)[-4:] == ["retreating", "halted (lie detector)", "idle", "parking"]
-    assert t[0].reply == t[1].reply == Reply(True, WENT.said()) and world.pages == []
+    assert t[0].reply == Reply(True, WENT.said()) and world.pages == []
+    assert t[1].reply == Reply(False, f"the Lie Detector: {QUIT_WAITS_OUT}; `ctl stop` {WITH_QUIT}")
+
+
+def test_a_stop_or_park_asked_while_a_quit_waits_out_a_lie_detector_is_told_so_at_once(monkeypatch, states):
+    """The minor of run H's hand-off: a plain `ctl stop` or a `ctl park` asked while `ctl stop --quit` waits out a Lie
+    Detector (from a second console, say, the quit's own waiting in its) waits with the quit as before, a try of the
+    window fix's ended for it (`command_waiting`), but its reply, the quit's, came only at the quit's end, minutes on,
+    past its own wait (STOP_SAY_S + REPLY_S, within its console's agent.control.STOP_REPLY_S): that console said "no
+    answer in 360 s (...): it stands", though the quit went on as asked. Now it's told at once, not ok (she isn't known
+    to be parked), what the quit waits for and what comes of it (QUIT_WAITS_OUT) and that the quit's own reply says how
+    she came out: one asked in the wait-out as it's posted (what its console prints: `post`'s answer, no wait), one
+    waiting with the quit as the wait-out starts (asked in its minute) then. At the quit's end those words hold: the
+    Lie Detector over, she parked once the game was in front, the quit's reply saying so, the agent's end next, theirs
+    the words they were told."""
+    asked = []
+    real_wait = Ticket.wait
+    monkeypatch.setattr(Ticket, "wait", lambda self, timeout=None: asked.append(timeout) or real_wait(self, 0.0))
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    at = _answered_at(sup, world)
+    world.front = False  # (the console the quit was typed in is in front: no retreat of the agent's own)
+    world.lie_detector(1010.0, 1500.0)  # (up for minutes: answered late, say)
+    world.at(1510.0, lambda: setattr(world, "front", True))  # (the person at the game: she parks)
+    t, early, posted, waiting = [], [], [], []
+    for when, cmd in ((1005.0, Stop(quit=True)), (1007.0, Stop())):
+        world.at(when, lambda cmd=cmd: t.append(sup.submit(cmd)))
+    world.at(1011.0, lambda: early.append(t[1].reply))
+
+    def ask(cmd):  # (a second console's `post`: its reply as it's posted, and what its console prints)
+        ticket = sup.submit(cmd)
+        posted.append((ticket.reply, sup.answer(ticket)))
+    world.at(1100.0, lambda: ask(Stop()))
+    world.at(1150.0, lambda: ask(Park()))
+    world.at(1200.0, lambda: waiting.append(sup.command_waiting()))
+    _run(sup, world, 1600.0)
+    told = f"the Lie Detector: {QUIT_WAITS_OUT}"
+    stop, park = Reply(False, f"{told}; `ctl stop` {WITH_QUIT}"), Reply(False, f"{told}; `ctl park` {WITH_QUIT}")
+    assert early == [stop] and posted == [(stop, stop), (park, park)] and asked == [STOP_SAY_S + REPLY_S] * 2
+    assert waiting == ["a `ctl stop` waits with `ctl stop --quit`"]  # (waiting with it all the same)
+    # The quit's end: the Lie Detector over (1500, its settle to 1502), the game in front at 1510, she parks, answered.
+    assert [w[1:] for w in went] == [("PARK", "park", "there")] and 1510.0 <= went[0][0] - 2.0 <= 1510.5
+    assert t[0].reply == Reply(True, WENT.said()) and at == [went[0][0]] and world.pages == []
+    assert t[1].reply == early[0] and sup.stopping() is not None and marker.read()["wanted"] is None
+
+
+def test_a_stop_waiting_with_a_quit_past_its_own_wait_says_what_it_waits_with(monkeypatch, states):
+    """The minor of run H's hand-off: a `ctl stop` or `ctl park` waiting with `ctl stop --quit` whose wait goes on past
+    its own (STOP_SAY_S + REPLY_S: a stop asked during her hunt's stop, say, then the quit's wait for the game again)
+    is told, past it, that it waits with the quit, not ok, and what the quit waits for (QUITTING), not "no answer in
+    360 s (...): it stands"; one answered in time has the quit's reply, as before (here at once on a fake wait: its own
+    wait over while the quit waits for the game); one waiting with nothing has "it stands" still."""
+    asked = []
+    real_wait = Ticket.wait
+    monkeypatch.setattr(Ticket, "wait", lambda self, timeout=None: asked.append(timeout) or real_wait(self, 0.0))
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    world.front = False
+    world.at(1030.0, lambda: setattr(world, "front", True))  # (the person clicks the game: she parks)
+    t, past = [], []
+    for when, cmd in ((1005.0, Stop(quit=True)), (1010.0, Stop()), (1010.0, Park())):
+        world.at(when, lambda cmd=cmd: t.append(sup.submit(cmd)))
+    world.at(1011.0, lambda: past.extend(sup.answer(ticket) for ticket in t[1:]))
+    _run(sup, world, 1100.0)
+    assert past == [Reply(False, f"{QUITTING}; `ctl stop` {WITH_QUIT}"),
+                    Reply(False, f"{QUITTING}; `ctl park` {WITH_QUIT}")]
+    assert asked == [STOP_SAY_S + REPLY_S] * 2 and [w[1:] for w in went] == [("PARK", "park", "there")]
+    assert t[0].reply == t[1].reply == t[2].reply == Reply(True, WENT.said())
+    assert sup.answer(Ticket(Stop())).said.endswith(": it stands")
 
 
 def test_no_park_is_kept_for_the_next_start_halted_on_the_truth_booth(monkeypatch, states):
@@ -2545,10 +2617,14 @@ def test_ctl_resume_names_the_alarm_left_up_alone_not_a_lie_detector_come_later_
     later in its run (here at 3200, its key player up to clear it itself) it says it goes on by itself once cleared. The
     review of ce2e65da found ALARM_LEFT told of a later one after the left-up alarm, a Truth Booth's, was cleared and
     `ctl resume --map M` lifted that halt, or after a hard stop in which it was cleared and the `ctl resume` out of it.
-    The left-up alarm still up at that `ctl resume`: halted on it again, ALARM_LEFT still."""
+    The left-up alarm still up at that `ctl resume`: halted on it again, ALARM_LEFT still, in HALTED's why (`ctl
+    status`, the resume's own reply) as in the next `ctl resume`'s (the minor of run H's hand-off found HALTED's why
+    saying ALARM_UP there, the next `ctl resume` ALARM_LEFT)."""
     _grinds(monkeypatch, world := World(t=3000.0))
     _moves(monkeypatch, world)
     nxt = _agent(world)
+    whys = []
+    world.at(3042.0, lambda: whys.append(nxt.snapshot().why))
     tb = left == "the Truth Booth's"
     world.alarm, world.alarm_at = dict(LEFT_UP, forms=[*LEFT_UP["forms"], "truth booth"] if tb else LEFT_UP["forms"]), \
         2990.0
@@ -2571,8 +2647,9 @@ def test_ctl_resume_names_the_alarm_left_up_alone_not_a_lie_detector_come_later_
     elif left == "cleared in a hard stop":
         assert t[1].reply == Reply(True, "resumed: idle")
     else:
-        assert t[1].reply == Reply(True, f"resumed: halted (lie detector): {ALARM_UP}")
+        assert whys == [ALARM_LEFT] and t[1].reply == Reply(True, f"resumed: halted (lie detector): {ALARM_LEFT}")
         assert t[2].reply == Reply(False, f"{ALARM_LEFT}; it goes on by itself once it's cleared")
+        assert nxt.said.count(f"agent: halted (lie detector): {ALARM_LEFT}") == 2  # (as it started, and resumed)
 
 
 def test_ctl_stop_while_idle_with_the_alarm_up_moves_nothing(monkeypatch, states):
