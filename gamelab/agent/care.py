@@ -2,8 +2,8 @@
 window fixer), in place of the pet host (`pet --every 1`, deleted) and the guard it ran, which the
 babysitter killed whenever a hunt or `nav` started. The Supervisor (agent.supervisor) ticks them on its controller
 thread (`tick(now)`: IDLE or WAITING alone, never with the Lie Detector's alarm up, never halted: halted, only what
-sends no input goes on, the VitalsTap's drain and the guard's look at her input; in a `ctl stop --quit`'s wait for the
-game, the window fix's `quit_tick(now)` alone), and calls their hooks where they have
+sends no input goes on, the VitalsTap's drain and the guard's look at her input; in a `ctl stop --quit`'s wait, the
+window fix's `quit_tick(now)` alone), and calls their hooks where they have
 them: `drain()` at every tick in every state and at every look at the alarm while a hunt waits on it, `adopt(hunter)`
 for each hunter it builds or takes, `parked(outcome, by)` for how each retreat and park came out, `hunt_began()`,
 `on_start(marker)`, `on_stood_down(by)` (a park stopped by `ctl stop`, a hard stop, a park wanted dropped as the game
@@ -48,10 +48,14 @@ HardStopped), or cut by it once written.
   guard.KEY_SLACK_S of the player's whole-second stamp: a plan of the player's since leaves her not known parked anyway,
   so any input then counts), told by Windows at every look, the agent IDLE or WAITING at each, the PC's clock not set
   back since (its wall times tell input after her park from input before: CLOCK_SLACK_S), each pass due made with the
-  guard not off and not failing, no plan of the player's since, the guard not off now, no park wanted, its own or the
-  agent's, not her retreat from the Lie Detector, no stand-down since, and the game the process she was parked on. A
-  visit to the game and back between two looks, another window in front at both, no look sees. Halted (an error's halt
-  among it) it makes no pass, so it doesn't know then, nor after till her next park.
+  guard not off and not failing, none of them counting a new touch of hers (a hit may knock her off her platform) nor
+  finding her HP 0 (`_hurt`: the guard's own episode doesn't say so for long, on alert only or once she died), no
+  plan of the player's since, the guard not off now, no park wanted, its own or the agent's, not her retreat from the
+  Lie Detector, no stand-down since, and the game the process she was parked on. A visit to the game and back between
+  two looks, another window in front at both, no look sees; the switch to a console by hand (a click on it, a mouse
+  move with the game in front, Alt+Tab from it) is seen, so a quit typed by hand at the PC is seldom answered at once
+  (the strict rule kept: its trade-off the owner's to weigh). Halted (an error's halt among it) it makes no pass, so it
+  doesn't know then, nor after till her next park.
 - PetFeature: the one PetCare (behavior.pet), shared by the idle tick and every hunter the agent builds (`share_pet`, as
   the simulator shares its own), so pet.json has one writer: every PET_EVERY_S her keys followed (`follow_keys`), then
   her pet tended as [pet] has it (with the game away its time not counted; back, `back`), a food the player refuses
@@ -81,8 +85,9 @@ HardStopped), or cut by it once written.
   the hold between them): the same hold, stops and commands, the alarm down, the game still in front, and one look at
   her input (`played_now`), stopping on someone's input seen or Windows not telling it.
 - WindowFeature: the window fix. While the agent waits on her idle build that failed at a size her eyes aren't
-  calibrated for (Supervisor.idle_build_failed; in a `ctl stop --quit`'s wait for the game too, `quit_tick`, the one
-  feature ticked then, so she parks within it, none begun once that wait is over), the client set right with Alt+Enter
+  calibrated for (Supervisor.idle_build_failed; in a `ctl stop --quit`'s wait too, `quit_tick`, the one feature ticked
+  then, so she parks within it where there's time for it, none begun once that wait is over; its last Alt+Enter's
+  answer kept, `pressed_at`, which that quit takes for the agent's own input), the client set right with Alt+Enter
   twice (control.window_size.SizeFix, counted in its FIXER with the hunts' and her pet's tries, its plans with no focus,
   by the FixGate), the HUD and the Lie Detector looked for on the picture of a perception client of its own that sends
   no keys (`viewer`); set right, her idle hunter built at once (Supervisor.build_soon); given up, its viewer let go of,
@@ -395,8 +400,10 @@ class GuardFeature:
             self.skipped = self._why_not()
             if self.skipped is None:
                 was = bool(self.pass_.front)  # (the game in front at the look before its own: `_seen`)
+                told = self.pass_.told  # (her newest touch as of the pass before: `_hurt`)
                 self.pass_.tick()
                 self._seen(was)  # (its own look at her input, Pass._hands: as `_look`'s)
+                self._hurt(told)
         except BaseException:
             self._followed = None  # (a pass that fails follows her through nothing: `known_parked`)
             raise
@@ -589,6 +596,18 @@ class GuardFeature:
         if out is not None and (p.unknown or (out.t is not None and (p.front or was) and p.input_at > out.t)):
             self._followed = None
 
+    def _hurt(self, told) -> None:
+        """(after each pass of the guard's) The park followed (`known_parked`) followed no more, till her next park,
+        at a pass that counts a new touch of hers (Pass.told moved from `told`, the pass before's: a hit may knock her
+        off her platform), or finds her HP 0 (her Vitals' `zero`: dead, or dying). The guard's own episode doesn't say
+        so for long: on alert only its "She needs you" ends it at once, so do her parks spent ("She can't park"), and
+        her death ends its note (behavior.guard.Guard.act); the review of 4b0a388d found a quit answered "parked: where
+        her last park left her" after touches on alert only, or after "She died"."""
+        p = self.pass_
+        if self._followed is not None and ((told is not None and p.told is not None and p.told != told)
+                                           or self.vitals.zero):
+            self._followed = None
+
     def known_parked(self):
         """(the Supervisor's, as a `ctl stop --quit` is taken IDLE or WAITING: the owner's answer 1 of 2026-11-24's
         second round) Its last outcome (the Supervisor's last_outcome) when the guard knows she's parked by its rule
@@ -608,13 +627,16 @@ class GuardFeature:
         agent's own among it, her pet's check or the window fix's try, or its pages' flush; one with the agent halted,
         an error's halt among it, or hunting; one that finds the PC's clock set back since it, `_back`; `_seen`, input
         seen since it with the game in front at that look or the one before, the first since it taking the game for in
-        front before it, a look Windows wouldn't tell, this one's too); a pass due not made (no game window, the client
-        unfit), made with the guard off, or failing; a stand-down (`on_stood_down`: a hard stop, her park stopped by
-        hand); a plan of the player's since that outcome's second (its log's last line: guard.player_last_key, whole
-        seconds; its keys hide the person's, her pet's food among them, one played as the game was sent behind, no look
-        seeing its key with the game in front); the game another process now than she was parked on, or either not
-        known (a game started again has her at login or in town). Not seen by any look: a visit to the game and back
-        between two of them (0.25 s apart), another window in front at both."""
+        front before it, a look Windows wouldn't tell, this one's too; the switch to a console by hand among it, a
+        click on it with the game in front at the look before: kept so, its trade-off put to the owner by the review of
+        4b0a388d); a pass due not made (no game window, the client unfit), made with the guard off, or failing; a pass
+        since that counted a new touch of hers or found her HP 0 (`_hurt`: on alert only, or once she died, the guard's
+        episode ends at once and says nothing of it after; the review of 4b0a388d); a stand-down (`on_stood_down`: a
+        hard stop, her park stopped by hand); a plan of the player's since that outcome's second (its log's last line:
+        guard.player_last_key, whole seconds; its keys hide the person's, her pet's food among them, one played as the
+        game was sent behind, no look seeing its key with the game in front); the game another process now than she was
+        parked on, or either not known (a game started again has her at login or in town). Not seen by any look: a visit
+        to the game and back between two of them (0.25 s apart), another window in front at both."""
         sup = self.supervisor
         out = sup.last_outcome
         if (out is None or out is not self._followed or out.t is None or out.place is None or not out.place.safe
@@ -1081,13 +1103,21 @@ class WindowFeature:
             self._gave_up()
 
     def quit_tick(self, now: float) -> None:
-        """(the Supervisor's `_quit_fix`: a `ctl stop --quit`'s wait for the game, its idle build failed, the Lie
-        Detector's alarm down, no hard stop nor end asked, time left of that wait) Its tick as between hunts, by its own
-        rules and gate (FixGate: the game in front already, never brought forward, nobody playing her, no `ctl stop` or
-        `ctl park` waiting with the quit, [checks] window_size_fix; SizeFix's bound), so a client at a size her eyes
-        aren't calibrated for is set right once the person brings the game to the front and she parks within that wait
-        (the owner's decision of 2026-11-19: the agent sets a wrong window size right itself)."""
+        """(the Supervisor's `_quit_fix`: a `ctl stop --quit`'s wait, its idle build failed, the Lie Detector's alarm
+        down, no hard stop nor end asked, time left of that wait) Its tick as between hunts, by its own rules and gate
+        (FixGate: the game in front already, which the quit's wait brings there itself once nobody has used the
+        keyboard or mouse for a while, the try never bringing it forward; nobody playing her, the game not just come to
+        the front, no `ctl stop` or `ctl park` waiting with the quit, [checks] window_size_fix; SizeFix's bound), so a
+        client at a size her eyes aren't calibrated for is set right and she parks within that wait where there's time
+        for it (the owner's decision of 2026-11-19: the agent sets a wrong window size right itself)."""
         self.tick(now)
+
+    @property
+    def pressed_at(self) -> float | None:
+        """When the player answered the last Alt+Enter of its tries (SizeFix.pressed_at, time.monotonic; None: none
+        yet): Windows' last input till someone else's, which the Supervisor's `ctl stop --quit` doesn't take for the
+        person's keyboard or mouse (`_quit_fix`)."""
+        return self.fix.pressed_at
 
     def _gave_up(self) -> None:
         """Its fix given up (SizeFix.gave_up: no try comes until the client is set right, by the person, which ends the

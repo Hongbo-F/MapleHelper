@@ -50,8 +50,9 @@ class Snapshot:
     (an activity's telemetry name), its care features' statuses by name (agent.care: the guard, her pet, her vitals,
     the window fix; None: none), how its last hunt session ended (`last_hunt`: its count among the sessions this agent
     ran, `n`, why it's over and the exit code `tour --loop` had for that end, `exit`: `ctl hunt --wait`'s; None: none
-    yet) and whether a hunt asked for while the game was away waits for it (`hunt_asked`: until its session is known as
-    running, `session`, or it's refused; never neither as it starts)."""
+    yet), whether a hunt asked for while the game was away waits for it (`hunt_asked`: until its session is known as
+    running, `session`, or it's refused; never neither as it starts), and what a `ctl stop --quit` or `run --restart`
+    taken and not answered yet waits on, in words (`quit`; None: none waits)."""
     state: State
     halt: Halt | None = None
     session: dict | None = None
@@ -65,6 +66,7 @@ class Snapshot:
     care: dict | None = None
     last_hunt: dict | None = None
     hunt_asked: bool = False
+    quit: str | None = None
 
     def as_dict(self) -> dict:
         """Plain JSON data (`ctl status`): the state and the halt by their values."""
@@ -72,7 +74,7 @@ class Snapshot:
                 "session": self.session, "last_outcome": self.last_outcome, "wanted_park": self.wanted_park,
                 "guard_mode": self.guard_mode, "alarm": self.alarm, "map": self.map, "why": self.why,
                 "activity": self.activity, "care": self.care, "last_hunt": self.last_hunt,
-                "hunt_asked": self.hunt_asked}
+                "hunt_asked": self.hunt_asked, "quit": self.quit}
 
 
 @dataclass(frozen=True)

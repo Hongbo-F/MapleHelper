@@ -49,6 +49,7 @@ from ..behavior.retreat import Cancel
 from ..behavior.safety import HuntStop, StopAsked
 from ..control import client
 from ..settings import Checks
+from .control import FRONT_QUIET_S
 
 GAME_GONE_S = 60.0  # s with no game window while she hunts before the segment ends (GameGone: no park)
 SEGMENT = "tour"    # a segment's telemetry command (its own file, as `tour --loop`'s: analysis.walkfit picks it)
@@ -59,13 +60,9 @@ UNSURE = "perception"  # ... and the kind that says nothing of the window (the p
 # focus_loss_window_s)
 FOCUS_LOSSES = 3
 FOCUS_LOSS_WINDOW_S = 60.0
-# ... and until then her looks bring it back once nobody has used the keyboard or mouse for this long (Windows' last
-# input, anyone's: while she stands still nothing of the agent's is sent but a size fix's Alt+Enters, so it's a
-# person's, or her own last keys, those included, which only hold her looks back till this long after them; a size
-# fix's own don't hold back its next press: Supervisor.front_refused's `own`), never over what someone is typing into
-# (guess: twice guard.BACK_S; a pause in typing rarely lasts it, and a window that took the front by itself costs her
-# this much)
-FRONT_QUIET_S = 10.0
+# ... and until then her looks bring it back once nobody has used the keyboard or mouse for FRONT_QUIET_S
+# (agent.control's, where `ctl`'s words read it with nothing of the stack loaded; a `ctl stop --quit`'s own
+# bring-forward goes by it too)
 TAKEN_BY = "the hunt taken over"  # who asked the session's stop at a takeover (Stop.ask's `by`), and the hold's words
 
 
@@ -389,8 +386,11 @@ class Stop:
     `held`); `parks` says whether its end parks her, False from the first stop that asks none, whatever's asked after
     it (where the agent can't tell whether someone plays her it sends nothing of its own); `cancel` set too, so a
     retreat or park of the session's, under way or begun after it, ends at her next look or never starts (the review
-    of S1T-agent: one asked as her time up's park was about to begin, still HUNTING, let that park run whole).
-    `stopping()`: why nothing more of the agent's own is sent for the hunt, once either is asked."""
+    of S1T-agent: one asked as her time up's park was about to begin, still HUNTING, let that park run whole);
+    `ask(by, park=False, cancel=False)` (`run --restart`'s: Supervisor._stop_posted), the same with the cancel left
+    alone, so a retreat or park of the session's moving her, or begun at its end (her retreat from the Lie Detector, a
+    safety stop's), goes on to its end. `stopping()`: why nothing more of the agent's own is sent for the hunt, once
+    either is asked."""
 
     def __init__(self, clock=time, cancel: Cancel | None = None):
         self._clock, self._cancel = clock, cancel
@@ -400,12 +400,12 @@ class Stop:
         self.now = False
         self.parks = True
 
-    def ask(self, by: str = "ctl stop", now: bool = False, park: bool = True) -> None:
+    def ask(self, by: str = "ctl stop", now: bool = False, park: bool = True, cancel: bool = True) -> None:
         self.at, self.by = self._clock.time(), by
         self.parks = self.parks and park  # (before it shows as asked: whoever sees it asked sees whether it parks)
         if now:  # (before the stop shows as asked: whoever sees it asked sees it's now)
             self.now = True
-        if (now or not park) and self._cancel is not None:
+        if (now or (not park and cancel)) and self._cancel is not None:
             self._cancel.set()
         self._event.set()
 

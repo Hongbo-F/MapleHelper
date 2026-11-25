@@ -39,12 +39,12 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3475,
+                 "line": 3477,
                  "symbol": "main"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2994,
+                 "line": 2995,
                  "symbol": "_agent_refusal"
                 },
                 {
@@ -69,7 +69,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 798,
+                 "line": 868,
                  "symbol": "Supervisor.run_once"
                 }
                ],
@@ -112,7 +112,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 2994,
+                   "line": 2995,
                    "symbol": "_agent_refusal"
                   },
                   {
@@ -147,7 +147,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3523,
+                   "line": 3525,
                    "symbol": "client.PlayerError"
                   },
                   {
@@ -591,12 +591,12 @@
      "evidence": [
                   {
                    "path": "gamelab/agent/supervisor.py",
-                   "line": 798,
+                   "line": 868,
                    "symbol": "Supervisor.run_once"
                   },
                   {
                    "path": "gamelab/agent/supervisor.py",
-                   "line": 815,
+                   "line": 885,
                    "symbol": "Supervisor._after"
                   },
                   {
@@ -611,7 +611,7 @@
                   },
                   {
                    "path": "gamelab/agent/ports.py",
-                   "line": 278,
+                   "line": 309,
                    "symbol": "LivePorts"
                   }
                  ]
@@ -915,7 +915,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 838,
+       "line": 908,
        "symbol": "notifier.page"
       },
       {

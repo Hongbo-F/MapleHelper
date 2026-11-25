@@ -59,12 +59,12 @@
    "tagline": "Ends the hunt when her HP stays under a reserve of the map's strongest touches.",
    "summary": "Works out a reserve in HP: her profile's hits (3 by default) times the largest touch any monster on the map can deal her. Every look and glance of her HP is checked against it; under it on two readings at least 0.25 s apart (by her HP number) or 0.6 s apart (by her HP bar), or under a single touch on two readings in a row, it raises `SafetyStop`. The module also defines `HuntStop`, the base class of every stop that ends a hunt, and the start-of-hunt refusals `TooStrong` and `HpNotRead`.",
    "details_md": "**The reserve** (`Reserve`, built by `reserve_of` and rebuilt by `Hunter._reserve_check` whenever anything it depends on changes):\n\n- **Which monsters count.** The map's spawn list (`kinds_of`: `MapModel.mob_damage`, grouped by kind with `perception.kinds.kind_of`), plus any other kind a look sees on the map. A seen kind's touch damage (PADamage) comes from the game data's monster table, `gamedata/data/out/tables/mobs.json` (`mob_touch`).\n- **How hard each one touches.** The game's damage-taken formula (`attack.danger.touch_taken`) at the top of its roll (`TOP_U`), at her level and her DEF. Her level and DEF come from perception through `behavior.bootstrap` (HUD digits, stat window, or a DEF fitted to her touches). The reserve uses the low end of her DEF range (`Defence.low`), so a touch is never under-estimated.\n- **Her own measured touches.** Each exact drop of her HP number is kept as a JSON line in `lab/touches.jsonl` (`Touches`; the thief's file, another character's under `lab/characters/<her folder>/`). If the game hit harder than the formula says, the threshold uses `MARGIN` (5%) over the largest measured touch (`Touch.hp`). A measured touch only ever raises the threshold. Touches taken at another level are carried to her current level by the formula's level term (`carried`: one whole HP off per 10 levels up), so a level-up doesn't forget them.\n- **Which kind a touch was.** It's told by the touch's size, not by the monster nearest her: `kind_of_touch` keeps the kinds whose formula range covers the touch at a DEF from half her DEF's low end to twice its high end (`KIND_DEF`; up to `KIND_DEF_TOP` = 300 while her DEF is unknown). A touch that fits no kind counts for none.\n- **Fallbacks.** If the game data gives no touches for the map's monsters, the threshold is `FALLBACK_SHARE` (35%) of her max HP. If her max HP isn't read yet, it's `UNREAD_SHARE` (50%) of her HP bar, and everything is counted in shares of the bar.\n\nExamples from the README (the thief, 3 hits): Tree Dungeon at level 28 with 840 max HP, her DEF as her touches fit it (106.5) and her measured 122, gives 3 Horny Mushroom touches of 129 (122 plus `MARGIN`) = 387 HP (46%). With her DEF not yet known it's 3 x 151 = 453 (54%). West Rocky Mountain II gives 237 HP; Thicket Around the Beach II gives 33.\n\n**The watch** (`HpWatch`):\n\n- **Reading her HP.** `see()` takes each reading: her HP number if it was read at its last change, else her bar's share less one pixel (`BAR_SLACK` = 1/104) times her max HP. It ignores a frame older than the last one it saw.\n- **Counting.** It counts a stretch under the threshold (when it started, and how many readings), plus how many readings in a row were under the floor (one touch, `FLOOR_TOUCHES`).\n- **Firing.** `due()` returns the stop exactly once. It fires after `LOOKS` (2) readings at least `debounce` apart: `DEBOUNCE_EXACT_S` (0.25 s) on her HP number, enough for her pet's potion (it lands 0.04-0.20 s after a touch); `DEBOUNCE_S` (0.6 s) on her bar, which settles by 0.37 s. It also fires on `FLOOR_LOOKS` (2) readings in a row under the floor, with no wait.\n- **Overrides.** `--low-hp` overrides the threshold: 1 or under is a share of her max HP, over 1 is HP. A potion key of her own (`--potion-hp`) caps it at `UNDER` (5 points) below that key's threshold.\n\n**The stops.** `HuntStop` carries everything the Supervisor's end handler (`_after`) and `gamelab.__main__` need: a capitals `label`, a telemetry `event`, an `exit_code`, `keep_s` (seconds of the rolling recording to save), `parks` (go to the park place) and `later` (no retreat now). Its subclasses here:\n\n| Stop | Exit code | When |\n|---|---|---|\n| `SafetyStop` | 4 | HP stayed under the threshold |\n| `TooStrong` | 4 | the reserve is at or over her pet's warning share (where the pet keeps her HP), so the stop would fire at once |\n| `HpNotRead` | 4 | her max HP isn't read within `HP_WAIT_S` (5 s) of a hunting command's start |\n| `StopAsked` | 9 | `ctl stop` was asked (`gamelab stop` its alias); she parks and no one is paged (`tour --loop`'s held stop: she stays where she is, a park wanted, the guard's) |\n\n**Who a hunt's pages go to.** `page_here` pages whoever is at the PC at once, on the calling thread (control.alarm.page): a dev command's hunt's, with no agent. `pager(hunter)` is a hunter's own `Hunter.page` (the agent's notifier for every hunter the agent builds, each kind of alert by its [alerts] channels on the notifier's thread), else `page_here`: the key check's and the stat window's pages go through it.\n\n**Why this rule.** The old rule was 65% of her HP for 2 s. It assumed a 250 HP pet potion. By level 28 the potion gave +100 against Horny Mushroom touches of 103-122, so she sat at about 65% with nothing wrong, and the old rule fired on 2026-10-28 at 01:00:55. Replayed on the live looks since 10-25, the reserve rule never fires; her lowest look was 409 HP.",
-   "lines": 647,
+   "lines": 653,
    "key_items": [
                  {
                   "name": "HpWatch",
                   "kind": "dataclass",
-                  "line": 541,
+                  "line": 547,
                   "signature": "class HpWatch",
                   "summary": "The safety stop's watch over her HP, fed a reading at a time; `due` returns the stop once.",
                   "details_md": "Fields: `reserve`, `potion_hp`, `low_hp`, `max_hp`, `mp`, and the stretch's state (`since`, `looks`, `low`, `hp`, `share`, `exact`, `at`, `fired`). The hunter owns one (`Hunter.hp_watch`). The guard reuses its `threshold` for its own 'under the stop rule' test."
@@ -72,21 +72,21 @@
                  {
                   "name": "HpWatch.see",
                   "kind": "method",
-                  "line": 607,
+                  "line": 613,
                   "signature": "def see(self, t, share, max_hp, exact=None, mp=None, slack=BAR_SLACK) -> None",
                   "summary": "One reading. It uses her HP number if read, else her bar less a pixel; it updates the stretch under the threshold and the run of readings under the floor."
                  },
                  {
                   "name": "HpWatch.due",
                   "kind": "method",
-                  "line": 636,
+                  "line": 642,
                   "signature": "def due(self) -> SafetyStop | None",
                   "summary": "Returns the `SafetyStop` the first time she has been under the threshold for LOOKS readings at least `debounce` apart, or under the floor FLOOR_LOOKS readings in a row. Never again after that."
                  },
                  {
                   "name": "HpWatch.threshold",
                   "kind": "method",
-                  "line": 559,
+                  "line": 565,
                   "signature": "def threshold(self, max_hp=None, mp=None) -> float",
                   "summary": "The threshold in HP: `--low-hp` if given, else the reserve's, capped below a potion key of her own. Before her max HP is read, it's a share of her bar instead."
                  },
@@ -150,14 +150,14 @@
                  {
                   "name": "TooStrong",
                   "kind": "class",
-                  "line": 490,
+                  "line": 496,
                   "signature": "class TooStrong(HuntStop)",
                   "summary": "The map's monsters are too strong: her reserve at her max HP is at or over her pet's HP warning (her profile's `pet.hp_warning`: the thief's 70%, the magician's 55%), so the stop would fire at once. Raised before a hunting command hunts (`Hunter.too_strong`), or on a `nav` trip at the look that first reads her max HP. `--low-hp` bypasses it."
                  },
                  {
                   "name": "HpNotRead",
                   "kind": "class",
-                  "line": 514,
+                  "line": 520,
                   "signature": "class HpNotRead(HuntStop)",
                   "summary": "Raised when her max HP isn't read off her HUD within HP_WAIT_S (5 s), so nothing is hunted. Without her max HP, no share of her bar can stand for 'N touches' on every map and at every level."
                  },
@@ -166,7 +166,7 @@
                   "kind": "class",
                   "line": 462,
                   "signature": "class StopAsked(HuntStop)",
-                  "summary": "Raised when a stop is asked (`ctl stop`, the session's Stop), at the hunt's next look or glance. She parks (`parks`) and no one is paged. Exit code 9. `later`: the game wasn't in front, a park wanted, the guard's; `held`: `tour --loop`'s end, no park of the agent's own."
+                  "summary": "Raised when a stop is asked (`ctl stop`, the session's Stop), at the hunt's next look or glance. She parks (`parks`) and no one is paged. Exit code 9. `later`: the game wasn't in front, a park wanted, the guard's; `held`: `tour --loop`'s end, no park of the agent's own; `restart`: `run --restart`'s stop, no park of the agent's own, the park wanted passed to the new agent."
                  }
                 ],
    "inputs": [
@@ -2537,7 +2537,7 @@
                 {
                  "name": "HpWatch",
                  "module": "gamelab/behavior/safety.py",
-                 "line": 541,
+                 "line": 547,
                  "summary": "The live watch over her HP (Hunter.hp_watch), fed by every look and glance. The guard also asks its threshold.",
                  "fields": [
                   {
@@ -2952,7 +2952,7 @@
              {
               "module": "gamelab/behavior/hunter.py",
               "symbol": "Hunter._stop_asked",
-              "text": "At the hunt's next look or glance the stop raises StopAsked. If looks have nothing to act on meanwhile (the game not in front), `Hunter._stop_waiting` holds it for STOP_WAIT_S (60 s), then StopAsked(later=True): no park now, a park wanted, the guard's."
+              "text": "At the hunt's next look or glance the stop raises StopAsked. If looks have nothing to act on meanwhile (the game not in front), `Hunter._stop_waiting` holds it for STOP_WAIT_S (60 s), then StopAsked(later=True): no park now, a park wanted, the guard's (a `ctl stop --quit`'s stop ends it so once its 30 s are over, the agent bringing the game to the front itself meanwhile once nobody has used the keyboard or mouse for 10 s; `run --restart`'s at once: the Supervisor's `_quit_hunt`)."
              },
              {
               "module": "gamelab/behavior/retreat.py",

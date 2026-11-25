@@ -2931,16 +2931,17 @@ def _ctl_parser(sub) -> None:
                                       "park wanted; halted), else 1")
     v.add_argument("--now", action="store_true", help="the hard stop: every plan cut at once, she goes nowhere, the "
                                                       "key player held: nothing is sent until `ctl resume`")
-    v.add_argument("--quit", action="store_true", help="she parks first, then the agent ends (where the guard knows "
-                                                       "she's parked already, by this agent's last park and nobody "
-                                                       "touching the game since: none, at once, 0); with the game "
-                                                       "not in front, as this console is, bring it there within 60 s "
-                                                       "so she can, and leave it there till she's parked (nothing "
-                                                       "brings it there but a hunt's start under way); a Lie "
-                                                       "Detector meanwhile is waited out, then, where a park is "
-                                                       "wanted after it, she parks once the game is in front, within "
-                                                       "60 s more; not parked: said, paged, 1; no game running: 0 "
-                                                       "(with --now, no park)")
+    v.add_argument("--quit", action="store_true", help="she parks first, then the agent ends: hands off the keyboard "
+                                                       "and mouse, and once nobody has used either for 10 s the "
+                                                       "agent brings the game to the front itself and parks her "
+                                                       "(while they're in use it waits, 30 s at most); where the "
+                                                       "guard knows she's parked already, by this agent's last park "
+                                                       "and nobody touching the game since (the switch to this "
+                                                       "console by hand counts: a click on it, a mouse move with the "
+                                                       "game in front, Alt+Tab), none, at once, 0; a Lie Detector "
+                                                       "meanwhile is waited out, then, where a park is wanted after "
+                                                       "it, the same within 30 s more; not parked: said with why, "
+                                                       "paged, 1; no game running: 0 (with --now, no park)")
     v.add_argument("--no-wait", action="store_true", help="asked, its reply not waited for (with --now, 2 s all the "
                                                           "same: past them it's done here, as `stop-player` does)")
     v = verbs.add_parser("park", help="she parks now (or once the game is back)")
@@ -3028,18 +3029,19 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--install-task", action="store_true", help="register the logon task gamelab/agent (30 s after "
                                                                "logon, elevated, no prompt; one prompt now)")
     s.add_argument("--remove-task", action="store_true", help="delete the logon task")
-    s.add_argument("--restart", action="store_true", help="the agent running stopped first (`ctl stop --quit`: she "
-                                                          "parks, then it shuts down, at once where the guard knows "
-                                                          "she's parked already, by its last park and nobody "
-                                                          "touching the game since; with the game not in front, as "
-                                                          "this console is, bring it there within 60 s so she can, "
-                                                          "and leave it there till she's parked; a Lie Detector "
-                                                          "meanwhile waited out first, then her park, where one is "
-                                                          "wanted, within 60 s more with the game in front), then "
-                                                          "started again once it has ended; refused, the agent "
-                                                          "running kept, while lab/settings.toml or who plays can't "
-                                                          "be taken (mend it first), and with --foreground in a "
-                                                          "console that isn't elevated")
+    s.add_argument("--restart", action="store_true", help="the agent running ended first, at once, with no park of "
+                                                          "its own and no wait for the game (a park or retreat "
+                                                          "moving her finishes first, and a Lie Detector under way "
+                                                          "is waited out): the park it wants passes to the new "
+                                                          "agent, whose guard parks her once the game is in front "
+                                                          "and nobody plays her, unless it's off or on alert only "
+                                                          "(none where the guard knows she's parked already, by its "
+                                                          "last park and nobody touching the game since: the switch "
+                                                          "to this console by hand counts), nobody paged; then "
+                                                          "started again once it has ended; "
+                                                          "refused, the agent running kept, while lab/settings.toml "
+                                                          "or who plays can't be taken (mend it first), and with "
+                                                          "--foreground in a console that isn't elevated")
     s.set_defaults(func=cmd_run)
     _ctl_parser(sub)
     sub.add_parser("stop", help="`ctl stop`: the agent's hunt stops (no attack after it) and she parks on a safe place "

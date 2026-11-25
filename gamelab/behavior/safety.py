@@ -467,7 +467,9 @@ class StopAsked(HuntStop):
     the command that held the hunt, ended (`tour --loop` by Ctrl+C, Ctrl+Break or its console's close: the agent's
     Supervisor makes it so, Supervisor._segment, and _held_before for a hunt whose stack it cut short or never built):
     no park of the agent's own, where nobody can tell whether the person who ended it plays her; a park wanted, the
-    guard's, which it makes only once nobody does, unless it's off or on alert only."""
+    guard's, which it makes only once nobody does, unless it's off or on alert only. `restart` (held too): `run
+    --restart`'s stop of the hunt, the same with no park of the agent's own, the park wanted passed to the agent
+    started after it, its guard's."""
     label = "STOP ASKED"
     title = "Stop asked"
     event = "stop_asked"
@@ -476,11 +478,15 @@ class StopAsked(HuntStop):
     after = "The hunt ended as asked."
     parks = True
 
-    def __init__(self, later: bool = False, held: bool = False):
-        self.later, self.held = later or held, held
-        if held:
+    def __init__(self, later: bool = False, held: bool = False, restart: bool = False):
+        self.later, self.held = later or held or restart, held or restart
+        if restart:
+            self.ends = "she stays where she is (a park wanted, passed to the new agent)"
+        elif held:
             self.ends = "she stays where she is (a park wanted, the guard's)"
-        super().__init__("`ctl stop`" + (": `tour --loop` ended: no park of the agent's own, a park wanted" if held else
+        super().__init__("`ctl stop`" + (": `run --restart`: no park of the agent's own, a park wanted, the new "
+                                         "agent's" if restart else
+                                         ": `tour --loop` ended: no park of the agent's own, a park wanted" if held else
                                          ": the game isn't in front: no park now, a park wanted" if later else ""))
 
     def page(self) -> None:

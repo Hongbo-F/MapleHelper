@@ -114,7 +114,7 @@ CAPTURE_KINDS = ("offset", "stale", "capture")  # the capture itself may be at f
 # The user sets these right (or the game is restarted): until they are, a look asks the window alone, and neither
 # brings the game to the front nor captures it (Eyes.window_wait), so a hunt standing still never pulls the game over
 # what the user is doing meanwhile. But for "minimized" in the agent's hunt while a segment runs: its looks restore a
-# minimized game once nobody has used the keyboard or mouse for agent.session.FRONT_QUIET_S
+# minimized game once nobody has used the keyboard or mouse for agent.control.FRONT_QUIET_S
 # (localization.service.ServiceClient.restores, set by Supervisor._segment; the owner's answer 2 of 2026-11-19).
 WAIT_KINDS = ("size", "minimized", "gone", "offscreen")
 # What Alt+Enter twice (full screen and back, as the user does it) sets right: control.window_size, through the player,

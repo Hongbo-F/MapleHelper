@@ -11,11 +11,14 @@ and the command it becomes (agent.supervisor's):
   potion_hp, seed, ways, ground_tie, kinds, no_resume; each absent, lab/settings.toml's [hunt] or the hunt's own),
   and `held`, the name a command that holds the hunt gives it (`tour --loop`'s: agent.ctl._held; HELD, letters,
   digits and dashes, 64 at most): HuntAsk, which the controller makes a Hunt (agent.host);
-- stop: `now` and `quit`, true or false (false by default), and `held`: Stop(now, held), `now` the hard stop (`ctl stop
-  --now`, `stop-player`); `quit`, kept here, the agent's end once it's answered (`ctl stop --quit`: agent.main posts its
-  stop as the quitting one, Stop's `quit`, so she parks first, the agent waiting for the game, and out a Lie Detector
-  come meanwhile: its reply QUIT_REPLY_S at most); `held` the stop of that command's end, which ends the hunt so named
-  alone (agent.supervisor's held stop: no park of the agent's own, and a hunt that comes after it never starts);
+- stop: `now`, `quit` and `restart`, true or false (false by default), and `held`: Stop(now, held), `now` the hard
+  stop (`ctl stop --now`, `stop-player`); `quit`, kept here, the agent's end once it's answered (`ctl stop --quit`:
+  agent.main posts its stop as the quitting one, Stop's `quit`, so she parks first, the agent bringing the game to the
+  front itself once nobody has used the keyboard or mouse for a while, and out a Lie Detector come meanwhile: its reply
+  QUIT_REPLY_S at most); `restart` (`run --restart`'s, `quit` with it), kept here too, that quit as `run --restart`'s,
+  Stop's `restart`: the agent ends at once with no park of its own, the park it wants passed to the new agent (its
+  reply RESTART_REPLY_S at most); `held` the stop of that command's end, which ends the hunt so named alone
+  (agent.supervisor's held stop: no park of the agent's own, and a hunt that comes after it never starts);
 - park, status: nothing: Park(), Status();
 - guard: `mode` (off, alert or on), or nothing to say it: Guard(mode);
 - resume: `map`, or nothing: Resume(map).
@@ -24,8 +27,8 @@ Anything else (a key, a type, a verb, a size, a version) is a bad request (BadRe
 the agent runs instead (gamelab.__main__._drives_game: owner question 46), and there's no `pet-read` (owner question
 51).
 
-- `parse_request(data)`: a request's bytes as (the command, the flags kept here: `quit`), every field checked first;
-  `encode_request(verb, args)`, `encode_reply(reply)`, `parse_reply(data)` (BadReply): the wire's both ends.
+- `parse_request(data)`: a request's bytes as (the command, the flags kept here: `quit`, `restart`), every field checked
+  first; `encode_request(verb, args)`, `encode_reply(reply)`, `parse_reply(data)` (BadReply): the wire's both ends.
 - `ControlServer(post, log)`: the pipe served on the agent's `agent-ctl` thread (`serve(stop_handle)`, until that event
   is set) at winsec.AGENT_PIPE as it is then, for this user alone (winsec.for_user(admins=False): no SYSTEM nor
   administrators' ACE, a Medium label, remote clients rejected), each connection on a thread of its own
@@ -66,24 +69,38 @@ READ_S = 2.0             # s a client is given to send its request once connecte
 MAX_CONNECTIONS = 8      # connections answered at once; the next is told it's busy
 # What a client waits for its reply: `ctl stop` and `ctl park` (and the hard stop) till her park is over, the
 # Supervisor's STOP_SAY_S (300) and REPLY_S (60), with a margin (`ctl stop --quit` longer: QUIT_REPLY_S below; one
-# waiting with a quit is told so by then, at once while it waits out a Lie Detector: the Supervisor's `_with_quit`);
-# any other command the Supervisor's REPLY_S (a hunt's start builds her stack: about 6 s), with a margin; a status at
-# once.
+# waiting with a quit is told so by then, at once while it waits out a Lie Detector: the Supervisor's `_with_quit`;
+# its own wait covers a quit's, QUIT_WAIT_S and a park, else); any other command the Supervisor's REPLY_S (a hunt's
+# start builds her stack: about 6 s), with a margin; a status at once.
 STOP_REPLY_S = 370.0
-# (`ctl stop --quit`, `run --restart`'s; the owner's answer 2 of 2026-11-22) s the agent waits, idle or waiting for the
-# game, for the person to bring the game to the front so she can park before it ends (agent.supervisor's `_quit_tick`;
-# nothing of the agent's brings it there), as long as a hunt's stop waits for it (behavior.hunter.STOP_WAIT_S); said at
-# once in the console that asks it (agent.ctl.QUIT_ASKED), and again from a Lie Detector's end it waited out
-QUIT_WAIT_S = 60.0
+# s nobody has used the keyboard or mouse for (Windows' last input, anyone's) before the agent brings the game to the
+# front (the owner's answer 2 of 2026-11-19): her looks while a hunt's segment runs (agent.session.FrontWatch,
+# Supervisor.front_refused: while she stands still nothing of the agent's is sent but a size fix's Alt+Enters, so it's a
+# person's, or her own last keys, those included, which only hold her looks back till this long after them; a size fix's
+# own don't hold back its next press: its `own`), and a `ctl stop --quit`'s own (the owner's answer (b) of 2026-11-24's
+# third round: Supervisor._quit_front, then her park), never over what someone is typing into (guess: twice
+# guard.BACK_S; a pause in typing rarely lasts it, and a window that took the front by itself costs her this much);
+# here, where `ctl` reads it for its words (agent.ctl.QUIT_ASKED) with nothing of the stack loaded
+FRONT_QUIET_S = 10.0
+# (`ctl stop --quit`; the owner's answers 2 of 2026-11-22 and (b) of 2026-11-24's third round) s, from the quit's
+# taking, the agent waits for her park before it ends, idle, waiting for the game or as her hunt's stop: once nobody has
+# used the keyboard or mouse for FRONT_QUIET_S, it brings the game to the front itself and she parks
+# (agent.supervisor's `_quit_tick`, `_quit_front`, `_quit_hunt`); while input goes on it waits, and past this it ends
+# with her not parked; said at once in the console that asks it (agent.ctl.QUIT_ASKED), and again from a Lie
+# Detector's clear's settle it waited out. (`run --restart` waits for no game at all.)
+QUIT_WAIT_S = 30.0
 # (the owner's answer 1 of 2026-11-24) s a quit waits out a Lie Detector come in it at most, from its sighting: the
 # longest cycle the game makes by the alarm's own rules (control.lie_recorder.CAP_S: a test left unanswered and the
 # Truth Booth it sends her to, then the cycle's end, with two minutes to spare); its alarm still up past it, the quit
 # ends with her not parked (agent.supervisor's `_lie_ends`)
 QUIT_LIE_S = 600.0
 # s `ctl stop --quit` waits for its reply: the agent's own wait for it (agent.supervisor.QUIT_SAY_S: its wait for the
-# game and her park, a Lie Detector waited out, its wait for the game again and her park, 1202 s), with a margin; `run
-# --restart` waits as long, then for the agent's end (agent.main.RESTART_WAIT_S)
-QUIT_REPLY_S = 1210.0
+# quiet and the game and her park, a Lie Detector waited out, its wait again and her park, 1172 s), with a margin ...
+QUIT_REPLY_S = 1180.0
+# ... and `run --restart` for its own (agent.supervisor.RESTART_SAY_S: no wait for the game nor a park of the agent's
+# own, only a park or retreat moving her as it came and a Lie Detector under way, 842 s; seconds where neither is),
+# then for the agent's end (agent.main.RESTART_WAIT_S)
+RESTART_REPLY_S = 850.0
 REPLY_S = 70.0
 STATUS_S = 10.0
 MAX_MINUTES = 1440.0     # a hunt's minutes at most (a day)
@@ -205,7 +222,7 @@ HUNT_ARGS = {
 }
 ARGS = {
     "hunt": HUNT_ARGS,
-    "stop": {"now": _flag, "quit": _flag, "held": _held},
+    "stop": {"now": _flag, "quit": _flag, "restart": _flag, "held": _held},
     "park": {},
     "guard": {"mode": lambda n, v: _one_of(n, v, settings.GUARD_MODES)},
     "status": {},
@@ -220,10 +237,11 @@ def _refuse_constant(name: str):
 # --- the wire -----------------------------------------------------------------------------------------------------
 
 def parse_request(data: bytes) -> tuple[object, dict]:
-    """A request's bytes as (the command, the flags kept here: {"quit": bool}): agent.supervisor's Stop, Park, Guard,
-    Status or Resume, or a HuntAsk for a hunt; every field checked before a command exists (BadRequest: its words say
-    why). Never unpickled: JSON alone, UTF-8, MAX_REQUEST bytes at most, a JSON object of `v` 1, `cmd` a verb of
-    VERBS and `args` an object of that verb's names (ARGS), each of its type and range."""
+    """A request's bytes as (the command, the flags kept here: {"quit": bool}, with "restart": True where `run
+    --restart` asked it, a quit too): agent.supervisor's Stop, Park, Guard, Status or Resume, or a HuntAsk for a hunt;
+    every field checked before a command exists (BadRequest: its words say why). Never unpickled: JSON alone, UTF-8,
+    MAX_REQUEST bytes at most, a JSON object of `v` 1, `cmd` a verb of VERBS and `args` an object of that verb's names
+    (ARGS), each of its type and range."""
     if not isinstance(data, bytes | bytearray):
         raise BadRequest("not bytes")
     if len(data) > MAX_REQUEST:
@@ -255,7 +273,9 @@ def parse_request(data: bytes) -> tuple[object, dict]:
     if verb == "hunt":
         return HuntAsk(**got), {}
     if verb == "stop":
-        return Stop(now=got.get("now", False), held=got.get("held")), {"quit": got.get("quit", False)}
+        restart = got.get("restart", False)
+        flags = {"quit": got.get("quit", False) or restart}
+        return Stop(now=got.get("now", False), held=got.get("held")), {**flags, "restart": True} if restart else flags
     if verb == "park":
         return Park(), {}
     if verb == "guard":
@@ -490,8 +510,11 @@ def _taken_busy(cmd) -> bool:
 
 
 def _what(cmd, flags: dict) -> str:
-    """A command in words, for the log: `ctl <verb> [--now] [--quit]`, and a held hunt's or its end's stop said so."""
+    """A command in words, for the log: `ctl <verb> [--now] [--quit]`, `run --restart`'s quit so named, and a held
+    hunt's or its end's stop said so."""
     name = {"HuntAsk": "hunt"}.get(type(cmd).__name__, type(cmd).__name__.lower())
+    if flags.get("restart") and not getattr(cmd, "now", False):
+        return "ctl stop --quit (`run --restart`'s)"
     words = [f"ctl {name}"]
     if getattr(cmd, "now", False):
         words.append("--now")

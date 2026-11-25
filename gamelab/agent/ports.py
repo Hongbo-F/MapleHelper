@@ -1,12 +1,13 @@
 """What the agent knows of the world outside a hunt, as ports: the game's window (`window`: present, minimized,
-in_front, process), the Lie Detector alarm (`alarm.info`: its record, None while it isn't up), the key player (`input`:
-up, and cut_running), the clock (`clock`: monotonic, time, sleep), whoever is paged (`notifier`: page, flush), and the
-desktop (`desktop`: locked, keep_awake, input_age). The Supervisor (agent.supervisor) pages through them, and the parker
-it runs (behavior.retreat.retreat_to_safety) asks them before it sends anything; the input's `cut_running`, the window's
-`process` (the park it wants kept for its next start on that game's process alone) and the desktop are the agent's
-loop's alone (a stop's cut; the desktop locked, the PC kept awake while she hunts). LivePorts are the live
-ones, for the game window's title; the simulator's are sim.fakes.SimPorts (duck-typed: the simulator imports nothing
-of the agent for them, and never runs the loop).
+in_front, process, bring_forward), the Lie Detector alarm (`alarm.info`: its record, None while it isn't up), the key
+player (`input`: up, and cut_running), the clock (`clock`: monotonic, time, sleep), whoever is paged (`notifier`: page,
+flush), and the desktop (`desktop`: locked, keep_awake, input_age). The Supervisor (agent.supervisor) pages through
+them, and the parker it runs (behavior.retreat.retreat_to_safety) asks them before it sends anything; the input's
+`cut_running`, the window's `process` (the park it wants kept for its next start on that game's process alone) and
+`bring_forward` (a `ctl stop --quit`'s: the agent brings the game to the front itself once its gate lets it) and the
+desktop are the agent's loop's alone (a stop's cut; the desktop locked, the PC kept awake while she hunts). LivePorts
+are the live ones, for the game window's title; the simulator's are sim.fakes.SimPorts (duck-typed: the simulator
+imports nothing of the agent for them, and never runs the loop).
 
 A page goes on a thread of its own (Notifier), so it never delays her moves: control.alarm.page beeps for about 1.2 s
 before its toast. Every hunter the agent builds pages through it too (agent.build's `page`: her key check's, her stat
@@ -34,12 +35,17 @@ from ..control import alarm, client, notify
 
 HUNT_STOP = "hunt_stop"  # (gamelab.settings.Alerts) a page's kind when its caller names none, or one it doesn't know
 KINDS = frozenset(f.name for f in fields(settings.Alerts))  # the kinds of alert [alerts] knows
+FRONT_WAIT_S = 3.0  # s the game is waited for to come to the front once the agent brings it there (`bring_forward`: a
+                    # `ctl stop --quit`'s, as control.window_size.FRONT_WAIT_S for a press)
 
 
 class WindowPort(Protocol):
     """The game's window: there, minimized, the window in front; None where it couldn't be told. `process` (the agent's
     loop's: Supervisor._mark, _start): the game's process, its pid and when Windows says it started (a game started
-    again is another), None with no game window or where it couldn't be told; a port without it tells none."""
+    again is another), None with no game window or where it couldn't be told; a port without it tells none.
+    `bring_forward` (the agent's loop's alone: a `ctl stop --quit`'s, Supervisor._quit_front, once its gate lets it):
+    the game brought to the front, a minimized one restored; whether it's in front then. A port without it brings
+    nothing forward."""
 
     def present(self) -> bool | None: ...
 
@@ -48,6 +54,8 @@ class WindowPort(Protocol):
     def in_front(self) -> bool | None: ...
 
     def process(self) -> tuple[int, int | None] | None: ...
+
+    def bring_forward(self) -> bool: ...
 
 
 class AlarmPort(Protocol):
@@ -237,6 +245,29 @@ class _GameWindow:
         except (RuntimeError, OSError):
             return None
         return (pid, client.started(pid)) if pid else None
+
+    def bring_forward(self) -> bool:
+        """The game brought to the front (a minimized one restored), as a press of the window fix's brings it
+        (control.window_size._brought): the hard stop's check and the focus change one step (client.while_open:
+        window.bring_to_front with no wait, which asks the process's gate first, window.front_refused: the Lie
+        Detector's alarm file, the agent's own), the wait for it outside that step, FRONT_WAIT_S at most, its switch
+        through it again (window.come_to_front). Whether the game is in front then; False with no game window, the
+        hard stop's gate shut, or Windows not bringing it (its foreground lock)."""
+        came: list = []
+
+        def front() -> None:
+            try:
+                came.append(window.bring_to_front(self.title))
+            except (RuntimeError, OSError):  # (no game window: gone since)
+                came.append(None)
+        if not client.while_open(front) or not came or came[0] is None:
+            return False
+        if came[0]:
+            return True
+        try:
+            return window.come_to_front(self.title, FRONT_WAIT_S, through=client.while_open)
+        except (RuntimeError, OSError):
+            return False
 
 
 class _Alarm:

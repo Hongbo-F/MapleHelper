@@ -546,6 +546,9 @@ class SizeFix:
         self.unpressed = 0               # ... and those that sent none, the game brought forward
         self.gave_up: str | None = None  # why it waits for the user (said once)
         self.settled: float | None = None  # when the window last settled after a try (time.monotonic)
+        # when the player answered the last Alt+Enter of its tries (time.monotonic; None: none yet): Windows' last input
+        # till someone else's, which the agent's quit doesn't take for someone's (agent.supervisor's `_quit_fix`)
+        self.pressed_at: float | None = None
         self._since: tuple[tuple, float] | None = None  # the fault (its kind, the client area), since when it's been so
         self._wrong: float | None = None  # since when it has been wrong (any fault)
         self._last = -1e18               # when the last try ended, or the last look found the game not in play
@@ -615,6 +618,8 @@ class SizeFix:
             out = refit(self.title, self.want, self.log, self.spot, on_try=self._tried, **stops)
         except RuntimeError as e:  # the game window gone meanwhile
             return self._not_now(str(e))
+        if out.pressed_at is not None:  # (its keys: the agent's own input, `pressed_at`)
+            self.pressed_at = out.pressed_at
         if out.held:
             return self._not_now(out.why)
         self._last = time.monotonic()

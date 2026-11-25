@@ -5,7 +5,7 @@
   {
    "process": "agent",
    "is_os_process": true,
-   "plain_md": "**The agent** is a standalone Windows process: `pythonw` (no console) or `python` with `--foreground`, **elevated** (one UAC prompt, or its logon task with none), so every child it starts is elevated with no prompt of its own.\n\n**You start it once:** `python -m gamelab run` from any shell (it starts the logon task `\\gamelab\\agent` when there is one, else asks for the UAC prompt), or the logon task starts it 30 s after you log on. One runs at a time (`Local\\gamelab-agent`).\n\n**What it does.** Between hunts it guards her (a pass every 0.5 s: touched twice in 30 s, her HP low, or a park wanted, it parks her itself if nobody plays her), tells your phone when her potions run out or she dies, keeps her pet fed, and sets a client of the wrong size right with Alt+Enter twice when the game is in front and nobody plays her. `ctl hunt` starts a hunt in it; `ctl stop` stops it (she parks); `ctl stop --now` (or `stop-player`) stops every input at once and holds the player until `ctl resume` or the agent's end (a new start is a fresh one). It keeps perceive, the key player and the viewer running, restarting them by policy.\n\n**How it ends.** `ctl stop --quit` (she parks first, but where the guard knows she's parked already, by this agent's last park and nobody touching the game since, it ends at once with no park; typed in a console, bring the game to the front within 60 s so she can, and leave it there till she's parked, as it says at once; not parked, it says so, pages it, and its next start wants the park, on the same game and map), Ctrl+C or the console's close in the foreground, your logoff or shutdown, or a kill (its next start sees the crash marker and, if it died while she hunted, parked or retreated, wants an urgent park, which the guard makes: its mode on, nobody playing her, the game in front, the key player up). It doesn't restart itself in S1.",
+   "plain_md": "**The agent** is a standalone Windows process: `pythonw` (no console) or `python` with `--foreground`, **elevated** (one UAC prompt, or its logon task with none), so every child it starts is elevated with no prompt of its own.\n\n**You start it once:** `python -m gamelab run` from any shell (it starts the logon task `\\gamelab\\agent` when there is one, else asks for the UAC prompt), or the logon task starts it 30 s after you log on. One runs at a time (`Local\\gamelab-agent`).\n\n**What it does.** Between hunts it guards her (a pass every 0.5 s: touched twice in 30 s, her HP low, or a park wanted, it parks her itself if nobody plays her), tells your phone when her potions run out or she dies, keeps her pet fed, and sets a client of the wrong size right with Alt+Enter twice when the game is in front and nobody plays her. `ctl hunt` starts a hunt in it; `ctl stop` stops it (she parks); `ctl stop --now` (or `stop-player`) stops every input at once and holds the player until `ctl resume` or the agent's end (a new start is a fresh one). It keeps perceive, the key player and the viewer running, restarting them by policy.\n\n**How it ends.** `ctl stop --quit` (she parks first, but where the guard knows she's parked already, by this agent's last park and nobody touching the game since, it ends at once with no park; else keep hands off the keyboard and mouse, as it says at once: 10 s after their last use the agent brings the game to the front itself and she parks, 30 s at most; not parked, it says so, pages it, and its next start wants the park, on the same game and map), `run --restart` (at once, its park passed to the new agent), Ctrl+C or the console's close in the foreground, your logoff or shutdown, or a kill (its next start sees the crash marker and, if it died while she hunted, parked or retreated, wants an urgent park, which the guard makes: its mode on, nobody playing her, the game in front, the key player up). It doesn't restart itself in S1.",
    "expected_start": "you, once (`python -m gamelab run`, or `ctl start`), or the logon task 30 s after you log on",
    "started_by": [
     "user",
@@ -15,7 +15,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/main.py",
-     "line": 212,
+     "line": 216,
      "symbol": "cmd_run"
     },
     {
@@ -35,12 +35,12 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 458,
+     "line": 466,
      "symbol": "Agent.run"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 1173,
+     "line": 1203,
      "symbol": "install"
     },
     {
@@ -78,32 +78,32 @@
      "evidence": [
       {
        "path": "gamelab/agent/main.py",
-       "line": 458,
+       "line": 466,
        "symbol": "Agent.run"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 488,
+       "line": 496,
        "symbol": "Agent.startup"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 504,
+       "line": 512,
        "symbol": "Agent._startup"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 860,
+       "line": 872,
        "symbol": "Agent.shutdown"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 107,
+       "line": 111,
        "symbol": "KEEP_S"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 1064,
+       "line": 1076,
        "symbol": "Agent._settings_look"
       },
       {
@@ -113,7 +113,7 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 581,
+       "line": 589,
        "symbol": "Agent._keys_after_a_death"
       }
      ]
@@ -292,32 +292,32 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1617,
+       "line": 1708,
        "symbol": "Supervisor.loop"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2322,
+       "line": 2444,
        "symbol": "Supervisor._tick"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 234,
+       "line": 260,
        "symbol": "TICK_S"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1709,
+       "line": 1801,
        "symbol": "Supervisor.submit"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3982,
+       "line": 4343,
        "symbol": "Supervisor._to"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1624,
+       "line": 1715,
        "symbol": "set_front_gate"
       }
      ]
@@ -365,7 +365,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1065,
+       "line": 1155,
        "symbol": "Supervisor.run_session"
       },
       {
@@ -375,12 +375,12 @@
       },
       {
        "path": "gamelab/agent/session.py",
-       "line": 174,
+       "line": 171,
        "symbol": "FrontWatch"
       },
       {
        "path": "gamelab/agent/session.py",
-       "line": 124,
+       "line": 121,
        "symbol": "GameWatch"
       }
      ]
@@ -403,7 +403,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2568,
+       "line": 2716,
        "symbol": "Supervisor._idle_hunter"
       },
       {
@@ -418,22 +418,22 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 264,
+       "line": 295,
        "symbol": "BUILD_AGAIN_S"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 347,
+       "line": 405,
        "symbol": "NO_MAP"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2250,
+       "line": 2372,
        "symbol": "Supervisor._start"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3485,
+       "line": 3841,
        "symbol": "Supervisor._on_resume"
       },
       {
@@ -471,22 +471,22 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 328,
+       "line": 333,
        "symbol": "GuardFeature"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 383,
+       "line": 388,
        "symbol": "GuardFeature.tick"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 374,
+       "line": 379,
        "symbol": "GuardFeature.drain"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 495,
+       "line": 502,
        "symbol": "GuardFeature.by_hand"
       },
       {
@@ -529,17 +529,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 259,
+       "line": 264,
        "symbol": "VitalsTap"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 295,
+       "line": 300,
        "symbol": "VitalsTap.drain"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 288,
+       "line": 293,
        "symbol": "VitalsTap.on_state"
       },
       {
@@ -572,17 +572,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 731,
+       "line": 753,
        "symbol": "PetFeature"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 780,
+       "line": 802,
        "symbol": "PetFeature.tick"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 115,
+       "line": 120,
        "symbol": "PET_EVERY_S"
       },
       {
@@ -597,7 +597,7 @@
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 246,
+       "line": 251,
        "symbol": "share_pet"
       }
      ]
@@ -625,17 +625,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 1012,
+       "line": 1034,
        "symbol": "WindowFeature"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 912,
+       "line": 934,
        "symbol": "FixGate"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 923,
+       "line": 945,
        "symbol": "FixGate.why_not"
       },
       {
@@ -678,27 +678,27 @@
      "evidence": [
       {
        "path": "gamelab/agent/main.py",
-       "line": 680,
+       "line": 688,
        "symbol": "Agent._serve_ctl"
       },
       {
        "path": "gamelab/agent/control.py",
-       "line": 312,
+       "line": 332,
        "symbol": "ControlServer"
       },
       {
        "path": "gamelab/agent/control.py",
-       "line": 330,
+       "line": 350,
        "symbol": "ControlServer.serve"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 700,
+       "line": 708,
        "symbol": "Agent._post"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 740,
+       "line": 752,
        "symbol": "Agent._stop_now"
       }
      ]
@@ -741,12 +741,12 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 981,
+       "line": 993,
        "symbol": "Agent._foreground"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 953,
+       "line": 1023,
        "symbol": "Supervisor.foreground"
       }
      ]
@@ -812,22 +812,22 @@
      "evidence": [
       {
        "path": "gamelab/agent/ports.py",
-       "line": 112,
+       "line": 120,
        "symbol": "Notifier"
       },
       {
        "path": "gamelab/agent/ports.py",
-       "line": 137,
+       "line": 145,
        "symbol": "Notifier._run"
       },
       {
        "path": "gamelab/agent/ports.py",
-       "line": 169,
+       "line": 177,
        "symbol": "routed"
       },
       {
        "path": "gamelab/agent/ports.py",
-       "line": 162,
+       "line": 170,
        "symbol": "channels"
       }
      ]
@@ -865,7 +865,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 4060,
+       "line": 4421,
        "symbol": "Supervisor._mark"
       }
      ]
@@ -909,12 +909,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 645,
+       "line": 708,
        "symbol": "telemetry_activity"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2282,
+       "line": 2404,
        "symbol": "gcstats.report_every"
       },
       {
