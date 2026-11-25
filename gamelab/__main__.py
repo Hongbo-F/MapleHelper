@@ -2931,14 +2931,16 @@ def _ctl_parser(sub) -> None:
                                       "park wanted; halted), else 1")
     v.add_argument("--now", action="store_true", help="the hard stop: every plan cut at once, she goes nowhere, the "
                                                       "key player held: nothing is sent until `ctl resume`")
-    v.add_argument("--quit", action="store_true", help="she parks first, then the agent ends; with the game not in "
-                                                       "front, as this console is, bring it there within 60 s so "
-                                                       "she can, and leave it there till she's parked (nothing "
+    v.add_argument("--quit", action="store_true", help="she parks first, then the agent ends (where the guard knows "
+                                                       "she's parked already, by this agent's last park and nobody "
+                                                       "touching the game since: none, at once, 0); with the game "
+                                                       "not in front, as this console is, bring it there within 60 s "
+                                                       "so she can, and leave it there till she's parked (nothing "
                                                        "brings it there but a hunt's start under way); a Lie "
                                                        "Detector meanwhile is waited out, then, where a park is "
-                                                       "wanted after it, she parks once the game is in front, "
-                                                       "within 60 s more; not parked: said, paged, 1; no game "
-                                                       "running: 0 (with --now, no park)")
+                                                       "wanted after it, she parks once the game is in front, within "
+                                                       "60 s more; not parked: said, paged, 1; no game running: 0 "
+                                                       "(with --now, no park)")
     v.add_argument("--no-wait", action="store_true", help="asked, its reply not waited for (with --now, 2 s all the "
                                                           "same: past them it's done here, as `stop-player` does)")
     v = verbs.add_parser("park", help="she parks now (or once the game is back)")
@@ -3027,9 +3029,11 @@ def build_parser() -> argparse.ArgumentParser:
                                                                "logon, elevated, no prompt; one prompt now)")
     s.add_argument("--remove-task", action="store_true", help="delete the logon task")
     s.add_argument("--restart", action="store_true", help="the agent running stopped first (`ctl stop --quit`: she "
-                                                          "parks, then it shuts down; with the game not in front, "
-                                                          "as this console is, bring it there within 60 s so she "
-                                                          "can, and leave it there till she's parked; a Lie Detector "
+                                                          "parks, then it shuts down, at once where the guard knows "
+                                                          "she's parked already, by its last park and nobody "
+                                                          "touching the game since; with the game not in front, as "
+                                                          "this console is, bring it there within 60 s so she can, "
+                                                          "and leave it there till she's parked; a Lie Detector "
                                                           "meanwhile waited out first, then her park, where one is "
                                                           "wanted, within 60 s more with the game in front), then "
                                                           "started again once it has ended; refused, the agent "

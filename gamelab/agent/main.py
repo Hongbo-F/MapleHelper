@@ -6,11 +6,11 @@ sends plans) on a thread of its own.
 `cmd_run` (gamelab.__main__'s `run`, unelevated or not): refused off Windows and with GAMELAB_PERCEIVE=saved (the agent
 is live only); with an agent up, says how it is (its control pipe's `ctl status`: agent.ctl; its crash marker while
 the pipe doesn't answer: elevate.status_now), unless `--restart`, which stops it first (`ctl stop --quit`: she parks,
-then it shuts down; with the game not in front, as with this console in front, the agent waits agent.control.
-QUIT_WAIT_S for it, said here at once, agent.ctl.QUIT_ASKED, a Lie Detector come meanwhile waited out first, and the
-park it couldn't make is the new agent's to want on the same game and map) and, once the agent has taken that, waits
-RESTART_WAIT_S for it to be gone, the new one started only then (a reply that it didn't, busy or failed: not
-restarted, at once); `--foreground` runs it here (this process must be
+then it shuts down, at once where the guard knows she's parked already; with the game not in front, as with this
+console in front, the agent waits agent.control.QUIT_WAIT_S for it, said here at once, agent.ctl.QUIT_ASKED, a Lie
+Detector come meanwhile waited out first, and the park it couldn't make is the new agent's to want on the same game
+and map) and, once the agent has taken that, waits RESTART_WAIT_S for it to be gone, the new one started only then (a
+reply that it didn't, busy or failed: not restarted, at once); `--foreground` runs it here (this process must be
 elevated: `--restart --foreground` refused at once in one that isn't, the agent running kept); else it starts it
 through the logon task when there's one and neither a flag nor a character named (--character, GAMELAB_CHARACTER) asks
 for anything the task's fixed arguments don't (agent.task: no prompt), or relaunches itself elevated under pythonw
@@ -316,7 +316,8 @@ def _restart(*, clock: Callable[[], float] = time.monotonic, sleep: Callable[[fl
     """`run --restart`: the agent running asked to stop (`ctl stop --quit`: she parks, then it shuts down; what to do
     for her park said once the quit is written, as `ctl stop --quit` says it: agent.ctl.say_quit_asked; its reply
     waited for agent.control.QUIT_REPLY_S, a Lie Detector come meanwhile waited out by the agent first, its alarm and
-    its player up all through it: the owner's answer 1 of 2026-11-24) and, once it has taken that (`quit_taken`),
+    its player up all through it: the owner's answer 1 of 2026-11-24; at once, no park made, where the guard knows
+    she's parked already: the owner's answer 1 of its second round) and, once it has taken that (`quit_taken`),
     waited for RESTART_WAIT_S at most from the ask to be gone (its mutex let go of, looked at every elevate.POLL_S), on
     `clock` and `sleep`; None to start one then (never before the agent asked has ended), as `run` does, else the exit
     code (it didn't answer, didn't take it, or hasn't ended: 1; lab/settings.toml can't be taken, `_settings_broken`,
@@ -704,10 +705,12 @@ class Agent:
         --quit`, `--now --quit`), the agent's end asked once the reply is in ([AGT] 11: after her park, or none), said
         in it (STOPS_NOW); `ctl stop --quit`'s stop posted as the quitting one (Stop's `quit`), so the Supervisor parks
         her first whenever she can be parked, waiting for the game in front from idle or waiting (agent.control.
-        QUIT_WAIT_S), and its reply says what's left (the owner's answer 2 of 2026-11-22); a Lie Detector come
-        meanwhile waited out first, its reply waited for till then (the Supervisor's QUIT_SAY_S: the owner's answer 1
-        of 2026-11-24). `--now --quit` with the Lie Detector's alarm up: its reply says the alarm stays up, the next
-        start halted on it till `clear-alarm` (agent.supervisor.ALARM_STAYS; a quit's own reply says so itself)."""
+        QUIT_WAIT_S), and its reply says what's left (the owner's answer 2 of 2026-11-22), or none made where the guard
+        knows she's parked already, its reply at once (the owner's answer 1 of 2026-11-24's second round); a Lie
+        Detector come meanwhile waited out first, its reply waited for till then (the Supervisor's QUIT_SAY_S: the
+        owner's answer 1 of 2026-11-24). `--now --quit` with the Lie Detector's alarm up: its reply says the alarm stays
+        up, the next start halted on it till `clear-alarm` (agent.supervisor.ALARM_STAYS; a quit's own reply says so
+        itself)."""
         from .states import Reply
         from .supervisor import Resume, Status, Stop
         if isinstance(cmd, Status):

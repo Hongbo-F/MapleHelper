@@ -35,7 +35,23 @@ HardStopped), or cut by it once written.
   game to answer a Lie Detector while it was halted, their keys before a food the player played. Where it can't tell,
   `by_hand` can't say nobody plays her (not known: no retreat of the agent's own): her input not looked at all along
   lately, nor told by Windows, and for HAND_S after the agent's own plans (an activity: a park, a hunt, her pet's
-  food), which hide the person's keys among theirs.
+  food), which hide the person's keys among theirs. Whether it knows she's parked (`known_parked`, the Supervisor's as a
+  `ctl stop --quit` is taken idle or waiting: the owner's answer 1 of 2026-11-24's second round, none made then) is its
+  rule (Pass._parked: her last park or a stop's retreat there, none since a hunt's start, nobody playing her since) on a
+  safe place (Place.safe: a park's, or a stop's retreat that reached a safe platform or rope, not one to the safest
+  place within reach), failing closed: only on an outcome of this agent's (in memory: none of an agent's before it, so
+  none known from its start till her next park), on her input looked at all along since that outcome (the activity's
+  own gap before it aside, the first look within HANDS_FRESH_S of it: not past its pages' flush), no input of anyone's
+  seen since it at a look with the game in front at it or at the look before (input between two looks may have reached
+  the game before it went behind; the first look since it takes the game for in front before it), stricter than its
+  rule (which lets the click or Alt+Tab that brought the game back pass, guard.BACK_S, and keys within
+  guard.KEY_SLACK_S of the player's whole-second stamp: a plan of the player's since leaves her not known parked anyway,
+  so any input then counts), told by Windows at every look, the agent IDLE or WAITING at each, the PC's clock not set
+  back since (its wall times tell input after her park from input before: CLOCK_SLACK_S), each pass due made with the
+  guard not off and not failing, no plan of the player's since, the guard not off now, no park wanted, its own or the
+  agent's, not her retreat from the Lie Detector, no stand-down since, and the game the process she was parked on. A
+  visit to the game and back between two looks, another window in front at both, no look sees. Halted (an error's halt
+  among it) it makes no pass, so it doesn't know then, nor after till her next park.
 - PetFeature: the one PetCare (behavior.pet), shared by the idle tick and every hunter the agent builds (`share_pet`, as
   the simulator shares its own), so pet.json has one writer: every PET_EVERY_S her keys followed (`follow_keys`), then
   her pet tended as [pet] has it (with the game away its time not counted; back, `back`), a food the player refuses
@@ -93,8 +109,8 @@ from ..perception import framecheck
 from . import marker
 from .states import State, WantedPark
 # (the Supervisor's words: a check that someone plays her that can't tell; for whom the guard stands down once the
-# game is started again)
-from .supervisor import NOT_KNOWN, RELAUNCHED
+# game is started again; for whom her retreat from the Lie Detector is, after which she isn't known parked)
+from .supervisor import LIE_DETECTOR_BY, NOT_KNOWN, RELAUNCHED
 
 PET_EVERY_S = 60.0  # s between her pet's tends between hunts (`pet --every 1`'s minute)
 STATES_KEPT = 300   # states the VitalsTap holds between two drains at most (20 s at 15 a second)
@@ -111,6 +127,12 @@ HANDS_KNOWN_S = BACK_S
 # plan (its log: guard.player_last_key), a food played inside a tick with no gap among them. The review of S1S-care:
 # keys of theirs all through a guard's park, none after it, and its retreat went 7.9 s after their last one
 HIDDEN_S = HAND_S + KEY_SLACK_S
+# (`known_parked`) Her input since a park is told newer than it by the guard's wall clock (Pass.input_at, the outcome's
+# time, the player's log's stamps), which the PC's clock set back makes older than it (w32time, the VM's time sync): the
+# park followed is followed no more at a look that finds that clock gone back against the Supervisor's monotonic one by
+# more than CLOCK_SLACK_S since it came out (`_back`; a slow drift of the PC's clock isn't that, nor is a read's delay).
+# The review of S1Z-parked-quit found keys at the game 2 s after it was set back 10 s unseen
+CLOCK_SLACK_S = 0.05
 GUARD_BY = "the guard"  # whom the guard's parks are for (Supervisor.request_park's `by`, Outcome.by)
 CANCELLED = ("cancelled", "blocked: cancelled")  # how a park stopped by hand came out (its cancel: `ctl stop`, a hunt
                                                  # asked for, the hard stop, the agent's end): nothing pushed for it
@@ -324,16 +346,28 @@ class GuardFeature:
 
     def _fresh(self, activity: bool = True) -> None:
         """A Guard and a Pass of its own, afresh: its episode, cool-down and alerts, her touches and lows, who played
-        her and since when, all new (her input not looked at yet for them); `activity`: as one starts (a hunt), its
-        plans to hide the person's keys (HIDDEN_S), not the agent's start."""
+        her and since when, all new (her input not looked at yet for them), no park of hers followed (`known_parked`);
+        `activity`: as one starts (a hunt), its plans to hide the person's keys (HIDDEN_S), not the agent's start."""
         self.guard = Guard(_pager(self.supervisor, "guard"), self._start_park, log=self.log, clock=self.clock,
                            note_done=self._note_done)
-        self.pass_ = Pass(self.guard, self._latest, self._low, self.title, self.vitals, mode=self._mode,
+        self.pass_ = Pass(self.guard, self._latest, self._low, self.title, self.vitals, mode=self._pass_mode,
                           note=self._note, busy=self._busy, parked=self._parked, feed_vitals=False)
         self._episode_on = None  # the game's process its episode was set off on, while it's pending (`_relaunched`)
         self._looked_at = float("-inf")  # when her input was last looked at for them (the Supervisor's monotonic) ...
         self._since = float("inf")       # ... and since when it's been looked at all along (`_look`), ...
         self._known_s = HIDDEN_S if activity else HANDS_KNOWN_S  # ... and how long it takes so to be known
+        # (`known_parked`) The Supervisor's last outcome that got her there, followed all along since it came out by
+        # her input's looks and the passes (`parked` sets it, whatever breaks that drops it: None), the game's process
+        # she was parked on, and when it came out while no look has been made since (the Supervisor's monotonic; None
+        # once one has): the gap in the looks before it is its activity's own, the park's, but the first look after it
+        # comes within HANDS_FRESH_S of it or it's a gap (the activity's end waits for its pages first, the
+        # Supervisor's FLUSH_S at most, a PC page's beeps 1.2 s, and nothing looks at her input meanwhile: the review
+        # of S1Z-parked-quit found keys at the game then, the game sent behind before it was over, unseen), and the
+        # least its wall time less the Supervisor's monotonic has been since it came out (`_back`: the PC's clock set
+        # back)
+        self._followed = self._followed_on = None
+        self._first: float | None = None
+        self._skew: float | None = None
 
     # --- what the Supervisor calls ----------------------------------------------------------------------------------
 
@@ -355,11 +389,19 @@ class GuardFeature:
         if now < self._next:
             return
         self._next = now + GUARD_S
-        if self.guard.state.get("pending"):
-            self._relaunched()
-        self.skipped = self._why_not()
-        if self.skipped is None:
-            self.pass_.tick()
+        try:
+            if self.guard.state.get("pending"):
+                self._relaunched()
+            self.skipped = self._why_not()
+            if self.skipped is None:
+                was = bool(self.pass_.front)  # (the game in front at the look before its own: `_seen`)
+                self.pass_.tick()
+                self._seen(was)  # (its own look at her input, Pass._hands: as `_look`'s)
+        except BaseException:
+            self._followed = None  # (a pass that fails follows her through nothing: `known_parked`)
+            raise
+        if self.skipped is not None:
+            self._followed = None  # (nor one not made: no game window, the client unfit, ...)
         if not self.guard.state.get("pending"):
             self._episode_on = None
         elif self._episode_on is None:
@@ -399,9 +441,10 @@ class GuardFeature:
         it), only on touches or her HP seen after it; and the game it was set off on forgotten (`_episode_on`), so one
         set off after it is on the game it's set off on (the review of 89a66f76 found the game of one a hard stop ended
         kept through the halt, and an episode set off after `ctl resume` on a game started again meanwhile stood down
-        at its next pass, "the game started again" said of it)."""
+        at its next pass, "the game started again" said of it); nor is she known parked any more till her next park
+        (`known_parked`)."""
         self.guard.state["pending"] = False
-        self._episode_on = None
+        self._episode_on = self._followed = None  # (she's theirs: not known parked, `known_parked`)
         self._note_done()
         self.log(f"guard: stood down ({by}): no park until something sets it off again")
 
@@ -424,11 +467,20 @@ class GuardFeature:
 
     def parked(self, outcome, by: str) -> None:
         """How a retreat or a park came out (the Supervisor's `outcome`, for `by`; every one, its last_outcome and
-        wanted park the passes' to read): one of the guard's own pushed as `nav --park --tell` did, "She's parked"
-        (regular) on a safe place, else "She can't park" (critical, with how it came out); nothing for one stopped by
-        hand (CANCELLED), nor for one that came out with the Lie Detector's alarm up (it ended her park at her next
-        look or plan, or blocked it: her retreat from it is the Supervisor's next, and `--tell` pushed nothing then
-        either, the alarm raised out of its park before its push), said in the log."""
+        wanted park the passes' to read): one that got her there followed from now (`known_parked`: on the game's
+        process now, the next look the first since it, due within HANDS_FRESH_S of now, and the guard's wall clock
+        against the monotonic one from its wall time, `_back`), any other ending the one followed; one of the guard's
+        own pushed as `nav --park --tell` did, "She's parked" (regular) on a safe place, else "She can't park"
+        (critical, with how it came out); nothing for one stopped by hand (CANCELLED), nor for one that came out with
+        the Lie Detector's alarm up (it ended her park at her next look or plan, or blocked it: her retreat from it is
+        the Supervisor's next, and `--tell` pushed nothing then either, the alarm raised out of its park before its
+        push), said in the log."""
+        there = outcome is not None and outcome.there
+        self._followed = outcome if there else None
+        self._first = self.supervisor.ports.clock.monotonic() if there else None
+        self._followed_on = self.supervisor.game_process() if there else None
+        # (its wall time less the monotonic read after it: the clocks' difference or under it, `_back`)
+        self._skew = outcome.t - self._first if there and outcome.t is not None else None
         if by != GUARD_BY or outcome is None or outcome.outcome in CANCELLED:
             return
         if self._alarm_up():
@@ -485,13 +537,98 @@ class GuardFeature:
     def _look(self, now: float) -> bool | None:
         """Her input looked at now (Pass.hands; `now` the Supervisor's monotonic), the looks afresh from it after a gap
         over HANDS_FRESH_S (`_since`; its activity's plans may hide keys: HIDDEN_S): whether someone plays her (None:
-        Windows wouldn't tell)."""
-        if now - self._looked_at > HANDS_FRESH_S:
-            if self._looked_at > float("-inf"):  # (a gap, not the first look: an activity ran)
+        Windows wouldn't tell). The park followed (`known_parked`) followed no more after a gap (the one before the
+        first look since it came out counted from when it came out: `_first`), at a look with the agent neither IDLE
+        nor WAITING (halted, an error's halt among them: no pass of the guard's is made then; a hunt), at one that
+        finds the guard's wall clock gone back since it came out (`_back`: its wall time read after `now`), and as
+        each look has it (`_seen`: with the game in front at the look before this one, or this the first since it
+        came out, which takes the game for in front since it)."""
+        before = self._looked_at
+        gap = now - before > HANDS_FRESH_S
+        if gap:
+            if before > float("-inf"):  # (a gap, not the first look: an activity ran)
                 self._known_s = HIDDEN_S
             self._since = now
         self._looked_at = now
-        return self.pass_.hands(self.clock())
+        was = bool(self.pass_.front)  # (the game in front at the look before this one)
+        wall = self.clock()
+        played = self.pass_.hands(wall)
+        first, self._first = self._first, None
+        back = self._back(wall - now)
+        if (back or now - (before if first is None else first) > HANDS_FRESH_S
+                or self.supervisor.state not in (State.IDLE, State.WAITING)):
+            self._followed = None
+        self._seen(was or first is not None)
+        return played
+
+    def _back(self, skew: float) -> bool:
+        """Whether the guard's wall clock has gone back since the park followed came out (`skew`: that clock less the
+        Supervisor's monotonic at a look, its wall time read after the monotonic one): more than CLOCK_SLACK_S under
+        the least it has been since (`_skew`, from the outcome's wall time less the monotonic read after it). A delay
+        between the two reads only adds to it, so it's never taken for the clock set back, nor is a slow drift of the
+        PC's clock, which the least follows down."""
+        least = self._skew
+        if least is None:
+            return False
+        self._skew = min(least, skew)
+        return skew < least - CLOCK_SLACK_S
+
+    def _seen(self, was: bool) -> None:
+        """(after each look at her input, Pass._hands: `_look`'s, and a pass's own) The park followed (`known_parked`)
+        followed no more at a look Windows wouldn't tell (Pass.unknown), or one that sees input newer than it came out
+        (Pass.input_at: anyone's, the click or Alt+Tab that brought the game to the front and keys within
+        guard.KEY_SLACK_S of the player's whole-second stamp among it, which Pass._hands doesn't count as playing her:
+        a plan of the player's since leaves her not known parked anyway, `known_parked`'s player_last_key, so any input
+        then counts) with the game in front at it, or at the look before it (`was`): input between two looks may have
+        reached the game before it was sent behind, and a look tells only where the foreground is as it's made. The
+        review of S1Z-parked-quit found keys at the game within guard.BACK_S of its return, or right after her park,
+        answered "nobody playing her since", and then a key at the game with the console clicked before the next look,
+        Alt+Tab from the game (its Alt down at the game, her jump key) and keys at it while her park's end flushed its
+        pages for half a second, the console clicked before the first look since it (`_look`'s `first`)."""
+        p, out = self.pass_, self._followed
+        if out is not None and (p.unknown or (out.t is not None and (p.front or was) and p.input_at > out.t)):
+            self._followed = None
+
+    def known_parked(self):
+        """(the Supervisor's, as a `ctl stop --quit` is taken IDLE or WAITING: the owner's answer 1 of 2026-11-24's
+        second round) Its last outcome (the Supervisor's last_outcome) when the guard knows she's parked by its rule
+        (behavior.guard.Pass._parked: a park or a stop's retreat told she's there, none since a hunt's start, nobody
+        playing her since) on a safe place, at a look now, nobody having touched the game since by its looks: no input
+        of anyone's seen since that outcome at a look with the game in front then or at the look before (`_seen`:
+        stricter than its rule, which lets the click or Alt+Tab that brought the game back pass, and keys right after
+        her park's plans, so its own check is spent within this one); None where it doesn't know, failing closed: no
+        outcome of this agent's (the Supervisor's last_outcome and `_followed` are in memory, from its start: none of
+        the agent's before it, `run --restart`'s among them, is known); an outcome on a place that isn't safe
+        (retreat.Place.safe: a stop's retreat to the safest place within reach, say, the safety stop's, which isn't to
+        a safe place, retreat.why_of: "parked: where her last park left her" would say so of it, and the quit would make
+        no park of its own, the review of S1Z-parked-quit); the guard off (its rule isn't tracked then); a park wanted
+        (the Supervisor's), or one of its own (its episode pending); her retreat from the Lie Detector (after one she
+        isn't known parked: the person answered the test at the game); her input not looked at all along since that
+        outcome (`_followed`: `_look`, a gap in the looks, the first since it counted from it, an activity of the
+        agent's own among it, her pet's check or the window fix's try, or its pages' flush; one with the agent halted,
+        an error's halt among it, or hunting; one that finds the PC's clock set back since it, `_back`; `_seen`, input
+        seen since it with the game in front at that look or the one before, the first since it taking the game for in
+        front before it, a look Windows wouldn't tell, this one's too); a pass due not made (no game window, the client
+        unfit), made with the guard off, or failing; a stand-down (`on_stood_down`: a hard stop, her park stopped by
+        hand); a plan of the player's since that outcome's second (its log's last line: guard.player_last_key, whole
+        seconds; its keys hide the person's, her pet's food among them, one played as the game was sent behind, no look
+        seeing its key with the game in front); the game another process now than she was parked on, or either not
+        known (a game started again has her at login or in town). Not seen by any look: a visit to the game and back
+        between two of them (0.25 s apart), another window in front at both."""
+        sup = self.supervisor
+        out = sup.last_outcome
+        if (out is None or out is not self._followed or out.t is None or out.place is None or not out.place.safe
+                or out.by == LIE_DETECTOR_BY or sup.wanted_park is not None or self.guard.state.get("pending")
+                or self._mode() == OFF):
+            return None
+        self._look(sup.ports.clock.monotonic())
+        if out is not self._followed or not self.pass_._parked():
+            return None
+        last = player_last_key(self.clock())
+        if last is not None and last > out.t:
+            return None
+        on, now = self._followed_on, sup.game_process()
+        return out if on is not None and on[1] is not None and now == on else None
 
     def _alarm_up(self) -> bool:
         """Whether the Lie Detector's alarm is up now (the Supervisor's ports; one that can't be read: not up)."""
@@ -558,6 +695,14 @@ class GuardFeature:
         except Exception:
             return ON
         return mode if mode in (OFF, ALERT) else ON
+
+    def _pass_mode(self) -> str:
+        """(its Pass's `mode`, read at each pass) `_mode`; a pass made with the guard off follows no park of hers
+        through it (`known_parked`: its rule isn't tracked off)."""
+        mode = self._mode()
+        if mode == OFF:
+            self._followed = None
+        return mode
 
     def _note(self) -> dict:
         want = self.supervisor.wanted_park

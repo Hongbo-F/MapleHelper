@@ -10,6 +10,7 @@ gc freeze and its perception clients closed as hunters are let go of, one window
 (control.window_size.WindowFixer), and the window fix between hunts with the one gate of the agent's own Alt+Enter
 (WindowFeature, FixGate: her pet's try goes by it too), on test_window_size's fake game."""
 
+import dataclasses
 import json
 import threading
 import time
@@ -18,16 +19,16 @@ from types import SimpleNamespace
 import pytest
 
 from gamelab import paths, settings
-from gamelab.agent import care, marker
+from gamelab.agent import care, ctl, marker
 from gamelab.agent.session import HuntPolicy, HuntSession, Over
 from gamelab.agent.states import State, WantedPark
-from gamelab.agent.supervisor import (BUILD_AGAIN_S, NO_MAP, NO_MAP_TO_HUNT, NOT_KNOWN, QUIT_HOLDS, HardStop, Hunt,
-                                      Park, Reply, Resume, Status, Stop, Supervisor)
+from gamelab.agent.supervisor import (BUILD_AGAIN_S, NO_MAP, NO_MAP_TO_HUNT, NOT_KNOWN, QUIT_HOLDS, QUIT_TITLE,
+                                      HardStop, Hunt, Park, Reply, Resume, Status, Stop, Supervisor)
 from gamelab.behavior import guard as g
 from gamelab.behavior import pet as pet_module
 from gamelab.behavior import retreat
 from gamelab.behavior.guard import BLIND_S
-from gamelab.behavior.retreat import Retreat
+from gamelab.behavior.retreat import Place, Retreat
 from gamelab.behavior.safety import SafetyStop
 from gamelab.behavior.vitals import DEAD_S, Vitals
 from gamelab.control import client, player, window_size
@@ -1587,6 +1588,552 @@ def test_a_hunt_its_command_ended_leaves_her_park_to_the_guard_and_its_check_tha
                                    ("She's parked", False, "park")]
     assert sup.wanted_park is None and sup.last_outcome.by == "the guard" and sup.last_outcome.there
     assert _seq(states) == ["waiting", "idle", "hunting", "idle", "parking", "idle"]
+
+
+# `ctl stop --quit` (and `run --restart`'s) while the guard knows she's parked (the owner's answer 1 of 2026-11-24's
+# second round: run G's audit found every quit making a park of its own, so one typed in a console with the game
+# behind answered "not parked" a minute on, exit 1, paged "she isn't parked" and kept a park, which the next start's
+# guard made with its "Parking her" push: two false alerts for a character on her safe platform all along)
+
+PARKED_ALREADY = "parked: where her last park left her, on platform 27 (a safe platform), nobody playing her since"
+CONSOLE = "Windows PowerShell"  # (the window in front once the game is sent behind)
+
+
+def _keyed_parks(monkeypatch, desk, world: World) -> list:
+    """Her retreats and parks faked (behavior.retreat.away, as retreat_to_safety calls it) as the key player plays
+    them: a plan every 0.25 s of the world's clock for 2 s, each its 'ran' line in the player's log and its key Windows'
+    last input (`_ran`), the one check before each (its cancel: "cancelled", she stays); there at its end (WENT). Each
+    kept: (when it began, its kind, how)."""
+    went = []
+
+    def away(h, seen, why, log=None, rng=None, *, before_play=None):
+        began, end = round(world.t, 2), world.t + 2.0
+        try:
+            while world.t < end - 1e-9:
+                if before_play is not None:
+                    before_play()
+                world.send(why.kind)
+                _ran(world, why.kind)
+                desk.input_at = world.time()
+                world.sleep(0.25)
+        except retreat.Cancelled:
+            went.append((began, why.kind, "cancelled"))
+            return Retreat(0.0, None, "cancelled")
+        went.append((began, why.kind, "there"))
+        return WENT
+    monkeypatch.setattr(retreat, "away", away)
+    return went
+
+
+def _parked_then_quit(monkeypatch, desk, scene: str = "ctl park", then=None, posts=(), behind: float = 1040.0,
+                      quit_at: float = 1045.0, until: float = 1150.0) -> tuple:
+    """Her park (`scene`: "ctl park" at 1002 with the game in front, else a half-minute `ctl hunt` from 1001 and its
+    time up's park), the game sent behind a console at `behind` by nothing of anyone's at the game (no input: a
+    script's console, a scheduled task's, say), what `then(world, sup)` sets up, `posts` (t, command), and `ctl stop
+    --quit` at `quit_at`. (the world, the agent, her parks and retreats, the quit's ticket, what the agent's
+    `stopping` said 0.3 s after it: answered at once, its end next)."""
+    paths.PLAYER_LOG.unlink(missing_ok=True)
+    desk.input_at, desk.front = None, TITLE
+    world = desk.world = World()
+    went = _keyed_parks(monkeypatch, desk, world)
+    if scene != "ctl park":
+        _grinds(monkeypatch, world)
+    sup = _agent(world, Feed(world))
+
+    def sent_behind():
+        desk.front, world.front = CONSOLE, False
+    world.at(behind, sent_behind)
+    if then is not None:
+        then(world, sup)
+    ending = []
+    world.at(quit_at + 0.3, lambda: ending.append(sup.stopping()))
+    first = (1002.0, Park()) if scene == "ctl park" else (1001.0, Hunt(HuntPolicy(0, 0.5)))
+    t = _run(sup, world, until, [first, *posts, (quit_at, Stop(quit=True))])
+    return world, sup, went, t[-1], ending[0]
+
+
+def _as_before(world: World, ticket, ending: str | None, quit_at: float) -> None:
+    """A quit as before the owner's answer, the guard not knowing she's parked: not answered at once (nor the agent's
+    end next), its minute waited for the game (QUIT_WAIT_S from its taking: the game left behind), then not parked,
+    said and paged ([alerts] guard), a park kept for the next start."""
+    assert ending is None and not ticket.reply.ok, ticket.reply
+    assert ticket.reply.said.startswith("not parked: the game wasn't brought to the front in 60 s; she's where she "
+                                        "was, and nothing watches her until the agent starts again"), ticket.reply
+    pages = [page for page in world.pages if page[1] == QUIT_TITLE]
+    assert len(pages) == 1 and quit_at + 60.0 <= pages[0][0] <= quit_at + 60.5, world.pages
+    assert marker.read()["wanted"] is not None
+
+
+@pytest.mark.parametrize("mode", ["on", "alert"])
+@pytest.mark.parametrize("scene", ["ctl park", "the hunt's time up"])
+def test_a_quit_while_the_guard_knows_shes_parked_is_answered_at_once_with_no_park_of_its_own(monkeypatch, desk,
+                                                                                             states, scene, mode):
+    """The owner's answer 1 of 2026-11-24's second round ("1. A"): idle, her last park got her onto her safe platform
+    (a `ctl park`, or her hunt's time up's park), the guard on (or on alert only: its rule tracked all the same),
+    nobody playing her since (the park's own keys the player's, by its log), the game sent behind a console with
+    nothing of anyone's at the game: `ctl stop --quit` is answered at once, "parked: where her last park left her, on
+    platform 27 (a safe platform), nobody playing her since", ok (`ctl` exits 0), with no park of its own (nothing sent
+    after hers), nobody paged, no park wanted, so none kept in lab/session.json and none wanted by the next start;
+    lab/agent.log says why no park was made; then the agent's end (`stopping`). Before it, the quit waited its minute
+    for the game, answered "not parked", exit 1, paged "she isn't parked" and kept a park, which the next start's guard
+    made with its "Parking her" push."""
+    settings.save({"guard": {"mode": mode}})
+    world, sup, went, ticket, ending = _parked_then_quit(monkeypatch, desk, scene)
+    assert ticket.reply == Reply(True, PARKED_ALREADY) and ending == "the agent stopping (ctl stop --quit)", ending
+    assert ctl._said(ticket.reply) == 0
+    assert [w[1:] for w in went] == [("park", "there")] and not [s for s in world.sent if s[0] > went[0][0] + 2.0]
+    assert world.pages == [] and sup.wanted_park is None and marker.read()["wanted"] is None
+    by = "ctl park" if scene == "ctl park" else "the hunt's time up"
+    assert (f"agent: `ctl stop --quit`: no park of its own: the guard knows she's parked ({WENT.said()}, for {by}; "
+            "nobody playing her since): the agent ends") in sup.said
+    # The agent's clean end (agent.main's shutdown marks it), then its next start on the same game: no park wanted.
+    marker.update(clean=True, children={})
+    nxt = _agent(world := World(t=3000.0), Feed(world), previous=marker.read())
+    desk.world, desk.input_at = world, None
+    _run(nxt, world, 3005.0)
+    assert nxt.wanted_park is None and not [line for line in nxt.said if "still wanted" in line]
+
+
+def test_keys_typed_in_a_console_come_up_over_the_game_by_itself_leave_her_known_parked(monkeypatch, desk, states):
+    """Input that never reached the game isn't touching it: her park, the game sent behind a console at 1040 by nothing
+    of anyone's (a scheduled task's console, say), then keys typed in that console from 1041, the game behind at every
+    look since (none in front at a look nor at the one before): the quit is answered at once, as with nothing typed."""
+    def then(world, sup):
+        for i in range(12):
+            world.at(1041.0 + 0.25 * i, lambda: setattr(desk, "input_at", world.time()))
+    world, sup, went, ticket, ending = _parked_then_quit(monkeypatch, desk, then=then)
+    assert desk.input_at >= EPOCH + 1043.0
+    assert ticket.reply == Reply(True, PARKED_ALREADY) and ending == "the agent stopping (ctl stop --quit)", ending
+
+
+def test_the_pcs_clock_drifting_or_read_late_leaves_her_known_parked(monkeypatch, desk, states):
+    """Only the PC's clock set back drops her park (care.CLOCK_SLACK_S): its slow drift against the monotonic clock
+    (here 4 ms a second slow, 0.16 s over her 41 s parked, far past that slack, the least followed down), or a look
+    whose wall time is read late (0.2 s, a thread held between its two reads: it only adds to their difference), with
+    nothing at the game since her park: the quit is answered at once."""
+    late = []
+
+    def then(world, sup):
+        def wall():
+            drift = 0.004 * max(0.0, world.t - 1004.0)
+            if world.t >= 1030.0 and (not late or late[0] == world.t):  # (each read at the first look from 1030)
+                late[:1] = [world.t]
+                return world.time() - drift + 0.2
+            return world.time() - drift
+        sup.guard.clock = sup.guard.guard.clock = wall
+    world, sup, went, ticket, ending = _parked_then_quit(monkeypatch, desk, then=then)
+    assert late and late[0] < 1031.0, late
+    assert ticket.reply == Reply(True, PARKED_ALREADY) and ending == "the agent stopping (ctl stop --quit)", ending
+
+
+class _Busy:
+    """A feature whose tick takes 2 s of the world's clock once, at `at` or after (an activity of the agent's own: no
+    tick looks at her input meanwhile), nothing sent."""
+
+    def __init__(self, world: World, at: float):
+        self.world, self.at, self.done = world, at, False
+
+    def tick(self, now: float) -> None:
+        if not self.done and self.world.t >= self.at:
+            self.done = True
+            self.world.sleep(2.0)
+
+
+class _Between:
+    """A feature after the guard's (its tick follows the tick's look at her input and the guard's pass): at its first
+    tick at `at` or after, each (dt, fn) of `then` due dt s on, before the next tick's look (0.25 s) where dt is under
+    that."""
+
+    def __init__(self, world: World, at: float, then):
+        self.world, self.at, self.then, self.done = world, at, then, False
+
+    def tick(self, now: float) -> None:
+        if not self.done and self.world.t >= self.at:
+            self.done = True
+            for dt, fn in self.then:
+                self.world.at(self.world.t + dt, fn)
+
+
+NOT_SAFE = Retreat(0.0, Place(23, 510.0, "the safest within reach", 1.5, 0.12), "arrived", 2.0, (23, 510.0))
+SWITCHER = "Task Switching"  # (the window in front while Alt+Tab's Alt is held)
+
+
+def _not_known(case: str, monkeypatch, desk):
+    """What keeps the guard from knowing she's parked (`case`), as `_parked_then_quit`'s `then`, `posts` and the rest
+    of its arguments: (then, posts, {scene, behind, quit_at, until} where not its own)."""
+    kw, posts = {}, []
+
+    def key():  # (a key of someone's, the game in front)
+        desk.input_at = desk.world.time()
+
+    def to_console():  # (a click on the console: the game behind it)
+        desk.front, desk.world.front = CONSOLE, False
+        key()
+
+    def then(world, sup):
+        if case == "someone played her since":
+            world.at(1020.0, key)
+        elif case == "Windows didn't tell her input once":
+            told = SimpleNamespace(on=True)
+            monkeypatch.setattr(g.window, "last_input_age", lambda: None if not told.on else NO_INPUT_S if
+                                desk.input_at is None else world.time() - desk.input_at)
+            world.at(1020.0, lambda: setattr(told, "on", False))
+            world.at(1020.6, lambda: setattr(told, "on", True))
+        elif case == "no game window a while since":  # (the guard's passes not made then; back on the same process)
+            def gone():
+                desk.front, world.present = CONSOLE, False
+
+            def back():
+                desk.front, world.present = TITLE, True
+            world.at(1020.0, gone)
+            world.at(1025.0, back)
+        elif case == "the guard off":
+            settings.save({"guard": {"mode": "off"}})
+        elif case == "the guard off a while since":
+            world.at(1020.0, lambda: settings.save({"guard": {"mode": "off"}}))
+            world.at(1025.0, lambda: settings.save({"guard": {"mode": "on"}}))
+        elif case == "the guard turned off as it's taken":  # (`ctl guard off` just before: no pass of it made since)
+            world.at(1044.95, lambda: settings.save({"guard": {"mode": "off"}}))
+        elif case == "a park wanted":  # (a plain `ctl stop` with the game minimized, then restored behind a console)
+            def minimized():
+                desk.front, world.minimized = CONSOLE, True
+            world.at(1020.0, minimized)
+            posts.append((1022.0, Stop()))
+            world.at(1030.0, lambda: setattr(world, "minimized", False))
+            world.at(1030.0, lambda: setattr(world, "front", False))
+        elif case in ("a park wanted, the guard on alert only", "a park wanted in the tick before the quit's"):
+            # (a plain `ctl stop` with the game minimized: no episode of the guard's pending as the quit is taken, its
+            # pass on alert only ending it at once, or none made between that stop's tick and the quit's)
+            def minimized():
+                desk.front, world.minimized = CONSOLE, True
+            world.at(1041.0, minimized)
+            if case == "a park wanted, the guard on alert only":
+                settings.save({"guard": {"mode": "alert"}})
+                posts.append((1042.0, Stop()))
+            else:
+                posts.append((1044.9, Stop()))
+        elif case == "the guard's own park pending":  # (touched twice with the game behind: "She can't park yet")
+            world.at(1041.0, lambda: sup.hunter.senses.feed.touched())
+            world.at(1043.0, lambda: sup.hunter.senses.feed.touched())
+        elif case == "a plan of the player's since":  # (her pet's food: its 'ran' line, its key Windows' last input,
+            def food():                               # the game sent behind before the next look saw it in front)
+                _ran(world, "pet_food")
+                to_console()
+            world.at(1039.9, food)
+        elif case == "a gap in the looks":
+            sup.features = (*sup.features, _Busy(world, 1020.0))
+        elif case == "a pass of the guard's failing since":  # (once: said, the passes after it made)
+            real, failed = sup.guard.pass_.tick, []
+
+            def tick():
+                if not failed and world.t >= 1020.0:
+                    failed.append(world.t)
+                    raise RuntimeError("a fault of the pass's own")
+                return real()
+            sup.guard.pass_.tick = tick
+        elif case == "keys at the game right after her park":  # (her park over at 1004: within guard.KEY_SLACK_S of
+            for t in (1004.1, 1004.2, 1004.3, 1004.4):        # its last plan's whole-second stamp, 1003)
+                world.at(t, key)
+            world.at(1004.45, to_console)
+        elif case == "keys at the game just back in front":  # (the game behind from 1010; a click brings it to the
+            def forward():                                   # front at 1030, 3 s of keys, within guard.BACK_S of it)
+                desk.front, world.front = TITLE, True
+                key()
+            world.at(1030.0, forward)
+            for i in range(1, 13):
+                world.at(1030.0 + 0.25 * i, key)
+            world.at(1033.1, to_console)
+        elif case == "a key at the game seen by a pass of the guard's alone":  # (the game behind from 1010, back in
+            # front at 1030 by nothing of anyone's; a key at it within guard.BACK_S of that, between a tick's look at
+            # her input and the guard's pass in that tick, the game sent behind before the next look)
+            def back():
+                desk.front, world.front = TITLE, True
+            world.at(1030.0, back)
+
+            class Key:  # (a feature ahead of the guard's: its tick between the tick's look and the guard's pass)
+                done = False
+
+                def tick(self, now):
+                    if not self.done and world.t >= 1031.0 and now >= sup.guard._next:
+                        self.done = True
+                        key()
+                        world.at(world.t + 0.1, to_console)
+            sup.features = (Key(), *sup.features)
+        elif case == "keys at the game while her park's pages went":  # (its end's flush of its pages, 2.5 s: a PC
+            flushed = []                                              # page's beeps; no look meanwhile)
+
+            def flush(timeout=None):
+                out = sup.last_outcome
+                if not flushed and out is not None and out.there:
+                    flushed.append(world.t)
+                    for _ in range(8):
+                        world.sleep(0.25)
+                        key()
+                    to_console()
+                    world.sleep(0.5)
+                return True
+            sup.ports.notifier.flush = flush
+        elif case == "keys at the game while her park's pages went, half a second":
+            # (her hunt's time up's park, its end's flush of its pages under HANDS_FRESH_S: no gap in the looks; keys
+            # at the game in front, then the console clicked before the first look since her park)
+            flushed = []
+
+            def flush(timeout=None):
+                out = sup.last_outcome
+                if not flushed and out is not None and out.there:
+                    flushed.append(world.t)
+                    world.sleep(0.15)
+                    key()
+                    world.sleep(0.15)
+                    to_console()
+                    world.sleep(0.2)
+                return True
+            sup.ports.notifier.flush = flush
+        elif case == "a key at the game, the console clicked before the next look":
+            # (both between two looks: the one before saw the game in front, the next sees the console)
+            sup.features = (*sup.features, _Between(world, 1020.0, [(0.05, key), (0.15, to_console)]))
+        elif case == "a key at the game, the console clicked, before the guard's pass":
+            # (a feature ahead of the guard's, its tick between the tick's look at her input and the guard's pass in
+            # it: the look saw the game in front, the pass sees the console, and the next look the console too)
+            class Both:
+                done = False
+
+                def tick(self, now):
+                    if not self.done and world.t >= 1031.0 and now >= sup.guard._next:
+                        self.done = True
+                        key()
+                        to_console()
+            sup.features = (Both(), *sup.features)
+        elif case == "Alt+Tab from the game":
+            # (Alt, her jump key, down at the game in front; the task switcher in front at Tab, at the next look; the
+            # console once Alt is let go)
+            def tab():
+                desk.front, world.front = SWITCHER, False
+                key()
+
+            def console():
+                desk.front = CONSOLE
+                key()
+            sup.features = (*sup.features, _Between(world, 1020.0, [(0.08, key), (0.18, tab), (0.40, console)]))
+        elif case == "the PC's clock set back since her park":
+            # (10 s at 1006, w32time's or the VM's time sync's step, her park over at 1004; Windows' last input as its
+            # tick count has it, not set back; then 2 s of keys at the game, in front)
+            back = SimpleNamespace(s=0.0)
+
+            def wall():
+                return world.time() - back.s
+            sup.guard.clock = sup.guard.guard.clock = wall
+            world.at(1006.0, lambda: setattr(back, "s", 10.0))
+            for i in range(9):
+                world.at(1008.0 + 0.25 * i, key)
+        elif case == "her last a stop's retreat to a place that isn't safe":  # (the safety stop's, at 1010: there,
+            keyed = retreat.away                                           # on the safest within reach)
+
+            def away(h, seen, why, log=None, rng=None, *, before_play=None):
+                out = keyed(h, seen, why, log, rng, before_play=before_play)
+                return NOT_SAFE if why.kind == "stop" and out.there() else out
+            monkeypatch.setattr(retreat, "away", away)
+            world.at(1010.0, lambda: setattr(world, "failure", SafetyStop(0.15, 3.0, 6, 0.2)))
+        elif case == "the game started again":
+            world.at(1042.0, lambda: setattr(world, "game", (GAME[0] + 1, GAME[1] + 7)))
+        elif case == "a hard stop since":
+            posts.extend([(1020.0, Stop(now=True, by="ctl stop --now")), (1022.0, Resume())])
+        elif case == "her retreat from the Lie Detector her last":  # (nobody playing, the game in front: hers made)
+            monkeypatch.setattr(client, "alarm_retreat",
+                                lambda: (desk.world.t - desk.world.alarm_at, 9.0, "mini-game notice"))
+            world.lie_detector(1070.0, 1090.0)
+    if case == "her retreat from the Lie Detector her last":  # (the game in front till after her retreat's clear)
+        kw = {"behind": 1095.0, "quit_at": 1105.0, "until": 1200.0}
+    elif case in ("keys at the game just back in front", "a key at the game seen by a pass of the guard's alone"):
+        kw = {"behind": 1010.0}
+    elif case == "her last a stop's retreat to a place that isn't safe":
+        kw = {"scene": "a hunt"}
+    elif case == "keys at the game while her park's pages went, half a second":  # (her hunt's time up's park: no look
+        kw = {"scene": "the hunt's time up"}  # since its start, its guard afresh, so none told the game in front before)
+    return then, posts, kw
+
+
+@pytest.mark.parametrize("case", ["someone played her since", "Windows didn't tell her input once",
+                                  "no game window a while since", "the guard off", "the guard off a while since",
+                                  "the guard turned off as it's taken", "a park wanted",
+                                  "a park wanted, the guard on alert only",
+                                  "a park wanted in the tick before the quit's", "the guard's own park pending",
+                                  "a plan of the player's since", "a gap in the looks",
+                                  "a pass of the guard's failing since", "keys at the game right after her park",
+                                  "keys at the game just back in front",
+                                  "a key at the game seen by a pass of the guard's alone",
+                                  "keys at the game while her park's pages went",
+                                  "keys at the game while her park's pages went, half a second",
+                                  "a key at the game, the console clicked before the next look",
+                                  "a key at the game, the console clicked, before the guard's pass",
+                                  "Alt+Tab from the game", "the PC's clock set back since her park",
+                                  "her last a stop's retreat to a place that isn't safe", "the game started again",
+                                  "a hard stop since", "her retreat from the Lie Detector her last"])
+def test_a_quit_works_as_before_wherever_the_guard_doesnt_know_shes_parked(monkeypatch, desk, states, case):
+    """Fail closed: wherever it isn't known that nobody played her since her park onto a safe place, or a park is
+    wanted, the quit works as before (`_as_before`): a key of someone's with the game in front since (the guard's
+    rule); any input seen at a look with the game in front since, which the guard's rule lets pass (keys within
+    guard.KEY_SLACK_S of her park's last plan's whole-second stamp, taken as the player's; keys within guard.BACK_S of
+    the game's return, taken as the click that brought it: the person back at the console before the minute is out),
+    a pass's own look among them (a key come between a tick's look at her input and the guard's pass in it); input
+    seen at a look with the game behind but in front at the look before (a key at the game, then the console clicked,
+    both between two looks, or between a tick's look and the guard's pass in it; Alt+Tab from the game, its Alt down
+    at it, the task switcher in front at the next look),
+    or at the first look since her park (keys at the game while her hunt's time up's park flushed its pages for half a
+    second, the console clicked before that look: the game taken for in front before it, which no look since her
+    hunt's start told); her input not told by Windows at a
+    look since, or not looked at all along since (a gap in the looks: an activity of the agent's own; the first look
+    after her park more than a second after it: her park's end waiting on its pages, keys at the game meanwhile and
+    the game sent behind before it was over), or hidden by a plan of the player's since (her pet's food, its key not
+    seen at a look with the game in front: its 'ran' line in the player's log), or by the PC's clock set back since her
+    park (keys at the game after it, older than her park by that clock); a pass of the guard's not made since (no game
+    window a while, back on the same game) or failing; the guard off now, or at a pass since (its rule isn't tracked
+    then); a park wanted (a plain `ctl stop` with the game minimized: the guard's episode pending on it, or none, on
+    alert only or as the stop is taken in the tick before the quit's), or the guard's own (its episode pending:
+    touched with the game behind); her last outcome a stop's retreat onto a place that isn't safe (the safety stop's,
+    to the safest within reach: "parked: where her last park left her" would say so of it, and no park would be made);
+    the game started again since (she's at login or in town); a hard stop since, `ctl resume` after it (she was
+    theirs); her retreat from the Lie Detector her last (the person answers the test at the game: after one she isn't
+    known parked, and the agent was halted on it)."""
+    then, posts, kw = _not_known(case, monkeypatch, desk)
+    world, sup, went, ticket, ending = _parked_then_quit(monkeypatch, desk, then=then, posts=posts, **kw)
+    _as_before(world, ticket, ending, kw.get("quit_at", 1045.0))
+    assert not [line for line in sup.said if "the guard knows she's parked" in line]
+    if case == "her retreat from the Lie Detector her last":
+        assert [w[1:] for w in went] == [("park", "there"), ("lie_detector", "there")]
+        assert sup.last_outcome.by == "the Lie Detector" and "halted (lie detector)" in _seq(states)
+    elif case == "a pass of the guard's failing since":
+        assert ("agent: a feature's tick failed (RuntimeError: a fault of the pass's own); it goes on") in sup.said
+    elif case == "her last a stop's retreat to a place that isn't safe":
+        assert [w[1] for w in went] == ["stop"] and sup.last_outcome.there and not sup.last_outcome.place.safe
+    elif case.startswith("a park wanted"):
+        assert marker.read()["wanted"]["why"] == "`ctl stop` with no hunt running (the game is minimized)"
+
+
+@pytest.mark.parametrize("resumed", [False, True])
+def test_after_an_errors_halt_the_guard_doesnt_know_shes_parked_and_the_quit_parks_her_as_before(monkeypatch, desk,
+                                                                                                 states, resumed):
+    """HALTED(ERROR) (a failure of the loop's own while she idles on her safe platform): no pass of the guard's is
+    made halted, so it doesn't know she's parked, then or after: a quit taken in that halt takes her out of it as `ctl
+    park` does and waits for the game as any (the minor of run G's audit), and one taken after `ctl resume` from it
+    waits so too (her input looked at with the agent halted since her park)."""
+    failed = []
+
+    def then(world, sup):
+        real = sup._ready_tick
+
+        def ready():
+            if not failed and world.t >= 1020.0:
+                failed.append(world.t)
+                raise RuntimeError("a fault of the loop's own")
+            real()
+        sup._ready_tick = ready
+    world, sup, went, ticket, ending = _parked_then_quit(monkeypatch, desk, then=then,
+                                                         posts=[(1030.0, Resume())] if resumed else [])
+    assert failed and "halted (error)" in _seq(states)
+    _as_before(world, ticket, ending, 1045.0)
+    lifted = ("agent: `ctl stop --quit` halted on an error (its loop failed (RuntimeError: a fault of the loop's own): "
+              "`ctl resume`): out of it as `ctl park` takes her out of it, to park her")
+    assert (lifted in sup.said) is not resumed
+
+
+def test_a_quit_while_shes_known_parked_waits_out_a_lie_detector_up_as_its_taken(monkeypatch, desk, states):
+    """The Lie Detector's rules come first: she's known parked (as `test_a_quit_while_the_guard_knows_shes_parked_...`)
+    till its alarm comes, the game behind (no retreat of the agent's own), and the quit taken with it up is waited out
+    as ever (the owner's answer 1 of 2026-11-24), never answered parked at once: at its clear (and the settle), a park
+    wanted after it (the person answered the test at the game), its wait for the game again, and with the game left
+    behind, not parked at that minute's end, paged, the park kept."""
+    def then(world, sup):
+        world.lie_detector(1042.0, 1060.0)
+    world, sup, went, ticket, ending = _parked_then_quit(monkeypatch, desk, then=then, until=1200.0)
+    assert ending is None and [w[1:] for w in went] == [("park", "there")]
+    assert ticket.reply.said.startswith("not parked: the game wasn't brought to the front in 60 s; she's where she "
+                                        "was"), ticket.reply
+    pages = [page for page in world.pages if page[1] == QUIT_TITLE]
+    assert len(pages) == 1 and 1062.0 + 60.0 <= pages[0][0] <= 1062.0 + 60.5, world.pages
+    assert ("agent: `ctl stop --quit`: the Lie Detector is over: she parks once the game is in front, within 60 s "
+            "(nothing of the agent's brings it there), then the agent ends") in sup.said
+    assert "halted (lie detector)" in _seq(states) and marker.read()["wanted"]["why"] == "after the Lie Detector"
+    assert not [line for line in sup.said if "the guard knows she's parked" in line]
+
+
+def test_she_isnt_known_parked_as_a_quit_is_taken_with_the_alarm_up_or_not_read(monkeypatch, desk, states):
+    """The Lie Detector's rules come first even before the agent has halted on its alarm (up between its tick's look at
+    it and the quit's taking): the Supervisor's `_known_parked` answers None with the alarm up, or with it not read
+    (fail closed), she known parked all the same by the guard; with it down, her last outcome, and the quit taken
+    next is answered at once."""
+    seen = []
+
+    def then(world, sup):
+        def look():
+            seen.append(sup._known_parked() is sup.last_outcome)
+            world.alarm = {"reason": "lie_detector", "at": world.time(), "form": "mini-game notice",
+                           "seen_first": "mini-game notice", "retreat_s": 9.0, "forms": ["mini-game notice"]}
+            seen.append(sup._known_parked())
+            world.alarm = None
+            info = sup.ports.alarm.info
+
+            def unread():
+                raise OSError("the alarm file can't be read")
+            sup.ports.alarm.info = unread
+            seen.append(sup._known_parked())
+            sup.ports.alarm.info = info
+            seen.append(sup.guard.known_parked() is sup.last_outcome)
+        world.at(1044.0, look)
+    world, sup, went, ticket, ending = _parked_then_quit(monkeypatch, desk, then=then)
+    assert seen == [True, None, None, True]
+    assert ticket.reply == Reply(True, PARKED_ALREADY) and ending == "the agent stopping (ctl stop --quit)"
+
+
+def test_each_layer_of_whether_shes_known_parked_fails_closed_on_its_own(monkeypatch, desk, states):
+    """Each rule of the Supervisor's `_known_parked`, with a feature that always says she's parked (its known_parked:
+    her last outcome) in place of the agent's own (the guard's rules, which catch most of the same, out of the way): her
+    last outcome while nothing stands in the way; None with the agent neither IDLE nor WAITING (halted: no pass of the
+    guard's is made then), a park wanted, a hard stop asked and not handled yet (`_hard`), its gate shut
+    (client.stopped: lab/STOP, say, the agent not halted on it yet), a feature's known_parked failing (said once), or
+    one answering another outcome than her last. And the guard's own (GuardFeature.known_parked, asked alone) None with
+    a park wanted, whatever the Supervisor checks. All of them put back, the quit next is answered at once. (The
+    review of S1Z-parked-quit found the Supervisor's state and hard-stop rules and both layers' park-wanted rule failing
+    no test when taken out.)"""
+    seen = {}
+
+    def then(world, sup):
+        def look():
+            out, features = sup.last_outcome, sup.features
+            sup.features = (SimpleNamespace(known_parked=lambda: sup.last_outcome),)
+            seen["nothing in the way"] = sup._known_parked() is out
+            for state in (State.HALTED, State.PARKING, State.HUNTING):
+                was, sup.state = sup.state, state
+                seen[state.value] = sup._known_parked()
+                sup.state = was
+            sup.wanted_park = WantedPark("`ctl stop` with no hunt running (the game is minimized)", False, world.time(),
+                                         "ctl stop")
+            seen["a park wanted"] = sup._known_parked()
+            seen["a park wanted, the guard's own"] = sup.guard.known_parked()
+            sup.wanted_park = None
+            sup._hard = "ctl stop --now"
+            seen["a hard stop asked"] = sup._known_parked()
+            sup._hard = None
+            with monkeypatch.context() as m:
+                m.setattr(client, "stopped", lambda: "lab/STOP")
+                seen["its gate shut"] = sup._known_parked()
+
+            def fails():
+                raise RuntimeError("its fault")
+            sup.features = (SimpleNamespace(known_parked=fails),)
+            seen["a feature failing"] = sup._known_parked()
+            sup.features = (SimpleNamespace(known_parked=lambda: dataclasses.replace(out)),)
+            seen["another outcome"] = sup._known_parked()
+            sup.features = features
+            seen["the guard's, nothing in the way"] = sup.guard.known_parked() is out
+        world.at(1044.0, look)
+    world, sup, went, ticket, ending = _parked_then_quit(monkeypatch, desk, then=then)
+    assert seen == {"nothing in the way": True, "halted": None, "parking": None, "hunting": None,
+                    "a park wanted": None, "a park wanted, the guard's own": None, "a hard stop asked": None,
+                    "its gate shut": None, "a feature failing": None, "another outcome": None,
+                    "the guard's, nothing in the way": True}, seen
+    assert "agent: whether she's known parked not told (RuntimeError: its fault): she isn't" in sup.said
+    assert ticket.reply == Reply(True, PARKED_ALREADY) and ending == "the agent stopping (ctl stop --quit)"
 
 
 # --- one PetCare --------------------------------------------------------------------------------------------------------

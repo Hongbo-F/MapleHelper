@@ -30,14 +30,18 @@ no character and loads nothing of the stack.
   as her hunt's stop does hunting, and again within it after a park the game sent behind cut short; a Lie Detector
   come meanwhile, or up as it's asked, waited out (the owner's answer 1 of 2026-11-24: the agent and its key player up
   all through it, then that wait again from its end where a park is wanted after it, her park once the game is in
-  front, as in the first), its reply waited for agent.control.QUIT_REPLY_S at most; its reply 0 she's parked (or no
-  game runs: nothing to park), else 1, saying plainly where she is and that nothing watches her until the agent starts
-  again (paged; the park kept for its next start, on the same game and map: agent.supervisor; and with the Lie
-  Detector's alarm still up as it ends, until it runs with that alarm cleared: it stays up and the next start halts on
-  it till `clear-alarm`, watching nothing meanwhile); with `--now`, no park, none kept. A `ctl stop` or `ctl park`
-  asked while a quit waits (from another console, say) waits with it, its reply the quit's, but told at once that it
-  waits with it while the quit waits out a Lie Detector, and so past its own wait, 1 (agent.supervisor's `_with_quit`:
-  its reply would come past this wait, agent.control.STOP_REPLY_S). `--no-wait`: asked, its reply not waited for.
+  front, as in the first), its reply waited for agent.control.QUIT_REPLY_S at most; idle or waiting with the guard
+  knowing she's parked already (the owner's answer 1 of 2026-11-24's second round: this agent's last park got her onto
+  a safe place, none known of an agent's before it, nobody touching the game since by its looks all along, no park
+  wanted: agent.supervisor's `_known_parked`), no park and no wait, answered at once, "parked: where her last park left
+  her, ...", 0, nobody paged, none kept; its reply 0 she's parked (or no game runs: nothing to park), else 1, saying
+  plainly where she is and that nothing watches her until the agent starts again (paged; the park kept for its next
+  start, on the same game and map: agent.supervisor; and with the Lie Detector's alarm still up as it ends, until it
+  runs with that alarm cleared: it stays up and the next start halts on it till `clear-alarm`, watching nothing
+  meanwhile); with `--now`, no park, none kept. A `ctl stop` or `ctl park` asked while a quit waits (from another
+  console, say) waits with it, its reply the quit's, but told at once that it waits with it while the quit waits out a
+  Lie Detector, and so past its own wait, 1 (agent.supervisor's `_with_quit`: its reply would come past this wait,
+  agent.control.STOP_REPLY_S). `--no-wait`: asked, its reply not waited for.
 - `ctl park [--no-wait]`: she parks now (or once the game is back).
 - `ctl guard [off|alert|on]`: the guard's mode set (lab/settings.toml [guard] mode, through the agent), or said.
 - `ctl resume [--map M]`: out of a hard stop (the key player started again), an error's halt, or the Truth Booth's
@@ -106,10 +110,17 @@ HELD_ASKED = ("`ctl stop` asked: the hunt ends with `tour --loop`, where she is 
 # console to watch for the reply ending her park); a Lie Detector come meanwhile waited out (the owner's answer 1 of
 # 2026-11-24: the agent and its key player stay up through it, then, where a park is wanted after it, it waits for the
 # game again, and she parks once it's in front: agent.supervisor's `_quit_waits_out`, `_quit_lie_over`; the audit of
-# S1Y-ld-quit found "nobody playing her" promised, a check the person who had just answered it couldn't meet)
-QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends. With the game not in front (as when this console "
-              f"is), bring it to the front within {control.QUIT_WAIT_S:g} s so she can park, and leave it there until "
-              "she's parked: nothing brings it there for you but a hunt's start under way. A Lie Detector meanwhile is "
+# S1Y-ld-quit found "nobody playing her" promised, a check the person who had just answered it couldn't meet); and
+# none made where the guard knows she's parked already, the agent ending at once (the owner's answer 1 of 2026-11-24's
+# second round: agent.supervisor's `_known_parked`, agent.care.GuardFeature.known_parked), in the guard's words: a
+# park this agent made (it knows none of an agent's before it), and nobody touching the game since by its looks, the
+# click or key at it on the way to this console among it (the review of 802d4690 found "her last park got her there,
+# nobody playing her since" read as met by whoever had just clicked or Alt+Tabbed from the game to this console)
+QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends; if the guard knows she's parked already (this "
+              "agent's last park got her there and nobody has touched the game since, a click or a key at it on the "
+              "way to this console among it), it ends at once. With the game not in front (as when this console is), "
+              f"bring it to the front within {control.QUIT_WAIT_S:g} s so she can park, and leave it there until she's "
+              "parked: nothing brings it there for you but a hunt's start under way. A Lie Detector meanwhile is "
               "waited out: answer it at the game and leave the game in front, and once it's over she parks within "
               f"{control.QUIT_WAIT_S:g} s more where a park is wanted after it. Past that, or with no park to be made, "
               "the agent ends with her where she is, and says so")
