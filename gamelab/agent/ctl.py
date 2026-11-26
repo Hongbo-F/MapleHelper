@@ -150,19 +150,32 @@ QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends. The agent brin
 # `_restart_ends`): the agent running ends at once with no park of its own and no wait for the game, but for a park or
 # retreat moving her and a Lie Detector under way, till its pass dialog is closed (the agent's own OK click on it kept:
 # that answer's words, and the owner's answer 2 of its second round); the park it wants passes to the new agent, whose
-# guard makes it by
-# its own rules and mode (off or on alert only, nothing parks her: the review of dae952ff found it promised whatever
-# the mode, which this console doesn't read, the restart's reply saying it by the mode); none where the guard knows
-# she's parked already (seldom so typed by hand, as above)
+# guard makes it by its own rules; but where the new agent won't take it over (the owner's answer 2 of 2026-11-25:
+# another map than the one she's on, its guard off or on alert only, by this command's flags or lab/settings.toml as
+# that agent will read it, agent.main's `_next_agent`; the review of dae952ff and run I's audit found a park promised
+# that the new agent never made, its guard off or its start on another map, nobody paged; and so where another
+# `run --restart` asked meanwhile won't, fail closed: the review of S1J-restart-park), the agent running parks her
+# first as `ctl stop --quit` does (the game brought to the front now: hands off; hunting, her hunt's stop's at its next
+# look, whoever is at the game, the review of S1J-restart-park; QUIT_WAIT_S at most, then not parked, said and paged:
+# agent.supervisor's `_first_park`), then ends; none where the guard knows she's parked already (seldom so typed by
+# hand, as above)
 RESTART_ASKED = ("`run --restart`: the agent running ends at once, with no park of its own and no wait for the game (a "
                  "park or retreat moving her finishes first, and a Lie Detector under way is waited out till its pass "
                  "dialog is closed: answer the test at the game, then close the dialog or leave it for the agent's "
                  "click; with the game behind, the agent brings it to the front itself to see that once nobody has "
                  f"used the keyboard or mouse for {FRONT_QUIET_S:g} s). The park it wants passes to the new agent, "
-                 "whose guard parks her once the game is in front and nobody plays her, unless it's off or on alert "
-                 "only; none passes if the guard knows she's parked already (this agent's last park got her there and "
-                 "nobody has touched the game since: typed by hand at the PC that's seldom so, as the switch to this "
-                 "console counts as touching the game)")
+                 "whose guard parks her once the game is in front and nobody plays her. Where the new agent won't take "
+                 "it over (it will watch another map than the one she's on, or its guard will be off or on alert only: "
+                 "by this command's --map, --guard or --no-controller, or by lab/settings.toml; or another `run "
+                 "--restart` asked meanwhile won't), the agent running parks her first as `ctl stop --quit` does, then "
+                 "ends: it brings the game to the front now and parks her, so keep your hands off the keyboard and "
+                 "mouse till then (with the game in front already, or touched before she parks, she parks once nobody "
+                 f"has used either for {FRONT_QUIET_S:g} s; while she hunts, her hunt's stop parks her at its next "
+                 f"look with the game in front, whoever is at it; {control.QUIT_WAIT_S:g} s at most, then it ends with "
+                 "her where she is, says so and pages). None "
+                 "passes, and none is made, if the guard knows she's parked already (this agent's last park got her "
+                 "there and nobody has touched the game since: typed by hand at the PC that's seldom so, as the switch "
+                 "to this console counts as touching the game)")
 # (`ctl status` while the agent is halted, its guard on or on alert only) what its guard's line adds: no pass is made
 # halted, whatever the mode (agent.care; a Lie Detector's alarm left up as the agent started among it, which nothing
 # but `clear-alarm` ends: the audit of S1Y-ld-quit found a bare "the guard: on" said of a start that watched nothing)

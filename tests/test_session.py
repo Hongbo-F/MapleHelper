@@ -1560,6 +1560,39 @@ def test_a_change_told_while_a_segment_is_armed_is_kept_over_the_answer_it_asked
     assert len(watch.lost) == (1 if to_game else 0) and taken == []
 
 
+def test_the_agents_own_bring_forward_has_the_game_in_front_till_windows_tells_a_departure_after_it():
+    """FrontWatch.came (the review of S1J-restart-park): the agent's own bring-forward that came has the game in front
+    by its word, Windows' word of that return told later changing nothing, and a departure told after it a loss as any;
+    one Windows tells while it runs (`departures()` as it began) is newer, and stands; `word()` reads where the game is
+    and the takeover's words in one hold of its lock, as `told` sets them."""
+    clock, taken = Clock(), []
+    watch = FrontWatch(clock.monotonic, in_front=lambda: True, on_taken=taken.append, say=lambda text: None)
+    watch.start(3, 60.0)
+    watch.told(True)
+    watch.arm(True)
+    watch.told(False)  # (the console's switch: a loss)
+    assert watch.word() == (False, None) and len(watch.lost) == 1
+    since = watch.departures()
+    watch.came(since)  # (the agent's own bring-forward came: Windows' word of it still to come)
+    assert watch.word() == (True, None) and len(watch.lost) == 1
+    watch.told(True)  # (that word, late: nothing changes)
+    assert watch.word() == (True, None) and len(watch.lost) == 1
+    watch.told(False)  # (the person sends it behind again: a loss)
+    assert watch.word() == (False, None) and len(watch.lost) == 2
+    since = watch.departures()
+    watch.told(True)  # (a return and a departure told as the agent's next bring-forward runs: the takeover)
+    watch.told(False)
+    watch.came(since)
+    assert watch.word() == (False, "the game sent behind 3 times in 0 s while she hunted") == (False, watch.taken)
+    assert taken == [watch.taken]
+    watch.arm(False)
+    watch.told(True)  # (between hunts too: a departure Windows tells is one, though it counts no loss)
+    since = watch.departures()
+    watch.told(False)
+    watch.came(since)
+    assert watch.word()[0] is False and watch.departures() == since + 1
+
+
 def test_the_losses_within_the_window_take_it_over_once_and_zero_never_does():
     """FrontWatch: `losses` within `window_s` take it over (one aged out doesn't count), told once (`on_taken`, its
     words), `check` raising FrontTaken from then on; a session's start counts afresh; 0 never; 1 the first."""

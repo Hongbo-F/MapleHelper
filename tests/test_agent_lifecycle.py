@@ -794,7 +794,7 @@ def test_run_restart_with_lab_settings_broken_keeps_the_agent_running(monkeypatc
     assert [a[3] for a in shell] == ["-X utf8 -m gamelab --character thief run --foreground"]
     paths.SETTINGS.write_text(good, encoding="utf-8")  # (mended: the agent running asked to stop)
     monkeypatch.setattr(winsec, "agent_running", lambda: True)
-    assert cli.main(["run", "--restart"]) == 1 and asked == [("stop", {"quit": True, "restart": True})]
+    assert cli.main(["run", "--restart"]) == 1 and asked == [("stop", {"quit": True, "restart": True, "guard": "on"})]
     assert len(shell) == 1 and ("the agent didn't answer `run --restart`'s `ctl stop --quit`: not restarted"
                                 in capsys.readouterr().out)
 
@@ -831,7 +831,7 @@ def test_run_restart_foreground_keeps_the_agent_running_where_the_one_after_coul
     assert cli.main(["run", "--foreground"]) == 1 and asked == [] and ran == []  # (`run --foreground`: as it was)
     assert capsys.readouterr().out == refused.replace(" --restart`", "`") + "\n"
     now.update(elevated=True, running=True)  # (who plays able to play: the agent running asked to stop)
-    assert cli.main(argv) == 1 and asked == [("stop", {"quit": True, "restart": True})] and ran == []
+    assert cli.main(argv) == 1 and asked == [("stop", {"quit": True, "restart": True, "guard": "on"})] and ran == []
     assert "the agent didn't answer `run --restart`'s `ctl stop --quit`: not restarted" in capsys.readouterr().out
     asked.clear()
 

@@ -50,6 +50,8 @@ from gamelab.agent.supervisor import (QUIT_FRONTS, QUIT_PARKS_AFTER, RESTART_HOL
                                       RESTARTS, RUN_RESTART, SENT_BEHIND, TAKEN_TITLE, UNTOLD_IN_FRONT, WITHDRAWN)
 from gamelab.agent.supervisor import FRONT_NOT_KNOWN, INPUT_IN_IT, QUIT_BACK, QUIT_QUIET
 from gamelab.agent.supervisor import QUIT_HUNT_PARKS, QUITTING_AFTER, QUITTING_HUNT
+from gamelab.agent.supervisor import FIRST, NEXT_ALERT, NEXT_OFF, NEXT_UNTOLD, UNTOLD_LEFT, WONT_PARK
+from gamelab.agent.supervisor import FIRST_OTHER, WONT_PARK_OTHER
 from gamelab.agent.supervisor import (CLICK_S, DIALOG_GONE_S, DIALOG_LEFT, DIALOG_PAGE, DIALOG_PAGE_UNKNOWN,
                                       DIALOG_TITLE, DIALOG_UNKNOWN, DIALOG_UP, LOCKED, LOOK_FRONT, NO_WINDOW,
                                       RESUME_WAITS)
@@ -1670,6 +1672,13 @@ def test_ctl_stop_quit_waiting_for_the_game_waits_for_it_to_come_back_to_the_fro
         assert "agent: `ctl stop --quit`: no game is running (no game window): nothing to park" in sup.said
 
 
+def _console(world: World, sup: Supervisor, at: float) -> None:
+    """The console brought to the front at `at` (to type a command there), Windows telling it (Supervisor.foreground,
+    as the agent's desktop thread does): while she hunts, a loss of hers (FrontWatch), and her hunt's stop for a quit
+    brings the game back only on such a word (`_front_quiet`)."""
+    world.at(at, lambda: (setattr(world, "front", False), sup.foreground(False)))
+
+
 def test_ctl_stop_quit_while_she_hunts_stops_it_then_brings_the_game_forward_itself_and_she_parks(monkeypatch,
                                                                                                     states):
     """The owner's answers (b) of 2026-11-24's third round ("a quit during a hunt: the hunt's stop, then the same")
@@ -1679,14 +1688,16 @@ def test_ctl_stop_quit_while_she_hunts_stops_it_then_brings_the_game_forward_its
     hunt's stop parks her at its next look (PARK's terms): ok, nobody paged, none kept, then the agent's end. Keys
     typed all through hold nothing back now (it had waited till FRONT_QUIET_S after the last). The game sent behind
     again each time it's brought forward, before her next look: Windows telling it, the hunt taken over at the third
-    loss (no retreat, no park, the quit's reply saying so); its word not counted, her hunt's stop ends with no retreat
-    once QUIT_WAIT_S from the quit is over (not STOP_WAIT_S on: `_quit_hunt`), the reply says why plainly
-    (SENT_BEHIND; no park of the guard's promised), paged, the park kept for the next start, nothing of her hunt's
-    sent after the stop."""
+    loss, the console's switch the first (no retreat, no park, the quit's reply saying so); with [hunt] focus_losses 0
+    (never taken over), her hunt's stop ends with no retreat once QUIT_WAIT_S from the quit is over (not STOP_WAIT_S
+    on: `_quit_hunt`), the reply says why plainly (SENT_BEHIND; no park of the guard's promised), paged, the park kept
+    for the next start, nothing of her hunt's sent after the stop. Windows not telling those send-behinds, nothing
+    brings the game forward again after the first (the review of S1J-quit-now: its word alone counts the loss), and
+    the reply says so (UNTOLD_LEFT)."""
     _grinds(monkeypatch, world := World(), stop_waits=True)
     went = _moves(monkeypatch, world)
     sup = _told(monkeypatch, world, _agent(world))
-    world.at(1010.0, lambda: setattr(world, "front", False))  # (the console brought to the front to type it)
+    _console(world, sup, 1010.0)
     _typed(world, 1010.0, 1011.0, every=0.5)
     t = _run(sup, world, 1200.0, [(1001.0, Hunt(HuntPolicy(0, 10.0))), (1011.0, Stop(quit=True))])
     assert t[1].reply == Reply(True, WENT.said()) and world.pages == [] and world.cuts == [1011.0]
@@ -1699,7 +1710,7 @@ def test_ctl_stop_quit_while_she_hunts_stops_it_then_brings_the_game_forward_its
     _grinds(monkeypatch, world := World(), stop_waits=True)
     went = _moves(monkeypatch, world)
     sup = _told(monkeypatch, world, _agent(world))
-    world.at(1010.0, lambda: setattr(world, "front", False))
+    _console(world, sup, 1010.0)
     _typed(world, 1010.0, 1200.0)
     t = _run(sup, world, 1200.0, [(1001.0, Hunt(HuntPolicy(0, 10.0))), (1011.0, Stop(quit=True))])
     assert t[1].reply == Reply(True, WENT.said()) and world.pages == [] and world.cuts == [1011.0]
@@ -1707,44 +1718,58 @@ def test_ctl_stop_quit_while_she_hunts_stops_it_then_brings_the_game_forward_its
         ("STOP ASKED", "park", "there")]
     # Sent behind again each time it's brought forward, before her next look: Windows telling it (a loss each time,
     # FrontWatch, said as brought back at once for the quit, QUIT_BACK: the review of 11bc6e1f found it said "once
-    # nobody has used the keyboard or mouse for 10 s"), the hunt taken over at the third (the owner's answer 2 of
-    # 2026-11-19: no retreat, no park, none wanted, the front held), the quit's reply saying so; Windows' word of it not
-    # counted (no loss), no retreat at the quit's 30 s (1041), said why (SENT_BEHIND), the park kept.
-    for told in (True, False):
+    # nobody has used the keyboard or mouse for 10 s"), the hunt taken over at the third, the console's switch the
+    # first (the owner's answer 2 of 2026-11-19: no retreat, no park, none wanted, the front held), the quit's reply
+    # saying so; never taken over ([hunt] focus_losses 0), no retreat at the quit's 30 s (1041), said why
+    # (SENT_BEHIND), the park kept; Windows not telling the send-behinds, the game brought forward once alone, its gate
+    # waiting on Windows' word (UNTOLD_LEFT), said why at the quit's 30 s; nor, from the console's switch on, the
+    # agent's own bring-forward either (the desktop thread's words held up: the review of S1J-restart-park found the
+    # game brought forward at every look then, 60 times in the quit's 30 s, on the word from before it), the same.
+    for case in ("told", "never taken over", "untold", "untold, its return too"):
         _grinds(monkeypatch, world := World(), stop_waits=True)
         went = _moves(monkeypatch, world)
         sup = _told(monkeypatch, world, _agent(world))
-        world.at(1010.0, lambda: setattr(world, "front", False))
+        _console(world, sup, 1010.0)
         _typed(world, 1010.0, 1200.0)
+        if case == "untold, its return too":
+            world.at(1010.5, world.told.clear)
 
-        def bring(real=world.bring_forward, world=world, sup=sup, told=told) -> bool:  # (then sent behind again)
-            came = real()
+        def bring(real=world.bring_forward, world=world, sup=sup, told=not case.startswith("untold")) -> bool:  # (then
+            came = real()                                                                       # sent behind again)
             world.at(world.t + 0.1, lambda: (setattr(world, "front", False), told and sup.foreground(False)))
             return came
         sup.ports.window.bring_forward = bring
         after = []
         world.at(1150.0, lambda sup=sup, after=after: after.append(sup.stopping()))
-        t = _run(sup, world, 1200.0, [(1001.0, Hunt(HuntPolicy(0, 10.0))), (1011.0, Stop(quit=True))])
-        assert went == [] and world.cuts[0] == 1011.0 and not [s for s in world.sent if s[0] >= 1010.0], told
-        assert 1011.0 <= world.fronted[0] <= 1011.6 and after == ["the agent stopping (ctl stop --quit)"]
-        if told:
-            taken = "the game sent behind 3 times in 1 s while she hunted"
+        policy = HuntPolicy(0, 10.0, focus_losses=0 if case == "never taken over" else 3)
+        t = _run(sup, world, 1200.0, [(1001.0, Hunt(policy)), (1011.0, Stop(quit=True))])
+        assert went == [] and world.cuts[0] == 1011.0 and not [s for s in world.sent if s[0] >= 1010.0], case
+        assert 1011.0 <= world.fronted[0] <= 1011.6 and after == ["the agent stopping (ctl stop --quit)"], case
+        if case == "told":
+            taken = "the game sent behind 3 times in 2 s while she hunted"
             why = f"not parked: {TAKEN_NO_PARK} ({taken})"
             assert t[1].reply == Reply(False, f"{why}; {UNPARKED}") and sup.sessions[0].over is Over.TAKEN_OVER
-            assert len(world.fronted) == 3 and [p[1] for p in world.pages] == [TAKEN_TITLE, QUIT_TITLE]
+            assert len(world.fronted) == 2 and [p[1] for p in world.pages] == [TAKEN_TITLE, QUIT_TITLE]
             assert world.cuts == [1011.0, pytest.approx(world.fronted[-1] + 0.1)]  # (the takeover's, its third loss)
             assert world.pages[1] == _quit_page(world.pages[1][0], why) and marker.read()["wanted"] is None
             assert QUIT_BACK == ("brought back to the front by the agent at once for `ctl stop --quit`, and she parks "
                                  "then")
             assert [line for line in sup.said if "sent behind while she hunts" in line] == [
-                f"agent: the game sent behind while she hunts ({n} within 60 s; 3 end the hunt): {QUIT_BACK}"
-                for n in (1, 2)]
+                "agent: the game sent behind while she hunts (1 within 60 s; 3 end the hunt): brought back once nobody "
+                "has used the keyboard or mouse for 10 s",  # (the console's switch, before the quit)
+                f"agent: the game sent behind while she hunts (2 within 60 s; 3 end the hunt): {QUIT_BACK}"]
             continue
-        why = f"not parked: no retreat ({SENT_BEHIND})"
-        assert SENT_BEHIND == "the game was sent behind again each time the agent brought it to the front in its 30 s"
-        assert t[1].reply == Reply(False, f"{why}; {UNPARKED}{KEPT}") and "the guard's" not in t[1].reply.said
-        assert sup.sessions[0].over is Over.STOPPED and len(world.fronted) >= 50 and world.fronted[-1] < 1041.0
-        assert world.cuts == [1011.0]
+        if case.startswith("untold"):
+            why = f"not parked: no retreat (the game couldn't be brought to the front in 30 s ({UNTOLD_LEFT}))"
+            assert t[1].reply == Reply(False, f"{why}; {UNPARKED}{KEPT}") and len(world.fronted) == 1
+            assert f"agent: `ctl stop --quit`: she doesn't park yet: {UNTOLD_LEFT}" in sup.said
+        else:
+            why = f"not parked: no retreat ({SENT_BEHIND})"
+            assert SENT_BEHIND == ("the game was sent behind again each time the agent brought it to the front in its "
+                                   "30 s")
+            assert t[1].reply == Reply(False, f"{why}; {UNPARKED}{KEPT}") and "the guard's" not in t[1].reply.said
+            assert len(world.fronted) >= 50 and world.fronted[-1] < 1041.0
+        assert sup.sessions[0].over is Over.STOPPED and world.cuts == [1011.0], case
         assert world.pages == [_quit_page(world.pages[0][0], why)] and 1041.0 <= world.pages[0][0] <= 1042.0
         assert marker.read()["wanted"]["game"] == list(GAME)
     # Windows telling nothing of the foreground's changes (no hook): nothing brought forward; the person's click within
@@ -1767,6 +1792,25 @@ def test_ctl_stop_quit_while_she_hunts_stops_it_then_brings_the_game_forward_its
     assert t[1].reply == Reply(False, f"not parked: too late; {PARK_LEFT}{KEPT}")
     assert world.pages == [_quit_page(world.pages[0][0], "not parked: too late", PARK_LEFT)]
     assert sup.sessions[0].over is Over.STOPPED
+
+
+def test_a_hunt_that_fails_in_a_restarts_stop_parking_her_first_says_run_restart(monkeypatch, states):
+    """The owner's answer 2 of 2026-11-25: her hunt failing in her perception while the stop of a `run --restart` taken
+    as a quit (its new agent's guard off) waits for the game (behind, Windows telling nothing till 1022): its park after
+    the failure blocked by the game behind is no second failure, said in the restart's words, the wait goes on, and
+    once the gate lets it the agent brings the game forward at once and she parks, its reply saying why first."""
+    _grinds(monkeypatch, world := World(), stop_waits=True)
+    went = _moves(monkeypatch, world)
+    sup = _heard_from(monkeypatch, world, _agent(world), 1022.0)
+    world.at(1010.0, lambda: setattr(world, "front", False))
+    _typed(world, 1011.0, 1015.0)
+    world.at(1020.0, lambda: setattr(world, "failure", _perception_failure()))
+    t = _run(sup, world, 1100.0, [(1001.0, Hunt(HuntPolicy(0, 10.0))),
+                                  (1011.0, dataclasses.replace(RESTART, next_guard="off"))])
+    assert t[1].reply == Reply(True, f"{WENT.said()}; {FIRST} ({NEXT_OFF})") and sup.sessions[0].over is Over.ERROR
+    assert [w[1:] for w in went] == [("PARK", "park", "there")] and world.fronted == [pytest.approx(1022.0, abs=0.3)]
+    assert ("agent: her park after the failure came out short with the game not in front: no halt, `run --restart` "
+            "waits for the game again") in sup.said and "halted (error)" not in _seq(states)
 
 
 def _heard_from(monkeypatch, world: World, sup: Supervisor, at: float | None) -> Supervisor:
@@ -2409,12 +2453,38 @@ def test_no_bring_forward_begins_once_a_quits_wait_is_over_after_the_window_fixs
                                                          "(RuntimeError: not calibrated at 3840x2160 yet)")
 
 
+def test_a_features_tick_failing_in_a_restarts_wait_parking_her_first_says_run_restart(monkeypatch, states):
+    """The window fix's tick in the wait of a `run --restart` taken as a quit (its new agent's guard off: the owner's
+    answer 2 of 2026-11-25), WAITING on her idle build that failed at the client's size: one that fails is said once,
+    in the restart's words, and stops nothing; at the wait's end, not parked, the build's why."""
+    class Broken:
+        def quit_tick(self, now: float) -> None:
+            raise RuntimeError("its tick broke")
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world, features=[Broken()]))
+    sup.build = lambda map_id: (_ for _ in ()).throw(RuntimeError("not calibrated at 3840x2160 yet"))
+    world.input_at = 900.0
+    t = _run(sup, world, 1100.0, [(1002.0, Stop(quit=True, restart=True, by=RUN_RESTART, next_guard="off",
+                                                next_map=MAP))])
+    said = [line for line in sup.said if "a feature's tick in" in line]
+    assert said == ["agent: a feature's tick in `run --restart`'s wait failed (RuntimeError: its tick broke)"]
+    assert t[0].reply.said.startswith(f"not parked: her idle hunter not built on map {MAP} (RuntimeError: not "
+                                      "calibrated at 3840x2160 yet)") and t[0].reply.said.endswith(f"({NEXT_OFF})")
+
+
 # `run --restart`'s quit (Stop's `restart`, by RUN_RESTART as agent.main posts it: the owner's answer (a) of
 # 2026-11-24's third round): the agent ends at once with no park of its own and no wait for the game, the park it wants
 # passed to the new agent; its words where it made none
-RESTART = Stop(quit=True, restart=True, by=RUN_RESTART)
+RESTART = Stop(quit=True, restart=True, by=RUN_RESTART, next_map=MAP, next_guard="on")
 PASSED = ("the new agent wants her parked, on this game and map: its guard's once the game is in front and nobody "
           "plays her")
+OTHER = 10002074  # (a map other than MAP: a hunt's `ctl hunt --map`, or the one a new agent will watch)
+
+
+def _as_restart(said: str) -> str:
+    """A `ctl stop --quit`'s words as a `run --restart` taken as a quit says them (Supervisor._said_as)."""
+    return said.replace("`ctl stop --quit`", "`run --restart`")
 
 
 def test_run_restart_idle_ends_the_agent_at_once_passing_its_park_to_the_new_agent(monkeypatch, states):
@@ -2462,14 +2532,14 @@ def test_run_restart_idle_ends_the_agent_at_once_passing_its_park_to_the_new_age
     world.present = False
     t = _run(sup, world, 1100.0, [(1002.0, RESTART)])
     assert t[0].reply == Reply(True, NOTHING_TO_PARK) and marker.read()["wanted"] is None and world.pages == []
-    # The guard off by the file the new agent reads: said so, passed on all the same.
+    # The guard off by the file this agent reads (`ctl guard off`, say): the new agent's guard is the restart's to tell
+    # (its request's `guard`: on here), so it's passed on, whose: the new agent's guard's.
     settings.save({"guard": {"mode": "off"}})
     _grinds(monkeypatch, world := World())
     sup = _agent(world)
     world.front = False
     t = _run(sup, world, 1100.0, [(1002.0, RESTART)])
-    assert t[0].reply.said.endswith("the new agent wants her parked, on this game and map, but the guard is off: "
-                                    "nothing parks her then")
+    assert t[0].reply == Reply(False, f"not parked: {RESTARTS}; she's where she was, and {PASSED}")
 
 
 def test_run_restart_while_she_hunts_stops_the_hunt_with_no_park_and_passes_it_on(monkeypatch, states):
@@ -2664,37 +2734,49 @@ def test_run_restart_halted_on_an_error_or_as_an_alarm_comes_waits_a_lie_detecto
 
 
 @pytest.mark.parametrize("case", ["waiting for the game", "the loop's queue", "posted as its session is made",
-                                  "a quit, the game back"])
+                                  "a quit, the game back", "the loop's queue, parking her first",
+                                  "posted as its session is made, parking her first"])
 def test_no_hunt_asked_before_a_restart_starts_after_it_nor_parks_her(monkeypatch, states, case):
     """The review of dae952ff: a hunt asked while the game was minimized (1002: it starts once the game is back), then
     the game restored and `run --restart` posted in the same tick (1010): the hunt it would have started is withdrawn
     as the restart is taken (said in its reply), no session started, nothing sent or brought forward, no park of the old
     agent's own, the restart's park passed on. It had started the hunt, whose stop, the restart's taken as a plain one,
     parked her, the old agent's own park. A hunt and a restart posted at once (the loop takes the hunt first), or the
-    restart posted as the hunt's session is made: the hunt refused (RESTARTING), none started. A `ctl stop --quit` in
-    place of the restart: the hunt waiting for the game withdrawn the same way, and she parks by the quit's rule (nobody
-    at the PC), no hunt's stop of hers."""
+    restart posted as the hunt's session is made: the hunt refused (RESTARTING), none started. So too behind a restart
+    whose new agent won't take her park over (its guard off here: the owner's answer 2 of 2026-11-25), taken as a quit,
+    the hunt refused in its words (not a hunt started only to be stopped), and she parks first by the quit's rule (the
+    game in front, nobody at it since 1000: at 1010, 10 s on). A `ctl stop --quit` in place of the restart: the hunt
+    waiting for the game withdrawn the same way, and she parks by the quit's rule (nobody at the PC), no hunt's stop of
+    hers."""
     _grinds(monkeypatch, world := World(), stop_waits=True)
     went = _moves(monkeypatch, world)
     sup = _told(monkeypatch, world, _agent(world))
     at = _answered_at(sup, world)
-    if case in ("the loop's queue", "posted as its session is made"):
+    if case.startswith(("the loop's queue", "posted as its session is made")):
+        first = case.endswith("parking her first")
+        restart = dataclasses.replace(RESTART, next_guard="off") if first else RESTART
         posts, late = [(1001.0, Hunt(HuntPolicy(0, 10.0)))], []
-        if case == "the loop's queue":
-            posts.append((1001.0, RESTART))
+        if case.startswith("the loop's queue"):
+            posts.append((1001.0, restart))
         else:
             made = sup.session_for
 
             def session_for(policy):  # (the restart posted as the hunt's session is made: a race of the lock's)
-                late.append(sup.submit(RESTART))
+                late.append(sup.submit(restart))
                 return made(policy)
             sup.session_for = session_for
         t = _run(sup, world, 1100.0, posts) + late
-        assert t[0].reply == Reply(False, RESTARTING) and went == [] and world.sent == []
+        assert t[0].reply == Reply(False, _as_restart(QUITTING) if first else RESTARTING), case
         assert not [s for s in sup.sessions if s.over is not None or s.segments]  # (none started)
+        assert not sup.sessions or case.startswith("posted as its session is made")
+        if first:
+            assert t[1].reply == Reply(True, f"{WENT.said()}; {FIRST} ({NEXT_OFF})") and world.pages == []
+            assert [w[1:] for w in went] == [("PARK", "park", "there")] and went[0][0] - 2.0 == pytest.approx(
+                1010.0, abs=TICK_S + 0.01) and marker.read()["wanted"] is None
+            return
+        assert went == [] and world.sent == []
         assert t[1].reply == Reply(False, f"not parked: {RESTARTS}; she's where she was, and {PASSED}")
         assert at == [1001.25] and world.pages == [] and marker.read()["wanted"]["by"] == RUN_RESTART
-        assert not sup.sessions or case == "posted as its session is made"
         return
     world.minimized = True
     world.input_at = 900.0  # (nobody at the PC)
@@ -2773,7 +2855,7 @@ def test_run_restart_posted_just_before_a_park_begins_has_no_park_of_the_old_age
     sup = _agent(world)
     world.input_at = 900.0  # (nobody at it: she would park at once)
     posted = []
-    restart = Stop(quit=True, restart=True, by=RUN_RESTART)
+    restart = RESTART
     if case == "as the quit's park is chosen":
         real = sup._dialog_after_front
 
@@ -2796,6 +2878,407 @@ def test_run_restart_posted_just_before_a_park_begins_has_no_park_of_the_old_age
     assert posted and posted[0].reply is not None and not posted[0].reply.ok, case
     assert not [s for s in world.sent if s[1] == "park"] and all(w[3] != "there" for w in went), (case, went)
     assert RESTARTS in posted[0].reply.said or "run --restart" in posted[0].reply.said
+
+
+@pytest.mark.parametrize("case", ["another map", "her hunt on another map", "the guard off", "the guard on alert only",
+                                  "not told", "its map not told", "no map here", "the same map, the guard on"])
+def test_run_restart_whose_new_agent_wont_take_her_park_over_parks_her_first_by_the_quits_rule(monkeypatch, states,
+                                                                                                case):
+    """The owner's answer 2 of 2026-11-25: `run --restart` whose new agent won't take over the park this agent would
+    pass it, by what the restart's request tells of that agent (Stop's `next_map`, `next_guard`: agent.main's
+    `_next_agent`), is taken as a `ctl stop --quit` (`_first_park`): she parks first by the quit's rule, then the agent
+    ends. Typed in the console (the game behind, Windows telling the switch: 1010), its request taken at 1012:
+    - "another map": idle on MAP, the new agent to watch OTHER ([hunt] map, `--map`): the agent brings the game to the
+      front itself at once (1012) and she parks (PARK's terms), ok, "parked ...; parked before the agent ends, as the
+      new agent won't take her park over (it will watch map OTHER, not map MAP, where she is)", nobody paged, none
+      kept, said in lab/agent.log as it's taken; `ctl status` says so meanwhile, and a hunt asked is refused in its
+      words;
+    - "her hunt on another map": hunting on OTHER (`ctl hunt --map`), the new agent to watch MAP: her hunt's stop, the
+      game brought forward at once at her next look, parks her (STOP ASKED's park);
+    - "the guard off", "the guard on alert only" (`--guard`, `--no-controller` or lab/settings.toml as the new agent
+      will read it): the same as the first, for that;
+    - "not told" (an older `run --restart`'s request), "its map not told" (none resolved: no [hunt] map, no hunt
+      recorded, none named): the same, fail closed;
+    - "no map here" (this agent watches none, so no idle hunter): no park to make, so not parked, at once, said and
+      paged, the new agent not parking her either (its start drops the park, the marker's map none);
+    - "the same map, the guard on": the new agent takes it over: the agent ends at once, no park of its own, nothing
+      brought forward, the park passed on (the owner's answer (a) of 2026-11-24's third round, as before).
+    Run I's audit found the park passed on and dropped by a new agent on another map (marker.carried), or never made
+    by one whose guard was off or on alert only, she left where her hunt stopped, nobody paged, the console having said
+    the new agent would park her."""
+    _grinds(monkeypatch, world := World(), stop_waits=True)
+    went = _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world, map_id=None if case == "no map here" else MAP))
+    hunting = case == "her hunt on another map"
+    restart = {"another map": dataclasses.replace(RESTART, next_map=OTHER),
+               "the guard off": dataclasses.replace(RESTART, next_guard="off"),
+               "the guard on alert only": dataclasses.replace(RESTART, next_guard="alert"),
+               "not told": Stop(quit=True, restart=True, by=RUN_RESTART),
+               "its map not told": dataclasses.replace(RESTART, next_map=None)}.get(case, RESTART)
+    why = {"another map": f"it will watch map {OTHER}, not map {MAP}, where she is",
+           "her hunt on another map": f"it will watch map {MAP}, not map {OTHER}, where she is",
+           "the guard off": NEXT_OFF, "the guard on alert only": NEXT_ALERT, "not told": NEXT_UNTOLD,
+           "its map not told": NEXT_UNTOLD,
+           "no map here": f"it will watch map {MAP}, and no map she's on is known here"}.get(case)
+    assert (NEXT_OFF, NEXT_ALERT, NEXT_UNTOLD) == ("its guard will be off", "its guard will be on alert only",
+                                                   "the map it will watch or its guard's mode isn't told")
+    _console(world, sup, 1010.0)
+    _typed(world, 1010.0, 1011.5, every=0.5)  # (`run --restart` typed there, its request taken half a second on)
+    seen = []
+    world.at(1012.1, lambda: seen.append((sup.snapshot().quit, sup.submit(Hunt(HuntPolicy(0, 1.0))).reply,
+                                          sup.front_refused(plan=True))))
+    posts = [(1001.0, Hunt(HuntPolicy(OTHER, 10.0)))] if hunting else []
+    t = _run(sup, world, 1100.0, posts + [(1012.0, restart)])
+    if case == "no map here":
+        said = f"not parked: no idle hunter to drive her with; she's where she was, and {WONT_PARK} ({why})"
+        assert t[-1].reply == Reply(False, said) and went == [] and world.fronted == []
+        assert world.pages == [(1012.0, QUIT_TITLE, f"`run --restart`: not parked: no idle hunter to drive her with. "
+                                f"The agent is ending: she's where she was, and {WONT_PARK} ({why})", False, "guard")]
+        return
+    if why is None:
+        assert t[-1].reply == Reply(False, f"not parked: {RESTARTS}; she's where she was, and {PASSED}")
+        assert world.fronted == [] and went == [] and world.pages == [] and marker.read()["wanted"]["by"] == RUN_RESTART
+        assert not [line for line in sup.said if "won't take her park over" in line]
+        return
+    assert FIRST == "parked before the agent ends, as the new agent won't take her park over"
+    assert t[-1].reply == Reply(True, f"{WENT.said()}; {FIRST} ({why})") and world.pages == [], case
+    assert world.fronted == [pytest.approx(1012.0, abs=0.6)] and marker.read()["wanted"] is None, case
+    assert [w[1:] for w in went] == [("STOP ASKED" if hunting else "PARK", "park", "there")], case
+    assert went[0][0] - 2.0 <= world.fronted[0] + 0.6 and sup.last_outcome.by == ("`ctl stop`" if hunting else
+                                                                                   RUN_RESTART)
+    assert (f"agent: `run --restart`: the new agent won't take her park over ({why}): she parks first by `ctl stop "
+            "--quit`'s rule, then the agent ends") in sup.said
+    assert [line for line in sup.said if line.startswith("agent: `run --restart`: the game ")] == [
+        "agent: `run --restart`: the game brought to the front by the agent at once: she parks"]
+    assert not [line for line in sup.said if "`ctl stop --quit`:" in line], case
+    if hunting:
+        assert sup.sessions[0].over is Over.STOPPED and seen[0][1] == Reply(False, _as_restart(QUITTING_HUNT))
+        return
+    assert seen == [(f"`run --restart` (the new agent won't take her park over: {why}): {QUIT_PARKS}, within 30 s, "
+                     "then the agent ends", Reply(False, _as_restart(QUITTING)), _as_restart(QUIT_HOLDS))]
+    assert _as_restart(QUITTING) == (f"the agent is stopping: `run --restart` parks her first ({QUIT_PARKS}), then it "
+                                     "ends")
+
+
+def test_a_restart_parking_her_first_not_parked_in_its_30_s_says_so_plainly_and_pages(monkeypatch, states):
+    """The owner's answer 2 of 2026-11-25: `run --restart` whose new agent's guard will be off, taken as a quit, with
+    the game in front as it's taken (a script's restart, someone maybe playing at it) and keys typed at it all through:
+    the quiet rule holds her park, nothing brought forward and nothing sent; at its QUIT_WAIT_S (1032) its reply says
+    plainly she isn't parked, why, where she is and that the new agent won't park her and why (no park of the next
+    start's promised: its guard off), in lab/agent.log too, paged ("MapleStory: she isn't parked", in its words), the
+    park kept, the agent's end asked as `run --restart`'s; a `ctl stop` asked meanwhile waits with it, told past its
+    own wait what it waits with in its words."""
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world))
+    _typed(world, 1001.0, 1100.0)
+    ending = []
+    world.at(1050.0, lambda: ending.append(sup.stopping()))
+    t = _run(sup, world, 1100.0, [(1002.0, dataclasses.replace(RESTART, next_guard="off"))])
+    why = f"not parked: {KEPT_IN_USE}"
+    left = f"she's where she was, and {WONT_PARK} ({NEXT_OFF})"
+    assert WONT_PARK == "the new agent won't park her"
+    assert t[0].reply == Reply(False, f"{why}; {left}") and went == [] and world.fronted == [] and world.sent == []
+    assert len(world.pages) == 1 and 1032.0 <= world.pages[0][0] <= 1032.5
+    assert world.pages == [(world.pages[0][0], QUIT_TITLE, f"`run --restart`: {why}. The agent is ending: {left}",
+                            False, "guard")]
+    assert f"agent: `run --restart`: {why}; {left}" in sup.said and ending == ["the agent stopping (run --restart)"]
+    assert f"agent: `run --restart`: she doesn't park yet: {IN_USE}" in sup.said
+    want = sup.wanted_park
+    assert (want.why, want.by) == ("`run --restart` with no hunt running (the keyboard or mouse in use)", RUN_RESTART)
+    assert [line for line in sup.said if "`ctl stop --quit`" in line] == [
+        f"agent: `run --restart`: the new agent won't take her park over ({NEXT_OFF}): she parks first by `ctl stop "
+        "--quit`'s rule, then the agent ends"]
+    assert (f"agent: `run --restart`: the keyboard or mouse in use: {QUIT_QUIET}, within 30 s, then the agent ends"
+            in sup.said)
+    assert marker.read()["wanted"] == {**dataclasses.asdict(want), "game": list(GAME)}
+
+
+def test_a_restart_parking_her_first_waits_out_a_lie_detector_then_parks_her_by_option_b(monkeypatch, states):
+    """The owner's answers 2 of 2026-11-25 and 1 of 2026-11-24: `run --restart` whose new agent's guard will be on
+    alert only, taken as a quit (1005, the game behind, its gate shut till 1012.5: Windows telling nothing of the
+    foreground's changes till then), the Lie Detector come in its wait (1012 to 1050): waited out as a quit's, the
+    agent and its key player up, HALTED's why in its words; at the clear's settle (1052) the game brought to the front
+    to look at the pass dialog, seen gone 1054, its wait again, and she parks once nobody has used the keyboard or
+    mouse for 10 s (the owner's option B of 2026-11-24's second round, nobody since 1005), ok, then the agent ends."""
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _heard_from(monkeypatch, world, _agent(world), 1012.5)
+    world.front = False
+    _typed(world, 1004.5)
+    world.lie_detector(1012.0, 1050.0)
+    seen = []
+    world.at(1040.0, lambda: seen.append((sup.stopping(), sup.snapshot().state, sup.snapshot().why,
+                                          sup.command_waiting())))
+    t = _run(sup, world, 1200.0, [(1005.0, dataclasses.replace(RESTART, next_guard="alert")), (1030.0, Stop())])
+    waits = _as_restart(QUIT_WAITS_OUT)
+    assert seen == [(None, State.HALTED, f"{ALARM_UP}; {waits}", "a `ctl stop` waits with `run --restart`")]
+    assert t[1].reply == Reply(False, f"the Lie Detector: {waits}; `ctl stop` {WITH_QUIT}")
+    assert (f"agent: the Lie Detector: {waits} (its alarm, its recording, her retreat where one is made and its pages "
+            "go on as with no quit asked)") in sup.said
+    assert _as_restart(LIE_OVER) in sup.said and f"agent: `run --restart`: {LOOK_FRONT}" in sup.said
+    assert t[0].reply == Reply(True, f"{WENT.said()}; {FIRST} ({NEXT_ALERT})") and world.pages == []
+    assert world.fronted == [1052.0] and [w[1:] for w in went] == [("PARK", "park", "there")]
+    assert went[0][0] - 2.0 >= 1054.0 and marker.read()["wanted"] is None
+
+
+def test_a_restart_as_her_hunts_stack_is_built_on_another_map_parks_her_first(monkeypatch, states):
+    """The owner's answer 2 of 2026-11-25, fail closed: `run --restart` posted as her hunt's stack is built (`ctl hunt
+    --map OTHER`, the agent's map between hunts MAP), its new agent to watch OTHER, the hunt's map. Ended at once with
+    no park of its own, the restart's stop would cut that start short (its build's next step: agent.build's `stopped`),
+    no stack built, so the map between hunts would stay MAP, the crash marker's, and the new agent, on OTHER, would
+    drop the park promised it. Where the map she's kept on as the agent ends isn't known so, the restart is taken as a
+    quit: her start goes on, and her hunt's stop parks her at its first look, then the agent ends, said."""
+    _grinds(monkeypatch, world := World(), stop_waits=True)
+    went = _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world))
+    made, late = sup.session_for, []
+    restart = dataclasses.replace(RESTART, next_map=OTHER)
+
+    def session_for(policy):  # (the restart posted as its stack is built, which its stop then cuts short)
+        session = made(policy)
+        build = session.build
+
+        def built(policy):
+            late.append(sup.submit(restart))
+            if session.stop.stopping() is not None:
+                raise StopAsked()
+            return build(policy)
+        session.build = built
+        return session
+    sup.session_for = session_for
+    t = _run(sup, world, 1100.0, [(1001.0, Hunt(HuntPolicy(OTHER, 10.0)))]) + late
+    why = f"her hunt on map {OTHER} has no stack built yet: the map she's kept on as this agent ends isn't known"
+    assert t[1].reply == Reply(True, f"{WENT.said()}; {FIRST} ({why})") and world.pages == []
+    assert [w[1:] for w in went] == [("STOP ASKED", "park", "there")] and sup.map_id == OTHER
+    assert marker.read()["wanted"] is None and marker.read()["map"] == OTHER
+
+
+@pytest.mark.parametrize("case", ["her park cut short", "halted on an error", "her hunt's stop, sent behind once"])
+def test_a_restart_parking_her_first_says_run_restart_wherever_a_quit_says_its_own_name(monkeypatch, states, case):
+    """The owner's answer 2 of 2026-11-25: a `run --restart` taken as a quit, its new agent not taking her park over
+    (its guard off here), says `run --restart` in lab/agent.log wherever a `ctl stop --quit` says its own name, never
+    "`ctl stop --quit`" but for the rule it parks her by (`_who`, `_said_as`):
+    - "her park cut short": idle with the game behind (1002), brought to the front at once and her park begun, the
+      console clicked (1004): her park refused with the game behind (1007), its wait again, said, the game brought back
+      at once (1007.25), and she parks;
+    - "halted on an error": her hunt failing in her perception, her park after it short (HALTED(ERROR)), the restart
+      at 1030: out of that halt as `ctl park` takes her out of it, said, and she parks; a `ctl resume` after its reply
+      told the agent is stopping for it;
+    - "her hunt's stop, sent behind once": the game sent behind again, Windows telling it, once after the agent brought
+      it forward for her hunt's stop: the loss said as brought back at once for `run --restart`, and she parks."""
+    _grinds(monkeypatch, world := World(), stop_waits=case.startswith("her hunt's"))
+    restart = dataclasses.replace(RESTART, next_guard="off")
+    if case == "her park cut short":
+        went = _parks_need_the_game_in_front(monkeypatch, world)
+        sup = _told(monkeypatch, world, _agent(world))
+        world.front = False
+        _typed(world, 1001.5)
+        _clicked(world, 1004.0, False)
+        t = _run(sup, world, 1100.0, [(1002.0, restart)])
+        assert went == [(1007.0, "park", "refused"), (1017.5, "park", "there")] and world.fronted == [1002.0, 1007.25]
+        assert (f"agent: `run --restart`: her park came out short with the game not in front (not parked: stopped: the "
+                f"player refused a plan): {QUIT_FRONTS}, within 25 s, then the agent ends") in sup.said
+    elif case == "halted on an error":
+        _moves(monkeypatch, world, took={"park": 2.0}, there=False)
+        sup = _agent(world)
+        world.at(1010.0, lambda: setattr(world, "failure", _perception_failure()))
+        moved = []
+        world.at(1028.0, lambda: moved.append(_moves(monkeypatch, world)))  # (there from now)
+        t = _run(sup, world, 1200.0, [(1001.0, Hunt(HuntPolicy(0, 10.0))), (1030.0, restart), (1040.0, Resume())])
+        t = t[1:]
+        assert "halted (error)" in _seq(states) and t[1].reply == Reply(False, "the agent is stopping (run --restart)")
+        assert ("agent: `run --restart` halted on an error (the hunt failed (perception) and she couldn't park: `ctl "
+                "resume`): out of it as `ctl park` takes her out of it, to park her") in sup.said
+        assert [w[1:] for w in moved[0]] == [("PARK", "park", "there")]
+    else:
+        went = _moves(monkeypatch, world)
+        sup = _told(monkeypatch, world, _agent(world))
+        _console(world, sup, 1010.0)
+        _typed(world, 1010.0, 1011.5, every=0.5)
+        sent = []
+
+        def bring(real=world.bring_forward) -> bool:  # (sent behind again once, Windows telling it)
+            came = real()
+            if not sent:
+                sent.append(world.t)
+                world.at(world.t + 0.1, lambda: (setattr(world, "front", False), sup.foreground(False)))
+            return came
+        sup.ports.window.bring_forward = bring
+        t = _run(sup, world, 1100.0, [(1001.0, Hunt(HuntPolicy(0, 10.0))), (1012.0, restart)])
+        t = t[1:]
+        assert len(world.fronted) == 2 and [w[1:] for w in went] == [("STOP ASKED", "park", "there")]
+        assert (f"agent: the game sent behind while she hunts (2 within 60 s; 3 end the hunt): "
+                f"{_as_restart(QUIT_BACK)}") in sup.said
+        assert _as_restart(QUIT_BACK) == ("brought back to the front by the agent at once for `run --restart`, and "
+                                          "she parks then")
+    assert t[0].reply == Reply(True, f"{WENT.said()}; {FIRST} ({NEXT_OFF})")
+    assert QUIT_TITLE not in [page[1] for page in world.pages]
+    quits = [line for line in sup.said if "`ctl stop --quit`" in line]
+    assert quits == [f"agent: `run --restart`: the new agent won't take her park over ({NEXT_OFF}): she parks first "
+                     "by `ctl stop --quit`'s rule, then the agent ends"], (case, quits)
+
+
+WONT = dataclasses.replace(RESTART, next_guard="off")  # (a `run --restart --guard off`: its new agent won't take it)
+UNDER_WAY = (f"agent: `run --restart`: the new agent won't take her park over ({NEXT_OFF}): she parks first by `ctl "
+             "stop --quit`'s rule, then the agent ends (the `run --restart` under way, whose new agent would, taken as "
+             "a quit with it)")
+
+
+@pytest.mark.parametrize("case", ["parked", "not parked"])
+def test_a_restart_taking_her_park_over_posted_in_one_parking_her_first_joins_it_as_a_quit(monkeypatch, states, case):
+    """The review of S1J-restart-park, fail closed: `run --restart --guard off` (its new agent won't take her park
+    over: taken as a quit, she parks first), the game in front and keys typed at it (the quiet rule holding her park),
+    then a plain `run --restart` (its new agent would take it over) posted in its wait (1015). That had made the wait a
+    restart's: the agent ended at once with no park of its own, both told the new agent wants her parked, its guard's,
+    nobody paged, though both start a new agent once the agent ends and the one whose guard is off may be the one that
+    runs. Now it joins the quit as a quit (its `restart` dropped, said): she parks first once nobody has used the
+    keyboard or mouse for 10 s (keys till 1019: at 1029), each told in its own words (the first, its own why; the
+    second, that another `run --restart`'s new agent won't take her park over); keys typed all through, not parked at
+    the quit's 30 s, said plainly in each's words, paged once."""
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world))
+    _typed(world, 1001.0, 1020.0 if case == "parked" else 1100.0)
+    t = _run(sup, world, 1100.0, [(1002.0, WONT), (1015.0, RESTART)])
+    assert world.fronted == [] and [line for line in sup.said if "its new agent would" in line] == [
+        f"agent: `run --restart`: its new agent would take her park over, but another `run --restart`'s won't "
+        f"({NEXT_OFF}): she parks first by `ctl stop --quit`'s rule, then the agent ends"]
+    assert FIRST_OTHER == ("parked before the agent ends, as another `run --restart`'s new agent won't take her park "
+                           "over")
+    assert WONT_PARK_OTHER == "another `run --restart`'s new agent won't park her"
+    if case == "parked":
+        assert [w[1:] for w in went] == [("PARK", "park", "there")] and 1029.0 <= went[0][0] - 2.0 <= 1029.5
+        assert t[0].reply == Reply(True, f"{WENT.said()}; {FIRST} ({NEXT_OFF})")
+        assert t[1].reply == Reply(True, f"{WENT.said()}; {FIRST_OTHER} ({NEXT_OFF})")
+        assert world.pages == [] and marker.read()["wanted"] is None
+        return
+    why = f"not parked: {KEPT_IN_USE}; she's where she was, and"
+    assert went == [] and t[0].reply == Reply(False, f"{why} {WONT_PARK} ({NEXT_OFF})")
+    assert t[1].reply == Reply(False, f"{why} {WONT_PARK_OTHER} ({NEXT_OFF})")
+    assert [p[1] for p in world.pages] == [QUIT_TITLE] and marker.read()["wanted"] is not None
+
+
+@pytest.mark.parametrize("case", ["posted together, idle", "a Lie Detector waited out", "her hunt's stop"])
+def test_a_restart_parking_her_first_takes_one_under_way_that_would_take_her_park_over_as_a_quit(monkeypatch, states,
+                                                                                                 case):
+    """The review of S1J-restart-park, fail closed: a plain `run --restart` (its new agent would take her park over)
+    under way, not answered yet, then `run --restart --guard off`: that one had joined the restart, lab/agent.log saying
+    she parks first, and the agent ended with no park of its own, both told the park passes to the new agent, nobody
+    paged, the `--guard off` console then saying the agent before parks her first, though the new agent that runs may
+    be its own. Now the restart under way is taken as a quit with it (said), and she parks first by the quit's rule,
+    each told in its own words:
+    - "posted together, idle" (the game behind, the plain one first, both before the loop takes either): the game
+      brought to the front at once and her park;
+    - "a Lie Detector waited out" (1005 to 1050, the plain one taken at 1010, the other at 1020): at its clear's settle
+      and its pass dialog seen gone, her park by option B (nobody at the keyboard or mouse since 900);
+    - "her hunt's stop" (the game behind, the console's switch told; the plain one at 1011.1, the other at 1011.2,
+      before her hunt's next look): her hunt's stop, asked as the restart's with no park of the agent's own
+      (agent.session.Stop.parks: none asked after it parks her), ends at that look still, with no wait for the game
+      (`_quit_hunt`), and she parks first from idle, the game brought to the front at once (`_quit_after`), said."""
+    _grinds(monkeypatch, world := World(), stop_waits=True)
+    went = _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world))
+    world.input_at = 900.0
+    posts = [(1002.0, RESTART), (1002.0, WONT)]
+    if case == "posted together, idle":
+        world.front = False
+    elif case == "a Lie Detector waited out":
+        world.lie_detector(1005.0, 1050.0)
+        posts = [(1010.0, RESTART), (1020.0, WONT)]
+    else:
+        _console(world, sup, 1010.0)
+        posts = [(1001.0, Hunt(HuntPolicy(0, 10.0))), (1011.1, RESTART), (1011.2, WONT)]
+    ends = []  # (what her hunt's stop's tickets are answered by at its end: a quit's words, both)
+    world.at(1011.3, lambda: ends.append([said.__name__ for _, said in sup._end_tickets]))
+    t = _run(sup, world, 1300.0, posts)[-2:]
+    assert UNDER_WAY in sup.said and world.pages == [] and marker.read()["wanted"] is None, case
+    assert t[0].reply == Reply(True, f"{WENT.said()}; {FIRST_OTHER} ({NEXT_OFF})"), case
+    assert t[1].reply == Reply(True, f"{WENT.said()}; {FIRST} ({NEXT_OFF})"), case
+    parks = [w for w in went if w[1] == "PARK"]
+    assert [w[1:] for w in parks] == [("PARK", "park", "there")], (case, went)
+    if case == "posted together, idle":
+        assert world.fronted == [1002.0] and parks[0][0] - 2.0 == pytest.approx(1002.0, abs=TICK_S + 0.01)
+    elif case == "a Lie Detector waited out":
+        assert 1052.0 <= parks[0][0] - 2.0 <= 1052.5 and world.fronted == []
+    else:  # (her hunt's stop at her look of 1011.5, no park; her park from idle, the game brought forward at once)
+        assert ends == [["_said_hunt_quit", "_said_hunt_quit"]]
+        assert sup.sessions[0].over is Over.STOPPED and sup.sessions[0].stop.parks is False
+        assert 1011.5 <= world.fronted[0] <= 1012.0 and len(world.fronted) == 1
+        assert parks[0][0] - 2.0 == pytest.approx(world.fronted[0], abs=TICK_S + 0.01)
+        assert ("agent: `run --restart`: her hunt stopped with no park of its own (its stop asked as the `run "
+                "--restart` under way's, before it was taken as a quit): she parks first by `ctl stop --quit`'s rule, "
+                "within 30 s, then the agent ends") in sup.said
+
+
+@pytest.mark.parametrize("case", ["a `ctl resume --map` taken before it", "her hunt on another map just over"])
+def test_a_restart_whose_new_agent_wont_take_her_park_over_by_its_taking_parks_her_first(monkeypatch, states, case):
+    """The review of S1J-restart-park: `run --restart` (its new agent to watch MAP, its guard on) posted while the agent
+    is on MAP, its new agent taking her park over then, but the map she's on here moved before the loop took it:
+    - "a `ctl resume --map` taken before it": halted by a hard stop (1040), `ctl resume --map OTHER` and the restart
+      posted together (1060), the resume taken first;
+    - "her hunt on another map just over": her hunt on OTHER (`ctl hunt --map`) at its time up, her park then falling
+      short (too late), the restart posted as its session was over and its map not the agent's yet (`_session_over`).
+    It had ended the agent at once, the park passed on with the crash marker's map OTHER, which the new agent, on MAP,
+    drops, the reply promising it, nobody paged. Its new agent's taking her park over is read again as it's taken
+    (`_takes_over`, at the end of her park, `_quit_after`, there): it won't now, so the restart is a quit from there
+    (said), and she parks first by the quit's rule; her park at her hunt's end come out short with the game in front,
+    no other is tried (as a quit's rule has it): not parked, said plainly, that the new agent won't park her and why,
+    paged."""
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world, there=case.startswith("a `ctl resume"))
+    sup = _told(monkeypatch, world, _agent(world))
+    world.input_at = 900.0
+    if case.startswith("a `ctl resume"):
+        t = _run(sup, world, 1100.0, [(1040.0, HardStop("lab/STOP")), (1060.0, Resume(OTHER)), (1060.0, RESTART)])[2]
+    else:
+        real, late = Supervisor._session_over, []
+
+        def session_over(self, ticket, session, error):  # (the restart posted right then, from another thread)
+            if not late:
+                late.append(self.submit(RESTART))
+            return real(self, ticket, session, error)
+        monkeypatch.setattr(Supervisor, "_session_over", session_over)
+        _run(sup, world, 1100.0, [(1001.0, Hunt(HuntPolicy(OTHER, 0.25)))])
+        t = late[0]
+    why = f"it will watch map {MAP}, not map {OTHER}, where she is"
+    assert (f"agent: `run --restart`: the new agent won't take her park over now ({why}): she parks first by `ctl stop "
+            "--quit`'s rule, then the agent ends") in sup.said and marker.read()["map"] == OTHER
+    if case.startswith("a `ctl resume"):
+        assert t.reply == Reply(True, f"{WENT.said()}; {FIRST} ({why})")
+        assert [w[1:] for w in went][-1] == ("PARK", "park", "there") and world.pages == []
+        assert marker.read()["wanted"] is None
+        return
+    left = f"she's where she was, and {WONT_PARK} ({why})"  # (her park at her hunt's end made before its posting)
+    assert t.reply == Reply(False, f"not parked: too late; {left}") and "the guard's" not in t.reply.said
+    assert [w[1:] for w in went] == [("PARK", "park", "not there")] and [p[1] for p in world.pages] == [QUIT_TITLE]
+
+
+def test_a_restart_taken_as_a_quit_as_its_reply_is_waited_for_waits_a_quits_bound():
+    """The review of S1J-restart-park's fixes: `run --restart`'s reply is waited for RESTART_SAY_S at most (no wait for
+    the game nor a park of its own), but one taken as a quit as it's waited for (another restart's new agent won't take
+    her park over, or its own won't by its taking: `_as_quit`, `_takes_over`) parks her first, its wait a quit's: its
+    reply is waited for QUIT_SAY_S in all, not answered "no answer" at RESTART_SAY_S (the agent's end asked then,
+    agent.main, her park cut). One that stays a restart keeps its bound."""
+    from gamelab.agent.supervisor import RESTART_SAY_S
+    sup = _agent(World())
+
+    class Late(Ticket):  # (its reply comes past RESTART_SAY_S, taken as a quit as the first wait runs: `convert`)
+        def __init__(self, cmd, convert):
+            super().__init__(cmd)
+            self.waits, self.convert = [], convert
+
+        def wait(self, timeout=None):
+            self.waits.append(timeout)
+            if len(self.waits) == 1:
+                if self.convert:
+                    self.cmd = dataclasses.replace(self.cmd, restart=False)
+                return None
+            return Reply(True, "parked")
+    late = Late(RESTART, True)
+    assert sup.answer(late) == Reply(True, "parked") and late.waits == [RESTART_SAY_S, QUIT_SAY_S - RESTART_SAY_S]
+    stays = Late(RESTART, False)
+    assert sup.answer(stays).said.startswith(f"no answer in {RESTART_SAY_S:g} s") and stays.waits == [RESTART_SAY_S]
 
 
 def test_no_park_is_kept_for_the_next_start_halted_on_the_truth_booth(monkeypatch, states):
@@ -3206,7 +3689,7 @@ def test_a_quits_bring_forward_is_its_own_only_from_behind_with_nobody_at_the_ke
     went = _moves(monkeypatch, world)
     sup = _told(monkeypatch, world, _agent(world))
     if hunting:
-        world.at(1010.0, lambda: setattr(world, "front", False))  # (the console brought to the front to type it)
+        _console(world, sup, 1010.0)
         _typed(world, 1010.0, 1011.0, every=0.5)
         calls = _slow_bring(world, sup, 2.2, came=True)
         _clicked(world, 1012.0, True)
@@ -3247,6 +3730,100 @@ def test_a_quits_bring_forward_is_its_own_only_from_behind_with_nobody_at_the_ke
     assert world.fronted == [pytest.approx(1002.0 if not_own == FRONT_NOT_KNOWN else 1004.2, abs=0.01)]
 
 
+@pytest.mark.parametrize("keeps", [True, False])
+@pytest.mark.parametrize("late", [0.45, 0.6, 0.9, 1.0, 1.2, 2.0])
+def test_a_quits_hunt_stop_brings_the_game_back_only_once_windows_has_told_it_left(monkeypatch, states, late, keeps):
+    """The reviews of S1J-quit-now and S1J-restart-park: her hunt's stop for a `ctl stop --quit` brings the game forward
+    at once at her next look that reads it behind (`_quit_hunt`), but only Windows' word of that change counts the loss
+    (the desktop thread: Supervisor.foreground, FrontWatch.told), and the third takes the hunt over. Windows' words told
+    in order but `late` s on (its queue, the GIL), the person sending the game behind 0.1 s after each bring-forward
+    (`keeps`; or only after the agent's first two, the third loss with the console's switch, then no more): her look
+    read it behind before the third loss was told, and the agent brought the game forward over the person who had just
+    taken the hunt over (0.45 s late), or, later still (1 s), she parked, that loss never counted (FrontWatch disarmed
+    for her park), the quit answered "parked" with nobody paged. Then the gate waited for Windows' word of the game's
+    leaving (UNTOLD_LEFT), but read it in FrontWatch's word from before the agent's own last bring-forward, still
+    standing till Windows told that return: between and past her looks' 0.5 s (0.6, 0.9, 1.2, 2 s late) the game was
+    brought forward after the third send-behind, and, the person stopping there, she parked, the hunt not taken over.
+    Now the agent's own bring-forward that came has the game in front by FrontWatch's word (FrontWatch.came), so only a
+    departure told after it lets the next through: the takeover comes first, nothing brings the game forward after the
+    third send-behind, the hunt ends taken over (no retreat, no park, the front held), paged, and the quit says so."""
+    _grinds(monkeypatch, world := World(), stop_waits=True)
+    went = _moves(monkeypatch, world)
+    sup = _agent(world)
+    _held_player(monkeypatch)
+    queue = []
+
+    def deliver():
+        sup.foreground(queue.pop(0))
+
+    def tell(front):  # (Windows' word, in order, `late` s on)
+        queue.append(front)
+        world.at(world.t + late, deliver)
+    sup.foreground(world.front)
+    world.told.append(tell)
+    world.at(1010.0, lambda: (setattr(world, "front", False), setattr(world, "input_at", world.t), tell(False)))
+    _typed(world, 1010.0, 1011.0, every=0.5)  # (the quit typed in the console)
+    behind = []
+
+    def bring(real=world.bring_forward) -> bool:  # (the person sends it behind again 0.1 s after each)
+        came = real()
+        if not keeps and len(behind) >= 2:
+            return came
+
+        def away():
+            world.front, world.input_at = False, world.t
+            behind.append(round(world.t, 2))
+            tell(False)
+        world.at(world.t + 0.1, away)
+        return came
+    sup.ports.window.bring_forward = bring
+    t = _run(sup, world, 1200.0, [(1001.0, Hunt(HuntPolicy(0, 10.0))), (1011.0, Stop(quit=True))])
+    assert sup.sessions[0].over is Over.TAKEN_OVER and went == [] and len(behind) == 2, (late, behind, world.fronted)
+    third = behind[1]  # (the losses: the console's switch at 1010, then each send-behind)
+    assert not [f for f in world.fronted if f > third] and not [s for s in world.sent if s[0] > third], late
+    assert len(world.fronted) == 2, (late, world.fronted)
+    taken = f"the game sent behind 3 times in {third - 1010.0:.0f} s while she hunted"
+    why = f"not parked: {TAKEN_NO_PARK} ({taken})"
+    assert t[1].reply == Reply(False, f"{why}; {UNPARKED}") and [p[1] for p in world.pages] == [TAKEN_TITLE,
+                                                                                                 QUIT_TITLE]
+    assert f"agent: `ctl stop --quit`: she doesn't park yet: {UNTOLD_LEFT}" in sup.said
+
+
+@pytest.mark.parametrize("at_once", [True, False])
+def test_a_takeover_counted_holds_every_bring_forward_before_the_front_is_held(monkeypatch, states, at_once):
+    """The review of S1J-restart-park: FrontWatch.told counts the loss that takes the hunt over and takes its word (the
+    game behind) in one hold of its lock, and tells the Supervisor (on_taken, `_front_taken`, which holds the front)
+    only once it has let go of it. Asked in between, with a segment armed, her hunt's stop's own bring-forward for a
+    `ctl stop --quit` (`at_once`, `_fronting`) had been let through, the game behind by that word and the hold not set
+    yet; so had her looks' bring-back, nobody at the keyboard or mouse. The gate reads that word and the takeover in one
+    (FrontWatch.word) and refuses from the count on, in the hold's words."""
+    from gamelab.agent.session import TAKEN_BY
+    from gamelab.agent.supervisor import FRONT_HELD
+    _grinds(monkeypatch, world := World())
+    sup = _told(monkeypatch, world, _agent(world))
+    world.input_at = 900.0  # (nobody at the keyboard or mouse: her looks' quiet rule lets them through)
+    front = sup.front
+    front.start(3, 60.0)
+    front.arm(True)
+    seen, real = [], front.on_taken
+
+    def on_taken(why):  # (asked as the desktop thread tells the Supervisor: the front not held yet)
+        sup._fronting = at_once
+        try:
+            seen.append((front.held, sup.front_refused()))
+        finally:
+            sup._fronting = False
+        real(why)
+    front.on_taken = on_taken
+    for _ in range(3):
+        sup.foreground(True)
+        assert sup.front_refused() is None  # (before the takeover: nothing stands in the way)
+        sup.foreground(False)
+    taken = "the game sent behind 3 times in 0 s while she hunted"
+    assert seen == [(None, f"{TAKEN_BY} ({taken}): {FRONT_HELD}")] and front.held == f"{TAKEN_BY} ({taken})"
+    front.arm(False)
+
+
 def test_a_quit_during_a_resumed_hunt_taken_over_says_so_whatever_her_retreat_before_came_out(monkeypatch, states):
     """The review of 11bc6e1f: a hunt taken over as its `ctl stop --quit`'s stop waits for the game (sent behind again
     each time the agent brings it forward, Windows telling it: the third loss) is answered by how the session ended,
@@ -3257,7 +3834,7 @@ def test_a_quit_during_a_resumed_hunt_taken_over_says_so_whatever_her_retreat_be
     went = _moves(monkeypatch, world)
     sup = _told(monkeypatch, world, _agent(world))
     world.lie_detector(1031.0, 1060.0)
-    world.at(1070.0, lambda: setattr(world, "front", False))  # (the console brought to the front to type it)
+    _console(world, sup, 1070.0)
     _typed(world, 1070.0, 1071.0, every=0.5)
 
     def bring(real=world.bring_forward) -> bool:  # (sent behind again each time, Windows telling it)
@@ -3267,9 +3844,9 @@ def test_a_quit_during_a_resumed_hunt_taken_over_says_so_whatever_her_retreat_be
     sup.ports.window.bring_forward = bring
     t = _run(sup, world, 1200.0, [(1001.0, Hunt(HuntPolicy(0, 10.0))), (1071.0, Stop(quit=True))])
     session = sup.sessions[0]
-    assert session.resumes == 1 and session.over is Over.TAKEN_OVER and len(world.fronted) == 3
+    assert session.resumes == 1 and session.over is Over.TAKEN_OVER and len(world.fronted) == 2
     assert [w[1:] for w in went] == [("LIE DETECTOR", "lie_detector", "there")] and sup.last_outcome.there
-    why = f"not parked: {TAKEN_NO_PARK} (the game sent behind 3 times in 1 s while she hunted)"
+    why = f"not parked: {TAKEN_NO_PARK} (the game sent behind 3 times in 2 s while she hunted)"
     assert t[1].reply == Reply(False, f"{why}; {UNPARKED}")
     assert [p[1] for p in world.pages] == [TAKEN_TITLE, QUIT_TITLE] and world.pages[1] == _quit_page(world.pages[1][0],
                                                                                                      why)
@@ -3884,7 +4461,7 @@ def test_a_quit_with_no_park_after_a_lie_detector_waits_for_its_pass_dialog_so_t
         _ok_clicked(world, 1105.0)
     seen = []
     world.at(1080.0, lambda: seen.append((sup.stopping(), sup.snapshot().why)))
-    quit_ = Stop(quit=True, restart=True, by=RUN_RESTART) if case.startswith("a restart") else Stop(quit=True)
+    quit_ = RESTART if case.startswith("a restart") else Stop(quit=True)
     t = _run(sup, world, 1300.0, [(1061.0 if case == "typed in the dialog's wait" else 1040.0, quit_)])
     retreated = f"her retreat from the Lie Detector: {WENT.said()}"
     assert [w[1:] for w in went] == [("LIE DETECTOR", "lie_detector", "there")] and world.sent == [
@@ -3917,7 +4494,7 @@ def test_run_restart_waits_a_lie_detector_out_till_its_pass_dialog_is_seen_gone_
         world.pass_dialog(1045.0, True)
         if closed:
             _ok_clicked(world, 1105.0)
-        t = _run(sup, world, 1300.0, [(1020.0, Stop(quit=True, restart=True, by=RUN_RESTART))])
+        t = _run(sup, world, 1300.0, [(1020.0, RESTART)])
         over = "the Lie Detector is over" if closed else DIALOG_LEFT
         new = ("the new agent wants her parked, on this game and map: its guard's once the game is in front and "
                "nobody plays her")
@@ -3981,7 +4558,7 @@ def test_the_pass_dialog_not_known_for_the_game_behind_is_looked_at_by_a_quits_r
                               sup.foreground(False)))  # (Alt+Tab to the console, just before the agent's tick)
     over = (1063.0 if who == "quit" else 1073.0) if case == "closed, then Alt+Tab" else 1107.0  # (seen gone then)
     posts = ([(1001.0, Hunt(HuntPolicy(0, 10.0)))] if resume else [(1005.0, Stop(quit=True))] if who == "quit" else
-             [(1020.0, Stop(quit=True, restart=True, by=RUN_RESTART))])  # (the restart's in the Lie Detector)
+             [(1020.0, RESTART)])  # (the restart's in the Lie Detector)
     t = _run(sup, world, 1300.0, posts)
     assert world.fronted == [pytest.approx(1061.0 if who == "quit" else 1071.0, abs=TICK_S)], (who, case)
     assert owns == [who == "quit"], (who, case)
@@ -4237,7 +4814,7 @@ def test_a_quit_taken_past_the_pass_dialogs_bound_has_its_own_wait_to_have_it_se
                                   sup.foreground(False)))  # (Alt+Tab to the console)
         _typed(world, 1150.0)  # (the quit, or the restart, typed there)
     restart = case == "a restart, not known"
-    t = _run(sup, world, 1300.0, [(1150.0, Stop(quit=True, restart=True, by=RUN_RESTART) if restart else
+    t = _run(sup, world, 1300.0, [(1150.0, RESTART if restart else
                                    Stop(quit=True))])
     page = (1140.0, DIALOG_TITLE, DIALOG_PAGE if known else DIALOG_PAGE_UNKNOWN, False, "guard")
     over = 1157.0 if known else 1162.0 if restart else 1152.0  # (the dialog seen gone)

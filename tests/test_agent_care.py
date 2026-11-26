@@ -1804,6 +1804,21 @@ def test_a_quit_while_the_guard_knows_shes_parked_is_answered_at_once_with_no_pa
     assert nxt.wanted_park is None and not [line for line in nxt.said if "still wanted" in line]
 
 
+def test_a_restart_parking_her_first_where_the_guard_knows_shes_parked_parks_nothing(monkeypatch, desk, states):
+    """The owner's answers 2 of 2026-11-25 and 1 of 2026-11-24's second round: `run --restart` whose new agent won't
+    take her park over (its guard off) is a `ctl stop --quit` (Supervisor._first_park), so with the guard knowing she's
+    parked (her `ctl park` onto her safe platform, nobody playing her since) it's answered at once as one is: parked
+    where her last park left her, no park of its own, nobody paged, none kept, said in lab/agent.log in its own words
+    (and nothing of a park first in its reply: none was made), then the agent's end as `run --restart`'s."""
+    restart = Stop(quit=True, restart=True, by="run --restart", next_map=MAP, next_guard="off")
+    world, sup, went, ticket, ending = _parked_then_quit(monkeypatch, desk, restart=restart)
+    assert ticket.reply == Reply(True, PARKED_ALREADY) and ending == "the agent stopping (run --restart)", ending
+    assert [w[1:] for w in went] == [("park", "there")] and not [s for s in world.sent if s[0] > went[0][0] + 2.0]
+    assert world.pages == [] and sup.wanted_park is None and marker.read()["wanted"] is None
+    assert (f"agent: `run --restart`: no park of its own: the guard knows she's parked ({WENT.said()}, for ctl park; "
+            "nobody playing her since): the agent ends") in sup.said
+
+
 def test_keys_typed_in_a_console_come_up_over_the_game_by_itself_leave_her_known_parked(monkeypatch, desk, states):
     """Input that never reached the game isn't touching it: her park, the game sent behind a console at 1040 by nothing
     of anyone's (a scheduled task's console, say), then keys typed in that console from 1041, the game behind at every
@@ -2228,7 +2243,7 @@ def test_run_restart_passes_its_park_to_the_new_agent_whose_guard_makes_it_by_it
     agent (after the clean end, on the same game) wants it and its guard makes it by its own rules, never bringing the
     game forward: with the game behind, "She can't park yet" (regular: a note), then, once the person has brought the
     game to the front (3010) and left it twice guard.BACK_S, "Parking her" and her park, "She's parked"."""
-    restart = Stop(quit=True, restart=True, by="run --restart")
+    restart = Stop(quit=True, restart=True, by="run --restart", next_map=MAP, next_guard="on")
     world, sup, went, ticket, ending = _parked_then_quit(monkeypatch, desk, then=lambda world, sup: world.at(
         1040.0, lambda: setattr(desk, "input_at", world.time())), posts=[], until=1100.0, restart=restart)
     assert ending == "the agent stopping (run --restart)" and ticket.reply.ok is False

@@ -11,14 +11,17 @@ and the command it becomes (agent.supervisor's):
   potion_hp, seed, ways, ground_tie, kinds, no_resume; each absent, lab/settings.toml's [hunt] or the hunt's own),
   and `held`, the name a command that holds the hunt gives it (`tour --loop`'s: agent.ctl._held; HELD, letters,
   digits and dashes, 64 at most): HuntAsk, which the controller makes a Hunt (agent.host);
-- stop: `now`, `quit` and `restart`, true or false (false by default), and `held`: Stop(now, held), `now` the hard
-  stop (`ctl stop --now`, `stop-player`); `quit`, kept here, the agent's end once it's answered (`ctl stop --quit`:
-  agent.main posts its stop as the quitting one, Stop's `quit`, so she parks first, the agent bringing the game to the
-  front itself at once where it's behind, and out a Lie Detector come meanwhile: its reply QUIT_REPLY_S at most);
-  `restart` (`run --restart`'s, `quit` with it), kept here too, that quit as `run --restart`'s,
-  Stop's `restart`: the agent ends at once with no park of its own, the park it wants passed to the new agent (its
-  reply RESTART_REPLY_S at most); `held` the stop of that command's end, which ends the hunt so named alone
-  (agent.supervisor's held stop: no park of the agent's own, and a hunt that comes after it never starts);
+- stop: `now`, `quit` and `restart`, true or false (false by default), `held`, and with `restart` alone `map` and
+  `guard`: Stop(now, held, next_map, next_guard), `now` the hard stop (`ctl stop --now`, `stop-player`); `quit`, kept
+  here, the agent's end once it's answered (`ctl stop --quit`: agent.main posts its stop as the quitting one, Stop's
+  `quit`, so she parks first, the agent bringing the game to the front itself at once where it's behind, and out a
+  Lie Detector come meanwhile: its reply QUIT_REPLY_S at most); `restart` (`run --restart`'s, `quit` with it), kept
+  here too, that quit as `run --restart`'s, Stop's `restart`: the agent ends at once with no park of its own, the park
+  it wants passed to the new agent, whose map (`map`, a map id) and guard's mode (`guard`, off, alert or on) as that
+  command resolves them (agent.main's `_next_agent`) say whether it takes the park over: where it won't, or either
+  isn't told, the restart parks her first as a quit does (agent.supervisor's `_first_park`; its reply QUIT_REPLY_S at
+  most); `held` the stop of that command's end, which ends the hunt so named alone (agent.supervisor's held stop: no
+  park of the agent's own, and a hunt that comes after it never starts);
 - park, status: nothing: Park(), Status();
 - guard: `mode` (off, alert or on), or nothing to say it: Guard(mode);
 - resume: `map`, or nothing: Resume(map).
@@ -91,7 +94,8 @@ FRONT_QUIET_S = 10.0
 # (agent.supervisor's `_quit_tick`, `_quit_front`, `_brought`, `_quit_hunt`); while input goes on then, or its gate
 # holds the game back, it waits, and past this it ends with her not
 # parked; said at once in the console that asks it (agent.ctl.QUIT_ASKED), and again from the end of a Lie Detector it
-# waited out, for her moves: its pass dialog seen gone. (`run --restart` waits for no game at all.)
+# waited out, for her moves: its pass dialog seen gone. (`run --restart` waits for no game at all, but where the new
+# agent won't take her park over: then it parks her first as a quit does, agent.supervisor's `_first_park`.)
 QUIT_WAIT_S = 30.0
 # (the owner's answer 1 of 2026-11-24) s a quit waits out a Lie Detector come in it at most, from its sighting: the
 # longest cycle the game makes by the alarm's own rules (control.lie_recorder.CAP_S: a test left unanswered and the
@@ -107,12 +111,11 @@ QUIT_LIE_S = 600.0
 PASS_DIALOG_S = 90.0
 # s `ctl stop --quit` waits for its reply: the agent's own wait for it (agent.supervisor.QUIT_SAY_S: its wait for the
 # quiet and the game and her park, a Lie Detector waited out to its pass dialog's close, its wait again and her park,
-# 1262 s), with a margin ...
-QUIT_REPLY_S = 1270.0
-# ... and `run --restart` for its own (agent.supervisor.RESTART_SAY_S: no wait for the game nor a park of the agent's
-# own, only a park or retreat moving her as it came and a Lie Detector under way to its pass dialog's close, 932 s;
+# 1262 s), with a margin; and `run --restart` for its own, which may park her first as a quit does where the new agent
+# won't take her park over (the owner's answer 2 of 2026-11-25: one that does waits, agent.supervisor.RESTART_SAY_S,
+# only for a park or retreat moving her as it came and a Lie Detector under way to its pass dialog's close, 932 s,
 # seconds where neither is), then for the agent's end (agent.main.RESTART_WAIT_S)
-RESTART_REPLY_S = 940.0
+QUIT_REPLY_S = 1270.0
 REPLY_S = 70.0
 STATUS_S = 10.0
 MAX_MINUTES = 1440.0     # a hunt's minutes at most (a day)
@@ -234,7 +237,9 @@ HUNT_ARGS = {
 }
 ARGS = {
     "hunt": HUNT_ARGS,
-    "stop": {"now": _flag, "quit": _flag, "restart": _flag, "held": _held},
+    "stop": {"now": _flag, "quit": _flag, "restart": _flag, "held": _held,
+             "map": lambda n, v: _whole(n, v, 1, 2**31 - 1),
+             "guard": lambda n, v: _one_of(n, v, settings.GUARD_MODES)},
     "park": {},
     "guard": {"mode": lambda n, v: _one_of(n, v, settings.GUARD_MODES)},
     "status": {},
@@ -253,7 +258,7 @@ def parse_request(data: bytes) -> tuple[object, dict]:
     --restart` asked it, a quit too): agent.supervisor's Stop, Park, Guard, Status or Resume, or a HuntAsk for a hunt;
     every field checked before a command exists (BadRequest: its words say why). Never unpickled: JSON alone, UTF-8,
     MAX_REQUEST bytes at most, a JSON object of `v` 1, `cmd` a verb of VERBS and `args` an object of that verb's names
-    (ARGS), each of its type and range."""
+    (ARGS), each of its type and range; a stop's `map` and `guard` (the new agent's) with `restart` alone."""
     if not isinstance(data, bytes | bytearray):
         raise BadRequest("not bytes")
     if len(data) > MAX_REQUEST:
@@ -286,8 +291,11 @@ def parse_request(data: bytes) -> tuple[object, dict]:
         return HuntAsk(**got), {}
     if verb == "stop":
         restart = got.get("restart", False)
+        if not restart and ("map" in got or "guard" in got):
+            raise BadRequest("stop takes map and guard (the new agent's) with restart alone")
         flags = {"quit": got.get("quit", False) or restart}
-        return Stop(now=got.get("now", False), held=got.get("held")), {**flags, "restart": True} if restart else flags
+        return (Stop(now=got.get("now", False), held=got.get("held"), next_map=got.get("map"),
+                     next_guard=got.get("guard")), {**flags, "restart": True} if restart else flags)
     if verb == "park":
         return Park(), {}
     if verb == "guard":

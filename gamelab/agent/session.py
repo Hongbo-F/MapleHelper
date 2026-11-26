@@ -210,7 +210,13 @@ class FrontWatch:
     between hunts) it counts nothing, the foreground followed all the same. `now()` (monotonic), `in_front()` (where the
     foreground is as a segment starts: the ports' window; None: not known), `say(text)` (each loss said), `back()` (how
     the game comes back after a loss, in words, where it isn't by that quiet rule: the Supervisor's, at once while her
-    hunt's stop for a `ctl stop --quit` waits for it; None, or none given: by the rule)."""
+    hunt's stop for a `ctl stop --quit` waits for it; None, or none given: by the rule). The agent's own bring-forward
+    that came (`came`): the game in front from then on by its word, unless Windows has told it leave the front since
+    that began (`departures`), so its word of that return, told later, changes nothing, and only a departure it tells
+    after it has the game behind again (the Supervisor's at-once gate for her hunt's stop: the review of
+    S1J-restart-park found the word from before it, still standing till Windows told the return, letting the game be
+    brought forward again over a departure not told yet, the takeover's among them). `word()`: where the game is and
+    the takeover's words, read in one hold of its lock, as `told` sets them."""
 
     def __init__(self, now: Callable[[], float], in_front: Callable[[], bool | None] | None = None,
                  on_taken: Callable[[str], None] | None = None, say: Callable[[str], None] = print,
@@ -224,6 +230,9 @@ class FrontWatch:
         self.taken: str | None = None
         self.held: str | None = None
         self._told = 0  # changes told so far (`told`): one told while `arm` asks where the foreground is wins over it
+        # departures told so far (the game from in front to behind, armed or not: `told`): one told while the agent's
+        # own bring-forward runs wins over its `came`
+        self._left = 0
         self._lock = threading.Lock()
 
     def start(self, losses: int, window_s: float) -> None:
@@ -260,6 +269,8 @@ class FrontWatch:
         with self._lock:
             self.heard, self._told = True, self._told + 1
             was, self.front = self.front, front
+            if was is True and front is False:
+                self._left += 1
             if not (self.armed and was is True and front is False) or self.taken is not None:
                 return
             now = self.now()
@@ -289,6 +300,26 @@ class FrontWatch:
         if isinstance(words, str) and words:
             return words
         return f"brought back once nobody has used the keyboard or mouse for {FRONT_QUIET_S:g} s"
+
+    def departures(self) -> int:
+        """How many times Windows has told the game leave the front so far (`came`'s `since`)."""
+        with self._lock:
+            return self._left
+
+    def came(self, since: int) -> None:
+        """(the agent's own bring-forward of the game came: Supervisor._quit_front) The game in front from now, unless
+        Windows has told it leave the front since `since` (`departures()` as that bring-forward began: that word is
+        newer, and stands)."""
+        with self._lock:
+            if self._left == since:
+                self.front = True
+
+    def word(self) -> tuple[bool | None, str | None]:
+        """Where the game is by the last word (`front`) and the takeover's words (`taken`: None, none), in one hold of
+        its lock: `told` counts the loss that takes it over in the same hold as it takes that word, and `on_taken`
+        (the Supervisor's hold of the front) comes only after it lets the lock go."""
+        with self._lock:
+            return self.front, self.taken
 
     def check(self, *_) -> None:
         """(the segment's hunter's Senses: checks, glance_checks, waits) FrontTaken once taken over."""

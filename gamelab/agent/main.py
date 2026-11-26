@@ -8,8 +8,10 @@ is live only); with an agent up, says how it is (its control pipe's `ctl status`
 the pipe doesn't answer: elevate.status_now), unless `--restart`, which ends it first (`ctl stop --quit` as `run
 --restart`'s, its `restart` flag: the owner's answer (a) of 2026-11-24's third round: it ends at once, with no park of
 its own and no wait for the game, the park it wants passed to the new agent on the same game and map, whose guard makes
-it once the game is in front and nobody plays her, unless it's off or on alert only; none where the guard knows she's
-parked already; a park or retreat moving her, and a Lie Detector under way, over first; said here at once,
+it once the game is in front and nobody plays her; but where that agent won't take it over, by what the request tells
+of it, `_next_agent` (another map than the one she's on, its guard off or on alert only, either not told), she parks
+first by the quit's rule, then it ends: the owner's answer 2 of 2026-11-25; none where the guard knows she's parked
+already; a park or retreat moving her, and a Lie Detector under way, over first; said here at once,
 agent.ctl.RESTART_ASKED) and, once the agent has taken that, waits RESTART_WAIT_S for it to be gone, the new one
 started only then (a reply that it didn't, busy or failed: not restarted, at once); `--foreground` runs it here (this
 process must be elevated: `--restart --foreground` refused at once in one that isn't, the agent running kept); else it
@@ -44,7 +46,8 @@ controller's; `quit` (`ctl stop --quit`, `ctl stop --now --quit`, `run --restart
 in (STOPS_NOW in it: `run --restart` waits for the agent's end only then), `ctl stop --quit`'s stop posted as the
 quitting one (the Supervisor's Stop `quit`: she parks first whenever she can be parked, the agent bringing the game to
 the front itself at once where it's behind), `run --restart`'s as its own (Stop's
-`restart`, by RUN_RESTART: no park of the agent's own, the park it wants passed to the new agent).
+`restart`, by RUN_RESTART: no park of the agent's own, the park it wants passed to the new agent; one whose new agent
+won't take it over, by its `map` and `guard`, the Supervisor takes as a quit, parking her first).
 
 `Agent.startup` ([AGT] 6): its mutex (another agent's: it ends, 0), then lab/STOP's time read (`_stop_known`: a STOP
 there then is the agent before's, deleted before its player starts; one touched since, while it starts, is by hand:
@@ -123,12 +126,14 @@ NORMAL = {"controller": CONTROLLER_STOP_S, "player": PLAYER_STOP_S, "perceive": 
 # its pages)
 FAST = {"controller": 1.0, "player": 2.5, "perceive": 0.0, "threads": 0.25, "pages": 0.0}
 AGENT_UP_WAIT_S = 30.0     # s `run` waits for the agent it started to be up
-# s `run --restart` waits for the agent it asked to end (its quit, `restart`) to be gone: its reply (agent.control.
-# RESTART_REPLY_S: no wait for the game nor a park of its own, but a park or retreat moving her as it came, 180 s at
-# most, and a Lie Detector under way waited out, control.QUIT_LIE_S, to its pass dialog's close, control.PASS_DIALOG_S:
-# the owner's answers 1 of 2026-11-24, 2 of its second round and (a) of its third), then its shutdown's waits ([AGT]
-# 4.1: 80 s at most, and its pages' PAGES_OUT_S), with a margin
-RESTART_WAIT_S = 1050.0
+# s `run --restart` waits for the agent it asked to end (its quit, `restart`) to be gone: its reply, a quit's at most
+# (agent.control.QUIT_REPLY_S: no wait for the game nor a park of its own where the new agent takes her park over, but a
+# park or retreat moving her as it came and a Lie Detector under way waited out, control.QUIT_LIE_S, to its pass
+# dialog's close, control.PASS_DIALOG_S: the owner's answers 1 of 2026-11-24, 2 of its second round and (a) of its
+# third; where it won't, her park first by the quit's rule, QUIT_WAIT_S and her park after any of that: the owner's
+# answer 2 of 2026-11-25), then its shutdown's waits ([AGT] 4.1: 80 s at most, and its pages' PAGES_OUT_S), with a
+# margin
+RESTART_WAIT_S = 1380.0
 TASK_WAIT_S = 30.0         # s an unelevated `run --install-task` waits for its elevated self to register it
 HELD_NOW = "stopped by `ctl stop --now`: held until `ctl resume`"  # the key player's why while the hard stop holds it
 # (`ctl resume`'s reply) a lab/STOP touched by someone since it was asked: a hard stop of its own, which stands
@@ -142,16 +147,18 @@ SETTINGS_BROKEN = "MapleStory: lab/settings.toml is broken"  # (the PC's page of
 SETTINGS_SAID_MAX = 300
 LOG_MAX_BYTES = 5 * 1024 * 1024
 NOT_UP = f"the agent hasn't answered in {AGENT_UP_WAIT_S:g} s: see lab/agent.log"
-# (`run --restart --guard MODE`, said after the old agent's reply, whose words on the park it passes on go by
-# lab/settings.toml's [guard] mode: the new agent's guard is by `--guard` for its run, agent.host.GuardOver; the review
-# of S1Z-quit-now found "its guard's once the game is in front" said with `--guard off`)
+# (`run --restart --guard MODE`, said after the old agent's reply) the new agent's guard is by `--guard` for its run
+# (agent.host.GuardOver), as the restart told the old agent (`_next_agent`), which parked her first where it's off or on
+# alert only (its reply says how she came out: the owner's answer 2 of 2026-11-25); the review of S1Z-quit-now found
+# "its guard's once the game is in front" said with `--guard off`
 RESTART_GUARD = {"off": "the new agent's guard is off for its run (`--guard off`, over lab/settings.toml's [guard] "
-                        "mode): nothing parks her, the park passed on among it",
+                        "mode): nothing of its parks her, so the agent before parks her first (its reply above says "
+                        "how she came out)",
                  "alert": "the new agent's guard is on alert only for its run (`--guard alert`, over "
-                          "lab/settings.toml's [guard] mode): it pages, and nothing parks her, the park passed on "
-                          "among it",
+                          "lab/settings.toml's [guard] mode): it pages, and nothing of its parks her, so the agent "
+                          "before parks her first (its reply above says how she came out)",
                  "on": "the new agent's guard is on for its run (`--guard on`, over lab/settings.toml's [guard] mode): "
-                       "it makes the park passed on once the game is in front and nobody plays her"}
+                       "it parks her once the game is in front and nobody plays her, whenever a park is wanted"}
 # (`run --foreground` in a console that isn't elevated, `--restart` too: refused, and what starts it elevated)
 FOREGROUND_UNELEVATED = ("`run --foreground` runs the agent in this process, which must be elevated: `python -m "
                          "gamelab {run}` starts it elevated (one UAC prompt, or the logon task)")
@@ -173,6 +180,33 @@ def run_flags(args) -> list[str]:
     if getattr(args, "guard", None) is not None:
         flags += ["--guard", args.guard]
     return flags
+
+
+def _next_agent(args) -> dict:
+    """(`run --restart`) The new agent as it will start, for its request (agent.control: the stop's `map` and `guard`,
+    agent.supervisor's Stop `next_map` and `next_guard`), so the agent running can tell whether that agent takes over
+    the park it would pass it (the owner's answer 2 of 2026-11-25: where it won't, she's parked first by the quit's
+    rule): `guard`, its guard's mode (`--guard`, else lab/settings.toml's [guard] mode; "off" with `--no-controller`:
+    nothing of its parks her), and `map`, the map it will watch between hunts (`--map`, else gamelab.settings
+    .resolve_map's, as its start resolves it: [hunt] map, the last live hunt's, the perception service's), each read
+    now and left out where it can't be told (the file not read, no map, or one the wire doesn't take: the agent running
+    then parks her first, fail closed)."""
+    told = {}
+    try:
+        features = settings.load()
+    except Exception:  # (refused before it is asked: `_settings_broken`; one broken since, not told)
+        return told
+    told["guard"] = "off" if getattr(args, "no_controller", False) else (getattr(args, "guard", None)
+                                                                          or features.guard.mode)
+    map_id = getattr(args, "map", None) or None
+    if map_id is None:
+        try:
+            map_id = settings.resolve_map(features)
+        except Exception:
+            map_id = None
+    if type(map_id) is int and 0 < map_id < 2**31:
+        told["map"] = map_id
+    return told
 
 
 def _cant_play() -> str | None:
@@ -253,7 +287,7 @@ def cmd_run(args, parts) -> int:
             # says it starts one; `--foreground`'s start here refuses her itself, a dead player's keys let go of first)
             print(f"error: {cant} ({character.ENV})")
             return 2
-        code = _restart(guard=getattr(args, "guard", None))
+        code = _restart(args)
         if code is not None:
             return code
     elif winsec.agent_running():
@@ -327,21 +361,24 @@ def quit_taken(reply) -> bool:
     return f"; {STOPS_NOW} (" in said or said.startswith(f"{STOPPING} (")
 
 
-def _restart(*, clock: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
-             guard: str | None = None) -> int | None:
-    """`run --restart`: the agent running asked to end (its quit as `run --restart`'s, the `restart` flag: the owner's
-    answer (a) of 2026-11-24's third round: at once, with no park of its own and no wait for the game, the park it
-    wants passed to the new agent through lab/session.json, whose guard makes it once the game is in front and nobody
-    plays her, unless it's off or on alert only; a park or retreat moving her, and a Lie Detector under way, over
-    first, its alarm and its player up all through it, the owner's answer 1 of 2026-11-24; none where the guard knows
-    she's parked already, the owner's answer 1 of its second round; what comes of it said once the quit is written:
-    agent.ctl.say_restart_asked; its reply waited for agent.control.RESTART_REPLY_S, said, and with `guard` (`run
-    --guard`'s, which holds over lab/settings.toml's for the new agent's run) what the new agent's guard does with the
-    park passed on, RESTART_GUARD, the reply's words going by the file's mode) and, once it has taken that
-    (`quit_taken`), waited for RESTART_WAIT_S at most from the ask to be gone (its mutex let go of, looked at every
-    elevate.POLL_S), on `clock` and `sleep`; None to start one then (never before the agent asked has ended), as `run`
-    does, else the exit code (it didn't answer, didn't take it, or hasn't ended: 1; lab/settings.toml can't be taken,
-    `_settings_broken`, the agent running kept, nothing asked of it: 2). None at once with no agent running."""
+def _restart(args=None, *, clock: Callable[[], float] = time.monotonic,
+             sleep: Callable[[float], None] = time.sleep) -> int | None:
+    """`run --restart` (`args`: its flags): the agent running asked to end (its quit as `run --restart`'s, the
+    `restart` flag: the owner's answer (a) of 2026-11-24's third round: at once, with no park of its own and no wait for
+    the game, the park it wants passed to the new agent through lab/session.json, whose guard makes it once the game is
+    in front and nobody plays her; a park or retreat moving her, and a Lie Detector under way, over first, its alarm and
+    its player up all through it, the owner's answer 1 of 2026-11-24; none where the guard knows she's parked already,
+    the owner's answer 1 of its second round), told the new agent's map and guard's mode as they'll be (`_next_agent`:
+    where that agent won't take her park over, or either can't be told, the agent running parks her first by the
+    quit's rule, then ends, the owner's answer 2 of 2026-11-25); what comes of it said once the quit is written:
+    agent.ctl.say_restart_asked; its reply waited for agent.control.QUIT_REPLY_S (a quit's: it may park her first),
+    said, and with `--guard` (which holds over lab/settings.toml's for the new agent's run) what the new agent's guard
+    does, RESTART_GUARD; and, once it has taken that (`quit_taken`), waited for RESTART_WAIT_S at most from the ask to
+    be gone (its mutex let go of, looked at every elevate.POLL_S), on `clock` and `sleep`; None to start one then
+    (never before the agent asked has ended), as `run` does, else the exit code (it didn't answer, didn't take it, or
+    hasn't ended: 1; lab/settings.toml can't be taken, `_settings_broken`, the agent running kept, nothing asked of it:
+    2). None at once with no agent running."""
+    guard = getattr(args, "guard", None)
     if not winsec.agent_running():
         print("no agent runs: starting one")
         return None
@@ -352,8 +389,8 @@ def _restart(*, clock: Callable[[], float] = time.monotonic, sleep: Callable[[fl
     from . import control, ctl
     start = clock()
     try:
-        reply = ctl.request("stop", {"quit": True, "restart": True}, min(control.RESTART_REPLY_S, RESTART_WAIT_S),
-                            sent=ctl.say_restart_asked)
+        reply = ctl.request("stop", {"quit": True, "restart": True, **_next_agent(args)},
+                            min(control.QUIT_REPLY_S, RESTART_WAIT_S), sent=ctl.say_restart_asked)
     except ctl.NoAgent:
         reply = None
     if reply is None:
@@ -361,11 +398,12 @@ def _restart(*, clock: Callable[[], float] = time.monotonic, sleep: Callable[[fl
               "stop --now --quit` stops it with no park)")
         return 1
     print(f"the agent: {reply.said}")
-    if guard in RESTART_GUARD and quit_taken(reply):  # (its words go by the file's mode: `--guard`'s holds over it)
+    if guard in RESTART_GUARD and quit_taken(reply):  # (`--guard`'s holds over the file for the new agent's run)
         print(RESTART_GUARD[guard])
     if not quit_taken(reply):
         print("the agent didn't take `run --restart`'s `ctl stop --quit`: not restarted (`run --restart` again asks it "
-              "again; an agent started before `run --restart` had its own flag: `ctl stop --quit`, then `run`)")
+              "again; an agent started before `run --restart` told it the new agent's map and guard refuses it as a "
+              "bad request: `ctl stop --quit`, then `run`)")
         return 1
     while winsec.agent_running():
         if clock() - start >= RESTART_WAIT_S:
@@ -733,7 +771,9 @@ class Agent:
         its reply says what's left (the owner's answer 2 of 2026-11-22), or none made
         where the guard knows she's parked already, its reply at once (the owner's answer 1 of 2026-11-24's second
         round); `run --restart`'s (`restart` too) as its own (Stop's `restart`, by RUN_RESTART: the agent ends at once,
-        no park of its own, the park it wants passed to the new agent: the owner's answer (a) of the third round); a Lie
+        no park of its own, the park it wants passed to the new agent: the owner's answer (a) of the third round; but
+        where the new agent won't take her park over, by the stop's `map` and `guard`, Stop's `next_map` and
+        `next_guard`, the Supervisor takes it as a quit, parking her first: the owner's answer 2 of 2026-11-25); a Lie
         Detector come meanwhile waited out first, its reply waited for till then (the Supervisor's QUIT_SAY_S,
         RESTART_SAY_S: the owner's answer 1 of 2026-11-24). `--now --quit` with the Lie Detector's alarm up: its reply
         says the alarm stays up, the next start halted on it till `clear-alarm` (agent.supervisor.ALARM_STAYS; a quit's
