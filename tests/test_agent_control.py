@@ -2004,8 +2004,9 @@ def test_run_restart_parks_her_first_where_the_new_agent_wont_take_her_park_over
         assert world.fronted == [1012.0] and [w[1:] for w in went] == [("PARK", "park", "there")], case
         assert marker.read()["wanted"] is None
     assert out[:2] == [ctl.RESTART_ASKED, f"the agent: {said}; the agent stops now (run --restart)"], (case, out)
-    if extra[:1] == ["--guard"]:
-        assert out[2] == main.RESTART_GUARD[extra[1]]
+    # (`--guard off` or `alert`: she's parked, no park passed on, so nothing said of the new agent's guard's park: the
+    # review of 126edf74 found main.RESTART_GUARD said of a park that doesn't exist)
+    assert not [line for line in out if line.startswith("the new agent's guard")], out
     assert "the agent has ended: starting it again" in out and world.pages == []
 
 
@@ -2143,17 +2144,43 @@ def test_run_restart_with_guard_says_what_the_new_agents_guard_does_with_the_par
     """The review of S1Z-quit-now: `run --restart --guard M` starts the new agent with M held over lab/settings.toml's
     [guard] mode for its run (run_flags: agent.host.GuardOver). Its request tells the agent running that mode (the
     owner's answer 2 of 2026-11-25: off or on alert only, nothing of the new agent's parks her, so the old agent parks
-    her first), over the file's (off here); and after its reply it says what the new agent's guard does
-    (main.RESTART_GUARD); with no `--guard`, the file's mode told, and nothing more said."""
+    her first), over the file's (off here); and after its reply, where that leaves the park the line speaks of
+    (main.passes_park, by M: on, the park the new agent wants, NEW_WANTS; off or on alert only, the one it won't make,
+    the old agent having tried first, WONT_PARK), it says what the new agent's guard does (main.RESTART_GUARD); with no
+    `--guard`, the file's mode told, and nothing more said. Where none passes (she's parked: by its last park, known
+    so, or by its own park first; nothing to park; none passing), nothing of it said: the review of 126edf74 found it
+    said of a park that doesn't exist. Nor, on, where the new agent won't park her (another map than hers: the old
+    agent tried first, WONT_PARK): the review of 27904200 found "it parks her ... whenever a park is wanted" said right
+    after that reply, with `--map M` or no map told; nor, off or on alert only, after the words of a park passed on
+    (never their reply live: the rule is the mode's)."""
+    from gamelab.agent.control import NEW_WANTS, WONT_PARK
+    from gamelab.agent.supervisor import (FIRST, KNOWN_PARKED, NEXT_ALERT, NEXT_OFF, NEXT_UNTOLD, NOBODY_SINCE,
+                                          NOTHING_TO_PARK, RESTARTS)
     ran, asked = [], []
     settings.save({"guard": {"mode": "off"}})
-    for guard in (mode, None):
+    stops = "; the agent stops now (run --restart)"
+    wont = NEXT_OFF if mode == "off" else NEXT_ALERT
+    new_wants = (f"not parked: {RESTARTS}; she's where she was, and {NEW_WANTS}, on this game and map: its guard's once "
+                 "the game is in front and nobody plays her")
+    passed = (new_wants if mode == "on" else
+              f"not parked: no idle hunter to drive her with; she's where she was, and {WONT_PARK} ({wont})")
+    replies = [(Reply(False, passed + stops), True),
+               (Reply(True, f"{KNOWN_PARKED}, on platform 27 (a ledge), {NOBODY_SINCE}{stops}"), False),
+               (Reply(True, f"parked on platform 27 (a ledge); {FIRST} ({wont}){stops}"), False),
+               (Reply(True, NOTHING_TO_PARK + stops), False),
+               (Reply(False, f"not parked: {RESTARTS}; she's where she was, and no park passes to the new agent (none "
+                             f"is wanted){stops}"), False)]
+    if mode == "on":  # (the old agent tried first, the new agent won't park her: another map, or none told)
+        replies += [(Reply(False, f"not parked: no idle hunter to drive her with; she's where she was, and {WONT_PARK} "
+                                  f"(it will watch map 10002099, not map 10002074, where she is){stops}"), False),
+                    (Reply(False, f"not parked: no idle hunter to drive her with; she's where she was, and {WONT_PARK} "
+                                  f"({NEXT_UNTOLD}){stops}"), False)]
+    else:  # (a park passed on: not this mode's)
+        replies.append((Reply(False, new_wants + stops), False))
+    for guard, (reply, says) in [(mode, replies[0]), (None, replies[0]), *((mode, r) for r in replies[1:])]:
         running = iter([True, True, False])
         monkeypatch.setattr(winsec, "agent_running", lambda running=running: next(running, False))
-        reply = ("not parked: `run --restart` ends the agent at once, with no park of its own; ...; the agent stops "
-                 "now (run --restart)")
-        monkeypatch.setattr(ctl, "request", lambda verb, args=None, *a, reply=reply, **k: asked.append(args)
-                            or Reply(False, reply))
+        monkeypatch.setattr(ctl, "request", lambda verb, args=None, *a, reply=reply, **k: asked.append(args) or reply)
         monkeypatch.setattr(main.task, "installed", lambda: True)
         monkeypatch.setattr(main.task, "start", lambda: ran.append("task") or 0)
         monkeypatch.setattr(main.elevate, "relaunch_elevated", lambda argv: ran.append(argv) or 42)  # (with flags)
@@ -2162,10 +2189,13 @@ def test_run_restart_with_guard_says_what_the_new_agents_guard_does_with_the_par
         assert main.cmd_run(cli.build_parser().parse_args(argv), None) == 0
         out = capsys.readouterr().out.splitlines()
         said = [line for line in out if line.startswith("the new agent's guard")]
-        assert said == ([main.RESTART_GUARD[mode]] if guard else []), out
-        if guard:
+        assert said == ([main.RESTART_GUARD[mode]] if guard and says else []), (reply.said, out)
+        assert main.passes_park(reply, mode) is says, reply.said
+        assert main.passes_park(Reply(True, reply.said), mode) is False  # (parked: none passes)
+        if guard and says:
             assert out.index(said[0]) == out.index(next(line for line in out if line.startswith("the agent: "))) + 1
-    assert asked == [{"quit": True, "restart": True, "guard": mode}, {"quit": True, "restart": True, "guard": "off"}]
+    assert asked[:2] == [{"quit": True, "restart": True, "guard": mode},
+                         {"quit": True, "restart": True, "guard": "off"}]
     assert "nothing of its parks her" in main.RESTART_GUARD["off"] and "first" in main.RESTART_GUARD["alert"]
     assert "it parks her once the game is in front" in main.RESTART_GUARD["on"]
 

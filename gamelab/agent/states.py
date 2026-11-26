@@ -9,8 +9,10 @@ from dataclasses import dataclass, field
 
 class State(enum.Enum):
     """What the agent is doing: waiting for the game (WAITING), between hunts (IDLE), hunting (HUNTING: a hunt's
-    segment), parking her (PARKING), retreating from the Lie Detector (RETREATING), or halted (HALTED: nothing that
-    sends input runs; Halt says why)."""
+    segment), parking her (PARKING), retreating from the Lie Detector (RETREATING), or halted (HALTED: nothing of the
+    agent's that sends input runs, but for the window fix's Alt+Enter twice in a Lie Detector's pass dialog's wait, its
+    look not known with the game in front at another client size, by the fix's own gate: agent.supervisor's
+    `dialog_unseen`, `_quit_fix`; Halt says why)."""
     WAITING = "waiting"
     IDLE = "idle"
     HUNTING = "hunting"

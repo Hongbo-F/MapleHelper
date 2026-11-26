@@ -2694,82 +2694,82 @@
    "tagline": "gamelab's switches: one TOML file, one frozen Features, written back a value at a time.",
    "summary": "lab/settings.toml read into one frozen `Features` and written back a value at a time, the file's own lines, comments and order kept (S1's settings). What goes in: the hunt policy ([hunt]), her pet's care ([pet]), the guard's mode ([guard]), each alert's channels ([alerts]), the rolling recording ([recording]), the hunt's checks ([checks]) and the viewer the agent starts ([agent]). It imports paths alone, so every layer may read it.",
    "details_md": "**Reading.** `load` reads a file (none: `DEFAULT`) and `validate` checks it: unknown tables and keys, wrong types and values out of their sets are refused (`SettingsError`, naming the table and key), a whole number past a float's range too (`_held`); whatever reading a file raises is a `SettingsError` and nothing else (`_parsed`: tomllib's own errors and what it lets out, a whole number past Python's 4,300 digits, a value nested too deep or a key of too many parts; a whole number past what Python writes said by its size, `_shown`; neither of these with a line or a key of its own, tomllib giving none), each character of its words that isn't printable escaped as TOML writes it (`_printable`: run G found a key of [imported] holding a NUL repeated as it was, the agent's PC page of it showing no toast), `save`'s reads as `load`'s, so no reader fails on a hand edit (the review of S1X-audit found three raising past `load`: no last good values kept, the guard set off parking her, nothing paged). `current` is the readers': a file's last good Features, read again whenever its size or modification time changes; a file gone bad is said once and its last good Features kept (none taken before: `DEFAULT`), that version's `Trouble` (what's wrong, what's kept) held with it. `Watch` is the agent's look at it (agent.main's main loop, every KEEP_S, whatever the controller does): each version that can't be taken told once, whichever reader read it first, `MENDED` once it's taken again; the agent pages it on the PC at once, whatever [alerts] says (the owner's answer 4 of 2026-11-23). Nothing is read at import. Each reader reads it when it needs it: [hunt] and [checks] as a hunt is asked for, into its policy (agent.host.policy_of; each [checks] switch off is off for that hunt, agent.build), [hunt] map (and its fallbacks) once for the agent's map, at its start, unless `run --map` gives one (owner question 56: Supervisor._start, `_resolve_map`), and again for perceive's --map (and a minimap viewer's) at each of their starts while the agent has none (agent.host.SupervisorController.map_id); [pet] at each tend of the agent's one PetCare (behavior.pet.PetCare.switches); [guard] mode at each guard pass (`run --guard`'s over it for that run until `ctl guard MODE`: agent.host.GuardOver); who plays ([hunt] character) as each process starts (gamelab.character.active_id: the agent's for its run); [checks] window_size_fix at each check of the agent's FixGate; [alerts] at each page of the agent's notifier, at each stop page of a dev command's hunt (its own LivePorts notifier: agent.ports.routed) and, in the key player, at each Lie Detector cycle's end (control.notify.gone_channels); [recording] rolling and [agent] at the agent's start (agent.children.specs). No [checks] switch turns off or weakens the safety stop, the Lie Detector's handling and its recording, the guard, a park, the hard stop, the takeover or the quiet rule.\n\n**Writing.** `save(changes)` patches the file's own lines (no TOML writer is installed): each value changed where it is, its line's indent and comment kept, a missing key or table added; nothing is written unless the file and the change validate and what it would write reads back as asked, and the file is put in place whole (os.replace). `ctl guard X` and `gamelab character use` write through it.\n\n**The first start.** `ensure` (at `python -m gamelab run`'s start and before a first `save`): the file as it is, or with none the template written once (its head says when each part is read: again whenever the file changes, the guard's mode not while `run --guard` holds over it, until `ctl guard MODE`; [hunt] character and map, [recording] and [agent] at the agent's start, restart it after changing them, as those keys' comments say too, perceive's --map and a minimap viewer's reading [hunt] map again at their starts while the agent has none; that a hand edit that breaks the file is paged on the PC while the agent runs, the values read before kept ([checks] window_size_fix taken as off meanwhile), the agent not starting on it and `run --restart` keeping the one running; and [hunt] low_hp's row that a value other than 0 replaces her reserve, turns the too-strong refusal off and as a share skips the wait for her max HP, as `--low-hp` does) with what the lab's old switch files say (lab/guard_mode.txt: off is off, alert is on and said; lab/character.json's choice is [hunt] character), and in [imported] where those came from. [hunt] map stays 0: `resolve_map` finds the map at each start ([hunt] map, else the newest live hunt's, else perceive.json's when its map was named).\n\n**What stays out.** config.toml (her keys, timing, stats, [characters]), the secrets (lab/bark.json, smtp.json), the lab's learned state, and the GAMELAB_* switches; GAMELAB_CHARACTER still names who plays ahead of [hunt] character.",
-   "lines": 949,
+   "lines": 952,
    "key_items": [
     {
      "name": "Features",
      "kind": "dataclass",
-     "line": 179,
+     "line": 181,
      "signature": "class Features",
      "summary": "The file as the code takes it: version, then a frozen dataclass a table."
     },
     {
      "name": "current",
      "kind": "function",
-     "line": 453,
+     "line": 455,
      "signature": "def current(path=None, log=None) -> Features",
      "summary": "The settings as readers take them: the last good file's, read again whenever it changes."
     },
     {
      "name": "Trouble",
      "kind": "dataclass",
-     "line": 419,
+     "line": 421,
      "signature": "class Trouble",
      "summary": "A version of the file that can't be taken, as `current` read it: what's wrong (the line and column where TOML gives them, the table and key of a value it can't hold), what its readers keep, which version."
     },
     {
      "name": "Watch",
      "kind": "class",
-     "line": 484,
+     "line": 486,
      "signature": "class Watch",
      "summary": "The agent's look at the file (its main loop, every KEEP_S): each version that can't be taken told once, whichever reader read it first; MENDED once it's taken again."
     },
     {
      "name": "load",
      "kind": "function",
-     "line": 400,
+     "line": 402,
      "signature": "def load(path=None) -> Features",
      "summary": "A file's settings as it is now: DEFAULT with none, SettingsError for a bad one (its words printable: `_printable`), and nothing else whatever it holds."
     },
     {
      "name": "validate",
      "kind": "function",
-     "line": 328,
+     "line": 330,
      "signature": "def validate(data) -> Features",
      "summary": "What a file holds as Features: unknown tables, keys, types and values refused."
     },
     {
      "name": "save",
      "kind": "function",
-     "line": 828,
+     "line": 831,
      "signature": "def save(changes: dict, path=None, log=None) -> Features",
      "summary": "Changes written into the file's own lines, comments and order kept; written whole or not at all."
     },
     {
      "name": "ensure",
      "kind": "function",
-     "line": 927,
+     "line": 930,
      "signature": "def ensure(path=None, lab=None, log=None) -> Features",
      "summary": "At the agent's first start: the template written once with the lab's old switch files imported."
     },
     {
      "name": "imports",
      "kind": "function",
-     "line": 888,
+     "line": 891,
      "signature": "def imports(lab=None, log=None) -> tuple[Features, dict]",
      "summary": "What the first start takes from the lab: guard_mode.txt and character.json, and the last hunt's map and character."
     },
     {
      "name": "map_source",
      "kind": "function",
-     "line": 536,
+     "line": 538,
      "signature": "def map_source(features: Features, lab=None) -> tuple[int | None, str]",
      "summary": "The map a hunt takes when none is named, and where it came from."
     },
     {
      "name": "resolve_map",
      "kind": "function",
-     "line": 558,
+     "line": 560,
      "signature": "def resolve_map(features: Features, lab=None) -> int | None",
      "summary": "The map a hunt takes when none is named (no DEFAULT_MAP fallback)."
     },
@@ -2797,7 +2797,7 @@
     {
      "name": "AgentSettings",
      "kind": "dataclass",
-     "line": 169,
+     "line": 171,
      "signature": "class AgentSettings",
      "summary": "[agent]: the viewer (web, minimap or off), its host and port."
     },

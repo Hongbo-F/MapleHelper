@@ -116,6 +116,13 @@ PASS_DIALOG_S = 90.0
 # only for a park or retreat moving her as it came and a Lie Detector under way to its pass dialog's close, 932 s,
 # seconds where neither is), then for the agent's end (agent.main.RESTART_WAIT_S)
 QUIT_REPLY_S = 1270.0
+# (`run --restart`'s quit's reply: agent.supervisor's `_quit_answer`) how it says the park passes to the new agent,
+# wanted by it (its guard's, on, the map she's on its own), or that the new agent won't park her, the agent before
+# having tried to park her first (agent.supervisor's `_wont_take`: its guard off or on alert only, another map than
+# hers, either not told, her hunt's stack not built yet); agent.main.passes_park reads them by the restart's
+# `--guard` (RESTART_GUARD said then: on, the first; off or on alert only, the second)
+NEW_WANTS = "the new agent wants her parked"
+WONT_PARK = "the new agent won't park her"
 REPLY_S = 70.0
 STATUS_S = 10.0
 MAX_MINUTES = 1440.0     # a hunt's minutes at most (a day)

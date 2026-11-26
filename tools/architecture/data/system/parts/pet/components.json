@@ -15,7 +15,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/main.py",
-     "line": 261,
+     "line": 264,
      "symbol": "cmd_run"
     },
     {
@@ -35,12 +35,12 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 519,
+     "line": 538,
      "symbol": "Agent.run"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 1302,
+     "line": 1320,
      "symbol": "install"
     },
     {
@@ -78,22 +78,22 @@
      "evidence": [
       {
        "path": "gamelab/agent/main.py",
-       "line": 519,
+       "line": 538,
        "symbol": "Agent.run"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 549,
+       "line": 568,
        "symbol": "Agent.startup"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 565,
+       "line": 584,
        "symbol": "Agent._startup"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 928,
+       "line": 947,
        "symbol": "Agent.shutdown"
       },
       {
@@ -103,7 +103,7 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 1132,
+       "line": 1151,
        "symbol": "Agent._settings_look"
       },
       {
@@ -113,7 +113,7 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 642,
+       "line": 661,
        "symbol": "Agent._keys_after_a_death"
       }
      ]
@@ -245,7 +245,7 @@
      "runs_as": "thread",
      "started_by": "the main thread at its start (Agent._control: the controller's run)",
      "lives": "until the agent's shutdown",
-     "does": "The agent's one state machine and the only thread that sends plans: a tick every 0.25 s reads the Lie Detector's alarm first, drains the features, takes one command (hunt, stop, park, guard, status, resume, the hard stop), ticks the care features (IDLE or WAITING only, never with the alarm up, never halted), then makes a park asked for. Its states: WAITING, IDLE, HUNTING, PARKING, RETREATING, HALTED. It drives a hunt session synchronously (run_session), her parks and her retreat from the Lie Detector between hunts; each transition said in lab/agent.log, as a telemetry event and in the crash marker. While it runs it is the process's gate on bringing the game forward (window.set_front_gate).",
+     "does": "The agent's one state machine and the only thread that sends plans: a tick every 0.25 s reads the Lie Detector's alarm first, drains the features, takes one command (hunt, stop, park, guard, status, resume, the hard stop), ticks the care features (IDLE or WAITING only, never with the alarm up, never halted, but for the window fix in a Lie Detector's pass dialog's wait at another client size), then makes a park asked for. Its states: WAITING, IDLE, HUNTING, PARKING, RETREATING, HALTED. It drives a hunt session synchronously (run_session), her parks and her retreat from the Lie Detector between hunts; each transition said in lab/agent.log, as a telemetry event and in the crash marker. While it runs it is the process's gate on bringing the game forward (window.set_front_gate).",
      "rate": "a tick every TICK_S (0.25 s)",
      "talks_to": [
       {
@@ -292,32 +292,32 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2529,
+       "line": 2727,
        "symbol": "Supervisor.loop"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3443,
+       "line": 3664,
        "symbol": "Supervisor._tick"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 361,
+       "line": 377,
        "symbol": "TICK_S"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2633,
+       "line": 2831,
        "symbol": "Supervisor.submit"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 5893,
+       "line": 6192,
        "symbol": "Supervisor._to"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2536,
+       "line": 2734,
        "symbol": "set_front_gate"
       }
      ]
@@ -365,7 +365,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1908,
+       "line": 2095,
        "symbol": "Supervisor.run_session"
       },
       {
@@ -403,7 +403,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3941,
+       "line": 4174,
        "symbol": "Supervisor._idle_hunter"
       },
       {
@@ -418,22 +418,22 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 397,
+       "line": 413,
        "symbol": "BUILD_AGAIN_S"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 671,
+       "line": 738,
        "symbol": "NO_MAP"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3368,
+       "line": 3589,
        "symbol": "Supervisor._start"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 5318,
+       "line": 5607,
        "symbol": "Supervisor._on_resume"
       },
       {
@@ -471,32 +471,32 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 350,
+       "line": 352,
        "symbol": "GuardFeature"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 406,
+       "line": 408,
        "symbol": "GuardFeature.tick"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 397,
+       "line": 399,
        "symbol": "GuardFeature.drain"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 520,
+       "line": 522,
        "symbol": "GuardFeature.by_hand"
       },
       {
        "path": "gamelab/behavior/guard.py",
-       "line": 214,
+       "line": 216,
        "symbol": "Guard"
       },
       {
        "path": "gamelab/behavior/guard.py",
-       "line": 294,
+       "line": 296,
        "symbol": "Pass"
       },
       {
@@ -529,17 +529,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 281,
+       "line": 283,
        "symbol": "VitalsTap"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 317,
+       "line": 319,
        "symbol": "VitalsTap.drain"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 310,
+       "line": 312,
        "symbol": "VitalsTap.on_state"
       },
       {
@@ -555,7 +555,7 @@
      "runs_as": "library code on the caller's thread (the controller thread)",
      "started_by": "agent.care.install",
      "lives": "as long as the process",
-     "does": "The one PetCare, shared by the idle tick and every hunter the agent builds, so lab/pet.json has one writer: every minute her keys followed, then her pet tended as [pet] has it (a food tap through the player when its fullness followed in time is low, its plans with focus: the game brought forward for them unless [pet] only_when_in_front; none with the Lie Detector's alarm up). While the client is unfit to read, its PetWait instead: one bounded Alt+Enter-twice try by the FixGate, never bringing the game forward, but for a game sent behind just before one of its pictures, which that read (her idle hunter's acting client's full_frame) brings forward once, with no key. [pet] is read at each tend (PetCare.switches), between hunts and at a hunt's looks alike; its food doubt is paged through the notifier by [alerts] pet_food. After a hunt taken over, nothing is tended until `ctl hunt`.",
+     "does": "The one PetCare, shared by the idle tick and every hunter the agent builds, so lab/pet.json has one writer: every minute her keys followed, then her pet tended as [pet] has it (a food tap through the player when its fullness followed in time is low, its plans with focus: the game brought forward for them unless [pet] only_when_in_front; none with the Lie Detector's alarm up). While the client is unfit to read, its PetWait instead: one bounded Alt+Enter-twice try by the FixGate, never bringing the game forward, but for a game sent behind just before one of its pictures, which that read (her idle hunter's acting client's full_frame) brings forward once, with no key. [pet] is read at each tend (PetCare.switches), between hunts and at a hunt's looks alike; its food doubt is paged through the notifier by [alerts] pet_food. After a hunt taken over, nothing is tended until `ctl hunt`; nor while the Lie Detector's pass dialog is seen up, or not known with no look having had it not up since the agent's start, a Lie Detector's last alarm or a key player last down or held by a hard stop, a Lie Detector raising no alarm then (Supervisor.dialog_unsure).",
      "rate": "a tend every PET_EVERY_S (60 s); the client looked at every WAIT_POLL_S",
      "talks_to": [
       {
@@ -572,17 +572,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 777,
+       "line": 779,
        "symbol": "PetFeature"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 829,
+       "line": 837,
        "symbol": "PetFeature.tick"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 137,
+       "line": 139,
        "symbol": "PET_EVERY_S"
       },
       {
@@ -597,7 +597,7 @@
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 268,
+       "line": 270,
        "symbol": "share_pet"
       }
      ]
@@ -607,8 +607,8 @@
      "name": "The window fix and its gate (WindowFeature, FixGate)",
      "runs_as": "library code on the caller's thread (the controller thread)",
      "started_by": "agent.care.install",
-     "lives": "as long as the process; an episode while her idle build fails at an uncalibrated size",
-     "does": "While the agent waits on her idle hunter that can't be built at the client's size (full screen, say), the client set right with Alt+Enter twice (control.window_size.SizeFix, counted in the process's one window fixer, FIXER), the HUD and the Lie Detector looked for on the picture of a perception client of its own that sends no keys (`agent-fit`), only by the FixGate: the front not held after a takeover, no stop or command waiting, [checks] window_size_fix on, the game in front already, the player up, nobody playing her. Set right, her idle hunter is built at once; given up, paged once and the person waited for. It tells the controller the client's size where the Lie Detector's pass dialog isn't looked at and it leaves it (`kept_size`: windowed at a calibrated size other than 1366x768, read off the window alone), so the agent's own look at that dialog after a Lie Detector isn't made there.",
+     "lives": "as long as the process; an episode while her idle build fails at an uncalibrated size, or while the agent waits on a Lie Detector's pass dialog whose look isn't known with the game in front at another size",
+     "does": "While the agent waits on her idle hunter that can't be built at the client's size (full screen, say), or on a Lie Detector's pass dialog whose look isn't known with the game in front at another size (HALTED on its clear, a hunt's resume's wait among it, or WAITING on it seen up: `dialog_unseen`, ticked through the controller's `_quit_fix`, the one thing of the agent's that sends input while it's halted), the client set right with Alt+Enter twice (control.window_size.SizeFix, counted in the process's one window fixer, FIXER), the HUD and the Lie Detector looked for on the picture of a perception client of its own that sends no keys (`agent-fit`), only by the FixGate: the front not held after a takeover, no stop or command waiting (a hunt's stop asked in its resume's wait among it), [checks] window_size_fix on, the game in front already, the player up, nobody playing her. Set right, her idle hunter is built at once; given up, paged once and the person waited for. It tells the controller the client's size where the Lie Detector's pass dialog isn't looked at and it leaves it (`kept_size`: windowed at a calibrated size other than 1366x768, read off the window alone), so the agent's own look at that dialog after a Lie Detector isn't made there.",
      "rate": "looked at every WAIT_POLL_S while the episode lasts",
      "talks_to": [
       {
@@ -625,22 +625,22 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 1095,
+       "line": 1111,
        "symbol": "WindowFeature"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 1192,
+       "line": 1210,
        "symbol": "WindowFeature.kept_size"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 974,
+       "line": 986,
        "symbol": "FixGate"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 985,
+       "line": 1000,
        "symbol": "FixGate.why_not"
       },
       {
@@ -683,27 +683,27 @@
      "evidence": [
       {
        "path": "gamelab/agent/main.py",
-       "line": 741,
+       "line": 760,
        "symbol": "Agent._serve_ctl"
       },
       {
        "path": "gamelab/agent/control.py",
-       "line": 352,
+       "line": 359,
        "symbol": "ControlServer"
       },
       {
        "path": "gamelab/agent/control.py",
-       "line": 370,
+       "line": 377,
        "symbol": "ControlServer.serve"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 761,
+       "line": 780,
        "symbol": "Agent._post"
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 808,
+       "line": 827,
        "symbol": "Agent._stop_now"
       }
      ]
@@ -746,12 +746,12 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 1049,
+       "line": 1068,
        "symbol": "Agent._foreground"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1475,
+       "line": 1616,
        "symbol": "Supervisor.foreground"
       }
      ]
@@ -870,7 +870,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 5987,
+       "line": 6286,
        "symbol": "Supervisor._mark"
       }
      ]
@@ -914,12 +914,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1109,
+       "line": 1236,
        "symbol": "telemetry_activity"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3400,
+       "line": 3621,
        "symbol": "gcstats.report_every"
       },
       {

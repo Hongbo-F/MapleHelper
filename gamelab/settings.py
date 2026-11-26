@@ -153,16 +153,18 @@ class Recording:
 class Checks:
     """[checks]: what a hunt does beside hunting, each on or off (all on: as today), read as the hunt is asked for into
     its policy (agent.host.policy_of) and built into her hunter (agent.build: off, that one off for the hunt); and
-    `window_size_fix`, the agent's own Alt+Enter twice between hunts alone (agent.care: its window fix while her idle
-    hunter can't be built at the client's size, her pet's try; a lab/settings.toml that can't be taken counts as off
-    for it): a hunt's own fix reads no switch. None of them turns off or weakens the safety stop, the Lie Detector's
-    handling and its recording, the guard, a park, the hard stop, the takeover or the quiet rule."""
+    `window_size_fix`, the agent's own Alt+Enter twice outside a hunt's segments (agent.care: its window fix while her
+    idle hunter can't be built at the client's size, or while it waits on a Lie Detector's pass dialog not known with
+    the game in front at another size, between hunts or in a hunt's resume's wait; her pet's try; a lab/settings.toml
+    that can't be taken counts as off for it): a hunt's own fix reads no switch. None of them turns off or weakens the
+    safety stop, the Lie Detector's handling and its recording, the guard, a park, the hard stop, the takeover or the
+    quiet rule."""
     loot: bool = True             # picking up her drops
     stat_window: bool = True      # her stat window read at a hunt's start (only once lab/stat_window.json is calibrated)
     chat_box: bool = True         # her chat box collapsed at a hunt's start
     key_check: bool = True        # her regular attack's key doubted, and the key bindings read
     out_of_darts: bool = True     # the out-of-darts and out-of-MP stops
-    window_size_fix: bool = True  # the agent's Alt+Enter twice between hunts for a client of the wrong size
+    window_size_fix: bool = True  # the agent's Alt+Enter twice, outside a hunt's segments, for a client of a wrong size
 
 
 @dataclass(frozen=True)
@@ -635,8 +637,9 @@ _LAYOUT = (
         ("chat_box", "her chat box collapsed at a hunt's start"),
         ("key_check", "her regular attack's key doubted, and the key bindings read"),
         ("out_of_darts", "the out-of-darts and out-of-MP stops"),
-        ("window_size_fix", "the agent's Alt+Enter twice between hunts for a client of the",
-         "wrong size (its window fix, her pet's try); a hunt's own fix isn't switched"),
+        ("window_size_fix", "the agent's Alt+Enter twice between hunts (and in a Lie Detector's pass dialog's",
+         "wait) for a client of the wrong size (its window fix, her pet's try); a hunt's",
+         "own fix isn't switched"),
     )),
     ("agent", "what `run` starts beside perceive and the player (read at its start)", (
         ("viewer", "web | minimap | off: the mini-map's page, its window too, or none"),

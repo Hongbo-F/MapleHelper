@@ -147,7 +147,10 @@ SETTINGS_BROKEN = "MapleStory: lab/settings.toml is broken"  # (the PC's page of
 SETTINGS_SAID_MAX = 300
 LOG_MAX_BYTES = 5 * 1024 * 1024
 NOT_UP = f"the agent hasn't answered in {AGENT_UP_WAIT_S:g} s: see lab/agent.log"
-# (`run --restart --guard MODE`, said after the old agent's reply) the new agent's guard is by `--guard` for its run
+# (`run --restart --guard MODE`, said after the old agent's reply where it leaves the park this speaks of: `passes_park`,
+# on, the park passed to the new agent, off or on alert only, the one it won't make, the review of 126edf74 having found
+# it said where none passes, she parked or nothing to park, and the review of 27904200 "on"'s after the reply that the
+# new agent won't park her, another map's) the new agent's guard is by `--guard` for its run
 # (agent.host.GuardOver), as the restart told the old agent (`_next_agent`), which parked her first where it's off or on
 # alert only (its reply says how she came out: the owner's answer 2 of 2026-11-25); the review of S1Z-quit-now found
 # "its guard's once the game is in front" said with `--guard off`
@@ -361,6 +364,20 @@ def quit_taken(reply) -> bool:
     return f"; {STOPS_NOW} (" in said or said.startswith(f"{STOPPING} (")
 
 
+def passes_park(reply, guard: str) -> bool:
+    """Whether the agent's reply to `run --restart --guard GUARD`'s quit leaves the park RESTART_GUARD[GUARD] speaks of
+    (`_restart`: said then), not parked: GUARD on, the park the new agent wants passed to it, its guard's to make
+    (agent.control.NEW_WANTS); off or on alert only, the one its guard won't make, the agent before having tried to
+    park her first (WONT_PARK). Not where she's parked (by its last park, known so, or by its own park first),
+    nothing's to park, or none passes; nor, GUARD on, where the new agent won't park her (WONT_PARK all the same: it
+    will watch another map than hers, or that isn't told, or her hunt's stack wasn't built yet; RESTART_GUARD["on"],
+    "it parks her ... whenever a park is wanted", said after a reply that the new agent won't park her). The review of
+    126edf74 found RESTART_GUARD said of a park that doesn't exist, and the review of 27904200 RESTART_GUARD["on"]
+    said after WONT_PARK for another map."""
+    from .control import NEW_WANTS, WONT_PARK
+    return not reply.ok and (NEW_WANTS if guard == "on" else WONT_PARK) in reply.said
+
+
 def _restart(args=None, *, clock: Callable[[], float] = time.monotonic,
              sleep: Callable[[float], None] = time.sleep) -> int | None:
     """`run --restart` (`args`: its flags): the agent running asked to end (its quit as `run --restart`'s, the
@@ -373,8 +390,10 @@ def _restart(args=None, *, clock: Callable[[], float] = time.monotonic,
     quit's rule, then ends, the owner's answer 2 of 2026-11-25); what comes of it said once the quit is written:
     agent.ctl.say_restart_asked; its reply waited for agent.control.QUIT_REPLY_S (a quit's: it may park her first),
     said, and with `--guard` (which holds over lab/settings.toml's for the new agent's run) what the new agent's guard
-    does, RESTART_GUARD; and, once it has taken that (`quit_taken`), waited for RESTART_WAIT_S at most from the ask to
-    be gone (its mutex let go of, looked at every elevate.POLL_S), on `clock` and `sleep`; None to start one then
+    does, RESTART_GUARD, where that reply leaves the park it speaks of (`passes_park`: by the mode); and, once it has
+    taken that
+    (`quit_taken`), waited for RESTART_WAIT_S at most from the ask to be gone (its mutex let go of, looked at every
+    elevate.POLL_S), on `clock` and `sleep`; None to start one then
     (never before the agent asked has ended), as `run` does, else the exit code (it didn't answer, didn't take it, or
     hasn't ended: 1; lab/settings.toml can't be taken, `_settings_broken`, the agent running kept, nothing asked of it:
     2). None at once with no agent running."""
@@ -398,8 +417,8 @@ def _restart(args=None, *, clock: Callable[[], float] = time.monotonic,
               "stop --now --quit` stops it with no park)")
         return 1
     print(f"the agent: {reply.said}")
-    if guard in RESTART_GUARD and quit_taken(reply):  # (`--guard`'s holds over the file for the new agent's run)
-        print(RESTART_GUARD[guard])
+    if guard in RESTART_GUARD and quit_taken(reply) and passes_park(reply, guard):  # (`--guard`'s holds over the
+        print(RESTART_GUARD[guard])                                                 # file for the new agent's run)
     if not quit_taken(reply):
         print("the agent didn't take `run --restart`'s `ctl stop --quit`: not restarted (`run --restart` again asks it "
               "again; an agent started before `run --restart` told it the new agent's map and guard refuses it as a "

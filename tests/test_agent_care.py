@@ -28,6 +28,7 @@ from gamelab.agent.supervisor import (BUILD_AGAIN_S, CLICK_S, DIALOG_LEFT, DIALO
                                       NO_MAP, NO_MAP_TO_HUNT, NOT_KNOWN, QUIT_TITLE, RESUME_WAITS, SET_LATE, HardStop,
                                       Hunt, Park, Reply, Resume, Status, Stop, Supervisor, idle_yours)
 from gamelab.agent.supervisor import DIALOG_TITLE, IDLE_LOOK, IDLE_SIZE, LOOK_FRONT, dialog_page_yours
+from gamelab.agent.supervisor import DIALOG_UNSURE
 from gamelab.behavior import guard as g
 from gamelab.behavior import pet as pet_module
 from gamelab.behavior import retreat
@@ -700,8 +701,8 @@ def test_a_quit_waiting_out_a_lie_detector_answered_by_hand_parks_her_ten_quiet_
 
         def moved():  # (each injected input of its click Windows' last input in turn)
             desk.input_at = world.time()
-        for k in range(5):  # (its next, out of its 60 s, played as the key player plays it: its pointer's trail of
-            world.at(1121.0 - CLICK_S + 0.1 * k, moved)  # moves from the plan's start, the button down, then up)
+        for k in range(21):  # (its next, out of its 60 s, played as the key player plays it: its pointer's trail of
+            world.at(1121.0 - CLICK_S + 0.02 * k, moved)  # moves from the plan's start, the button down, then up)
         world.at(1121.0 - client.LIE_CLICK_HOLD / 1000.0, moved)
 
         def played():  # (its release, then its line as the plan ends, the dialog closed by it)
@@ -2423,11 +2424,14 @@ def test_the_pets_tick_follows_the_settings_the_game_away_and_a_food_refused(mon
     settings.save({"pet": {"care": True, "only_when_in_front": True, "read_fullness": False}})
     world = desk.world = World()
     sup = _agent(world, Feed(world))
-    sup.pet.care.tend = lambda **kw: tended.append(kw)
-    world.front = False
-    world.at(1030.0, lambda: setattr(world, "front", True))
-    _run(sup, world, 1100.0)
-    assert tended == [{"present": True, "read_ok": False}]  # (1060 alone: 1000 had another window in front)
+    sup.pet.care.tend = lambda **kw: tended.append((round(world.t, 2), kw))
+    world.at(1001.0, lambda: setattr(world, "front", False))  # (another window in front after the first tend)
+    world.at(1090.0, lambda: setattr(world, "front", True))
+    _run(sup, world, 1150.0)
+    # (1000 and 1120: 1060 had another window in front, the pass dialog known not up since 1000: the agent's start's
+    # look, so its tend isn't held for it, Supervisor.dialog_unsure)
+    assert tended == [(1000.0, {"present": True, "read_ok": False}), (1120.0, {"present": True, "read_ok": False})]
+    tended.clear()
 
     world = desk.world = World()
     sup = _agent(world, Feed(world))
@@ -3501,6 +3505,52 @@ def test_the_window_fix_sets_the_client_right_for_a_hunts_resume_or_a_dialog_see
     assert _spans(states, "waiting", 1300.0)[-1][1] == pytest.approx(1202.0, abs=0.3) and _seq(states)[-1] == "idle"
 
 
+def test_a_ctl_stop_in_the_window_fixs_try_in_a_hunts_resume_wait_ends_it_before_its_next_alt_enter(monkeypatch, desk,
+                                                                                                   states):
+    """The review of 126edf74: a `ctl hunt` until stopped at 1366x768, the Lie Detector 1031 to 1050 answered at the
+    game (keys to 1045), the client put windowed at 1600x900 at 1045 (two Alt+Enters set it right): its resume waits
+    on the pass dialog's look, not known at that size, and the window fix ticks in that wait, its first Alt+Enter at
+    about 1112. A plain `ctl stop` posted a second after it, in the hold before the second (HALTED, the session's stop
+    asked: it ends, no resume), didn't end the try (its gate saw no command waiting: the session's stop isn't one), so
+    the second Alt+Enter went 7 s after the stop, the stop's reply waiting for it. Now the session's stop asked ends the
+    try at its next check and holds any other (Supervisor.command_waiting): its first Alt+Enter alone, none after the
+    stop; the session over, stopped, no resume, the stop told the pass dialog's words. (The agent's own wait on that
+    dialog after it, HALTED on the cycle the session hands over, has the window fix try again by its own schedule:
+    AGAIN_S on.)"""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, size=(1366, 768))
+    _trips(monkeypatch, world)
+    sessions = []
+
+    def session_for(policy):
+        def stack(policy):
+            h = _hunter(world, [], Feed(world))
+            return h, SimpleNamespace(), SimpleNamespace(h=h)
+        sessions.append(made := HuntSession(policy, stack, clock=world, log=lambda line: None, freeze=False,
+                                            again=lambda policy, before: stack(policy)))
+        return made
+    sup = _fit_agent(monkeypatch, world, game, session_for=session_for)
+    _dialog_at_its_own_size(world, game, sup)
+    _grinds(monkeypatch, world)
+    world.lie_detector(1031.0, 1050.0)
+    _plays(world, desk, 1031.5, 1045.0)
+    world.at(1045.0, lambda: setattr(game, "area", {"left": 100, "top": 50, "width": 1600, "height": 900}))
+    posted = []
+
+    def after_plan():  # (a `ctl stop` posted a second after the first Alt+Enter, in its hold)
+        if not posted:
+            posted.append(round(world.t, 2))
+            world.at(world.t + 1.0, lambda: posted.append((round(world.t, 2), sup.submit(Stop()), sup.state)))
+    game.after_plan = after_plan
+    t = _run(sup, world, 1300.0, [(1001.0, Hunt(HuntPolicy(0, None)))])
+    (first, (stopped, stop, state)), = [posted]
+    assert 1105.0 <= first <= 1125.0 and state is State.HALTED and stopped == pytest.approx(first + 1.0, abs=0.01)
+    assert [round(p["t"], 2) for p in game.plans if p["t"] < first + window_size.AGAIN_S] == [first], _windows(sup)
+    assert sessions[0].over is Over.STOPPED and sessions[0].resumes == 0 and t[0].reply.ok
+    assert stop.reply == Reply(True, f"the hunt is over (stopped while it waited on the Lie Detector); {DIALOG_UNKNOWN}")
+    assert "hunting" not in _seq(states)[3:]
+
+
 def test_the_window_fix_says_the_size_it_leaves_where_the_pass_dialog_isnt_looked_at(monkeypatch):
     """(agent.care.WindowFeature.kept_size, the review of a4df5fc1: the agent's own look at a Lie Detector's pass dialog
     after it, Supervisor._kept_size) Read off the window alone, no capture: windowed at a size her eyes are calibrated
@@ -4221,6 +4271,103 @@ def test_with_the_pass_dialog_up_her_pet_is_not_tended_nor_its_client_tried(monk
         world.t = t
         pet.tick(t)
     assert asked == [130.0, 135.0] and tended == [130.0]
+
+
+@pytest.mark.parametrize("case", ["a start", "a Lie Detector in an error's halt", "a Lie Detector in a hard stop",
+                                  "a hard stop's hold the ports don't tell", "no key player up",
+                                  "its key player's mutex not held", "a hunt's Lie Detector, its wait failing"])
+def test_her_pet_isnt_tended_while_the_pass_dialog_isnt_known_at_a_start_or_after_a_lie_detector(monkeypatch, desk,
+                                                                                                 states, case):
+    """The review of S1Z-ld-dialog: her pet's care was held only while the Lie Detector's pass dialog was seen up
+    (Supervisor.pass_dialog_up), so where it may be up but its look isn't known, its tend went on, bringing the game
+    forward for its plan, a food's key (or a fullness read's double-click and Esc) going into the dialog. Now it waits
+    for a look that has the dialog not up since the agent's start and since the Lie Detector's alarm was last up
+    (Supervisor.dialog_unsure: DIALOG_UNSURE, said once):
+    - "a start": the agent started with the game behind (its look not known: a dialog left up by the agent before,
+      say), her pet due at once: no tend till the game is clicked to the front at 1030 with no dialog, tended then;
+    - "a Lie Detector in an error's halt": tended at the start (1000, the game in front), the agent halted on an error
+      at 1005 (HALTED(ERROR) follows no Lie Detector's clear through its dialog), the Lie Detector 1010 to 1030, the
+      game sent behind at 1028, `ctl resume` at 1035 (IDLE): her pet due again at 1060, not tended while the dialog
+      isn't known, till the game is back in front at 1090 with no dialog: tended then.
+    The review of cf1c4bfc: with no key player up a Lie Detector raises no alarm (the perception service records it
+    for its clips alone), so a dialog it left up went unseen by that rule. Tended at the start (1000); its pass dialog
+    up from 1030 (no alarm), the game behind from then (1032 in a hard stop's halt, where nothing looks), closed when
+    the game is back in front at 1090: her pet, due again at 1060, waits till then, since the key player was down or
+    held (Supervisor._player_read) at each of these:
+    - "a Lie Detector in a hard stop": `ctl stop --now` at 1005, its key player held down (1006 to 1035), `ctl resume`
+      at 1035, typed in a console;
+    - "a hard stop's hold the ports don't tell": the same, the ports' input saying a key player is up all through;
+    - "no key player up": none from 1006 to 1035 (a crash's backoff, say), no hard stop;
+    - "its key player's mutex not held": its pid's process alive (the ports' input), its mutex not held from 1006 to
+      1035 (a killed player's pid given again);
+    - "a hunt's Lie Detector, its wait failing": a hunt (1001), the Lie Detector 1031 to 1050 (its alarm read up in
+      the hunt's wait alone), the game sent behind at 1040, its dialog up from 1045, the wait failing at its settle's
+      end (the hunt over on an error, her park after it), so the agent follows no clear through its dialog."""
+    world = desk.world = World()
+    sup = _agent(world, Feed(world))
+    tended = []
+    sup.pet.care.tend = lambda **kw: tended.append(round(world.t, 2))
+    posts, due = [], [1000.0, 1090.0]
+    if case == "a start":
+        world.front = False
+        world.at(1030.0, lambda: setattr(world, "front", True))
+        due = [1030.0, 1090.0]
+    elif case == "a Lie Detector in an error's halt":
+        failed, read = [1005.0], sup.ports.alarm.info
+
+        def info():  # (the alarm's read failing once: the loop's own failure, HALTED(ERROR))
+            if failed and world.t >= failed[0]:
+                raise RuntimeError(f"the alarm file couldn't be read ({failed.pop(0):g})")
+            return read()
+        sup.ports.alarm.info = info
+        world.lie_detector(1010.0, 1030.0)
+        world.at(1028.0, lambda: setattr(world, "front", False))
+        world.at(1090.0, lambda: setattr(world, "front", True))
+        posts = [(1035.0, Resume())]
+    elif case == "a hunt's Lie Detector, its wait failing":
+        monkeypatch.setattr(client, "alarm_retreat", lambda: (world.t - world.alarm_at, 9.0, "mini-game notice"))
+        _grinds(monkeypatch, world)
+        _trips(monkeypatch, world)
+        failing, real = [], Supervisor._resume_waits
+
+        def resume_waits(self):  # (its first ask, at the wait's settle's end, failing: the hunt over on an error)
+            if not failing:
+                failing.append(round(world.t, 2))
+                raise RuntimeError("its resume's wait failed")
+            return real(self)
+        monkeypatch.setattr(Supervisor, "_resume_waits", resume_waits)
+        world.lie_detector(1031.0, 1050.0)
+        world.at(1040.0, lambda: setattr(world, "front", False))
+        world.pass_dialog(1045.0, True)
+        world.pass_dialog(1089.0, False)
+        world.at(1090.0, lambda: setattr(world, "front", True))
+        posts = [(1001.0, Hunt(HuntPolicy(0, 10.0)))]
+    else:  # (its dialog up from 1030 with no alarm, unseen: the game behind)
+        world.pass_dialog(1030.0, True)
+        world.pass_dialog(1089.0, False)
+        world.at(1090.0, lambda: setattr(world, "front", True))
+        if "hard stop" in case:
+            world.at(1032.0, lambda: setattr(world, "front", False))  # (nothing looks halted: seen up there or not)
+            posts = [(1005.0, Stop(now=True)), (1035.0, Resume())]
+        else:
+            world.at(1030.0, lambda: setattr(world, "front", False))  # (as it shows: unseen)
+        if case in ("a Lie Detector in a hard stop", "no key player up"):
+            world.at(1006.0, lambda: setattr(world, "up", False))
+            world.at(1035.0, lambda: setattr(world, "up", True))
+        if case == "its key player's mutex not held":
+            monkeypatch.setattr(player, "running", lambda name=None: not 1006.0 <= world.t < 1035.0)
+    t = _run(sup, world, 1100.0, posts)
+    assert tended == due, (case, _seq(states))
+    assert sup.said.count(f"pet: nothing tended ({DIALOG_UNSURE})") == 1, (case, sup.said)
+    if case == "a hunt's Lie Detector, its wait failing":
+        assert failing == [1052.0] and sup.sessions[0].over is Over.ERROR, (failing, _seq(states))
+        assert "hunting" in _seq(states) and not [s for s in world.sent if s[0] >= 1060.0]
+        return
+    assert world.sent == []
+    if case == "a Lie Detector in an error's halt":
+        assert t[0].reply == Reply(True, "resumed: idle") and "halted (error)" in _seq(states)
+    if "hard stop" in case:
+        assert t[1].reply == Reply(True, "resumed: idle") and "halted (stopped)" in _seq(states)
 
 
 @pytest.mark.parametrize("then", ["queued", "withdrawn", "held", "dropped", "refused"])

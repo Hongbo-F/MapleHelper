@@ -79,11 +79,13 @@ HardStopped), or cut by it once written.
   while the front is held (Supervisor.front_held, until `ctl hunt`: someone is using the PC, the owner's answer 2 of
   2026-11-19), nothing is tended, the game in front or not, and its PetWait isn't tried either (the client not looked
   at), said once.
-- FixGate: when the agent may send an Alt+Enter-twice try of its own between hunts (the window fix's, her pet's), one
-  gate for both (the owner's answer 4 of 2026-11-19). Before a try (`why_not`): the front not held after a hunt taken
-  over (Supervisor.front_held: no Alt+Enter of the agent's own until `ctl hunt`, the owner's answer 2 of 2026-11-19); no
-  hard stop, end, `ctl stop` or `ctl park` waiting (for the loop, or with a `ctl stop --quit`:
-  Supervisor.command_waiting); [checks] window_size_fix on (a lab/settings.toml that can't be taken counts as off); the
+- FixGate: when the agent may send an Alt+Enter-twice try of its own between hunts (the window fix's, her pet's), or
+  in a Lie Detector's pass dialog's wait at another client size, a hunt's resume's wait among it (the window fix's),
+  one gate for both (the owner's answer 4 of 2026-11-19). Before a try (`why_not`): the front not held after a hunt
+  taken over (Supervisor.front_held: no Alt+Enter of the agent's own until `ctl hunt`, the owner's answer 2 of
+  2026-11-19); no hard stop, end, `ctl stop` or `ctl park` waiting (for the loop, or with a `ctl stop --quit`), nor the
+  running session's stop asked (in its resume's wait: the session ends, no resume; Supervisor.command_waiting);
+  [checks] window_size_fix on (a lab/settings.toml that can't be taken counts as off); the
   game in front already, never brought forward; the player up; nobody playing her by the guard's check (`by_hand` known
   False) and the game not come to the front within twice guard.BACK_S (`just_back`), but within guard.BACK_S alone for
   a return that was a `ctl stop --quit`'s own bring-forward at once with nobody's input in it or since
@@ -795,7 +797,12 @@ class PetFeature:
     (Supervisor.front_held: someone is using the PC, the owner's answer 2 of 2026-11-19), nothing: no tend, the game in
     front or not, and no look at the client, so no PetWait try either, said once; so too while the Lie Detector's pass
     dialog is seen up, or not seen gone since (Supervisor.pass_dialog_up: its keys, a food's, a fullness read's
-    double-click and Esc, would go to the dialog; the review of S1Z-ld-dialog), till it's closed. `log` its lines."""
+    double-click and Esc, would go to the dialog; the review of S1Z-ld-dialog), till it's closed, and while it isn't
+    known with no look having had it not up since the agent's start, the Lie Detector's last alarm or a key player
+    last down or held by a hard stop (Supervisor.dialog_unsure: left up by the agent before, or come in a halt whose
+    clear the agent didn't follow, an error's or a hard stop's, a Lie Detector raising no alarm with no key player up;
+    the game behind meanwhile, nothing tended till it's seen in front with no dialog), said once a change of why. `log`
+    its lines."""
     name = "pet"
 
     def __init__(self, supervisor, title: str, care: PetCare | None = None, *, log: Callable[[str], None] = print,
@@ -815,7 +822,8 @@ class PetFeature:
         self._poll = float("-inf")  # ... and the next look at the client
         self._gone = False        # no game window since the last look: `back` once it's there again
         self._held_said = False   # (a hunt taken over) said that nothing is tended till `ctl hunt`
-        self._dialog_said = False  # (the Lie Detector's pass dialog up) said that nothing is tended till it's closed
+        # (the Lie Detector's pass dialog up, or not known) why nothing is tended till it's seen not up, as said last
+        self._dialog_said: str | None = None
 
     def adopt(self, hunter) -> None:
         """A hunter the agent builds or takes: the one PetCare its own (share_pet), its wait (with `calibrated`) for its
@@ -849,14 +857,18 @@ class PetFeature:
                 self.log(f"pet: nothing tended ({held}: someone is using the PC)")
             return
         self._held_said = False
-        # (the Lie Detector's pass dialog seen up, or not seen gone since: no food, no fullness read, no client look,
-        # so no PetWait try either, till it's closed; keys then would go to the dialog: Supervisor.pass_dialog_up)
-        if (up := getattr(self.supervisor, "pass_dialog_up", lambda: None)()) is not None:
-            if not self._dialog_said:
-                self._dialog_said = True
+        # (the Lie Detector's pass dialog seen up, or not seen gone since, or not known with no look having had it not
+        # up since the agent's start, the Lie Detector's last alarm or a key player last down or held: no food, no
+        # fullness read, no client look, so no PetWait try either, till it's seen not up; keys then would go to the
+        # dialog: Supervisor.pass_dialog_up, Supervisor.dialog_unsure)
+        up = (getattr(self.supervisor, "pass_dialog_up", lambda: None)()
+              or getattr(self.supervisor, "dialog_unsure", lambda: None)())
+        if up is not None:
+            if self._dialog_said != up:
+                self._dialog_said = up
                 self.log(f"pet: nothing tended ({up})")
             return
-        self._dialog_said = False
+        self._dialog_said = None
         due = now >= self._next
         # (the client looked at every WAIT_POLL_S, and once more right before a tend a look said may go)
         if there and self.calibrated is not None and (now >= self._poll or (due and not self.waiting)):
@@ -973,11 +985,14 @@ OWN_BACK = (f"the game came to the front {{back:.0f}} s ago, by the agent's own 
 
 class FixGate:
     """When the agent may send an Alt+Enter-twice try of its own between hunts (the WindowFeature's, her pet's
-    PetWait's), for `supervisor` and `guard` (the GuardFeature: its check that someone plays her): `why_not()` before a
-    try (any why: none then, its caller's STEADY_S counted afresh), `stopped()` through it (window_size.refit's: before
-    each Alt+Enter, right before its keys and every POLL_S of the hold between them). Each says why not in words, or
-    None, the front held after a hunt taken over first (Supervisor.front_held: no Alt+Enter of the agent's own until
-    `ctl hunt`, the owner's answer 2 of 2026-11-19). Neither brings the game forward nor sends anything."""
+    PetWait's), or in a Lie Detector's pass dialog's wait at another client size, a hunt's resume's wait among it (the
+    WindowFeature's, through Supervisor._quit_fix), for `supervisor` and `guard` (the GuardFeature: its check that
+    someone plays her): `why_not()` before a try (any why: none then, its caller's STEADY_S counted afresh), `stopped()`
+    through it (window_size.refit's: before each Alt+Enter, right before its keys and every POLL_S of the hold between
+    them). Each says why not in words, or None, the front held after a hunt taken over first (Supervisor.front_held: no
+    Alt+Enter of the agent's own until `ctl hunt`, the owner's answer 2 of 2026-11-19); a `ctl stop` or `ctl park`
+    waiting, or the running session's stop asked in its resume's wait, among the rest (Supervisor.command_waiting).
+    Neither brings the game forward nor sends anything."""
 
     def __init__(self, supervisor, guard: GuardFeature):
         self.supervisor, self.guard = supervisor, guard
@@ -986,7 +1001,8 @@ class FixGate:
         """Why no try may start now, the first that holds: the front held after a hunt taken over
         (Supervisor.front_held, until `ctl hunt`: `_held`); a hard stop or the agent's end asked, or a `ctl stop` or
         `ctl park` waiting for the loop or with a `ctl stop --quit` (Supervisor.command_waiting: the one waiting with a
-        quit, all through its wait, never taken by the loop); [checks] window_size_fix off, or lab/settings.toml
+        quit, all through its wait, never taken by the loop), or the running session's stop asked (a try in a hunt's
+        resume's wait on the pass dialog: the session ends); [checks] window_size_fix off, or lab/settings.toml
         that can't be taken as written (fail closed: `_switch`); the game not in front (nothing brings it forward
         between hunts) or that not known; the player not up; someone playing her by the guard's check, or that not known
         (GuardFeature.by_hand: her input looked at all along, HANDS_KNOWN_S from the agent's start, HIDDEN_S after a gap
@@ -1172,8 +1188,10 @@ class WindowFeature:
             self._gave_up()
 
     def quit_tick(self, now: float) -> None:
-        """(the Supervisor's `_quit_fix`: a `ctl stop --quit`'s wait, its idle build failed, the Lie Detector's alarm
-        down, no hard stop nor end asked, time left of that wait) Its tick as between hunts, by its own rules and gate
+        """(the Supervisor's `_quit_fix`: a `ctl stop --quit`'s wait, its idle build failed, time left of that wait; or a
+        Lie Detector's pass dialog's wait, HALTED, its look not known with the game in front at another size, a hunt's
+        resume's among it, Supervisor.dialog_unseen; the Lie Detector's alarm down, no hard stop nor end asked) Its tick
+        as between hunts, by its own rules and gate
         (FixGate: the game in front already, which the quit's wait brings there itself at once, the try never bringing
         it forward; nobody playing her, the game not just come to the front, the quit's own bring-forward with nobody's
         input since held guard.BACK_S alone, no `ctl stop` or `ctl park` waiting with the quit, [checks]
