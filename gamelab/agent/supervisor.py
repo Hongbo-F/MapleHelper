@@ -129,16 +129,28 @@ is; once `run --restart` is, none the loop takes either). Its own decisions over
   its bring-forward, none with the desktop locked), a `ctl stop` there told so, the cycle the agent's then
   (`_said_wait_stopped`, `_take_cycle`), a hard stop's `ctl resume` in that wait (the agent's own or a session's,
   `_own_cycle`) back to it (`_back_to_cycle`, `_settle`), the park after it wanted at its end as it would have been;
-  still not seen gone PASS_DIALOG_S after the clear (the watcher's last look over), paged once (DIALOG_TITLE), the
-  wait going on with nothing sent. The Lie Detector is over for her moves only
-  then. The agent's wait holds nothing of the key player's: the watcher's late OK click is played through it, the
-  alarm gone (the owner's answer 1 B of 2026-11-22). Its look not known with the game in front, not minimized (the
-  service looks at the game's own 1366x768 alone: the client full screen, say), that wait, or WAITING on it seen up,
-  would never end by itself, so the window fix ticks in it by its own rules and gate (`dialog_unseen`, `_quit_fix`:
-  the game in front already, nobody playing her, its bound; the owner's decision of 2026-11-19, the agent sets a wrong
-  window size right itself), its Alt+Enter twice the one thing the agent sends HALTED, and the dialog is looked at
-  once the client is set right (the audit of ded92acf found the agent halted for good, no guard's pass, no park after
-  it and a hunt never resumed).
+  the agent's own wait with nothing else waiting on it (no quit, restart or hunt's resume: a quit's and a restart's
+  own look, `ctl stop --quit` below), its dialog not known for the game behind or minimized, has the agent bring the
+  game to the front itself to look once nobody has used the keyboard or mouse for FRONT_QUIET_S, a minimized one
+  restored, through the gate, none with the desktop locked (`_idle_front`: the owner's answer 1 of 2026-11-25), so
+  the watcher's OK click lands with the game in front; IDLE_LOOKS tries a clear at most (a new clear's its own),
+  FRONT_QUIET_S apart at the soonest, the game behind or minimized again before each, then paged once
+  (DIALOG_PAGE_SPENT, or DIALOG_PAGE_TRIED at PASS_DIALOG_S where all were made by then) and left to the person, so it
+  never keeps pulling the game over someone's work; HALTED's why and the dialog's page saying what that look does
+  (IDLE_SPENT from the last on, whatever the game's view: `_idle_tried`), or that it doesn't and why where its gate
+  refuses it for as long as that halt lasts (`_idle_never`: a takeover's front held, no word of the foreground's
+  changes; `idle_yours`, `dialog_page_yours`: the review of 370c3621 found them promising it there), or where the
+  client is at a size the dialog isn't looked at and the window fix leaves (1920x1080: no try made there, `_kept_size`,
+  the review of a4df5fc1); still not seen gone PASS_DIALOG_S after the clear
+  (the watcher's last look over), paged once (DIALOG_TITLE), the wait going on with nothing sent. The Lie Detector is
+  over for her moves only then. The agent's wait holds nothing of the key player's: the watcher's late OK click is
+  played through it, the alarm gone (the owner's answer 1 B of 2026-11-22). Its look not known with the game in
+  front, not minimized (the service looks at the game's own 1366x768 alone: the client full screen, say), that wait,
+  or WAITING on it seen up, would never end by itself, so the window fix ticks in it by its own rules and gate
+  (`dialog_unseen`, `_quit_fix`: the game in front already, nobody playing her, its bound; the owner's decision of
+  2026-11-19, the agent sets a wrong window size right itself), its Alt+Enter twice the one thing the agent sends
+  HALTED, and the dialog is looked at once the client is set right (the audit of ded92acf found the agent halted for
+  good, no guard's pass, no park after it and a hunt never resumed).
 - `ctl stop` in every state: hunting, her hunt's stop asked and its plans cut (not with the alarm up), she parks;
   parking, her park ends where she is at her next look (its cancel), its plans cut and the guard stood down
   (`on_stood_down`; the park after a hunt that failed so too: no halt, no page); retreating from the Lie Detector, her
@@ -162,14 +174,14 @@ is; once `run --restart` is, none the loop takes either). Its own decisions over
   should be switched to the top immediately and execute park"): the agent brings the game to the front itself at
   once, a minimized one restored (`_quit_front`, the window port's `bring_forward`, through its gate: `front_refused`,
   at once all through it, `_fronting`: Windows telling the foreground's changes, where it is known, a key player up;
-  never with the alarm up, after a hard stop, with a takeover's front held, with the desktop locked or that not known,
-  by a plan's focus, QUIT_HOLDS), and she parks at once, a look at the pass dialog since having it not up
-  (`_dialog_after_front`, `_brought`), then the agent ends; with the game in front already, not by the agent's own
-  bring-forward (a quit from a script or a remote shell, someone maybe playing at it: the owner's answer (b) of
-  2026-11-24's third round, kept where answer 3 doesn't reach), or touched since it (someone's input seen after it,
-  her park held up meanwhile by her idle build, the pass dialog or the desktop's lock, say), or with its bring-forward
-  not taken for its own (the game not known out of the front as it began, or someone's input in it, from its start,
-  before its reads, on, GetTickCount's steps leaning toward someone: FRONT_NOT_KNOWN, INPUT_IN_IT,
+  never with the alarm up, after a hard stop or with lab/STOP there, with a takeover's front held, with the desktop
+  locked or that not known, by a plan's focus, QUIT_HOLDS), and she parks at once, a look at the pass dialog since
+  having it not up (`_dialog_after_front`, `_brought`), then the agent ends; with the game in front already, not by
+  the agent's own bring-forward (a quit from a script or a remote shell, someone maybe playing at it: the owner's
+  answer (b) of 2026-11-24's third round, kept where answer 3 doesn't reach), or touched since it (someone's input seen
+  after it, her park held up meanwhile by her idle build, the pass dialog or the desktop's lock, say), or with its
+  bring-forward not taken for its own (the game not known out of the front as it began, or someone's input in it, from
+  its start, before its reads, on, GetTickCount's steps leaning toward someone: FRONT_NOT_KNOWN, INPUT_IN_IT,
   `_someone_since`), she parks once nobody has used the keyboard or mouse
   for FRONT_QUIET_S (someone's last input as its watch has seen it, Windows' last input sampled every tick from its
   taking, `_Quiet`, `_quiet_why`; not known: someone is; the window fix's own Alt+Enter in its wait the agent's), and
@@ -332,7 +344,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Protocol
 
-from .. import gcstats, telemetry, window
+from .. import gcstats, paths, telemetry, window
 from .. import settings as settings_file
 from ..behavior import retreat as retreats
 from ..behavior.retreat import Cancel, Outcome, Retreat
@@ -564,10 +576,11 @@ ALARM_CLEARED_ENDING = "the Lie Detector's alarm has cleared, but the agent ends
 # and after a Lie Detector none starts until it's seen gone (`_dialog_holds`): not seen on every look for DIALOG_GONE_S
 # (looks in a row, then a short settle; none older than the agent's own last bring-forward), not known counting as up
 # (fail closed: DIALOG_UNKNOWN; for the game behind or minimized, a quit's, a restart's and a hunt's resume's wait has
-# the agent bring the game to the front itself to look, by their own rule on input), no game window as gone (a closed
-# game has none). HALTED on the Lie Detector meanwhile, its why saying so (DIALOG_UP while the Violetta watcher may
-# still click its OK, control.violetta_live: within PASS_DIALOG_S of the clear; DIALOG_LEFT past it, paged once:
-# DIALOG_TITLE, DIALOG_PAGE), as a `ctl park` or `ctl hunt` asked then is told
+# the agent bring the game to the front itself to look, by their own rule on input, and with none of those waiting on
+# it the agent's own wait, by the quiet rule, IDLE_LOOKS tries a clear at most: `_idle_front`), no game window as gone
+# (a closed game has none). HALTED on the Lie Detector meanwhile, its why saying so (DIALOG_UP while the Violetta
+# watcher may still click its OK, control.violetta_live: within PASS_DIALOG_S of the clear; DIALOG_LEFT past it, paged
+# once: DIALOG_TITLE, DIALOG_PAGE), as a `ctl park` or `ctl hunt` asked then is told
 DIALOG_GONE_S = 2.0
 DIALOG_UP = ("the Lie Detector's pass dialog is still up: nothing moves her until it's closed (the agent clicks its OK "
              "about a minute after it showed, or close it at the game)")
@@ -586,9 +599,52 @@ DIALOG_PAGE_UNKNOWN = (f"whether the pass's dialog is still up isn't known ({NOT
 # (agent.care.WindowFeature's words, its episode's first line: `dialog_unseen`) why a client of the wrong size holds up
 # the agent then, the window fix setting it right by its own gate
 DIALOG_SIZE = "the Lie Detector's pass dialog isn't looked for at this size (at 1366x768 alone)"
-# (a quit's, a restart's or a hunt's resume's wait after a Lie Detector, its pass dialog not known for the game behind
-# or minimized) what the agent's own bring-forward to look at it is, said in lab/agent.log or the session's log
+# (a quit's, a restart's or a hunt's resume's wait after a Lie Detector, or the agent's own with none of those waiting
+# on it, its pass dialog not known for the game behind or minimized) what the agent's own bring-forward to look at it
+# is, said in lab/agent.log or the session's log
 LOOK_FRONT = "the game brought to the front by the agent to look at the Lie Detector's pass dialog (not a move of hers)"
+# (the owner's answer 1 of 2026-11-25 to run I's hand-off: "once nobody has used the keyboard or mouse for 10 s, the
+# agent brings the game to the front itself to look, as the quit does. Then it carries on, and its own OK click lands if
+# the dialog is still up") A Lie Detector's clear with nothing else waiting on it (no quit, restart or hunt's resume),
+# its pass dialog not known for the game behind or minimized: the agent's own look (`_idle_front`), by the quiet rule,
+# bounded so it never keeps pulling the game over someone's work: IDLE_LOOKS tries a clear at most, each counted
+# whether Windows brought the game there or not, each FRONT_QUIET_S after the one before at the soonest (IDLE_AGAIN),
+# and only with the game behind or minimized (sent there again, after one that came); what HALTED's why adds meanwhile
+# (`ctl status`: `_lie_why`) and its dialog's page at PASS_DIALOG_S then (DIALOG_PAGE_IDLE), where that look can come;
+# where its gate refuses it for as long as the reason lasts, none of it coming by itself in that halt (`_idle_never`: a
+# takeover's front held, Windows telling nothing of the foreground's changes, no bring-forward, the keyboard's and
+# mouse's use not told; or the client at a size the dialog isn't looked at and the window fix leaves, IDLE_SIZE), what
+# they say instead, why with it (IDLE_NEVER: `idle_yours`, `dialog_page_yours`: the review of 370c3621 found them
+# promising a look that never came, the agent halted for as long as the game stayed behind); its tries all made, none
+# more that clear, what HALTED's why adds from the last on (IDLE_SPENT: `_idle_tried`, whatever the game's view since,
+# in front at another size too: the review of 370c3621 found "it's behind or minimized now" said with it brought to the
+# front at another size, and the review of a4df5fc1 the look still promised with none left, the game in front), and
+# what the dialog's page at PASS_DIALOG_S says then (DIALOG_PAGE_TRIED, the clear's: none after it); the game behind or
+# minimized again after them, said in lab/agent.log and paged once as they run out where that page hasn't said so
+# (IDLE_RAN_OUT; DIALOG_PAGE_SPENT, the clear's dialog page), the wait the person's
+IDLE_LOOKS = 3
+IDLE_LOOK = (f"with the game behind or minimized, the agent brings it to the front itself to look once nobody has used "
+             f"the keyboard or mouse for {FRONT_QUIET_S:g} s, {IDLE_LOOKS} tries at most")
+IDLE_AGAIN = f"its last try was under {FRONT_QUIET_S:g} s ago: none till {FRONT_QUIET_S:g} s after it"
+IDLE_RAN_OUT = (f"the agent has brought the game to the front to look, or tried to, {IDLE_LOOKS} times, and it's "
+                "behind or minimized now: it tries no more, so bring it to the front yourself")
+IDLE_TRIED = (f"the agent has brought the game to the front to look, or tried to, {IDLE_LOOKS} times, and tries no more "
+              "for this Lie Detector")
+IDLE_SPENT = f"{IDLE_TRIED}: with the game behind or minimized, bring it to the front yourself"
+IDLE_NEVER = "the agent doesn't bring the game to the front itself to look"
+# (the review of a4df5fc1: `_kept_size`) why it can't come with the game's client at a size the pass dialog isn't
+# looked at (the perception service looks at the game's own 1366x768 alone) and the window fix leaves (windowed at a
+# size her eyes are calibrated for: 1920x1080; agent.care.WindowFeature.kept_size), `size` its size in words: brought
+# to the front, the dialog's look stays not known, and the watcher's OK click can't come there either
+IDLE_SIZE = ("its client is {size}, a size the pass dialog isn't looked at and the window fix leaves: set it back to "
+             "1366x768 with `python -m gamelab window 1366x768`")
+DIALOG_PAGE_IDLE = f"{DIALOG_PAGE_UNKNOWN} ({IDLE_LOOK})"
+DIALOG_PAGE_SPENT = (f"whether the pass's dialog is still up isn't known ({NOT_SEEN_IN_FRONT}): {IDLE_RAN_OUT}, its "
+                     "client at 1366x768, and close the dialog at the game if it's up; nothing moves her till it's "
+                     "seen gone")
+DIALOG_PAGE_TRIED = (f"whether the pass's dialog is still up isn't known ({NOT_SEEN_IN_FRONT}): {IDLE_TRIED}: bring it "
+                     "to the front yourself if it's behind or minimized, close the dialog at the game if it's up, and "
+                     "leave the game in front with its client at 1366x768; nothing moves her till it's seen gone")
 # (a `ctl stop --quit`'s wait: `_Quiet`) The inputs of one of the agent's own Lie Detector clicks as the key player
 # plays it (control.client._lie_click_events: its pointer's trail of moves from the plan's start, the button down at
 # LIE_CLICK_DOWN_AT ms and up LIE_CLICK_HOLD ms later, its line written as the plan ends): from its release, the last
@@ -600,6 +656,13 @@ CLICK_WRITE_S = 1.0
 # before the line, read at the next tick), someone's in the meantime and after
 CLICK_LINE_S = 3.0
 BY_HAND = "stopped by hand: `ctl resume` first"  # (HALTED(STOPPED)) what a hunt or a park asked for is told
+# (the agent's gate, `front_refused`) Why nothing is brought forward with lab/STOP there: the key player stops (a Lie
+# Detector come meanwhile may raise no alarm), and a stop by hand (`stop-player`'s or `ctl stop --now`'s with the agent
+# not answering, agent.ctl.stop_here; the file touched) is told to the controller only as the player ends
+# (agent.children.Keeper: its hard stop then), which may take tens of seconds after a Lie Detector (its recording's
+# write); the agent's own touches (its hard stop's hold, its end's, an orphan player's at its start, a player's restart)
+# come with that hard stop held, its end asked or the key player stopping all the same
+STOP_THERE = "lab/STOP is there: the key player stops"
 # (IDLE or WAITING, the Lie Detector come: `by_hand` answering None) why no retreat of its own is made, in words
 NOT_KNOWN = ("whether someone's playing her isn't known (her input not looked at all along lately, or hidden among the "
              "agent's own plans lately, or not told)")
@@ -675,6 +738,22 @@ class GameAway(RuntimeError):
 def alert_of(stop: HuntStop) -> str:
     """The kind of alert `stop`'s page is (ALERT_OF)."""
     return ALERT_OF.get(stop.event, "hunt_stop")
+
+
+def idle_yours(never: str) -> str:
+    """(HALTED's why after a Lie Detector with nothing else waiting on it, its pass dialog not known: Supervisor
+    ._lie_why) What it adds where the agent's own look at that dialog can't come in that halt (`never`, why:
+    Supervisor._idle_never), in place of IDLE_LOOK: that it doesn't, why, and what's the person's then, true whatever
+    the game's view (in front at another size too)."""
+    return f"{IDLE_NEVER} ({never}): with the game behind or minimized, bring it to the front yourself"
+
+
+def dialog_page_yours(never: str) -> str:
+    """(the pass dialog's page PASS_DIALOG_S after the clear, as `idle_yours`: Supervisor._dialog_holds) Its words in
+    place of DIALOG_PAGE_IDLE where the agent's own look can't come (`never`, why)."""
+    return (f"whether the pass's dialog is still up isn't known ({NOT_SEEN_IN_FRONT}), and {IDLE_NEVER} ({never}): "
+            "bring it to the front yourself if it's behind or minimized, close the dialog at the game if it's up, and "
+            "leave the game in front with its client at 1366x768; nothing moves her till it's seen gone")
 
 
 def hunt_exit(session: HuntSession, error: BaseException | None = None) -> int:
@@ -1125,10 +1204,16 @@ class Supervisor:
         self._own_keys_at: float | None = None  # ... and when the window fix's last Alt+Enter in it was answered ...
         self._quiet: _Quiet | None = None  # ... and someone's last keyboard or mouse input in it (its own excepted)
         # (the agent's own look at the pass dialog after a Lie Detector, while it brings the game to the front for it:
-        # a quit's or a restart's it waits out, `_quit_front`, a hunt's resume's, `_resume_front`) the gate lets it
-        # through RESTART_HOLDS for a restart's, and holds it to the quiet rule at every look of its wait
-        # (`front_refused`)
+        # a quit's or a restart's it waits out, `_quit_front`, a hunt's resume's, `_resume_front`, the agent's own
+        # with none of those waiting on it, `_idle_front`) the gate lets it through RESTART_HOLDS for a restart's, and
+        # holds it to the quiet rule at every look of its wait (`front_refused`)
         self._looking = False
+        # (`_idle_front`) the clear its own looks are for (`_cleared_at`: a new clear has its own), how many it has
+        # tried (IDLE_LOOKS at most: from the last on HALTED's why IDLE_SPENT, `_idle_tried`), when the last began
+        # (monotonic: the next FRONT_QUIET_S after it at the soonest), and whether their end is paged (the game behind
+        # or minimized again after them, DIALOG_PAGE_SPENT, or the clear's page at PASS_DIALOG_S then,
+        # DIALOG_PAGE_TRIED: none more that clear)
+        self._idle_look: tuple[float | None, int, float, bool] = (None, 0, float("-inf"), False)
         # (a `ctl stop --quit`'s own bring-forward, all through it: `_quit_front`, its park's, its look's, her hunt's
         # stop's; not `run --restart`'s look) the gate lets it through at once, its quiet rule aside (the owner's answer
         # 3 of 2026-11-25: `front_refused`) ...
@@ -1432,9 +1517,13 @@ class Supervisor:
         (client.stopped); the agent's end asked, or a hard stop whose gate isn't shut yet (`stopping`: `shutdown`'s,
         which shuts no gate, in any state, IDLE and WAITING too, where no session's stop carries it: her pet's panel
         read under way as Ctrl+C came had the game brought in front of the console it was pressed in, the review of
-        S1U-agent's fixes; and once a `ctl stop --quit` is answered, its end next); `run --restart`'s wait (what it
-        waits out: nothing of the old agent's brings the game forward, RESTART_HOLDS, but its look at the pass dialog of
-        a Lie Detector it waits out, `_looking`, by a quit's rule below); the running session's stop, once
+        S1U-agent's fixes; and once a `ctl stop --quit` is answered, its end next); lab/STOP there, but for a plan's
+        (STOP_THERE: a stop by hand the controller is told of only as the key player ends, tens of seconds on after a
+        Lie Detector, which the review of 370c3621 found the agent's own look at its pass dialog let through, as a
+        quit's, a hunt's resume's and her hunt's looks would have; the player refuses a plan asking focus with it there
+        before it focuses, control.player, and one written meanwhile is the next player's); `run --restart`'s wait
+        (what it waits out: nothing of the old agent's brings the game forward, RESTART_HOLDS, but its look at the pass
+        dialog of a Lie Detector it waits out, `_looking`, by a quit's rule below); the running session's stop, once
         it has nothing more of the agent's own sent for its hunt (agent.session.Stop.stopping: a held stop, `tour
         --loop`'s end, `run --restart`'s, or one asked `now`; the session the loop made known as running, from before
         its build, or the one run_session drives), so a whole frame's read under way as it came (agent.session.Frames
@@ -1447,12 +1536,13 @@ class Supervisor:
         (`_again`: `_start_again`, the review of S1X-start-ld; no loss counted then), or the agent's own look at a Lie
         Detector's pass dialog, all through its bring-forward (`_looking`: a hunt's resume's, `_resume_front`, the
         review of S1Z-ld-dialog's fixes having found none held it in the session's wait; a quit's or a restart's,
-        `_quit_front`'s `look`): never by a plan (her looks bring
-        it back), and otherwise only by `_front_quiet`'s rule (Windows telling the foreground's changes, where it is
-        known, nobody at the keyboard or mouse for FRONT_QUIET_S; in a quit's wait by someone's last input its watch has
-        seen, `_quiet_why`, the agent's own aside), from the segment's start: her looks' bring-back, and the size fix's
-        Alt+Enter too (it presses keys in the game, in front or not); a `ctl stop --quit`'s own bring-forward, all
-        through it (`_fronting`: its park's, its look at the pass dialog, her hunt's stop's; not a restart's look), by
+        `_quit_front`'s `look`; the agent's own with none of those waiting on it, `_idle_front`): never by a plan (her
+        looks bring it back), and otherwise only by `_front_quiet`'s rule (Windows telling the foreground's changes,
+        where it is known, nobody at the keyboard or mouse for FRONT_QUIET_S; in a quit's wait by someone's last input
+        its watch has seen, `_quiet_why`, the agent's own aside), from the segment's start: her looks' bring-back, and
+        the size fix's Alt+Enter too (it presses keys in the game, in front or not); a `ctl stop --quit`'s own
+        bring-forward, all through it (`_fronting`: its park's, its look at the pass dialog, her hunt's stop's; not a
+        restart's look), by
         that rule but for the quiet, at once (the owner's answer 3 of 2026-11-25: "the game should be switched to the
         top immediately and execute park"; her hunt's stop's once Windows has told the game left the front since the
         agent's own last bring-forward came, its loss counted, and none once a takeover is counted); then no key player
@@ -1473,6 +1563,8 @@ class Supervisor:
             return stopped
         if (ending := self.stopping()) is not None:  # (the agent's end asked: in any state, a session running or not)
             return ending
+        if not plan and _stop_there():  # (a stop the controller may not be told of yet: held all the same)
+            return STOP_THERE
         wait = self._quitting
         if wait is not None and wait.restart and not self._looking:  # (`run --restart`: what it waits out, then the
             return RESTART_HOLDS                                       # agent's end; its look at the dialog aside)
@@ -1540,11 +1632,12 @@ class Supervisor:
         whoever brought it maybe about to play her) Whether the game's return to the front `back` s ago, as the guard's
         looks at her input saw it, was a `ctl stop --quit`'s own bring-forward (`_own_front_at`: its park's, its look at
         the pass dialog, her hunt's stop's, each taken for the agent's own, the game seen out of the front as it began
-        and nobody's input in it, `_quit_front`; not `run --restart`'s look, nor a hunt's resume's, which go by the
-        quiet rule), so nobody brought it there to hold for: that look within OWN_RETURN_S of it, Windows telling no
-        foreground but the game's since (`_front_left`), and no input of anyone's since (the desktop's input age, none
-        past it: the review of S1J-quit-now found an input up to OWN_KEYS_SLACK_S past it let through; not told: not
-        known, held). The gate holds such a return guard.BACK_S all the same, its looks blind to input that soon after
+        and nobody's input in it, `_quit_front`; not `run --restart`'s look, nor a hunt's resume's, nor the agent's own
+        with none of those waiting on it, `_idle_front`, which go by the quiet rule), so nobody brought it there to hold
+        for: that look within OWN_RETURN_S of it, Windows telling no foreground but the game's since (`_front_left`),
+        and no input of anyone's since (the desktop's input age, none past it: the review of S1J-quit-now found an
+        input up to OWN_KEYS_SLACK_S past it let through; not told: not known, held). The gate holds such a return
+        guard.BACK_S all the same, its looks blind to input that soon after
         a return (the review of S1J-quit-now found a touch then, in a try begun at once, taken for its Alt+Enter's and
         her park begun at once over it): from then on they see every touch, through its try too. The owner's answer 3
         of 2026-11-25 has the quit bring the game forward at once, and the hold counted from it had left no room within
@@ -1750,13 +1843,17 @@ class Supervisor:
         seen, _, at = self._dialog()
         return seen is False and self._fresh(at)
 
-    def _dialog_holds(self, cleared_at: float) -> str | None:
+    def _dialog_holds(self, cleared_at: float, idle: bool = False) -> str | None:
         """(a Lie Detector's clear's settle over: `_cleared`, a session's resume `_halted`) Why the Lie Detector isn't
         over for her moves yet, in words (`_dialog_not_gone`; DIALOG_LEFT for DIALOG_UP once PASS_DIALOG_S from the
         clear, `cleared_at`, are over: the Violetta watcher's last look at it is, so nothing of the agent's clicks it
         then); None: it is, its pass dialog seen gone. Still not seen gone then, paged once a clear (`_dialog_paged`:
-        DIALOG_PAGE, or DIALOG_PAGE_UNKNOWN; [alerts] guard, not critical), the wait going on with nothing sent; not
-        while it's just been seen gone (`_dialog_closing`: its settle, over in DIALOG_GONE_S)."""
+        DIALOG_PAGE, or DIALOG_PAGE_UNKNOWN, `idle` DIALOG_PAGE_IDLE: the agent's own wait with nothing else waiting on
+        it, whose own look brings the game forward, `_idle_front`; its tries all made by then, DIALOG_PAGE_TRIED, true
+        whatever the game's view, their end paged so, none after it, `_idle_tried`: the review of a4df5fc1 found
+        DIALOG_PAGE_IDLE paged with none left, the game in front; or, where that look can't come in this halt,
+        `dialog_page_yours` with why, `_idle_never`; [alerts] guard, not critical), the wait going on with nothing sent;
+        not while it's just been seen gone (`_dialog_closing`: its settle, over in DIALOG_GONE_S)."""
         why = self._dialog_not_gone()
         if why is None:
             return None
@@ -1764,7 +1861,15 @@ class Supervisor:
             return why
         if self._dialog_paged != cleared_at:
             self._dialog_paged = cleared_at
-            self._page(DIALOG_TITLE, DIALOG_PAGE if why == DIALOG_UP else DIALOG_PAGE_UNKNOWN, False, "guard")
+            if why == DIALOG_UP or not idle:
+                text = DIALOG_PAGE if why == DIALOG_UP else DIALOG_PAGE_UNKNOWN
+            elif self._idle_tried():  # (their end paged with it: none as the game goes behind again, `_idle_front`)
+                text = DIALOG_PAGE_TRIED
+                self._idle_look = (*self._idle_look[:3], True)
+            else:
+                never = self._idle_never()
+                text = DIALOG_PAGE_IDLE if never is None else dialog_page_yours(never)
+            self._page(DIALOG_TITLE, text, False, "guard")
         return DIALOG_LEFT if why == DIALOG_UP else why
 
     def _dialog_words(self, cleared_at: float) -> str | None:
@@ -3420,7 +3525,11 @@ class Supervisor:
         the game behind or minimized (its frames unfit to look at), the agent brings the game to the front itself to
         look (`_quit_front`'s `look`: not a move of hers; a quit's at once, the owner's answer 3 of 2026-11-25; a
         restart's once nobody has used the keyboard or mouse for FRONT_QUIET_S, its own Lie Detector clicks aside, as
-        before, that answer not reaching it), the Lie Detector over
+        before, that answer not reaching it; with none of those waiting on it, the agent's own look by the quiet rule,
+        `_idle_front`: the owner's answer 1 of 2026-11-25, IDLE_LOOKS tries a clear at most, then paged and left to the
+        person; run I's audit found the agent halted for as long as the game was behind, no guard's pass, no park after
+        it, no pet food and no OK click of the watcher's, which needs the game in front; HALTED's why saying what that
+        look does, re-worded once a change: `_lie_why`, `_idle_never`), the Lie Detector over
         for her moves once a look since has the dialog gone for DIALOG_GONE_S (the review of S1Z-ld-dialog found the
         quit and the restart held to that bound, the person gone back to the console); not known with the game in front,
         not minimized (another size: no look made there), the window fix ticks in it by its own rules and gate
@@ -3439,12 +3548,14 @@ class Supervisor:
         # end would lose the Violetta watcher's OK click with its perception service, the owner's answer 1 B of
         # 2026-11-22; the audit of ded92acf found it answered at the settle's end, the dialog left up for the next
         # start)
-        held = self._dialog_holds(self._cleared_at)
+        held = self._dialog_holds(self._cleared_at, idle=self._quitting is None)
         if held is not None:
             if held != self._dialog_why:
                 self._dialog_why = held
                 self.log(f"agent: the Lie Detector isn't over for her moves yet: {held}")
                 self._to(State.HALTED, Halt.LIE_DETECTOR, why=self._lie_why(held))
+            elif self._quitting is None and (words := self._lie_why(held)) != self.why:  # (what the agent's own look
+                self._to(State.HALTED, Halt.LIE_DETECTOR, why=words)  # does now: it can come, or not, `_idle_never`)
             if held == DIALOG_UNKNOWN and self._in_view():  # (in front, another size: the window fix, by its gate)
                 self._quit_fix()
                 if self._hard is not None or self._alarm_up(fail=True):  # (come in its try: the next tick's, a quit
@@ -3452,6 +3563,8 @@ class Supervisor:
             wait = self._quitting
             if wait is not None and wait.lie and self._out_of_view():  # (not known for the game behind: a look)
                 self._quit_front(look=True)
+            elif wait is None and held == DIALOG_UNKNOWN and self._out_of_view():  # (nothing else waits on it: the
+                self._idle_front()  # agent's own look, by the quiet rule, IDLE_LOOKS tries a clear at most)
             if (wait is None or not wait.lie or now < self._dialog_bound()
                     or self._dialog_closing()):  # (its bound: but for a close whose settle is under way)
                 return
@@ -3482,6 +3595,155 @@ class Supervisor:
         taking: QUIT_SAY_S and RESTART_SAY_S cover it."""
         quit_at = self._quit_at
         return max(self._cleared_at + PASS_DIALOG_S, float("-inf") if quit_at is None else quit_at + QUIT_WAIT_S)
+
+    def _idle_front(self) -> None:
+        """(HALTED on a Lie Detector's clear with nothing else waiting on it, no quit, restart or hunt's resume:
+        `_cleared`, its settle over, its pass dialog not known for the game behind or minimized, DIALOG_UNKNOWN) The
+        owner's answer 1 of 2026-11-25: "once nobody has used the keyboard or mouse for 10 s, the agent brings the game
+        to the front itself to look, as the quit does. Then it carries on, and its own OK click lands if the dialog is
+        still up". The game brought to the front by the agent itself to look at the dialog (LOOK_FRONT: not a move of
+        hers), a minimized one restored (the ports' window `bring_forward`, as her hunt's looks restore it), through
+        the gate (`front_refused`, asked here and again by window.bring_to_front, its quiet rule held all through it,
+        `_looking`: Windows telling the foreground's changes, where it is known, nobody at the keyboard or mouse for
+        FRONT_QUIET_S, a key player up; none after a hard stop, with a takeover's front held or once the agent's end
+        is asked), never with the Lie Detector's alarm up or not read, nor with the desktop locked or that not known
+        (`_lock_why`: its frames unfit there, a bring-forward mends nothing); when it came kept (`_fronted_at`: the
+        dialog seen gone by looks since alone, `_dialog_holds`), said, and the wait goes on as ever: the dialog seen
+        gone, the Lie Detector is over for her moves (the guard's park after it, her pet, the window fix, by their own
+        rules); seen up, its close waited for, the Violetta watcher's late OK click landing with the game in front
+        (within its AFTER_S after the alarm went). Bounded so it never keeps pulling the game over someone's work
+        (`_idle_look`, a clear's own: a new clear has its own tries and words, the review of a4df5fc1 having found that
+        untested): a try only with the game behind or minimized (sent there again, after one that came), FRONT_QUIET_S
+        after the one before at the soonest (IDLE_AGAIN), IDLE_LOOKS tries at most, each counted whether Windows
+        brought the game there or not (one it never lets come isn't tried for ever), none more that clear after the
+        last: HALTED's why IDLE_SPENT for IDLE_LOOK from it on (`_idle_tried`, `_lie_why`: whatever the game's view
+        since, in front at another size too; the review of a4df5fc1 found the look still promised with none left, the
+        game left in front by the last), and the game behind or minimized again after them, said and paged once as they
+        run out (IDLE_RAN_OUT; DIALOG_PAGE_SPENT, the clear's dialog page, `_dialog_paged`: none at PASS_DIALOG_S after
+        it; none where that page went out after them, DIALOG_PAGE_TRIED, `_dialog_holds`), the wait the person's (the
+        game brought to the front by them). Why no try is made now is said once a change, afresh after each try and at
+        each clear; where it can't come in this halt at all (`_idle_never`: a takeover's front held, no word of the
+        foreground's changes, no bring-forward, the keyboard's and mouse's use not told; or the client at a size the
+        dialog isn't looked at and the window fix leaves, `_kept_size`, no try made there: the review of a4df5fc1 found
+        each bring-forward over someone's window mending nothing at 1920x1080), HALTED's why and the dialog's page say
+        that and why in place of IDLE_LOOK, the wait the person's from the start (the review of 370c3621 found them
+        promising the look all through such a halt). Run I's audit found the agent halted for as long as the game was
+        behind after a Lie Detector answered with no quit, restart or hunt waiting on it: no guard's pass, no park after
+        it, no pet food, and no OK click of the watcher's, which needs the game in front."""
+        cleared, tries, last, paged = self._idle_look
+        if cleared != self._cleared_at:  # (a new clear: its own tries, its words said afresh)
+            cleared, tries, last, paged = self._cleared_at, 0, float("-inf"), False
+            self._idle_look = (cleared, tries, last, paged)
+            self._said = {key for key in self._said if key[:1] != ("idle front",)}
+        if tries >= IDLE_LOOKS:  # (all made, the game behind or minimized again: none more this clear, the person's)
+            if not paged:  # (HALTED's why IDLE_SPENT since the last, `_idle_tried`)
+                self._idle_look = (cleared, tries, last, True)
+                self.log(f"agent: the game not brought to the front to look at the Lie Detector's pass dialog any "
+                         f"more: {IDLE_RAN_OUT} (paged)")
+                self._dialog_paged = cleared
+                self._page(DIALOG_TITLE, DIALOG_PAGE_SPENT, False, "guard")
+            return
+        w, now = self.ports.window, self.ports.clock.monotonic()
+        forward = getattr(w, "bring_forward", None)
+        why = "the window port can't bring it forward" if forward is None else self._lock_why() or self._kept_size()
+        if why is None and now - last < FRONT_QUIET_S:
+            why = IDLE_AGAIN
+        tried = came = minimized = False
+        if why is None:
+            try:
+                minimized = w.minimized() is True
+            except Exception:
+                minimized = False
+            self._looking = True
+            try:
+                why = self.front_refused()
+                if why is None and self._alarm_up(fail=True):
+                    why = "the Lie Detector's alarm is up"
+                if why is None:
+                    tried = True
+                    came = bool(forward())
+            except Exception as e:
+                came, why = False, f"Windows didn't bring it there ({type(e).__name__}: {e})"
+            finally:
+                self._looking = False
+        if not tried:  # (nothing done: said once a change)
+            if ("idle front", why) not in self._said:
+                self._said.add(("idle front", why))
+                self.log(f"agent: the game not brought to the front to look at the Lie Detector's pass dialog ({why})")
+            return
+        tries += 1
+        self._idle_look = (cleared, tries, now, False)
+        self._said = {key for key in self._said if key[:1] != ("idle front",)}  # (said again after it)
+        if not came:
+            why = why or "Windows didn't bring it there"
+            self.log(f"agent: the game not brought to the front to look at the Lie Detector's pass dialog ({why}): "
+                     f"try {tries} of {IDLE_LOOKS}")
+        else:
+            self._fronted_at, self._front_clear = self.ports.clock.monotonic(), False
+            look = (LOOK_FRONT.replace("the game brought", "the game restored and brought", 1) if minimized else
+                    LOOK_FRONT)
+            self.log(f"agent: nobody has used the keyboard or mouse for {FRONT_QUIET_S:g} s: {look}: try {tries} of "
+                     f"{IDLE_LOOKS}")
+        if tries >= IDLE_LOOKS:  # (the last: none more this clear, said from now whatever the game's view)
+            self._to(State.HALTED, Halt.LIE_DETECTOR, why=self._lie_why(DIALOG_UNKNOWN))
+
+    def _idle_tried(self) -> bool:
+        """(HALTED's why, `_lie_why`, and the dialog's page, `_dialog_holds`, after a Lie Detector with nothing else
+        waiting on it) Whether the agent's own looks at its pass dialog (`_idle_front`) are all made for this clear
+        (`_cleared_at`: IDLE_LOOKS, none more), whatever the game's view since: the review of a4df5fc1 found HALTED's
+        why and the page at PASS_DIALOG_S promising the look with none left while the game stayed in front (at a size
+        the dialog isn't looked at, or its look failing), their end said only once the game went behind again."""
+        cleared, tries, _, _ = self._idle_look
+        return cleared is not None and cleared == self._cleared_at and tries >= IDLE_LOOKS
+
+    def _idle_never(self) -> str | None:
+        """(HALTED on a Lie Detector's clear with nothing else waiting on it, its pass dialog not known: what HALTED's
+        why adds, `_lie_why`, and the dialog's page, `_dialog_holds`) Why the agent's own look at the dialog
+        (`_idle_front`) can't come in this halt, in words: what its gate refuses it for that nothing of the halt's own
+        lifts, for as long as it lasts: the front held after a takeover (FrontWatch.held: lifted by the next `ctl hunt`
+        the loop takes alone, which HALTED refuses, `_halt_refusal`), Windows telling nothing of the foreground's
+        changes (FrontWatch.heard: its hook not set, said at the agent's start), the window port with no bring-forward,
+        or whether the keyboard or mouse is in use not told (the desktop's input age: `_front_quiet`'s rule can't be
+        met); or the client at a size the dialog isn't looked at and the window fix leaves (`_kept_size`: no try made
+        there, a bring-forward mending nothing; the person sets the size back); None: it may come (what else holds it
+        passes by itself: someone's input, the desktop locked, no key player up while one starts again, lab/STOP, the
+        alarm, the last try under FRONT_QUIET_S ago). The review of 370c3621 found IDLE_LOOK in `ctl status` and
+        DIALOG_PAGE_IDLE paged all through such a halt, none ever made: the agent halted for as long as the game stayed
+        behind, which run I's audit had raised, under words saying it's handled."""
+        if (held := self.front.held) is not None:
+            return f"{held}: {FRONT_HELD}"
+        if not self.front.heard:
+            return "Windows tells nothing of the foreground's changes"
+        if getattr(self.ports.window, "bring_forward", None) is None:
+            return "the window port can't bring it forward"
+        if self._input_age() is None:
+            return UNTOLD
+        return self._kept_size()
+
+    def _kept_size(self) -> str | None:
+        """(the agent's own look at a Lie Detector's pass dialog with nothing else waiting on it: `_idle_front`, and its
+        words, `_idle_never`) Why bringing the game to the front to look mends nothing, in words (IDLE_SIZE): its
+        client at a size the dialog isn't looked at (the perception service looks at the game's own 1366x768 alone, as
+        the Violetta watcher does) and the window fix leaves (a feature's `kept_size`, agent.care.WindowFeature's: read
+        off the window alone, no capture; windowed at a size her eyes are calibrated for, 1920x1080, which it never
+        sets right, where full screen or a size with no calibration it does, by its own gate, once the game is in
+        front: a look useful there). The review of a4df5fc1 found each of a clear's tries bringing a 1920x1080 game
+        over the person's window, the look not known in view after it. None: not so, not known (the game minimized
+        with no size read yet, no game window), no such feature, or one that fails (said once: the try made as
+        before)."""
+        for feature in self.features:
+            kept = getattr(feature, "kept_size", None)
+            if kept is None:
+                continue
+            try:
+                size = kept()
+            except Exception as e:
+                self._say_once(("kept size", type(e)), f"agent: the game's client size not read for the Lie Detector's "
+                                                       f"pass dialog ({type(e).__name__}: {e})")
+                return None
+            if isinstance(size, str):
+                return IDLE_SIZE.format(size=size)
+        return None
 
     def _alarm_came(self, info: dict, parked: bool = False) -> None:
         """The Lie Detector's alarm come with no hunt running (IDLE or WAITING): her retreat within her window
@@ -4621,10 +4883,18 @@ class Supervisor:
         (`_left_alarm`: halted on it again after a hard stop's `ctl resume`, say), as the start's halt and `ctl resume`
         word it (the minor of run H's hand-off found ALARM_UP said there while `ctl resume` said ALARM_LEFT), with
         QUIT_WAITS_OUT while a `ctl stop --quit` waits it out (`ctl status`, lab/agent.log; `run --restart`'s
-        RESTART_WAITS_OUT)."""
+        RESTART_WAITS_OUT); DIALOG_UNKNOWN with nothing waiting on it, with what the agent's own look does: IDLE_LOOK
+        where it can come; IDLE_SPENT once its tries for this clear are all made (`_idle_tried`: from the last on,
+        whatever the game's view; the review of a4df5fc1); else that it doesn't, why with it (`idle_yours`:
+        `_idle_never`, the review of 370c3621 having found IDLE_LOOK said where it never came)."""
         if why == ALARM_UP and self._left_alarm():
             why = ALARM_LEFT
         wait = self._quitting
+        if wait is None and why == DIALOG_UNKNOWN:
+            if self._idle_tried():
+                return f"{why}; {IDLE_SPENT}"
+            never = self._idle_never()
+            return f"{why}; {IDLE_LOOK if never is None else idle_yours(never)}"
         if wait is None or not wait.lie:
             return why
         return f"{why}; {RESTART_WAITS_OUT if wait.restart else self._said_as(QUIT_WAITS_OUT)}"
@@ -5847,3 +6117,17 @@ def _not_stopping() -> None:
     """(her idle hunter's `stopping`: Supervisor._adopt) no hunt's stop has nothing more sent for it: a session's held
     or hard stop it ended on is that session's (the review of S1T-ld)."""
     return None
+
+
+def _stop_there() -> bool:
+    """(the agent's gate: Supervisor.front_refused) Whether lab/STOP is there (STOP_THERE); one that can't be looked at
+    counts as there (fail closed: nothing brought forward): looked at with stat, not Path.exists, which says False for
+    any error (os.path.exists: the review of a4df5fc1 found an unreadable lab/STOP let every bring-forward through), so
+    only its absence counts as not there (no such file, no such folder on its path, or a file where one is)."""
+    try:
+        paths.STOP.stat()
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+    except (OSError, ValueError):
+        return True
+    return True

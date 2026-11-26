@@ -4,6 +4,7 @@ good one kept), the agent's look at it (`Watch`: each version that can't be take
 when none is named (`resolve_map`)."""
 
 import ast
+import itertools
 import json
 import os
 import re
@@ -117,9 +118,9 @@ def test_the_templates_head_and_rows_say_when_each_part_is_read_and_what_a_bad_e
                          "doesn't start on a broken file, and `run --restart` keeps the one running until it's "
                          "mended.")
 
-    def said(key: str) -> str:  # (a key's comment, its lines joined)
+    def said(key: str) -> str:  # (a key's comment, its lines joined: its own, up to the next that isn't one)
         at = next(i for i, line in enumerate(lines) if line.startswith(f"{key} = "))
-        more = [line for line in lines[at + 1:at + 4] if line.startswith(" " * settings.COMMENT_AT + "# ")]
+        more = list(itertools.takewhile(lambda line: line.startswith(" " * settings.COMMENT_AT + "# "), lines[at + 1:]))
         return " ".join(line.split("# ", 1)[1] for line in [lines[at], *more])
     for key in ("character", "map", "rolling"):
         assert said(key).endswith("restart it after a change"), key
@@ -131,7 +132,8 @@ def test_the_templates_head_and_rows_say_when_each_part_is_read_and_what_a_bad_e
     assert host.PAGE_KIND == "guard" and said("guard") == (
         "the guard's pushes, and the agent's own: perceive restarting again and again, its control pipe failed, its "
         "start failed once its controller was made, the desktop locked, `ctl stop --quit` or a `run --restart` parking "
-        "her first ending it with her not parked, a Lie Detector's pass dialog still up 90 s after its clear")
+        "her first ending it with her not parked, a Lie Detector's pass dialog still up 90 s after its clear, or not "
+        "known once the agent's own looks at it are spent")
     assert said("hunt_stop") == ("out of darts, out of MP, too strong, HP not read, the Lie Detector's pass dialog "
                                  "seen up as she hunts")  # (the review of S1Z-ld-dialog: both pages left out)
     assert said("low_hp") == (

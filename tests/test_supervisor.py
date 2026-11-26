@@ -55,6 +55,9 @@ from gamelab.agent.supervisor import FIRST_OTHER, WONT_PARK_OTHER
 from gamelab.agent.supervisor import (CLICK_S, DIALOG_GONE_S, DIALOG_LEFT, DIALOG_PAGE, DIALOG_PAGE_UNKNOWN,
                                       DIALOG_TITLE, DIALOG_UNKNOWN, DIALOG_UP, LOCKED, LOOK_FRONT, NO_WINDOW,
                                       RESUME_WAITS)
+from gamelab.agent.supervisor import (DIALOG_PAGE_IDLE, DIALOG_PAGE_SPENT, DIALOG_PAGE_TRIED, IDLE_AGAIN, IDLE_LOOK,
+                                      IDLE_LOOKS, IDLE_NEVER, IDLE_RAN_OUT, IDLE_SPENT, STOP_THERE, dialog_page_yours,
+                                      idle_yours)
 from gamelab.agent.control import PASS_DIALOG_S
 from gamelab.behavior import darts, retreat
 from gamelab.behavior.darts import OUT_OF_MP_EXIT, OutOfDarts, OutOfMp
@@ -4212,12 +4215,15 @@ def test_after_a_lie_detector_the_pass_dialog_not_known_holds_her_moves_but_a_cl
                                                                                                     states):
     """After a Lie Detector's clear (1010 to 1050; someone playing her: no retreat of the agent's own), the pass dialog
     not known (no look at the game's own size from 1045: the game at another size, say; or the game sent behind at
-    1045, its frames unfit, and nothing of the agent's bringing it forward with no quit or hunt) counts as up (fail
-    closed): HALTED on it (DIALOG_UNKNOWN, its words naming the causes), nothing sent, paged once at 1140
-    (DIALOG_PAGE_UNKNOWN), the wait going on; a look at the game's own size seeing it gone (1150: set right, or clicked
-    back to the front) and the Lie Detector is over for her moves (1152). The game closed (no game window from 1060): a
-    closed game has no dialog, so it's over then, the agent WAITING on the game, not halted for ever on a look that
-    can't come."""
+    1045, its frames unfit, the agent's own look held by its gate, Windows telling nothing of the foreground's changes
+    here: test_after_a_lie_detector_the_agent_brings_the_game_forward_itself_to_look_at_its_pass_dialog has it told)
+    counts as up (fail closed): HALTED on it (DIALOG_UNKNOWN, its words naming the causes, with what the agent's own
+    look does: here, Windows telling nothing of the foreground's changes for the whole halt, that it doesn't, why with
+    it and what's the person's, `idle_yours`; the review of 370c3621 found IDLE_LOOK said there, a look promised that
+    never came), nothing sent, paged once at 1140 (the same: `dialog_page_yours`), the wait going on; a look at the
+    game's own size seeing it gone (1150: set right, or clicked back to the front) and the Lie Detector is over for her
+    moves (1152). The game closed (no game window from 1060): a closed game has no dialog, so it's over then, the agent
+    WAITING on the game, not halted for ever on a look that can't come."""
     assert DIALOG_UNKNOWN == ("whether the Lie Detector's pass dialog is still up isn't known (the game not seen in "
                               "front at its own 1366x768: behind, minimized or another size): nothing moves her until "
                               "it's seen gone, with the game in front at 1366x768")
@@ -4225,6 +4231,16 @@ def test_after_a_lie_detector_the_pass_dialog_not_known_holds_her_moves_but_a_cl
                                    "its own 1366x768: behind, minimized or another size): close it at the game if it "
                                    "is, and leave the game in front with its client at 1366x768; nothing moves her "
                                    "till it's seen gone")
+    unheard = "Windows tells nothing of the foreground's changes"
+    assert idle_yours(unheard) == ("the agent doesn't bring the game to the front itself to look (Windows tells "
+                                   "nothing of the foreground's changes): with the game behind or minimized, bring it "
+                                   "to the front yourself")
+    assert dialog_page_yours(unheard) == (
+        "whether the pass's dialog is still up isn't known (the game not seen in front at its own 1366x768: behind, "
+        "minimized or another size), and the agent doesn't bring the game to the front itself to look (Windows tells "
+        "nothing of the foreground's changes): bring it to the front yourself if it's behind or minimized, close the "
+        "dialog at the game if it's up, and leave the game in front with its client at 1366x768; nothing moves her "
+        "till it's seen gone")
     for case in ("another size", "behind", "closed"):
         states.clear()
         _grinds(monkeypatch, world := World())
@@ -4249,9 +4265,13 @@ def test_after_a_lie_detector_the_pass_dialog_not_known_holds_her_moves_but_a_cl
             assert halted[1] == pytest.approx(1060.0, abs=TICK_S + 0.01) and whys == [NO_WINDOW]
             assert world.pages == [] and _seq(states)[-1] == "waiting"
             continue
-        assert whys == [DIALOG_UNKNOWN] and halted[1] == pytest.approx(1152.0, abs=TICK_S + 0.01), case
-        assert world.pages == [(1140.0, DIALOG_TITLE, DIALOG_PAGE_UNKNOWN, False, "guard")]
+        assert whys == [f"{DIALOG_UNKNOWN}; {idle_yours(unheard)}"], case
+        assert halted[1] == pytest.approx(1152.0, abs=TICK_S + 0.01), case
+        assert world.pages == [(1140.0, DIALOG_TITLE, dialog_page_yours(unheard), False, "guard")]
         assert f"agent: the Lie Detector isn't over for her moves yet: {DIALOG_UNKNOWN}" in sup.said
+        held = ("agent: the game not brought to the front to look at the Lie Detector's pass dialog (Windows tells "
+                "nothing of the foreground's changes: the game isn't brought back)")
+        assert sup.said.count(held) == (case == "behind"), case
 
 
 def test_a_hunts_resume_and_its_start_built_again_wait_for_the_pass_dialog_to_be_seen_gone(monkeypatch, states):
@@ -4657,6 +4677,496 @@ def test_a_pass_dialog_seen_up_holds_her_moves_till_its_seen_gone_the_game_sent_
     assert not [s for s in world.sent if s[0] < 1042.0] and went == [] and fronted == []
 
 
+def _watcher(world: World, start: float) -> list:
+    """The Violetta watcher's OK click on the pass dialog as control.violetta_live makes it, from `start` (the alarm's
+    sighting): the dialog looked for every OK_CHECK_S on the perception service's frames, which are fit to look at
+    only with the game in view (none behind or minimized), while the alarm is up and AFTER_S after it went; seen
+    OK_SEEN looks in a row with the alarm gone (the key player refuses the answering kinds while it's up: owner
+    question 34), its OK clicked once, as the key player plays it (`_ok_clicked`: its pointer's trail, its press and
+    release, its line), the dialog closed by it. When the click landed, kept."""
+    from gamelab.control.violetta_live import AFTER_S, OK_CHECK_S, OK_SEEN
+    clicks, seen, gone = [], [0], [None]
+
+    def look():
+        if world.alarm is not None:
+            gone[0] = None
+        elif gone[0] is None:
+            gone[0] = world.t
+        if gone[0] is not None and world.t - gone[0] > AFTER_S:
+            return
+        seen[0] = seen[0] + 1 if world.in_view() and world.dialog is True and world.alarm is None else 0
+        if seen[0] >= OK_SEEN:
+            clicks.append(round(world.t + CLICK_S, 2))
+            _ok_clicked(world, world.t + CLICK_S)
+            return
+        world.at(world.t + OK_CHECK_S, look)
+    world.at(start, look)
+    return clicks
+
+
+def _answered(world: World) -> None:
+    """Idle, nothing waiting on it (no quit, restart or hunt's resume): the Lie Detector 1010 to 1050, answered at the
+    game (a click every 2 s 1027 to 1043, nobody at the keyboard or mouse before), its pass dialog up from 1045."""
+    world.input_at = 900.0
+    world.lie_detector(1010.0, 1050.0)
+    _typed(world, 1027.0, 1043.0)
+    world.pass_dialog(1045.0, True)
+
+
+IDLE_HELD = "agent: the game not brought to the front to look at the Lie Detector's pass dialog ({})"
+
+
+@pytest.mark.parametrize("case", ["closed", "left to the watcher", "typing elsewhere", "minimized"])
+def test_after_a_lie_detector_the_agent_brings_the_game_forward_itself_to_look_at_its_pass_dialog(monkeypatch, states,
+                                                                                                    case):
+    """The owner's answer 1 of 2026-11-25 to run I's hand-off ("once nobody has used the keyboard or mouse for 10 s, the
+    agent brings the game to the front itself to look, as the quit does. Then it carries on, and its own OK click lands
+    if the dialog is still up"): idle, nothing waiting on the Lie Detector (no quit, restart or hunt's resume), 1010 to
+    1050, answered at the game (someone playing her: no retreat of the agent's own), its pass dialog up from 1045, the
+    person switching to another window at 1047 (their Alt+Tab, Windows' word of it told), so its look isn't known after
+    the clear's settle (1052). Run I's audit found the agent HALTED on it for as long as the game stayed behind: no
+    guard's pass, no park after it, no pet food, and no OK click of the watcher's, which needs the game in front. Now,
+    once nobody has used the keyboard or mouse for 10 s (1057; its gate's quiet rule said once meanwhile), the agent
+    brings the game to the front itself to look (LOOK_FRONT: not a move of hers), and carries on as ever:
+    - "closed": the person closed the dialog (1046): seen gone 2 s after the look (1059), IDLE, the features tick, and
+      the park asked at the first tick (the guard's, as after the Lie Detector) is made then, nothing sent before;
+    - "left to the watcher": the Violetta watcher sees it up once the game is in front (it looks only at the game in
+      view) and its OK click lands then, the dialog seen gone 2 s after it, then the same;
+    - "typing elsewhere": the person types in that other window till 1079: nothing brought forward till 10 s after
+      their last key (1089), then the same;
+    - "minimized": the game minimized at 1047: restored and brought to the front (as her hunt's looks restore it), then
+      the same.
+    `ctl status` says what the agent's own look does meanwhile (IDLE_LOOK). Nobody paged."""
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    feature = Feature(world, ask=1051.0)  # (the guard: a park asked at its first tick from 1051, as after the LD)
+    sup = _told(monkeypatch, world, _with(feature, _agent(world, features=[feature], by_hand=lambda: True)))
+    _answered(world)
+    clicks = _watcher(world, 1010.0)
+    if case != "left to the watcher":
+        _ok_clicked(world, 1046.0, agent=False)  # (closed at the game by the person)
+    _sent_behind(world, sup, 1047.0, None, minimized=case == "minimized")
+    if case == "typing elsewhere":
+        _typed(world, 1049.0, 1079.0)
+    whys = []
+    world.at(1054.0, lambda: whys.append(sup.snapshot().why))
+    _run(sup, world, 1200.0)
+    look_at = 1089.0 if case == "typing elsewhere" else 1057.0
+    assert world.fronted == [pytest.approx(look_at, abs=TICK_S)], case
+    look = (LOOK_FRONT.replace("the game brought", "the game restored and brought") if case == "minimized" else
+            LOOK_FRONT)
+    assert f"agent: nobody has used the keyboard or mouse for 10 s: {look}: try 1 of {IDLE_LOOKS}" in sup.said
+    assert sup.said.count(IDLE_HELD.format(IN_USE_S)) == 1 and whys == [f"{DIALOG_UNKNOWN}; {IDLE_LOOK}"]
+    if case == "left to the watcher":  # (its click once the game is in front: OK_SEEN looks, 0.5 s apart, then it)
+        assert len(clicks) == 1 and look_at < clicks[0] < look_at + 3.0 and len(world.lie_clicks) == 1
+    else:
+        assert clicks == []
+    over = (clicks[0] if clicks else look_at) + DIALOG_GONE_S  # (seen gone)
+    halted = _spans(states, "halted (lie detector)", 1200.0)
+    assert len(halted) == 1 and halted[0][1] == pytest.approx(over, abs=TICK_S + 0.01), case
+    assert "agent: the Lie Detector's pass dialog seen gone: it's over for her moves" in sup.said
+    assert not [s for s in world.sent if s[0] < over] and world.pages == []
+    first = [tick for tick in feature.ticks if tick[0] >= 1010.0][0]  # (none halted)
+    assert first[0] == pytest.approx(over, abs=TICK_S + 0.01) and first[1] == "idle"
+    assert [w[1:] for w in went] == [("PARK", "park", "there")]
+    assert went[0][0] - 2.0 == pytest.approx(over, abs=TICK_S + 0.01)
+    assert (world.front, world.minimized) == (True, False) and _seq(states)[-2:] == ["parking", "idle"]
+
+
+@pytest.mark.parametrize("case", ["no key player up", "the desktop locked", "a takeover's front held", "a hard stop"])
+def test_the_agents_own_look_at_a_pass_dialog_after_a_lie_detector_goes_only_through_its_gate(monkeypatch, states,
+                                                                                               case):
+    """The owner's answer 1 of 2026-11-25, through the agent's gate: the Lie Detector answered with nothing waiting on
+    it (as test_after_a_lie_detector_the_agent_brings_the_game_forward_itself_to_look_at_its_pass_dialog), its pass
+    dialog closed by the person at 1046 and the game sent behind at 1047. The agent's own look, due at 1057 (10 s of
+    nobody's input), is asked of its gate (Supervisor.front_refused, `_looking`), which refuses it, said once in
+    lab/agent.log, nothing brought forward and nothing sent, HALTED on the Lie Detector all the while:
+    - "no key player up" (gone from 1048: a Lie Detector on screen would raise no alarm), till it's up again (1100):
+      the look then;
+    - "the desktop locked" (from 1048: its frames unfit, a bring-forward mends nothing), till it's unlocked (1100): the
+      look then;
+    - "a takeover's front held" (a hunt taken over before: nothing brings the game forward till `ctl hunt`, which is
+      refused halted): none all through, `ctl status` saying it doesn't and why, the wait the person's (`idle_yours`),
+      and paged so at the dialog's bound (1140: `dialog_page_yours`), not with the agent's own look promised (the
+      review of 370c3621 found IDLE_LOOK and DIALOG_PAGE_IDLE said all through, nothing ever brought forward);
+    - "a hard stop" (`ctl stop --now` typed at 1053: HALTED(STOPPED), its gate shut, nothing of the agent's till `ctl
+      resume`, typed at 1100, back to the cycle): the look 10 s after that (1110).
+    The look made, the dialog is seen gone 2 s on, and the agent goes on (IDLE)."""
+    from gamelab.agent.session import TAKEN_BY
+    from gamelab.agent.supervisor import FRONT_HELD
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world, by_hand=lambda: True))
+    _answered(world)
+    _ok_clicked(world, 1046.0, agent=False)
+    _sent_behind(world, sup, 1047.0, None)
+    posts, why = [], None
+    if case == "no key player up":
+        world.at(1048.0, lambda: setattr(world, "up", False))
+        world.at(1100.0, lambda: setattr(world, "up", True))
+        why = "no key player up: a Lie Detector on screen would raise no alarm"
+    elif case == "the desktop locked":
+        world.at(1048.0, lambda: setattr(world, "locked", True))
+        world.at(1100.0, lambda: setattr(world, "locked", False))
+        why = LOCKED
+    elif case == "a takeover's front held":
+        held = f"{TAKEN_BY} (the game sent behind 3 times in 40 s while she hunted)"
+        world.at(1000.5, lambda: sup.front.hold(held))
+        why = f"{held}: {FRONT_HELD}"
+    else:
+        _typed(world, 1053.0)  # (`ctl stop --now` typed in the console, then `ctl resume`)
+        _typed(world, 1100.0)
+        posts = [(1053.0, Stop(now=True)), (1100.0, Resume())]
+    t = _run(sup, world, 1200.0, posts)
+    look_at = None if case == "a takeover's front held" else 1110.0 if case == "a hard stop" else 1100.0
+    assert world.fronted == ([] if look_at is None else [pytest.approx(look_at, abs=TICK_S)]), case
+    in_use = case in ("no key player up", "a hard stop")  # (from 1052 to 1057; the others refuse it first)
+    assert world.sent == [] and sup.said.count(IDLE_HELD.format(IN_USE_S)) == in_use, case
+    if why is not None:
+        assert sup.said.count(IDLE_HELD.format(why)) == 1, case
+    if look_at is None:
+        assert world.pages == [(1140.0, DIALOG_TITLE, dialog_page_yours(why), False, "guard")]
+        assert _seq(states)[-1] == "halted (lie detector)" and sup.snapshot().why == f"{DIALOG_UNKNOWN}; " \
+                                                                                     f"{idle_yours(why)}"
+        assert IDLE_LOOK not in " ".join(sup.said) and why == (
+            "the hunt taken over (the game sent behind 3 times in 40 s while she hunted): nothing brings the game "
+            "forward until `ctl hunt`")
+        return
+    if case == "a hard stop":
+        assert t[1].reply == Reply(True, f"resumed: halted (lie detector): {DIALOG_UNKNOWN}; {IDLE_LOOK}")
+        assert _seq(states)[-3:] == ["halted (stopped)", "halted (lie detector)", "idle"]
+    assert world.pages == [] and _spans(states, "halted (lie detector)", 1200.0)[-1][1] == pytest.approx(
+        look_at + DIALOG_GONE_S, abs=TICK_S + 0.01)
+    assert _seq(states)[-1] == "idle" and f"agent: nobody has used the keyboard or mouse for 10 s: {LOOK_FRONT}: " \
+                                          f"try 1 of {IDLE_LOOKS}" in sup.said
+
+
+def test_the_agents_own_look_at_a_pass_dialog_never_goes_with_a_lie_detectors_alarm_up(monkeypatch, states):
+    """The agent's own look at a Lie Detector's pass dialog (the owner's answer 1 of 2026-11-25) never goes with the
+    Lie Detector's alarm up: the dialog closed by the person at 1046 and the game sent behind at 1047 (as
+    test_after_a_lie_detector_the_agent_brings_the_game_forward_itself_to_look_at_its_pass_dialog), a new Lie
+    Detector's alarm come up in the tick its look was due (1057), after that tick's first read of it (as the desktop's
+    lock is read: a race of microseconds live, where window.front_refused's own look at the alarm file holds it too):
+    nothing brought forward, said; HALTED on the new one from the next tick, and at its clear (1070) its own wait
+    afresh (its own tries), the look at its settle's end (1072) and the dialog seen gone 2 s on."""
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world, by_hand=lambda: True))
+    _answered(world)
+    _ok_clicked(world, 1046.0, agent=False)
+    _sent_behind(world, sup, 1047.0, None)
+    came, locked = [], sup.ports.desktop.locked
+
+    def lock_read():  # (the new Lie Detector's alarm up as the lock is read: after the tick's first read of it)
+        if world.t >= 1057.0 and not came:
+            came.append(world.t)
+            world.alarm_at = world.t
+            world.alarm = {"reason": "lie_detector", "at": EPOCH + world.t, "form": "mini-game notice",
+                           "seen_first": "mini-game notice", "retreat_s": 9.0,
+                           "forms": ["mini-game notice", "mini-game"]}
+        return locked()
+    sup.ports.desktop.locked = lock_read
+    world.at(1070.0, lambda: setattr(world, "alarm", None))
+    _run(sup, world, 1200.0)
+    assert came == [1057.0] and world.fronted == [pytest.approx(1072.0, abs=TICK_S)] and world.sent == []
+    assert sup.said.count(IDLE_HELD.format("the Lie Detector's alarm is up")) == 1
+    assert sup.said.count(f"agent: nobody has used the keyboard or mouse for 10 s: {LOOK_FRONT}: try 1 of "
+                          f"{IDLE_LOOKS}") == 1
+    halted = _spans(states, "halted (lie detector)", 1200.0)
+    assert halted[-1][1] == pytest.approx(1074.0, abs=TICK_S + 0.01) and _seq(states)[-1] == "idle"
+
+
+@pytest.mark.parametrize("case", ["sent behind each time", "Windows never brings it"])
+def test_the_agents_own_look_at_a_pass_dialog_after_a_lie_detector_is_bounded_then_left_to_the_person(monkeypatch,
+                                                                                                       states, case):
+    """The owner's answer 1 of 2026-11-25, bounded so it never keeps pulling the game over someone's work: the Lie
+    Detector answered with nothing waiting on it (as test_after_a_lie_detector_the_agent_brings_the_game_forward_itself_
+    to_look_at_its_pass_dialog), its pass dialog left up (no watcher here: its OK the person's), the game sent behind at
+    1047. A try again only with the game behind or minimized, FRONT_QUIET_S after the last at the soonest (IDLE_AGAIN)
+    and once nobody has used the keyboard or mouse for FRONT_QUIET_S, IDLE_LOOKS tries at most:
+    - "sent behind each time": the person sends the game behind again a second after each time the agent brings it to
+      the front (their Alt+Tab): brought there at 1057, 1068 and 1079, and sent behind again after the last (1080), no
+      more: said and paged once as they run out (IDLE_RAN_OUT, DIALOG_PAGE_SPENT; none at the dialog's bound after
+      it), `ctl status` saying so from then (IDLE_SPENT), and the wait the person's: nothing brought forward for the
+      rest of it, the game behind with nobody at the keyboard or mouse; they bring it to the front themselves (1300),
+      the dialog seen up, and close it (1305): seen gone (1307), IDLE;
+    - "Windows never brings it" (its foreground lock): each try counted all the same, 10 s apart (1057, 1067, 1077),
+      then the same, spent at the next tick (1077.25)."""
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world, by_hand=lambda: True))
+    _answered(world)
+    _sent_behind(world, sup, 1047.0, None)
+    behind = case == "sent behind each time"
+    if behind:
+        def again(front):  # (a second after each bring-forward of the agent's, the person's Alt+Tab)
+            world.at(world.t + 1.0, lambda: (setattr(world, "front", False), setattr(world, "input_at", world.t),
+                                             sup.foreground(False)))
+        world.told.append(again)
+    else:
+        world.brings = False
+
+    def back():  # (the person brings the game to the front themselves)
+        world.front, world.input_at = True, world.t
+        sup.foreground(True)
+    world.at(1300.0, back)
+    _ok_clicked(world, 1305.0, agent=False)
+    whys = []
+    world.at(1200.0, lambda: whys.append(sup.snapshot().why))
+    _run(sup, world, 1400.0)
+    tries = [1057.0, 1068.0, 1079.0] if behind else [1057.0, 1067.0, 1077.0]
+    spent = 1080.0 if behind else 1077.25
+    assert world.fronted == ([pytest.approx(at, abs=TICK_S) for at in tries] if behind else [])
+    for n in range(1, len(tries) + 1):
+        line = (f"agent: nobody has used the keyboard or mouse for 10 s: {LOOK_FRONT}: try {n} of {IDLE_LOOKS}"
+                if behind else IDLE_HELD.format("Windows didn't bring it there") + f": try {n} of {IDLE_LOOKS}")
+        assert sup.said.count(line) == 1, (case, n)
+    assert f"agent: the game not brought to the front to look at the Lie Detector's pass dialog any more: " \
+           f"{IDLE_RAN_OUT} (paged)" in sup.said
+    assert IDLE_HELD.format(IDLE_AGAIN) in sup.said
+    assert world.pages == [(pytest.approx(spent, abs=TICK_S), DIALOG_TITLE, DIALOG_PAGE_SPENT, False, "guard")]
+    assert whys == [f"{DIALOG_UNKNOWN}; {IDLE_SPENT}"] and world.sent == []
+    halted = _spans(states, "halted (lie detector)", 1400.0)
+    assert halted[-1][1] == pytest.approx(1307.0, abs=TICK_S + 0.01) and _seq(states)[-1] == "idle"
+
+
+@pytest.mark.parametrize("case", ["no bring-forward", "the keyboard's and mouse's use not told, then told"])
+def test_where_the_agents_own_look_at_a_pass_dialog_cant_come_its_words_say_so_and_why(monkeypatch, states, case):
+    """The review of 370c3621: after a Lie Detector with nothing waiting on it (as test_after_a_lie_detector_the_agent_
+    brings_the_game_forward_itself_to_look_at_its_pass_dialog: the dialog closed by the person at 1046, the game sent
+    behind at 1047), `ctl status` and the dialog's page promised the agent's own look (IDLE_LOOK, DIALOG_PAGE_IDLE)
+    where its gate refused it for as long as the reason lasted, no try counted, so no other words ever came: the agent
+    halted for as long as the game stayed behind, under words saying it's handled (test_the_agents_own_look_at_a_pass_
+    dialog_after_a_lie_detector_goes_only_through_its_gate has a takeover's front held, and test_after_a_lie_detector_
+    the_pass_dialog_not_known_holds_her_moves_but_a_closed_game_has_none no word of the foreground's changes). Where it
+    can't come (`_idle_never`) they say it doesn't, why, and what's the person's (`idle_yours`, `dialog_page_yours`),
+    re-worded once that changes:
+    - "no bring-forward" (the window port can't bring the game forward): nothing brought forward all through, paged
+      so at 1140, HALTED on it at the end;
+    - "the keyboard's and mouse's use not told, then told" (the desktop's input age not told from 1047 till 1200, so
+      the quiet rule can't be met): said so till then (the page at 1140 too), re-worded at 1200 (IDLE_LOOK) as it's
+      told, the look then (nobody's input since 1047), the dialog seen gone 2 s on, IDLE."""
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world, by_hand=lambda: True))
+    _answered(world)
+    _ok_clicked(world, 1046.0, agent=False)
+    _sent_behind(world, sup, 1047.0, None)
+    told = case != "no bring-forward"
+    if told:
+        why = "whether the keyboard or mouse is in use can't be told"
+        sup.ports.desktop.input_age = lambda: None if 1047.0 <= world.t < 1200.0 else world.t - world.input_at
+    else:
+        why = "the window port can't bring it forward"
+        del sup.ports.window.bring_forward
+    whys = []
+    world.at(1100.0, lambda: whys.append(sup.snapshot().why))
+    _run(sup, world, 1300.0)
+    assert whys == [f"{DIALOG_UNKNOWN}; {idle_yours(why)}"] and IDLE_NEVER in whys[0], case
+    assert world.pages == [(1140.0, DIALOG_TITLE, dialog_page_yours(why), False, "guard")] and world.sent == []
+    if not told:
+        assert world.fronted == [] and IDLE_LOOK not in " ".join(sup.said)
+        assert sup.said.count(IDLE_HELD.format(why)) == 1 and _seq(states)[-1] == "halted (lie detector)"
+        return
+    assert world.fronted == [pytest.approx(1200.0, abs=TICK_S)]
+    assert sup.said.count(f"agent: halted (lie detector): {DIALOG_UNKNOWN}; {IDLE_LOOK}") == 1  # (at 1200)
+    assert sup.said.count(f"agent: halted (lie detector): {DIALOG_UNKNOWN}; {idle_yours(why)}") == 1  # (at 1052)
+    assert _spans(states, "halted (lie detector)", 1300.0)[-1][1] == pytest.approx(1202.0, abs=TICK_S + 0.01)
+    assert _seq(states)[-1] == "idle"
+
+
+def test_the_agents_own_looks_spent_words_hold_whatever_the_games_view_since(monkeypatch, states):
+    """The review of 370c3621: the agent's own looks at a Lie Detector's pass dialog spent (Windows never bringing the
+    game: tries at 1057, 1067 and 1077, as test_the_agents_own_look_at_a_pass_dialog_after_a_lie_detector_is_bounded_
+    then_left_to_the_person), said and paged at 1077.25 that it's behind or minimized now (IDLE_RAN_OUT, true then),
+    and the person brings the game to the front at 1300 at a size its dialog isn't looked at (full screen, say: its
+    look not known even in view). `ctl status` went on saying "... and it's behind or minimized now: ..." with the
+    game in front, `_cleared` re-wording HALTED's why only when the dialog's words change; what it adds from the tries'
+    end (IDLE_SPENT) holds whatever the game's view, and so does a hard stop's `ctl resume` there (1360)."""
+    assert IDLE_SPENT == ("the agent has brought the game to the front to look, or tried to, 3 times, and tries no more "
+                          "for this Lie Detector: with the game behind or minimized, bring it to the front yourself")
+    assert IDLE_RAN_OUT == ("the agent has brought the game to the front to look, or tried to, 3 times, and it's behind "
+                            "or minimized now: it tries no more, so bring it to the front yourself")
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world, by_hand=lambda: True))
+    _answered(world)
+    _sent_behind(world, sup, 1047.0, None)
+    world.brings = False
+
+    def back():  # (the person brings it to the front, at another size: its look not known even so)
+        world.dialog, world.dialog_since = None, world.t
+        world.front, world.input_at = True, world.t
+        sup.foreground(True)
+    world.at(1300.0, back)
+    whys = []
+    world.at(1350.0, lambda: whys.append((world.front, sup.snapshot().why)))
+    t = _run(sup, world, 1400.0, [(1355.0, Stop(now=True)), (1360.0, Resume())])
+    assert whys == [(True, f"{DIALOG_UNKNOWN}; {IDLE_SPENT}")] and "now" not in IDLE_SPENT
+    assert t[1].reply == Reply(True, f"resumed: halted (lie detector): {DIALOG_UNKNOWN}; {IDLE_SPENT}")
+    assert world.pages == [(pytest.approx(1077.25, abs=TICK_S), DIALOG_TITLE, DIALOG_PAGE_SPENT, False, "guard")]
+    assert f"agent: the game not brought to the front to look at the Lie Detector's pass dialog any more: " \
+           f"{IDLE_RAN_OUT} (paged)" in sup.said and world.fronted == [] and world.sent == []
+
+
+@pytest.mark.parametrize("case", ["its look", "its tries spent too"])
+def test_each_lie_detector_has_its_own_tries_of_the_agents_own_look_at_its_pass_dialog(monkeypatch, states, case):
+    """The review of a4df5fc1: the bound on the agent's own looks at a Lie Detector's pass dialog (IDLE_LOOKS tries,
+    then paged and left to the person) is each clear's own, which no test held. A first Lie Detector 1010 to 1050, its
+    dialog left up and the game sent behind at 1047, Windows never bringing it: its 3 tries counted (1057, 1067, 1077),
+    their end paged (1077.25); the person brings the game back (1300) and closes the dialog (1305): IDLE at 1307. A
+    second, 1400 to 1440, answered at the game, its dialog closed by the person (1436) and the game sent behind (1437):
+    its own wait afresh, `ctl status` at its settle's end saying what its own look does (IDLE_LOOK; never the first's
+    IDLE_SPENT, not even at the tick it begins), and its own tries:
+    - "its look": Windows brings the game this time: its look 10 s after the last input (1447), the dialog seen gone 2 s
+      on (1449), IDLE; IDLE_SPENT said once in all, the first's;
+    - "its tries spent too": Windows never brings it: 3 tries of its own (1447, 1457, 1467), IDLE_SPENT said again from
+      its own last, their end paged as its own (1467.25), HALTED on it at the end.
+    Carried over from the first (its tries, their end paged), the second had no look at all and `ctl status` said
+    IDLE_SPENT at its clear: the agent halted for as long as the game stayed behind, run I's audit's finding again."""
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world, by_hand=lambda: True))
+    _answered(world)
+    _sent_behind(world, sup, 1047.0, None)
+    world.brings = False
+
+    def back():  # (the person brings the game to the front themselves)
+        world.front, world.input_at = True, world.t
+        sup.foreground(True)
+    world.at(1300.0, back)
+    _ok_clicked(world, 1305.0, agent=False)
+    looks = case == "its look"
+    if looks:
+        world.at(1390.0, lambda: setattr(world, "brings", True))
+    world.lie_detector(1400.0, 1440.0)
+    _typed(world, 1417.0, 1433.0)
+    world.pass_dialog(1435.0, True)
+    _ok_clicked(world, 1436.0, agent=False)
+    _sent_behind(world, sup, 1437.0, None)
+    whys = []
+    world.at(1444.0, lambda: whys.append(sup.snapshot().why))
+    _run(sup, world, 1600.0)
+    assert whys == [f"{DIALOG_UNKNOWN}; {IDLE_LOOK}"], case
+    spent_page = (DIALOG_TITLE, DIALOG_PAGE_SPENT, False, "guard")
+    tried = IDLE_HELD.format("Windows didn't bring it there") + ": try {} of " + str(IDLE_LOOKS)
+    if looks:
+        assert world.fronted == [pytest.approx(1447.0, abs=TICK_S)]
+        assert sup.said.count(f"agent: nobody has used the keyboard or mouse for 10 s: {LOOK_FRONT}: try 1 of "
+                              f"{IDLE_LOOKS}") == 1
+        assert [sup.said.count(tried.format(n)) for n in (1, 2, 3)] == [1, 1, 1]
+        assert world.pages == [(pytest.approx(1077.25, abs=TICK_S), *spent_page)]
+        assert sup.said.count(f"agent: halted (lie detector): {DIALOG_UNKNOWN}; {IDLE_SPENT}") == 1
+        halted = _spans(states, "halted (lie detector)", 1600.0)
+        assert halted[-1][1] == pytest.approx(1449.0, abs=TICK_S + 0.01) and _seq(states)[-1] == "idle"
+    else:
+        assert world.fronted == [] and [sup.said.count(tried.format(n)) for n in (1, 2, 3)] == [2, 2, 2]
+        assert world.pages == [(pytest.approx(at, abs=TICK_S), *spent_page) for at in (1077.25, 1467.25)]
+        assert sup.said.count(f"agent: halted (lie detector): {DIALOG_UNKNOWN}; {IDLE_SPENT}") == 2
+        assert _seq(states)[-1] == "halted (lie detector)" and sup.snapshot().why == f"{DIALOG_UNKNOWN}; {IDLE_SPENT}"
+    assert world.sent == []
+
+
+def test_the_agents_own_looks_all_made_say_so_at_once_whatever_the_games_view(monkeypatch, states):
+    """The review of a4df5fc1: the agent's own looks at a Lie Detector's pass dialog all made, `ctl status` and the page
+    at PASS_DIALOG_S went on promising the look (IDLE_LOOK, DIALOG_PAGE_IDLE) as long as the game stayed in front with
+    its dialog's look not known (at a size it isn't looked at, or its look failing), their end said only once the game
+    went behind again, the person maybe sending it there on that promise. Here the person sends the game behind a
+    second after each of the first two (1057, 1068), and the third (1079) leaves it in front, its look not known even
+    so: from that last try on `ctl status` says it tries no more (IDLE_SPENT, said once), the page at 1140 says so in
+    terms true whatever the game's view (DIALOG_PAGE_TRIED, the clear's: no page more), and the game sent behind at 1200
+    has nothing brought forward and nothing more paged."""
+    assert DIALOG_PAGE_TRIED == (
+        "whether the pass's dialog is still up isn't known (the game not seen in front at its own 1366x768: behind, "
+        "minimized or another size): the agent has brought the game to the front to look, or tried to, 3 times, and "
+        "tries no more for this Lie Detector: bring it to the front yourself if it's behind or minimized, close the "
+        "dialog at the game if it's up, and leave the game in front with its client at 1366x768; nothing moves her "
+        "till it's seen gone")
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world, by_hand=lambda: True))
+    _answered(world)
+    _sent_behind(world, sup, 1047.0, None)
+    world.at(1048.0, lambda: setattr(world, "dialog", None))  # (not known even in view: another size, say)
+
+    def again(front):  # (the person sends it behind a second after each of the first two looks)
+        if len(world.fronted) < IDLE_LOOKS:
+            world.at(world.t + 1.0, lambda: (setattr(world, "front", False), setattr(world, "input_at", world.t),
+                                             sup.foreground(False)))
+    world.told.append(again)
+    _sent_behind(world, sup, 1200.0, None)
+    whys = []
+    for at in (1079.1, 1100.0, 1250.0):
+        world.at(at, lambda: whys.append((world.front, sup.snapshot().why)))
+    _run(sup, world, 1300.0)
+    spent = f"{DIALOG_UNKNOWN}; {IDLE_SPENT}"
+    assert world.fronted == [pytest.approx(at, abs=TICK_S) for at in (1057.0, 1068.0, 1079.0)]
+    assert whys == [(True, spent), (True, spent), (False, spent)]
+    assert world.pages == [(1140.0, DIALOG_TITLE, DIALOG_PAGE_TRIED, False, "guard")] and world.sent == []
+    assert sup.said.count(f"agent: halted (lie detector): {spent}") == 1 and IDLE_RAN_OUT not in " ".join(sup.said)
+    assert _seq(states)[-1] == "halted (lie detector)"
+
+
+def test_a_lab_stop_by_hand_holds_the_agents_bring_forward_till_its_gone(monkeypatch, states):
+    """The review of 370c3621: a lab/STOP the agent didn't write (touched by hand at 1048, or `stop-player`'s or `ctl
+    stop --now`'s with the agent not answering: agent.ctl.stop_here) becomes the controller's hard stop only as the key
+    player ends (agent.children.Keeper), which may take tens of seconds after a Lie Detector (its recording's write),
+    its PLAYER_INFO and mutex held all the while; the agent's gate had nothing of it (client.stopped() None), so the
+    agent's own look at the pass dialog, due at 1057 (as test_after_a_lie_detector_the_agent_brings_the_game_forward_
+    itself_to_look_at_its_pass_dialog), brought the game forward then, as a quit's or a hunt's resume's would have. Its
+    gate refuses every bring-forward with lab/STOP there (STOP_THERE: said once), a plan's focus aside (the player
+    refuses one asking it with lab/STOP there before it focuses), till it's gone (lifted at 1100: `ctl resume`, the
+    player started again), the look then, the dialog seen gone 2 s on."""
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world, by_hand=lambda: True))
+    _answered(world)
+    _ok_clicked(world, 1046.0, agent=False)
+    _sent_behind(world, sup, 1047.0, None)
+    world.at(1048.0, lambda: paths.STOP.touch())
+    world.at(1100.0, lambda: paths.STOP.unlink())
+    seen = []
+    world.at(1060.0, lambda: seen.append((client.stopped(), sup.front_refused(), sup.front_refused(plan=True))))
+    _run(sup, world, 1200.0)
+    assert seen == [(None, STOP_THERE, None)] and STOP_THERE == "lab/STOP is there: the key player stops"
+    assert world.fronted == [pytest.approx(1100.0, abs=TICK_S)] and world.sent == []
+    assert sup.said.count(IDLE_HELD.format(STOP_THERE)) == 1
+    assert _spans(states, "halted (lie detector)", 1200.0)[-1][1] == pytest.approx(1102.0, abs=TICK_S + 0.01)
+
+
+def test_a_lab_stop_that_cant_be_looked_at_counts_as_there(monkeypatch, tmp_path):
+    """The review of a4df5fc1: the agent's gate (Supervisor.front_refused, STOP_THERE) looked at lab/STOP with
+    Path.exists, which says False for any error (os.path.exists), so a lab/STOP whose presence couldn't be told (an
+    access or I/O error on lab/; here a name Windows refuses, WinError 123, and a stat refused) let every bring-forward
+    of the agent's through, where it was to fail closed. It counts as there; only its absence (no such file, no such
+    folder on its path, a file where one is) as not there; a plan's focus is the player's to refuse, as ever."""
+    from gamelab.agent.supervisor import _stop_there
+    world = World()
+    sup = _told(monkeypatch, world, _agent(world))
+    assert _stop_there() is False and sup.front_refused() is None  # (conftest's lab/STOP: not there)
+    paths.STOP.touch()
+    assert _stop_there() is True and sup.front_refused() == STOP_THERE
+    paths.STOP.unlink()
+    (tmp_path / "file").write_text("a file where lab/ would be", encoding="utf-8")
+    for gone in (tmp_path / "gone" / "STOP", tmp_path / "file" / "STOP"):
+        monkeypatch.setattr(paths, "STOP", gone)
+        assert _stop_there() is False and sup.front_refused() is None, gone
+    monkeypatch.setattr(paths, "STOP", tmp_path / "bad<name>" / "STOP")  # (its presence can't be told)
+    with pytest.raises(OSError) as raised:
+        paths.STOP.stat()
+    assert not isinstance(raised.value, FileNotFoundError) and paths.STOP.exists() is False
+    assert _stop_there() is True and sup.front_refused() == STOP_THERE and sup.front_refused(plan=True) is None
+
+    class Refused:  # (a stat refused: access denied on lab/, say; os.path.exists says False for it)
+        def stat(self):
+            raise PermissionError(13, "Access is denied", "lab/STOP")
+
+        def exists(self):
+            return False
+    monkeypatch.setattr(paths, "STOP", Refused())
+    assert _stop_there() is True and sup.front_refused() == STOP_THERE
+
+
 def test_a_hard_stops_ctl_resume_in_a_lie_detectors_pass_dialog_wait_goes_back_to_it(monkeypatch, states):
     """The review of S1Z-ld-dialog: the Lie Detector 1010 to 1050 (the game behind, no retreat), its pass dialog not
     known (the game behind) after its clear's settle, the agent HALTED on it (DIALOG_UNKNOWN); a hard stop (1058) and
@@ -4675,7 +5185,8 @@ def test_a_hard_stops_ctl_resume_in_a_lie_detectors_pass_dialog_wait_goes_back_t
     world.at(1070.0, lambda: setattr(world, "front", True))
     _ok_clicked(world, 1105.0)
     t = _run(sup, world, 1200.0, [(1058.0, Stop(now=True)), (1060.0, Resume()), (1062.0, Hunt(HuntPolicy(0, 1.0)))])
-    assert t[1].reply == Reply(True, f"resumed: halted (lie detector): {DIALOG_UNKNOWN}")
+    unheard = idle_yours("Windows tells nothing of the foreground's changes")  # (no hook here: no look of its own)
+    assert t[1].reply == Reply(True, f"resumed: halted (lie detector): {DIALOG_UNKNOWN}; {unheard}")
     assert t[2].reply == Reply(False, DIALOG_UNKNOWN) and sup.sessions == [] and went == [] and world.sent == []
     assert _seq(states)[-4:] == ["halted (lie detector)", "halted (stopped)", "halted (lie detector)", "idle"]
     assert _spans(states, "halted (lie detector)", 1200.0)[-1][1] == pytest.approx(1107.0, abs=TICK_S + 0.01)
@@ -4748,7 +5259,8 @@ def test_a_hard_stops_ctl_resume_in_a_hunts_pass_dialog_wait_goes_back_to_it_and
     t = _run(sup, world, 1200.0, [(1001.0, Hunt(HuntPolicy(0, 10.0))), (1058.0, Stop(now=True)), (1060.0, Resume()),
                                   (1062.0, Hunt(HuntPolicy(0, 1.0)))])
     assert sessions[0].over is Over.STOPPED and len(sessions) == 1
-    assert t[2].reply == Reply(True, f"resumed: halted (lie detector): {DIALOG_UNKNOWN}")
+    unheard = idle_yours("Windows tells nothing of the foreground's changes")  # (no hook here: no look of its own)
+    assert t[2].reply == Reply(True, f"resumed: halted (lie detector): {DIALOG_UNKNOWN}; {unheard}")
     assert t[3].reply == Reply(False, DIALOG_UNKNOWN)
     assert _seq(states)[-4:] == ["halted (lie detector)", "halted (stopped)", "halted (lie detector)", "idle"]
     assert _spans(states, "halted (lie detector)", 1200.0)[-1][1] == pytest.approx(1107.0, abs=TICK_S + 0.01)
@@ -4788,10 +5300,11 @@ def test_a_quit_taken_past_the_pass_dialogs_bound_has_its_own_wait_to_have_it_se
     1045; the agent HALTED on it after the clear's settle, paged once at 1140 (the watcher's last look over). A quit's
     bound is now the later of the clear's and QUIT_WAIT_S from its taking (`_dialog_bound`):
     - "not known, the person back at the console": the person's OK click at 1060, then Alt+Tab to the console (1061,
-      within the dialog's settle: not seen gone, not known since), the quit typed there at 1150: the agent brings the
-      game to the front itself to look at once (1150: the owner's answer 3 of 2026-11-25), the dialog is seen gone at
-      1152, and she parks once nobody has used the keyboard or mouse for 10 s (1160: its option B, nobody since 1150),
-      ok;
+      within the dialog's settle: not seen gone, not known since), typing there all along (so the agent's own look,
+      `_idle_front`, waits for its quiet rule; paged at 1140 as its own wait's, DIALOG_PAGE_IDLE), the quit typed there
+      at 1150: the agent brings the game to the front itself to look at once (1150: the owner's answer 3 of
+      2026-11-25), the dialog is seen gone at 1152, and she parks once nobody has used the keyboard or mouse for 10 s
+      (1160: its option B, nobody since 1150), ok;
     - "left up, closed after the quit": the dialog up all along, the game in front (DIALOG_LEFT), the quit asked at
       1150 (from a phone, say: no input), the person's OK click at 1155: seen gone at 1157, she parks 10 s after that
       click (1165), ok;
@@ -4812,11 +5325,12 @@ def test_a_quit_taken_past_the_pass_dialogs_bound_has_its_own_wait_to_have_it_se
         _ok_clicked(world, 1060.0, agent=False)
         world.at(1061.0, lambda: (setattr(world, "front", False), setattr(world, "input_at", 1061.0),
                                   sup.foreground(False)))  # (Alt+Tab to the console)
+        _typed(world, 1063.0, 1149.0)  # (typing there all along: the agent's own look waits for 10 s of quiet)
         _typed(world, 1150.0)  # (the quit, or the restart, typed there)
     restart = case == "a restart, not known"
     t = _run(sup, world, 1300.0, [(1150.0, RESTART if restart else
                                    Stop(quit=True))])
-    page = (1140.0, DIALOG_TITLE, DIALOG_PAGE if known else DIALOG_PAGE_UNKNOWN, False, "guard")
+    page = (1140.0, DIALOG_TITLE, DIALOG_PAGE if known else DIALOG_PAGE_IDLE, False, "guard")
     over = 1157.0 if known else 1162.0 if restart else 1152.0  # (the dialog seen gone)
     assert world.pages == [page] and not [s for s in world.sent if s[0] < over]  # (none of the quit's: answered ok)
     assert world.fronted == ([] if known else [pytest.approx(1160.0 if restart else 1150.0, abs=TICK_S)])

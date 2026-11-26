@@ -922,7 +922,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 689,
+     "line": 692,
      "symbol": "GuardFeature.latest"
     },
     {
@@ -937,7 +937,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 1253,
+     "line": 1287,
      "symbol": "WindowFeature._picture"
     },
     {
@@ -982,17 +982,17 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 559,
+     "line": 562,
      "symbol": "GuardFeature._look"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 218,
+     "line": 221,
      "symbol": "client_fit"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 246,
+     "line": 249,
      "symbol": "resized"
     },
     {
@@ -1002,7 +1002,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3584,
+     "line": 3846,
      "symbol": "Supervisor._why_waiting"
     }
    ]

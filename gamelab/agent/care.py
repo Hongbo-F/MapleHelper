@@ -87,11 +87,11 @@ HardStopped), or cut by it once written.
   game in front already, never brought forward; the player up; nobody playing her by the guard's check (`by_hand` known
   False) and the game not come to the front within twice guard.BACK_S (`just_back`), but within guard.BACK_S alone for
   a return that was a `ctl stop --quit`'s own bring-forward at once with nobody's input in it or since
-  (Supervisor.own_return: not a hunt's resume's look nor `run --restart`'s, nor one that may have found the game in
-  front already, so its wait leaves room for her park after the client is set right; OWN_BACK: the guard's looks tell
-  no touch from what brought the game back till then, so from then on `stopped` sees every touch through the try);
-  anything that holds it off has its
-  caller's STEADY_S counted afresh. Through a try (`stopped`, before each Alt+Enter, right before its keys and through
+  (Supervisor.own_return: not a hunt's resume's look nor `run --restart`'s, nor the agent's own after a Lie Detector
+  with nothing else waiting on it, nor one that may have found the game in front already, so its wait leaves room for
+  her park after the client is set right; OWN_BACK: the guard's looks tell no touch from what brought the game back
+  till then, so from then on `stopped` sees every touch through the try); anything that holds it off has its caller's
+  STEADY_S counted afresh. Through a try (`stopped`, before each Alt+Enter, right before its keys and through
   the hold between them): the same hold, stops and commands, the alarm down, the game still in front, and one look at
   her input (`played_now`), stopping on someone's input seen or Windows not telling it.
 - WindowFeature: the window fix. While the agent waits on her idle build that failed at a size her eyes aren't
@@ -107,6 +107,9 @@ HardStopped), or cut by it once written.
   no keys (`viewer`); set right, her idle hunter built at once (Supervisor.build_soon); given up, its viewer let go of,
   paged once, and the person waited for. A hunt asked meanwhile is told what will come (the Supervisor's `build_help`):
   the agent's Alt+Enter, or with the fix given up or [checks] window_size_fix off, that the person sets the client back.
+  `kept_size()` (Supervisor._kept_size: the agent's own look at a Lie Detector's pass dialog with nothing else waiting
+  on it) says the client's size where the dialog isn't looked at and the fix leaves it (windowed at a size her eyes are
+  calibrated for, 1920x1080), so no such look is made there: it would mend nothing (the review of a4df5fc1).
 `follow_keys`, `client_fit` and `resized` are the pet host's helpers, moved here from gamelab.__main__ with what they
 took of it as parameters (`log`, `calibrated`: this layer never imports it). `install` makes the four features and
 their gate for a Supervisor.
@@ -991,7 +994,8 @@ class FixGate:
         (GuardFeature.just_back: the guard's own hold of a park after the game's return, for whoever brought it), but
         for a return that was a `ctl stop --quit`'s own bring-forward at once with nobody's input in it or since
         (Supervisor.own_return: the owner's answer 3 of 2026-11-25, its hold had left no room within the quit's
-        QUIT_WAIT_S for her park after the client set right; not a hunt's resume's look nor `run --restart`'s), held
+        QUIT_WAIT_S for her park after the client set right; not a hunt's resume's look nor `run --restart`'s, nor
+        the agent's own after a Lie Detector with nothing else waiting on it: Supervisor._idle_front), held
         under BACK_S alone (OWN_BACK): the guard's looks don't count input within BACK_S of a return as someone playing
         her (behavior.guard.Pass._hands), so a try begun sooner would go on through a touch then, `stopped` blind to it,
         and a `ctl stop --quit` take that touch for its Alt+Enter's (the review of S1J-quit-now found her park begun at
@@ -1123,6 +1127,7 @@ class WindowFeature:
         self._said: set[str] = set()     # whys said this episode
         self._paged = False              # its give-up paged this episode
         self._next = float("-inf")       # when the client is looked at next (the Supervisor's monotonic)
+        self._kept: tuple[int, str | None] | None = None  # (`kept_size`) its last read: the window's handle, its words
 
     def tick(self, now: float) -> None:
         if self.calibrated is None or self.viewer is None or now < self._next:
@@ -1183,6 +1188,35 @@ class WindowFeature:
         yet): Windows' last input till someone else's, which the Supervisor's `ctl stop --quit` doesn't take for the
         person's keyboard or mouse (`_quit_fix`)."""
         return self.fix.pressed_at
+
+    def kept_size(self) -> str | None:
+        """(Supervisor._kept_size: the agent's own look at a Lie Detector's pass dialog with nothing else waiting on it,
+        `_idle_front`, and its words, `_idle_never`; the review of a4df5fc1) The client's size in words ("1920x1080")
+        where the pass dialog isn't looked at (the perception service looks for it at the game's own 1366x768 alone, as
+        the Violetta watcher does) and this fix leaves it: windowed at a size her eyes are calibrated for
+        (`calibrated`: client_fit finds no fault there, so no episode and no Alt+Enter), so bringing the game to the
+        front to look mends nothing, the person's to set back. Read off the window alone, no capture (client_fit's
+        way); the game minimized (its client then not its own), the size last read off that same window (its handle),
+        else not known. None: 1366x768, full screen or a size with no calibration (this fix sets those right by its
+        own gate once the game is in front, so a look is useful there), not known, no game window, or no `calibrated`
+        (no fix)."""
+        from ..screen import GAME_VIEW
+        if self.calibrated is None:
+            return None
+        try:
+            hwnd = window.find_game(self.title)
+        except RuntimeError:  # (no game window)
+            self._kept = None
+            return None
+        if window.minimized(hwnd):
+            kept = self._kept
+            return kept[1] if kept is not None and kept[0] == hwnd else None
+        area = window.client_rect(hwnd)
+        size = (area["width"], area["height"])
+        words = (None if size == GAME_VIEW or window.full_screen(hwnd, area) or not self.calibrated(size) else
+                 f"{size[0]}x{size[1]}")
+        self._kept = (hwnd, words)
+        return words
 
     def _gave_up(self) -> None:
         """Its fix given up (SizeFix.gave_up: no try comes until the client is set right, by the person, which ends the

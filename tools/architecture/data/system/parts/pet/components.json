@@ -40,7 +40,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 1268,
+     "line": 1302,
      "symbol": "install"
     },
     {
@@ -292,32 +292,32 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2424,
+       "line": 2529,
        "symbol": "Supervisor.loop"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3338,
+       "line": 3443,
        "symbol": "Supervisor._tick"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 349,
+       "line": 361,
        "symbol": "TICK_S"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2528,
+       "line": 2633,
        "symbol": "Supervisor.submit"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 5623,
+       "line": 5893,
        "symbol": "Supervisor._to"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2431,
+       "line": 2536,
        "symbol": "set_front_gate"
       }
      ]
@@ -365,7 +365,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1803,
+       "line": 1908,
        "symbol": "Supervisor.run_session"
       },
       {
@@ -403,7 +403,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3679,
+       "line": 3941,
        "symbol": "Supervisor._idle_hunter"
       },
       {
@@ -418,22 +418,22 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 385,
+       "line": 397,
        "symbol": "BUILD_AGAIN_S"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 608,
+       "line": 671,
        "symbol": "NO_MAP"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3263,
+       "line": 3368,
        "symbol": "Supervisor._start"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 5048,
+       "line": 5318,
        "symbol": "Supervisor._on_resume"
       },
       {
@@ -471,22 +471,22 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 347,
+       "line": 350,
        "symbol": "GuardFeature"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 403,
+       "line": 406,
        "symbol": "GuardFeature.tick"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 394,
+       "line": 397,
        "symbol": "GuardFeature.drain"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 517,
+       "line": 520,
        "symbol": "GuardFeature.by_hand"
       },
       {
@@ -529,17 +529,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 278,
+       "line": 281,
        "symbol": "VitalsTap"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 314,
+       "line": 317,
        "symbol": "VitalsTap.drain"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 307,
+       "line": 310,
        "symbol": "VitalsTap.on_state"
       },
       {
@@ -572,17 +572,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 774,
+       "line": 777,
        "symbol": "PetFeature"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 826,
+       "line": 829,
        "symbol": "PetFeature.tick"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 134,
+       "line": 137,
        "symbol": "PET_EVERY_S"
       },
       {
@@ -597,7 +597,7 @@
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 265,
+       "line": 268,
        "symbol": "share_pet"
       }
      ]
@@ -608,7 +608,7 @@
      "runs_as": "library code on the caller's thread (the controller thread)",
      "started_by": "agent.care.install",
      "lives": "as long as the process; an episode while her idle build fails at an uncalibrated size",
-     "does": "While the agent waits on her idle hunter that can't be built at the client's size (full screen, say), the client set right with Alt+Enter twice (control.window_size.SizeFix, counted in the process's one window fixer, FIXER), the HUD and the Lie Detector looked for on the picture of a perception client of its own that sends no keys (`agent-fit`), only by the FixGate: the front not held after a takeover, no stop or command waiting, [checks] window_size_fix on, the game in front already, the player up, nobody playing her. Set right, her idle hunter is built at once; given up, paged once and the person waited for.",
+     "does": "While the agent waits on her idle hunter that can't be built at the client's size (full screen, say), the client set right with Alt+Enter twice (control.window_size.SizeFix, counted in the process's one window fixer, FIXER), the HUD and the Lie Detector looked for on the picture of a perception client of its own that sends no keys (`agent-fit`), only by the FixGate: the front not held after a takeover, no stop or command waiting, [checks] window_size_fix on, the game in front already, the player up, nobody playing her. Set right, her idle hunter is built at once; given up, paged once and the person waited for. It tells the controller the client's size where the Lie Detector's pass dialog isn't looked at and it leaves it (`kept_size`: windowed at a calibrated size other than 1366x768, read off the window alone), so the agent's own look at that dialog after a Lie Detector isn't made there.",
      "rate": "looked at every WAIT_POLL_S while the episode lasts",
      "talks_to": [
       {
@@ -618,24 +618,29 @@
       },
       {
        "to": "controller",
-       "via": "idle_build_failed, build_soon, build_help",
+       "via": "idle_build_failed, build_soon, build_help, kept_size",
        "what": "the failed build, the try's result"
       }
      ],
      "evidence": [
       {
        "path": "gamelab/agent/care.py",
-       "line": 1091,
+       "line": 1095,
        "symbol": "WindowFeature"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 971,
+       "line": 1192,
+       "symbol": "WindowFeature.kept_size"
+      },
+      {
+       "path": "gamelab/agent/care.py",
+       "line": 974,
        "symbol": "FixGate"
       },
       {
        "path": "gamelab/agent/care.py",
-       "line": 982,
+       "line": 985,
        "symbol": "FixGate.why_not"
       },
       {
@@ -746,7 +751,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1390,
+       "line": 1475,
        "symbol": "Supervisor.foreground"
       }
      ]
@@ -865,7 +870,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 5717,
+       "line": 5987,
        "symbol": "Supervisor._mark"
       }
      ]
@@ -909,12 +914,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1030,
+       "line": 1109,
        "symbol": "telemetry_activity"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3295,
+       "line": 3400,
        "symbol": "gcstats.report_every"
       },
       {

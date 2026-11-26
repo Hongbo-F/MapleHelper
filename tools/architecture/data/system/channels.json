@@ -196,7 +196,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 5717,
+     "line": 5987,
      "symbol": "Supervisor._mark"
     },
     {
@@ -342,22 +342,22 @@
     },
     {
      "path": "gamelab/settings.py",
-     "line": 827,
+     "line": 828,
      "symbol": "save"
     },
     {
      "path": "gamelab/settings.py",
-     "line": 926,
+     "line": 927,
      "symbol": "ensure"
     },
     {
      "path": "gamelab/settings.py",
-     "line": 887,
+     "line": 888,
      "symbol": "imports"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3076,
+     "line": 3181,
      "symbol": "Supervisor._guard"
     },
     {
@@ -407,7 +407,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 805,
+     "line": 808,
      "symbol": "self.care.switches"
     }
    ]
@@ -926,7 +926,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 3065,
+                 "line": 3170,
                  "symbol": "Supervisor._cut"
                 },
                 {
@@ -1153,12 +1153,12 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1791,
+                 "line": 1896,
                  "symbol": "Supervisor._player_held"
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 2297,
+                 "line": 2402,
                  "symbol": "Supervisor._resume_waits"
                 },
                 {
@@ -1643,7 +1643,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1275,
+                 "line": 1360,
                  "symbol": "notifier.page"
                 },
                 {
@@ -1736,7 +1736,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 182,
+                 "line": 185,
                  "symbol": "_pager"
                 },
                 {
@@ -1848,7 +1848,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 265,
+                 "line": 268,
                  "symbol": "share_pet"
                 }
                ]
@@ -1894,7 +1894,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 199,
+                 "line": 202,
                  "symbol": "follow_keys"
                 },
                 {
@@ -1954,7 +1954,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1299,
+                 "line": 1384,
                  "symbol": "keep_recent"
                 },
                 {
@@ -2184,7 +2184,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1030,
+                 "line": 1109,
                  "symbol": "telemetry_activity"
                 }
                ]
@@ -2522,7 +2522,7 @@
    "direction": "one-way",
    "transport": "window calls",
    "name": "window.bring_to_front: ShowWindow(SW_RESTORE) if minimized, AttachThreadInput to the foreground thread, BringWindowToTop, SetForegroundWindow; with a wait (FRONT_WAIT_S), SwitchToThisWindow half way",
-   "carries": "'Put the game in front' (no keys), only while window.front_refused says nothing against it: the Lie Detector alarm's file, then the process's gate (the agent's: a hunt taken over, the hard stop, the agent's end asked, a held stop, no key player up, a segment with someone's input within 10 s). A command that sends keys (a ServiceClient with `acts`) does it on a look that found nothing because another window is over the game (problem kind 'window'), at most once a second and not while a stop or her retreat has hands off; a `full_frame` refused for that, once; in the agent's segment a minimized game is restored too (`restores`). Also directly: a dev hunting command before its first look (_to_game), a hunt's start's size fix and its restore (`_fit_start`), a size-fix try's press (window_size's `_brought`, through the hard stop's gate), `snap`, `act`, `calibrate` and the like. Between hunts (a hunt's start aside: `_fit_start`) the agent's own process brings it forward only through a full frame's retry on her idle hunter's acting client (her pet's panel reads, its PetWait's pictures: once, no key), by the gate; its window fix's and her pet's Alt+Enter tries never do (they go only with the game in front already). Her pet's tend's plans (its food tap, the double-click on her, the panel's click, Esc) ask the player for focus unless [pet] only_when_in_front, whoever is at the keyboard. The perception service never does; the elevated player does it for a plan with `focus` (player-sendinput).",
+   "carries": "'Put the game in front' (no keys), only while window.front_refused says nothing against it: the Lie Detector alarm's file, then the process's gate (the agent's: a hunt taken over, the hard stop, the agent's end asked, lab/STOP there, a held stop, no key player up, a segment with someone's input within 10 s). A command that sends keys (a ServiceClient with `acts`) does it on a look that found nothing because another window is over the game (problem kind 'window'), at most once a second and not while a stop or her retreat has hands off; a `full_frame` refused for that, once; in the agent's segment a minimized game is restored too (`restores`). Also directly: a dev hunting command before its first look (_to_game), a hunt's start's size fix and its restore (`_fit_start`), a size-fix try's press (window_size's `_brought`, through the hard stop's gate), `snap`, `act`, `calibrate` and the like. Between hunts (a hunt's start aside: `_fit_start`) the agent's own process brings it forward through a full frame's retry on her idle hunter's acting client (her pet's panel reads, its PetWait's pictures: once, no key), and itself to park her or to look at a Lie Detector's pass dialog (a `ctl stop --quit`'s, a `run --restart`'s, a hunt's resume's, or with none of those waiting on that Lie Detector the agent's own: Supervisor._quit_front, _resume_front, _idle_front), each by the gate; its window fix's and her pet's Alt+Enter tries never do (they go only with the game in front already). Her pet's tend's plans (its food tap, the double-click on her, the panel's click, Esc) ask the player for focus unless [pet] only_when_in_front, whoever is at the keyboard. The perception service never does; the elevated player does it for a plan with `focus` (player-sendinput).",
    "format": "Win32 calls",
    "rate": "at most once a second per command",
    "lifecycle": "Stateless.",
@@ -2574,7 +2574,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1427,
+                 "line": 1512,
                  "symbol": "Supervisor.front_refused"
                 },
                 {
@@ -2710,7 +2710,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 394,
+                 "line": 397,
                  "symbol": "GuardFeature.drain"
                 },
                 {
@@ -2725,7 +2725,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1780,
+                 "line": 1885,
                  "symbol": "Supervisor._input_age"
                 }
                ]
