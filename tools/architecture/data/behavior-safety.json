@@ -2971,7 +2971,7 @@
              {
               "module": "gamelab/behavior/hunter.py",
               "symbol": "Hunter._stop_asked",
-              "text": "At the hunt's next look or glance the stop raises StopAsked. If looks have nothing to act on meanwhile (the game not in front), `Hunter._stop_waiting` holds it for STOP_WAIT_S (60 s), then StopAsked(later=True): no park now, a park wanted, the guard's (a `ctl stop --quit`'s stop ends it so once its 30 s are over, the agent bringing the game to the front itself meanwhile once nobody has used the keyboard or mouse for 10 s; `run --restart`'s at once: the Supervisor's `_quit_hunt`)."
+              "text": "At the hunt's next look or glance the stop raises StopAsked. If looks have nothing to act on meanwhile (the game not in front), `Hunter._stop_waiting` holds it for STOP_WAIT_S (60 s), then StopAsked(later=True): no park now, a park wanted, the guard's (a `ctl stop --quit`'s stop ends it so once its 30 s are over, the agent bringing the game to the front itself meanwhile at once; `run --restart`'s at once: the Supervisor's `_quit_hunt`)."
              },
              {
               "module": "gamelab/behavior/retreat.py",

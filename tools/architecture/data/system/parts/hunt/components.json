@@ -39,12 +39,12 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3489,
+                 "line": 3491,
                  "symbol": "main"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3003,
+                 "line": 3005,
                  "symbol": "_agent_refusal"
                 },
                 {
@@ -69,7 +69,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1108,
+                 "line": 1185,
                  "symbol": "Supervisor.run_once"
                 }
                ],
@@ -112,7 +112,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3003,
+                   "line": 3005,
                    "symbol": "_agent_refusal"
                   },
                   {
@@ -147,7 +147,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3537,
+                   "line": 3539,
                    "symbol": "client.PlayerError"
                   },
                   {
@@ -591,12 +591,12 @@
      "evidence": [
                   {
                    "path": "gamelab/agent/supervisor.py",
-                   "line": 1108,
+                   "line": 1185,
                    "symbol": "Supervisor.run_once"
                   },
                   {
                    "path": "gamelab/agent/supervisor.py",
-                   "line": 1125,
+                   "line": 1202,
                    "symbol": "Supervisor._after"
                   },
                   {
@@ -915,7 +915,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1148,
+       "line": 1225,
        "symbol": "notifier.page"
       },
       {

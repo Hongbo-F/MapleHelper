@@ -1756,25 +1756,28 @@ def test_ctl_stop_quit_typed_in_a_console_brings_the_game_forward_itself_parks_h
                                                                                                        capsys):
     """`python -m gamelab ctl stop --quit` typed in a console (the console in front: the game isn't), over the agent's
     control pipe (Agent._post on the pipe's thread, the Supervisor's loop on its own, on test_supervisor's fake world):
-    what to do is said at once, as the agent is reached (ctl.QUIT_ASKED: hands off; once nobody has used the keyboard
-    or mouse for 10 s the agent brings the game to the front itself and parks her, the owner's answer (b) of
-    2026-11-24's third round); nobody at them, it does so (1012), she parks, the reply where, exit 0, then the agent's
-    end asked (Agent.request_stop, by `ctl stop --quit`). Keys typed all through its 30 s: no park, the reply says she
-    isn't parked and why (the keyboard or mouse in use), exit 1, the agent's end asked all the same, and its real
-    shutdown (Agent.shutdown: the marker clean) keeps the park for its next start, which wants it (the audit of S1: none
-    was kept, and the reply promised the guard's park as the agent ended). A Lie Detector come in its wait (1008,
-    answered at 1050): no reply and no end asked while it's waited out (the owner's answer 1 of 2026-11-24: run G's
-    audit found the console answered "not parked" at the alarm and the agent ended with it up), then the same rule from
-    its clear's settle: brought forward (1052), she parks, exit 0, then the agent's end."""
-    from test_supervisor import KEPT, UNPARKED, WENT, World, _agent, _grinds, _moves, _run, _told, _typed
+    what to do is said at once, as the agent is reached (ctl.QUIT_ASKED: the agent brings the game to the front now and
+    parks her, hands off; the owner's answer 3 of 2026-11-25); it does so at once (1002), she parks, the reply where,
+    exit 0, then the agent's end asked (Agent.request_stop, by `ctl stop --quit`). With the game in front as it's
+    taken (from a remote shell, someone at the game) and keys typed at it all through its 30 s: no park (its quiet
+    rule, the owner's answer (b) of 2026-11-24's third round, kept there), the reply says she isn't parked and why (the
+    keyboard or mouse in use), exit 1, the agent's end asked all the same, and its real shutdown (Agent.shutdown: the
+    marker clean) keeps the park for its next start, which wants it (the audit of S1: none was kept, and the reply
+    promised the guard's park as the agent ended). A Lie Detector come in its wait (1008, answered at 1050; its gate
+    shut till then, Windows telling nothing of the foreground's changes, so the wait lasts): no reply and no end asked
+    while it's waited out (the owner's answer 1 of 2026-11-24: run G's audit found the console answered "not parked"
+    at the alarm and the agent ended with it up), then from its clear's settle: brought forward at once to look at its
+    pass dialog (1052), she parks once nobody has used the keyboard or mouse for 10 s (nobody since 1002), exit 0, then
+    the agent's end."""
+    from test_supervisor import KEPT, UNPARKED, WENT, World, _agent, _grinds, _heard_from, _moves, _run, _told, _typed
     from gamelab.agent.supervisor import KEPT_IN_USE
     unparked = f"not parked: {KEPT_IN_USE}; {UNPARKED}{KEPT}"
     for typing, code, said, ld in ((False, 0, WENT.said(), False), (True, 1, unparked, False),
                                    (False, 0, WENT.said(), True)):
         _grinds(monkeypatch, world := World())
         went = _moves(monkeypatch, world)
-        sup = _told(monkeypatch, world, _agent(world))
-        world.front = False  # (the console in front)
+        sup = _heard_from(monkeypatch, world, _agent(world), 1008.5) if ld else _told(monkeypatch, world, _agent(world))
+        world.front = typing  # (the console in front; the game, with someone typing at it)
         _typed(world, 1002.0, 1100.0 if typing else None)
         if ld:
             world.lie_detector(1008.0, 1050.0)
@@ -1813,7 +1816,7 @@ def test_ctl_stop_quit_typed_in_a_console_brings_the_game_forward_itself_parks_h
         assert agent._stop.is_set() and agent._why == "ctl stop --quit"
         assert early == [(False, [])] or not ld  # (no reply, and no end asked, while it's waited out)
         assert ([w[1:] for w in went] == [("PARK", "park", "there")]) is (not typing)
-        assert world.fronted == ([] if typing else [1052.0] if ld else [1012.0])
+        assert world.fronted == ([] if typing else [1052.0] if ld else [1002.0])
         assert not [s for s in world.sent if s[0] < (world.fronted or [2000.0])[0]]  # (none before it was in front)
         agent.shutdown(agent._why)  # (its main thread's, once its end is asked: the controller's end, the marker)
         record = marker.read()
@@ -1965,21 +1968,24 @@ def test_run_restart_stops_the_agent_then_starts_one(monkeypatch, capsys):
                                  "if the guard knows she's parked already (this agent's last park got her there and "
                                  "nobody has touched the game since: typed by hand at the PC that's seldom so, as the "
                                  "switch to this console counts as touching the game)")
-    assert ctl.QUIT_ASKED == ("`ctl stop --quit`: she parks, then the agent ends. Keep your hands off the keyboard and "
-                              "mouse: once nobody has used either for 10 s, the agent brings the game to the front "
-                              "itself and parks her (while they're in use it waits, 30 s at most; past that, or with "
-                              "no park to be made, the agent ends with her where she is, and says so; a hunt's start "
-                              "under way brings the game forward at once, as a hunt's start does, and she parks at its "
-                              "first look). If the guard "
+    assert ctl.QUIT_ASKED == ("`ctl stop --quit`: she parks, then the agent ends. The agent brings the game to the "
+                              "front now and parks her: keep your hands off the keyboard and mouse till then (touched "
+                              "before she parks, or with the game in front already, she parks once nobody has used "
+                              "either for 10 s; while they're "
+                              "in use it waits, 30 s at most; past that, or with no park to be made, the agent ends "
+                              "with her where she is, and says so; while she hunts, her hunt's stop parks her at its "
+                              "next look with the game in front, whoever is at it, and a hunt's start under way "
+                              "brings the game forward at once, as a hunt's start does, and she parks at its first "
+                              "look). If the guard "
                               "knows she's parked already (this agent's last park got her there and nobody has touched "
                               "the game since), it ends at once; typed by hand at the PC that's seldom so, as the "
                               "switch to this console counts as touching the game (a click on it, a mouse move with "
                               "the game in front, Alt+Tab from it). A Lie Detector meanwhile is waited out: answer the "
                               "test at the game, close its pass dialog (\"You have successfully passed\") or leave it "
-                              "for the agent's click about a minute after it shows, then keep your hands off the "
-                              "keyboard and mouse for 10 s (the agent brings the game to the front itself then to see "
-                              "the dialog closed): she parks then by the same rule, within 30 s of the dialog's "
-                              "close, where a park is wanted after it")
+                              "for the agent's click about a minute after it shows (with the game behind, the agent "
+                              "brings it to the front at once to see the dialog closed), then keep your hands off the "
+                              "keyboard and mouse for 10 s: she parks then, within 30 s of the dialog's close, where a "
+                              "park is wanted after it")
     assert "the agent: she parked; the agent stops now (ctl stop --quit)" in out
     assert "the agent has ended: starting it again" in out and "the agent: pid 77" in out
     assert main.cmd_run(cli.build_parser().parse_args(["run", "--restart"]), None) == 0  # (none running: started)

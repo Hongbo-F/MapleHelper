@@ -43,7 +43,7 @@ at that count with its post, under one lock, so a hard stop asked while a resume
 controller's; `quit` (`ctl stop --quit`, `ctl stop --now --quit`, `run --restart`'s), the agent's end once its reply is
 in (STOPS_NOW in it: `run --restart` waits for the agent's end only then), `ctl stop --quit`'s stop posted as the
 quitting one (the Supervisor's Stop `quit`: she parks first whenever she can be parked, the agent bringing the game to
-the front itself once nobody has used the keyboard or mouse for a while), `run --restart`'s as its own (Stop's
+the front itself at once where it's behind), `run --restart`'s as its own (Stop's
 `restart`, by RUN_RESTART: no park of the agent's own, the park it wants passed to the new agent).
 
 `Agent.startup` ([AGT] 6): its mutex (another agent's: it ends, 0), then lab/STOP's time read (`_stop_known`: a STOP
@@ -727,9 +727,10 @@ class Agent:
         (`_resume`); the rest, the controller's (a hunt's flags made its Hunt there, agent.host). With `quit` (`ctl stop
         --quit`, `--now --quit`), the agent's end asked once the reply is in ([AGT] 11: after her park, or none), said
         in it (STOPS_NOW); `ctl stop --quit`'s stop posted as the quitting one (Stop's `quit`), so the Supervisor parks
-        her first whenever she can be parked, from idle or waiting bringing the game to the front itself once nobody
-        has used the keyboard or mouse for a while (agent.control.QUIT_WAIT_S at most: the owner's answer (b) of
-        2026-11-24's third round), and its reply says what's left (the owner's answer 2 of 2026-11-22), or none made
+        her first whenever she can be parked, from idle or waiting bringing the game to the front itself at once where
+        it's behind (the owner's answer 3 of 2026-11-25), in front already once nobody has used the keyboard or mouse
+        for agent.control.FRONT_QUIET_S (the owner's answer (b) of 2026-11-24's third round; QUIT_WAIT_S at most), and
+        its reply says what's left (the owner's answer 2 of 2026-11-22), or none made
         where the guard knows she's parked already, its reply at once (the owner's answer 1 of 2026-11-24's second
         round); `run --restart`'s (`restart` too) as its own (Stop's `restart`, by RUN_RESTART: the agent ends at once,
         no park of its own, the park it wants passed to the new agent: the owner's answer (a) of the third round); a Lie

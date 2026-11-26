@@ -1513,6 +1513,30 @@ def test_each_time_the_game_is_sent_behind_while_a_segment_runs_is_one_loss():
     assert watch.front is None
 
 
+def test_a_loss_says_how_the_game_comes_back_by_its_back_words():
+    """FrontWatch's `back` (the Supervisor's: while her hunt's stop for a `ctl stop --quit` waits for the game, the
+    agent brings it back at once, the owner's answer 3 of 2026-11-25): each loss says how the game comes back by its
+    words where it gives any, else by the quiet rule; one that gives none or fails, by the rule (the review of 11bc6e1f
+    found agent.log saying the quiet rule's words in a quit's stop)."""
+    clock, said, words = Clock(), [], ["brought back at once"]
+
+    def back():
+        if words[0] == "fails":
+            raise RuntimeError("no words")
+        return words[0]
+    watch = FrontWatch(clock.monotonic, in_front=lambda: True, say=said.append, back=back)
+    watch.start(5, 60.0)
+    watch.told(True)
+    watch.arm(True)
+    for given in ("brought back at once", None, "fails"):
+        words[0] = given
+        watch.told(False)
+        watch.told(True)
+    rule = f"brought back once nobody has used the keyboard or mouse for {FRONT_QUIET_S:g} s"
+    assert said == [f"the game sent behind while she hunts ({n} within 60 s; 5 end the hunt): {how}"
+                    for n, how in ((1, "brought back at once"), (2, rule), (3, rule))]
+
+
 @pytest.mark.parametrize("came", ["the game", "another window"])
 def test_a_change_told_while_a_segment_is_armed_is_kept_over_the_answer_it_asked(came):
     """The review of U4: FrontWatch.arm(True) asked where the foreground is (the ports' in_front), then set it, so a

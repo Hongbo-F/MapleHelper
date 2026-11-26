@@ -61,8 +61,9 @@ UNSURE = "perception"  # ... and the kind that says nothing of the window (the p
 FOCUS_LOSSES = 3
 FOCUS_LOSS_WINDOW_S = 60.0
 # ... and until then her looks bring it back once nobody has used the keyboard or mouse for FRONT_QUIET_S
-# (agent.control's, where `ctl`'s words read it with nothing of the stack loaded; a `ctl stop --quit`'s own
-# bring-forward goes by it too)
+# (agent.control's, where `ctl`'s words read it with nothing of the stack loaded; a `ctl stop --quit`'s park with the
+# game in front already goes by it too, its own bring-forward at once: the owner's answer 3 of 2026-11-25, her hunt's
+# stop for one bringing it back at once, its losses said so: FrontWatch's `back`)
 TAKEN_BY = "the hunt taken over"  # who asked the session's stop at a takeover (Stop.ask's `by`), and the hold's words
 
 
@@ -207,11 +208,14 @@ class FrontWatch:
     does, behavior.hunt.Hunt.run). `held`: the words of the front held after a takeover (`hold`, until `release`: the
     next `ctl hunt` the agent's loop takes). Disarmed (her retreats and parks, the Lie Detector's wait, a hunt's start,
     between hunts) it counts nothing, the foreground followed all the same. `now()` (monotonic), `in_front()` (where the
-    foreground is as a segment starts: the ports' window; None: not known), `say(text)` (each loss said)."""
+    foreground is as a segment starts: the ports' window; None: not known), `say(text)` (each loss said), `back()` (how
+    the game comes back after a loss, in words, where it isn't by that quiet rule: the Supervisor's, at once while her
+    hunt's stop for a `ctl stop --quit` waits for it; None, or none given: by the rule)."""
 
     def __init__(self, now: Callable[[], float], in_front: Callable[[], bool | None] | None = None,
-                 on_taken: Callable[[str], None] | None = None, say: Callable[[str], None] = print):
-        self.now, self.in_front, self.on_taken, self.say = now, in_front, on_taken, say
+                 on_taken: Callable[[str], None] | None = None, say: Callable[[str], None] = print,
+                 back: Callable[[], str | None] | None = None):
+        self.now, self.in_front, self.on_taken, self.say, self.back = now, in_front, on_taken, say, back
         self.losses, self.window_s = FOCUS_LOSSES, FOCUS_LOSS_WINDOW_S
         self.front: bool | None = None  # the game the foreground at the last word (None: not known)
         self.heard = False  # Windows has told a change (or the foreground as its hook was set): it tells them
@@ -268,12 +272,23 @@ class FrontWatch:
                 self.taken = taken = f"the game sent behind {times} while she hunted"
             else:
                 ends = f"{self.losses} end the hunt" if self.losses else "[hunt] focus_losses 0: never ended for it"
-                said = (f"the game sent behind while she hunts ({n} within {self.window_s:g} s; {ends}): brought back "
-                        f"once nobody has used the keyboard or mouse for {FRONT_QUIET_S:g} s")
+                said = f"the game sent behind while she hunts ({n} within {self.window_s:g} s; {ends}): "
         if said is not None:
-            self.say(said)
+            self.say(said + self._back())
         if taken is not None and self.on_taken is not None:
             self.on_taken(taken)
+
+    def _back(self) -> str:
+        """(`told`, outside its lock) How the game comes back after a loss, in words: `back()`'s where it says (a
+        `ctl stop --quit`'s stop: at once; one that fails says nothing), else once nobody has used the keyboard or mouse
+        for FRONT_QUIET_S."""
+        try:
+            words = None if self.back is None else self.back()
+        except Exception:
+            words = None
+        if isinstance(words, str) and words:
+            return words
+        return f"brought back once nobody has used the keyboard or mouse for {FRONT_QUIET_S:g} s"
 
     def check(self, *_) -> None:
         """(the segment's hunter's Senses: checks, glance_checks, waits) FrontTaken once taken over."""

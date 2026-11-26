@@ -157,21 +157,28 @@ is; once `run --restart` is, none the loop takes either). Its own decisions over
   HP not 0, the guard not off, no park wanted, its or the agent's, no plan of the player's since, the same game; never
   halted, an error's halt among it, where it makes no pass; the Lie Detector's alarm down and read, no hard stop),
   it's answered at once, parked where her last park left her (KNOWN_PARKED), ok, with no park of its own, none kept,
-  nobody paged (`_known_parked`, `_quit_known`). Else it no longer waits for the person's click (the owner's answer
-  (b) of 2026-11-24's third round): once nobody has used the keyboard or mouse for FRONT_QUIET_S (someone's last
-  input as its watch has seen it, Windows' last input sampled every tick from its taking, `_Quiet`, `_quiet_why`; not
-  known: someone is; the window fix's own Alt+Enter in its wait the agent's), the agent brings the game to the front
-  itself, a minimized one restored (`_quit_front`, the window port's `bring_forward`, through its gate:
-  `front_refused`'s rule for a quit's wait, Windows telling the foreground's changes, where it is known, the quiet, a
-  key player up; never with the alarm up, after a hard stop, with a takeover's front held, by a plan's focus,
-  QUIT_HOLDS), and she parks once a look at the pass dialog since has it not up (`_dialog_after_front`), then the
-  agent ends; while input goes on it waits, QUIT_WAIT_S at most from
-  the quit's taking (no bring-forward begun past it; one whose wait, Windows' foreground lock's, straddles its end
-  brings her park at the next tick, never an answer in its own). Hunting, as `ctl stop`, then the same (`_quit_hunt`:
-  her hunt's stop parks her at its next look with the game in front; with it behind, the agent brings it there once
-  quiet, and past QUIT_WAIT_S her stop ends with no retreat; asked as her stack is built, its start brings the game
-  forward as a hunt's start does, and she parks at its first look); parking or retreating, that goes on to its end,
-  neither stopped nor cut; idle or waiting
+  nobody paged (`_known_parked`, `_quit_known`). Else it waits for nobody's click, nor, with the game behind or
+  minimized as it's taken or sent there in its wait, for any quiet (the owner's answer 3 of 2026-11-25: "the game
+  should be switched to the top immediately and execute park"): the agent brings the game to the front itself at
+  once, a minimized one restored (`_quit_front`, the window port's `bring_forward`, through its gate: `front_refused`,
+  at once all through it, `_fronting`: Windows telling the foreground's changes, where it is known, a key player up;
+  never with the alarm up, after a hard stop, with a takeover's front held, with the desktop locked or that not known,
+  by a plan's focus, QUIT_HOLDS), and she parks at once, a look at the pass dialog since having it not up
+  (`_dialog_after_front`, `_brought`), then the agent ends; with the game in front already, not by the agent's own
+  bring-forward (a quit from a script or a remote shell, someone maybe playing at it: the owner's answer (b) of
+  2026-11-24's third round, kept where answer 3 doesn't reach), or touched since it (someone's input seen after it,
+  her park held up meanwhile by her idle build, the pass dialog or the desktop's lock, say), or with its bring-forward
+  not taken for its own (the game not known out of the front as it began, or someone's input in it, from its start,
+  before its reads, on, GetTickCount's steps leaning toward someone: FRONT_NOT_KNOWN, INPUT_IN_IT,
+  `_someone_since`), she parks once nobody has used the keyboard or mouse
+  for FRONT_QUIET_S (someone's last input as its watch has seen it, Windows' last input sampled every tick from its
+  taking, `_Quiet`, `_quiet_why`; not known: someone is; the window fix's own Alt+Enter in its wait the agent's), and
+  while input goes on it waits; QUIT_WAIT_S at most from the quit's taking either way (no bring-forward begun past it;
+  one whose wait, Windows' foreground lock's, straddles its end brings her park at the next tick, never an answer in
+  its own). Hunting, as `ctl stop`, then the same (`_quit_hunt`: her hunt's stop parks her at its next look with the
+  game in front; with it behind, the agent brings it there at once, and past QUIT_WAIT_S her stop ends with no
+  retreat; asked as her stack is built, its start brings the game forward as a hunt's start does, and she parks at its
+  first look); parking or retreating, that goes on to its end, neither stopped nor cut; idle or waiting
   (`_quit_tick`: a park wanted meanwhile; no command taken, no feature ticked but the window fix by its own rules and
   gate, which may set a wrong client size right with the game in front, `_quit_fix`: no try begun once that wait is
   over, and one ended at its gate's next check by a stop or a park waiting with the quit, none after it,
@@ -184,7 +191,9 @@ is; once `run --restart` is, none the loop takes either). Its own decisions over
   error, out of it as `ctl park` takes her out of it, then the same. Its reply and lab/agent.log say why she isn't
   parked yet (`_quit_note`) and at its end (`_quit_not_front`: the keyboard or mouse in use all through it,
   KEPT_IN_USE; with the game in front, whether it was in use not told, UNTOLD_IN_FRONT; the game not brought to the
-  front and why; or what else it waited on); `ctl status` what it waits on (`_quit_status`). The Lie Detector come in
+  front and why; the game sent behind again each time the agent brought it there, SENT_BEHIND; or what else it waited
+  on); `ctl status` what it waits on (`_quit_status`: her hunt's stop's rule while she hunts, QUIT_HUNT_PARKS). The Lie
+  Detector come in
   it (its wait, a try of the window fix's or a bring-forward's wait in it, the park or retreat it lets run or makes,
   her hunt's stop's wait under it), or up as it's taken, its clear's settle among it, is waited out (the
   owner's answer 1 of 2026-11-24: `_quit_waits_out`, `_lie_holds`): the agent and its key player stay up (the alarm,
@@ -197,13 +206,15 @@ is; once `run --restart` is, none the loop takes either). Its own decisions over
   with no park after it (a session left unanswered or taken over: said), each of those too only once the dialog is
   seen gone (the agent's end would lose the watcher's OK click with its perception service: the audit of ded92acf
   found it answered at the settle's end, the dialog left up), else its wait starts again, QUIT_WAIT_S from
-  then, the dialog's close, by the same rule (the owner's option B of 2026-11-24's second round: she parks only once
+  then, the dialog's close, her park by the quiet rule whoever brought the game forward (`after`: the owner's option B
+  of 2026-11-24's second round, kept, the owner's answer 3 of 2026-11-25 not reaching it, but for the game behind,
+  brought forward at once: she parks only once
   nobody has used the keyboard or mouse for FRONT_QUIET_S, the agent's own Lie Detector clicks not counted, `_Quiet`:
   each input its watch saw told once, oldest first, someone's unless it's one of a click's, its pointer's trail, its
   press and release, within CLICK_S before its release, no later than the line the key player's log has of it was
   written, from the wait's start on, with nobody's input in the FRONT_QUIET_S before it; not known, someone's; and
   only with the dialog not seen up, WAITING on it otherwise); its dialog not known for the game behind or minimized,
-  the agent brings the game to the front itself to look by that rule (`_quit_front`'s `look`: not a move of hers),
+  the agent brings the game to the front itself to look at once (`_quit_front`'s `look`: not a move of hers),
   the dialog seen gone by looks since, and with the game in front at another size the window fix sets the client
   right (`_quit_fix`); its dialog not seen gone PASS_DIALOG_S after the clear, or QUIT_WAIT_S after the quit's taking
   where that's later (one taken late in the dialog's wait has its own, to have it seen gone or closed:
@@ -214,8 +225,9 @@ is; once `run --restart` is, none the loop takes either). Its own decisions over
   sighting (RAN_ON). A park or retreat made or let run for it (its own, one running as it came, her hunt's stop's, the
   park after a hunt that failed in that stop's wait) that comes out short for the game not in front (blocked by it,
   its plans refused or its looks lost with the game behind; not one a stop, the alarm or the agent's end ended) goes
-  back into that wait, QUIT_WAIT_S from the quit's taking (`_quit_after`, `_quit_again`), the same rule bringing the
-  game back. Its reply says how she came out (`_quit_answer`): not parked, plainly so (why; where she is: where she
+  back into that wait, QUIT_WAIT_S from the quit's taking (`_quit_after`, `_quit_again`), the agent bringing the game
+  back at once and her park at once again (whoever keeps sending it behind has the quit end not parked at its bound).
+  Its reply says how she came out (`_quit_answer`): not parked, plainly so (why; where she is: where she
   was, or where the park or retreat made for it left her; and that nothing watches her until the agent starts again,
   no park of the guard's promised, or with the Lie Detector's alarm up as the agent ends, until it runs again with
   that alarm cleared: it stays up and the next start halts on it till `clear-alarm`, watching nothing meanwhile,
@@ -242,7 +254,8 @@ is; once `run --restart` is, none the loop takes either). Its own decisions over
   end comes, read again then: one come after the tick's first read too, `_restart_ends`), waited out as a quit waits
   one out, till its pass dialog is seen gone (RESTART_WAITS_OUT: the agent's own OK click on it kept, which its end
   would lose with its perception service; not known for the game behind or minimized, the agent brings the game to
-  the front itself to look, by a quit's rule on the keyboard and mouse, its one bring-forward, `_quit_front`'s `look`),
+  the front itself to look once nobody has used the keyboard or mouse for FRONT_QUIET_S, its one bring-forward,
+  `_quit_front`'s `look`: a quit's look goes at once, the owner's answer 3 of 2026-11-25, which doesn't reach it),
   PASS_DIALOG_S from its clear at most, or QUIT_WAIT_S from its taking where that's later (then the dialog's words in
   its reply), then the end, the park wanted after it passed on. Known parked, it says so and keeps
   none, as a quit; a hard stop keeps its rule (none kept); halted on an error, no halt lifted, the park passed on,
@@ -261,7 +274,9 @@ is; once `run --restart` is, none the loop takes either). Its own decisions over
   or look, the hunt not told it hunts (agent.session.Stop.stopping: `run_session`); not started yet, withdrawn,
   nothing wanted; and a hunt it names that reaches the agent after it (its request on a connection of its own) never
   starts (`_held_posted`, HELD_GONE).
-- The game sent behind while she hunts (the owner's answer 2 of 2026-11-19): each time is a loss, said; at the
+- The game sent behind while she hunts (the owner's answer 2 of 2026-11-19): each time is a loss, said with how it
+  comes back (her looks', once nobody has used the keyboard or mouse for FRONT_QUIET_S; while her hunt's stop for a
+  `ctl stop --quit` waits for it, the agent's own at once, QUIT_BACK: `_front_back`); at the
   policy's focus_losses within focus_loss_window_s the hunt is taken over (`_front_taken`, on the desktop thread): its
   stop asked, every plan cut (not with the alarm up), and the front held (`front_refused`: nothing of the agent's
   brings the game forward, her pet isn't tended and no Alt+Enter of its own goes) until the next `ctl hunt` the loop
@@ -362,25 +377,57 @@ LOCKED = "the desktop is locked"  # why it waits, in words (and why her hunt sta
 LOCK_UNKNOWN = "whether the desktop is locked isn't known"  # ... and with the lock not known (fail closed)
 CTL_STOP, CTL_PARK, CTL_HUNT = "ctl stop", "ctl park", "ctl hunt"  # who asked (a command's `by`, the marker's)
 CTL_STOP_NOW = "ctl stop --now"  # who asked a hard stop that names nobody else
-# (`ctl stop --quit`, Stop's `quit`: the owner's answers 2 of 2026-11-22 and (b) of 2026-11-24's third round) the
-# agent's end it asks, once answered (`stopping`'s why); how she parks for it, in words (QUIT_PARKS: once nobody has
-# used the keyboard or mouse for FRONT_QUIET_S, the desktop's input age, anyone's, the agent bringing the game to the
-# front itself through its gate, `front_refused`, a minimized one restored; while input goes on it waits, QUIT_WAIT_S at
-# most from its taking: `_quit_tick`); what a hunt asked while it waits or parks her for it is told (a park waits with
-# it, and a stop while nothing of its runs yet); what its gate says to a plan's focus meanwhile (the agent brings the
-# game forward itself, not by a plan: QUIT_HOLDS); its why at the end of its wait with the keyboard or mouse in use all
-# through it (KEPT_IN_USE); the page of a quit that leaves her not parked ([alerts] guard); and its reply with no game
-# running (no game window: none paged, the review of S1X-quit, her character in no game)
+# (`ctl stop --quit`, Stop's `quit`: the owner's answers 2 of 2026-11-22, (b) of 2026-11-24's third round and 3 of
+# 2026-11-25) the agent's end it asks, once answered (`stopping`'s why); how she parks for it, in words: with the game
+# behind or minimized, the agent brings it to the front itself at once, a minimized one restored, through its gate
+# (`front_refused`: Windows telling the foreground's changes, a key player up, no quiet rule), and parks her at once
+# (QUIT_FRONTS), while nobody has used the keyboard or mouse since; with the game in front already, not by the agent's
+# own bring-forward, or touched since it, once nobody has used the keyboard or mouse for FRONT_QUIET_S (QUIT_QUIET: the
+# desktop's input age, anyone's, the agent's own aside); both in a phrase, QUIT_PARKS; after a Lie Detector the quit
+# waited out, its option B, the quiet rule whoever brought the game forward (QUIT_PARKS_AFTER); taken while she hunts,
+# her hunt's stop parks her at its next look with the game in front, whoever is at it (QUIT_HUNT_PARKS: `_quit_hunt`);
+# QUIT_WAIT_S at most from its taking: `_quit_tick`); what a hunt asked while it waits or parks her for it is told, and
+# a stop or a park past its own wait (a park waits with it, and a stop while nothing of its runs yet), by the rule her
+# park goes by then (QUITTING, QUITTING_AFTER, QUITTING_HUNT: `_quitting_words`; the review of S1J-quit-now found
+# QUIT_PARKS said in its wait again after a Lie Detector, and while she hunted); what its gate says to a plan's focus
+# meanwhile (the agent brings the game forward itself, not by a plan: QUIT_HOLDS); its why at the end of its wait with
+# the keyboard or mouse in use all through it, the quiet rule holding her park (KEPT_IN_USE); the page of a quit that
+# leaves her not parked ([alerts] guard); and its reply with no game running (no game window: none paged, the review of
+# S1X-quit, her character in no game)
 CTL_STOP_QUIT = "ctl stop --quit"
-QUIT_PARKS = (f"she parks once nobody has used the keyboard or mouse for {FRONT_QUIET_S:g} s, the agent bringing the "
-              "game to the front itself")
+QUIT_FRONTS = "the agent brings the game to the front itself at once and parks her"
+QUIT_QUIET = f"she parks once nobody has used the keyboard or mouse for {FRONT_QUIET_S:g} s"
+QUIT_PARKS = (f"she parks, the game brought to the front by the agent at once where it's behind, or, in front "
+              f"already or touched since, once nobody has used the keyboard or mouse for {FRONT_QUIET_S:g} s")
+QUIT_PARKS_AFTER = (f"{QUIT_QUIET} (the agent's own Lie Detector clicks aside), the game brought to the front by the "
+                    "agent at once where it's behind")
+QUIT_HUNT_PARKS = ("her hunt's stop parks her at its next look with the game in front, the game brought to the front "
+                   "by the agent at once where it's behind")
 QUITTING = f"the agent is stopping: `ctl stop --quit` parks her first ({QUIT_PARKS}), then it ends"
-QUIT_HOLDS = ("`ctl stop --quit` waits: the agent brings the game to the front itself once nobody has used the "
-              "keyboard or mouse for a while, not a plan's focus")
+QUITTING_AFTER = f"the agent is stopping: `ctl stop --quit` parks her first ({QUIT_PARKS_AFTER}), then it ends"
+QUITTING_HUNT = f"the agent is stopping: `ctl stop --quit` parks her first ({QUIT_HUNT_PARKS}), then it ends"
+QUIT_HOLDS = "`ctl stop --quit` waits: the agent brings the game to the front itself, not a plan's focus"
 KEPT_IN_USE = (f"the keyboard or mouse was in use all through its {QUIT_WAIT_S:g} s (she parks only "
                f"{FRONT_QUIET_S:g} s after its last use)")
 IN_USE = f"the keyboard or mouse was used within {FRONT_QUIET_S:g} s"  # (the gate's words start so: `_front_quiet`)
 FRONTED = "the game brought to the front by the agent"  # (its first tick did: the park wanted meanwhile's why)
+# ... and its why at the end of its wait where the agent brought the game forward and it was sent behind again before
+# she could park, each time (her hunt's stop's looks, a game minimized again: `_quit_not_front`)
+SENT_BEHIND = f"the game was sent behind again each time the agent brought it to the front in its {QUIT_WAIT_S:g} s"
+# ... and how the game sent behind while her hunt's stop waits for it comes back, in the loss's words (FrontWatch's
+# `back`: `_front_back`): at once, by the agent's own bring-forward at her next look (`_quit_hunt`), not by her looks'
+# quiet rule (the review of 11bc6e1f found agent.log saying "brought back once nobody has used the keyboard or mouse
+# for 10 s" there)
+QUIT_BACK = f"brought back to the front by the agent at once for `{CTL_STOP_QUIT}`, and she parks then"
+# ... and why a bring-forward of the agent's that came isn't taken for its own (`_quit_front`: her park by the quiet
+# rule, QUIT_QUIET, and the window fix's hold after the game's return kept, `own_return`): where the game was as it
+# began not known (a read of `minimized` or `in_front` not told: it may have been in front already, someone at it), or
+# someone's keyboard or mouse input in it (their click may have brought it, Windows' foreground lock holding the
+# agent's back), or that not told (the review of 11bc6e1f found both taken for the agent's own, her park at once over
+# someone typing at the game)
+FRONT_NOT_KNOWN = "where the game was as it began isn't known"
+INPUT_IN_IT = "someone's keyboard or mouse input came as it did"
+INPUT_UNTOLD_IN_IT = "whether the keyboard or mouse was used as it did can't be told"
 # (its wait over, WAITING on her idle build that failed at a client size the window fix has just set right: built at
 # the next tick, `build_soon`) why she isn't parked: the review of S1Z-quit-now found the failed build's words said of
 # a client already right
@@ -420,14 +467,15 @@ WITH_QUIT = "waits with it, and the quit's own reply says how she came out"
 # `_lie_why`), what's asked of whoever is at the PC (answer the test, close the dialog or leave it for the agent's own
 # click, then hands off), her park after it only where one is wanted then (none where her retreat or park in that cycle
 # got her there, nor after a hunt left unanswered or taken over: `_quit_lie_over`; the review of ce2e65da found the
-# words promising one always), by the same rule as its first wait, from the dialog's close (the owner's option B of
-# that answer: the agent's own Lie Detector clicks aside, `_Quiet`), the agent bringing the game to the front itself by
-# that rule to see the dialog closed where it's behind; `run --restart`'s, the park wanted after it passed to the new
-# agent, none made ...
-QUIT_WAITS_OUT = (f"`ctl stop --quit` waits it out: answer the test at the game, close its pass dialog or leave it for "
-                  f"the agent's click, then keep your hands off the keyboard and mouse for {FRONT_QUIET_S:g} s (the "
-                  "agent brings the game to the front itself then to see the dialog closed): where a park is wanted "
-                  f"after it, she parks then, within {QUIT_WAIT_S:g} s of the dialog's close, then the agent ends")
+# words promising one always), from the dialog's close by the quiet rule whoever brought the game forward (the owner's
+# option B of that answer: the agent's own Lie Detector clicks aside, `_Quiet`), the agent bringing the game to the
+# front itself at once to see the dialog closed where it's behind (the owner's answer 3 of 2026-11-25); `run
+# --restart`'s, the park wanted after it passed to the new agent, none made, its look by the quiet rule ...
+QUIT_WAITS_OUT = ("`ctl stop --quit` waits it out: answer the test at the game, close its pass dialog or leave it for "
+                  "the agent's click (with the game behind, the agent brings it to the front itself at once to see "
+                  f"the dialog closed), then keep your hands off the keyboard and mouse for {FRONT_QUIET_S:g} s: "
+                  f"where a park is wanted after it, she parks then, within {QUIT_WAIT_S:g} s of the dialog's close, "
+                  "then the agent ends")
 RESTART_WAITS_OUT = ("`run --restart` waits it out till its pass dialog is closed (answer the test at the game, then "
                      "close the dialog or leave it for the agent's click; with the game behind, the agent brings it "
                      f"to the front itself to see that once nobody has used the keyboard or mouse for "
@@ -569,6 +617,10 @@ TAKEN_NO_PARK = "the hunt was taken over: she's the person's"
 # control.window_size._press) an input up to this much past that answer is still taken for those keys: Windows tells
 # its last input in GetTickCount's steps (as behavior.guard's look allows for), and the keys go just before the answer
 OWN_KEYS_SLACK_S = 0.05
+# (the window fix's hold of twice guard.BACK_S after the game's return, the person's: `own_return`) s from a `ctl stop
+# --quit`'s own bring-forward within which the guard's looks at her input, every TICK_S, see the game come back for it:
+# a return they see later is someone's
+OWN_RETURN_S = 1.0
 # (a resume after an answered Lie Detector, with the game behind or minimized: `_resume_waits`) HALTED's why meanwhile,
 # then ": <why it waits>"
 RESUME_WAITS = "the hunt waits to resume"
@@ -636,10 +688,11 @@ class Stop:
     (`tour --loop` ended: agent.ctl._stop_held): the stop of the hunt so named alone, with no park of the agent's own
     (`_held_posted`). `quit` (`ctl stop --quit`: agent.main.Agent._post, which asks the agent's end once it's
     answered): she parks first whenever she can be parked, the park or the retreat running let end, the agent bringing
-    the game to the front itself from IDLE or WAITING once nobody has used the keyboard or mouse for FRONT_QUIET_S
-    (`_on_quit`), and its reply says plainly what's left (`_quit_answer`). `restart` (with `quit`: `run --restart`'s,
-    by RUN_RESTART): the agent ends at once, with no park of its own and no wait for the game, the park it wants passed
-    to the new agent (`_restart_ends`); what moves her as it comes, and a Lie Detector under way, are over first."""
+    the game to the front itself from IDLE or WAITING at once where it's behind, in front already once nobody has used
+    the keyboard or mouse for FRONT_QUIET_S (`_on_quit`), and its reply says plainly what's left (`_quit_answer`).
+    `restart` (with `quit`: `run --restart`'s, by RUN_RESTART): the agent ends at once, with no park of its own and no
+    wait for the game, the park it wants passed to the new agent (`_restart_ends`); what moves her as it comes, and a
+    Lie Detector under way, are over first."""
     now: bool = False
     by: str = CTL_STOP
     held: str | None = None
@@ -723,7 +776,14 @@ class _QuitWait:
     or as at a clear of its own with that alarm gone first, `_lie_gone`; `told`, said so; its wait after it, `until`
     again, is as its first); whether an error's halt has been lifted for it once (`lifted`: as `ctl park` lifts one);
     and whether it's `run --restart`'s (`restart`: the agent ends at once once what it waits out is over, no park of its
-    own, `_restart_ends`; a restart posted in a quit's wait makes it so, `_quit_posted`)."""
+    own, `_restart_ends`; a restart posted in a quit's wait makes it so, `_quit_posted`). The owner's answer 3 of
+    2026-11-25: when the agent last brought the game to the front itself in it, taken for its own (`brought_at`, the
+    ports' monotonic: the game seen out of the front as it began, nobody's input in it, `_quit_front`; her park at once
+    then, no quiet rule, while nobody has used the keyboard or mouse since, `_brought`; None, none, or the game seen out
+    of the front by the agent's own look since, `_quit_front`: Windows' word of another foreground since leaves it as
+    it is, Supervisor.foreground moving `_front_left` past it, which `_brought` checks it against), and whether it's its
+    wait again after a Lie Detector it waited out (`after`, `_quit_lie_over`: her park by its quiet rule whoever
+    brought the game forward, the owner's option B of 2026-11-24's second round)."""
     tickets: list
     until: float
     more: str = ""
@@ -733,6 +793,8 @@ class _QuitWait:
     told: bool = False
     lifted: bool = False
     restart: bool = False
+    brought_at: float | None = None
+    after: bool = False
 
 
 class _Quiet:
@@ -1009,6 +1071,7 @@ class Supervisor:
         # alone: UNTOLD_IN_FRONT at its end, not told) ...
         self._quit_why: str | None = None
         self._quit_in_use = self._quit_in_front = False
+        self._quit_fronts = 0  # ... and how often the agent brought the game forward for it (SENT_BEHIND) ...
         self._own_keys_at: float | None = None  # ... and when the window fix's last Alt+Enter in it was answered ...
         self._quiet: _Quiet | None = None  # ... and someone's last keyboard or mouse input in it (its own excepted)
         # (the agent's own look at the pass dialog after a Lie Detector, while it brings the game to the front for it:
@@ -1016,6 +1079,19 @@ class Supervisor:
         # through RESTART_HOLDS for a restart's, and holds it to the quiet rule at every look of its wait
         # (`front_refused`)
         self._looking = False
+        # (a `ctl stop --quit`'s own bring-forward, all through it: `_quit_front`, its park's, its look's, her hunt's
+        # stop's; not `run --restart`'s look) the gate lets it through at once, its quiet rule aside (the owner's answer
+        # 3 of 2026-11-25: `front_refused`) ...
+        self._fronting = False
+        # ... and when it last brought the game there taken for its own (monotonic: the game seen out of the front as
+        # it began, nobody's input in it; not `run --restart`'s look, nor a hunt's resume's: `_quit_front`), the window
+        # fix's hold after the game's return guard.BACK_S alone for it, not twice (`own_return`; the review of 11bc6e1f
+        # found a resume's and a restart's look counted too, and a bring-forward that found the game in front already,
+        # or came with someone's click, taken for the agent's own) ...
+        self._own_front_at = float("-inf")
+        # ... and when Windows last told the foreground wasn't the game (monotonic: `foreground`), so a return of the
+        # game since the agent's own bring-forward is no longer the agent's (`_brought`, `own_return`)
+        self._front_left = float("-inf")
         self._quit_said: str | None = None  # a `ctl stop --quit` answered: the agent's end next (`stopping`), by whom
         self._mark_lock = threading.Lock()  # (the crash marker's writes of the park kept: `_mark`, `_unkeep`)
         self._stood_down: str | None = None  # a park stopped by `ctl stop`, by whom: the guard stood down at its end
@@ -1074,9 +1150,10 @@ class Supervisor:
         self._broke_told = False            # (the loop's own failure) paged in the state it's in (afresh at a change)
         self._pid, self._created, self._started = os.getpid(), None, None
         # The game sent behind while she hunts (the owner's answer 2 of 2026-11-19): told by the agent's desktop thread
-        # (`foreground`), armed while a segment runs (`_segment`), a session's numbers at its start (`run_session`)
+        # (`foreground`), armed while a segment runs (`_segment`), a session's numbers at its start (`run_session`),
+        # each loss's words saying how the game comes back (`_front_back`: at once while a quit's stop waits for it)
         self.front = FrontWatch(lambda: self.ports.clock.monotonic(), in_front=lambda: self.ports.window.in_front(),
-                                on_taken=self._front_taken, say=self._front_said)
+                                on_taken=self._front_taken, say=self._front_said, back=self._front_back)
         # (run_session) a session's start built again after the Lie Detector at its start: the gate holds it to a
         # segment's rule all through (`front_refused`, `_start_again`), no loss counted
         self._again = False
@@ -1262,12 +1339,26 @@ class Supervisor:
 
     def foreground(self, front: bool | None) -> None:
         """(any thread: the agent's desktop thread, Windows' EVENT_SYSTEM_FOREGROUND) The foreground changed: the game's
-        now (`front`), another window's, or one that couldn't be read (None) (`self.front`: FrontWatch)."""
+        now (`front`), another window's, or one that couldn't be read (None) (`self.front`: FrontWatch); not the game's,
+        when kept (`_front_left`: a return of the game after it isn't the agent's own bring-forward's)."""
+        if front is None or not front:
+            self._front_left = self.ports.clock.monotonic()
         self.front.told(front if front is None else bool(front))
 
     def _front_said(self, text: str) -> None:
         self.log(f"agent: {text}")
         telemetry.emit("event", kind="front", text=text)
+
+    def _front_back(self) -> str | None:
+        """(FrontWatch's `back`, on the telling thread: the words of a loss while she hunts) How the game sent behind
+        comes back now, where it isn't by her looks' quiet rule: while her hunt's stop for a `ctl stop --quit` waits for
+        it (`_quit_at`, its QUIT_WAIT_S not over; not `run --restart`'s, whose stop brings nothing back), the agent
+        brings it to the front itself at once at her next look (QUIT_BACK: `_quit_hunt`, the owner's answer 3 of
+        2026-11-25); None: by that rule, FrontWatch's own words."""
+        at = self._quit_at
+        if at is None or self._restarting or self.ports.clock.monotonic() >= at + QUIT_WAIT_S:
+            return None
+        return QUIT_BACK
 
     def _front_taken(self, why: str) -> None:
         """(FrontWatch's on_taken: the telling thread, at the loss that takes the hunt over) The front held (FrontWatch:
@@ -1299,9 +1390,9 @@ class Supervisor:
         its build, or the one run_session drives), so a whole frame's read under way as it came (agent.session.Frames
         asks it before a read alone), a start's restore wait or a size fix's press brings nothing forward after it, at
         its switch or at any look of its wait (the review of S1U-agent: a read's bring-forward had gone after a held
-        stop); a `ctl stop --quit`'s wait (the owner's answer (b) of 2026-11-24's third round: the agent brings the game
-        to the front itself, never by a plan, QUIT_HOLDS; but for the window fix's tick in it, `_quit_fix`, its
-        Alt+Enter going by its own gate only with the game in front already), a hunt's segment running
+        stop); a `ctl stop --quit`'s wait (the owner's answers (b) of 2026-11-24's third round and 3 of 2026-11-25: the
+        agent brings the game to the front itself, never by a plan, QUIT_HOLDS; but for the window fix's tick in it,
+        `_quit_fix`, its Alt+Enter going by its own gate only with the game in front already), a hunt's segment running
         (FrontWatch.armed), a hunt's start built again after the Lie Detector at its start, all through its build
         (`_again`: `_start_again`, the review of S1X-start-ld; no loss counted then), or the agent's own look at a Lie
         Detector's pass dialog, all through its bring-forward (`_looking`: a hunt's resume's, `_resume_front`, the
@@ -1310,7 +1401,10 @@ class Supervisor:
         it back), and otherwise only by `_front_quiet`'s rule (Windows telling the foreground's changes, where it is
         known, nobody at the keyboard or mouse for FRONT_QUIET_S; in a quit's wait by someone's last input its watch has
         seen, `_quiet_why`, the agent's own aside), from the segment's start: her looks' bring-back, and the size fix's
-        Alt+Enter too (it presses keys in the game, in front or not); then no key player up (the ports' input,
+        Alt+Enter too (it presses keys in the game, in front or not); a `ctl stop --quit`'s own bring-forward, all
+        through it (`_fronting`: its park's, its look at the pass dialog, her hunt's stop's; not a restart's look), by
+        that rule but for the quiet, at once (the owner's answer 3 of 2026-11-25: "the game should be switched to the
+        top immediately and execute park"); then no key player up (the ports' input,
         PLAYER_INFO's pid alive, and its mutex held, `_player_held`: a Lie Detector come meanwhile would raise no
         alarm), not for a plan's (the player looks for the Lie Detector before it takes one). `own`
         (window.front_refused's: the s since the asker's own last keys were played, a size fix's Alt+Enter after one it
@@ -1342,25 +1436,28 @@ class Supervisor:
                         "a hunt's start is built again after the Lie Detector: its looks bring the game back, not its "
                         "plans" if self._again else
                         "the agent brings the game to the front itself to look at the pass dialog, not by a plan")
-            if (why := self._front_quiet(own, quit=quitting and own is None)) is not None:
+            if (why := self._front_quiet(own, quit=quitting and own is None, at_once=self._fronting)) is not None:
                 return why
         if not plan and (self.ports.input.up() is not True or not self._player_held()):
             return "no key player up: a Lie Detector on screen would raise no alarm"
         return None
 
-    def _front_quiet(self, own: float | None = None, quit: bool = False) -> str | None:
+    def _front_quiet(self, own: float | None = None, quit: bool = False, at_once: bool = False) -> str | None:
         """(the gate's rule for her looks' bring-back in a segment and a start built again, and for a `ctl stop
         --quit`'s own: `front_refused`) Why the game may not be brought forward now, in words; None: it may. Only with
         Windows telling the foreground's changes (FrontWatch.heard), where it is known (`front` not None), and nobody
         at the keyboard or mouse for FRONT_QUIET_S (the desktop's `input_age`, anyone's; not known: someone is), an
         input no newer than the asker's own keys (`own`, the s since, OWN_KEYS_SLACK_S) theirs; `quit` (a quit's or a
-        restart's own: `_quiet_why`), by someone's last input its watch has seen, the agent's own Alt+Enter and Lie
-        Detector clicks aside."""
+        restart's wait: `_quiet_why`, a restart's look at the pass dialog among it), by someone's last input its watch
+        has seen, the agent's own Alt+Enter and Lie Detector clicks aside; `at_once` (a quit's own bring-forward,
+        `_fronting`: the owner's answer 3 of 2026-11-25), with no quiet rule."""
         front = self.front
         if not front.heard:
             return "Windows tells nothing of the foreground's changes: the game isn't brought back"
         if front.front is None:
             return "where the foreground is isn't known: the game isn't brought back"
+        if at_once:
+            return None
         why = self._quiet_why() if quit else None
         age = None if quit else self._input_age()
         if why == UNTOLD or (not quit and age is None):
@@ -1373,9 +1470,33 @@ class Supervisor:
         """The front held after a takeover, its words (FrontWatch.held), till the next `ctl hunt`; None: it isn't."""
         return self.front.held
 
+    def own_return(self, back: float) -> bool:
+        """(the window fix's gate, agent.care.FixGate.why_not: its hold of twice guard.BACK_S after the game's return,
+        whoever brought it maybe about to play her) Whether the game's return to the front `back` s ago, as the guard's
+        looks at her input saw it, was a `ctl stop --quit`'s own bring-forward (`_own_front_at`: its park's, its look at
+        the pass dialog, her hunt's stop's, each taken for the agent's own, the game seen out of the front as it began
+        and nobody's input in it, `_quit_front`; not `run --restart`'s look, nor a hunt's resume's, which go by the
+        quiet rule), so nobody brought it there to hold for: that look within OWN_RETURN_S of it, Windows telling no
+        foreground but the game's since (`_front_left`), and no input of anyone's since (the desktop's input age, none
+        past it: the review of S1J-quit-now found an input up to OWN_KEYS_SLACK_S past it let through; not told: not
+        known, held). The gate holds such a return guard.BACK_S all the same, its looks blind to input that soon after
+        a return (the review of S1J-quit-now found a touch then, in a try begun at once, taken for its Alt+Enter's and
+        her park begun at once over it): from then on they see every touch, through its try too. The owner's answer 3
+        of 2026-11-25 has the quit bring the game forward at once, and the hold counted from it had left no room within
+        the quit's QUIT_WAIT_S for her park after a client of the wrong size set right (run G's minor 3)."""
+        at = self._own_front_at
+        if at == float("-inf") or self._front_left > at:
+            return False
+        now = self.ports.clock.monotonic()
+        if not at - OWN_KEYS_SLACK_S <= now - back <= at + OWN_RETURN_S:
+            return False
+        age = self._input_age()
+        return age is not None and now - age <= at
+
     def _quiet_why(self) -> str | None:
         """(a `ctl stop --quit`'s or `run --restart`'s wait: its park with the game in front, `_quit_quiet`, and the
-        gate on its own bring-forward, `_front_quiet`) Why it waits for the keyboard or mouse, in words: IN_USE, someone
+        gate on a restart's look at the pass dialog, `_front_quiet`; a quit's own bring-forward goes at once, the
+        owner's answer 3 of 2026-11-25) Why it waits for the keyboard or mouse, in words: IN_USE, someone
         has used either within FRONT_QUIET_S, by someone's last input its watch has seen (`_Quiet`: Windows' last
         input sampled at every tick, the window fix's own Alt+Enter and the agent's own Lie Detector clicks aside, the
         owner's option B of 2026-11-24's second round), or UNTOLD, the desktop's input age not told (someone counts as
@@ -2348,8 +2469,9 @@ class Supervisor:
         another hunt asked for first, a held one whose stop came first) is answered at once; the rest wait for the
         loop. While a `ctl stop --quit` waits for the game (`_quitting`), a stop or a park waits with it, answered as it
         is (told so at once while it waits out a Lie Detector, its reply minutes on maybe: `_with_quit`, and so past its
-        own wait, `answer`), and a hunt is refused at once (QUITTING: `_quit_posted`; so from the quit's taking on,
-        whatever runs for it, never cancelling it: `_hunt_posted`); while its park runs, or her retreat from the Lie
+        own wait, `answer`), and a hunt is refused at once (QUITTING, by the rule her park goes by then,
+        `_quitting_words`: `_quit_posted`; so from the quit's taking on, whatever runs for it, never cancelling it:
+        `_hunt_posted`); while its park runs, or her retreat from the Lie
         Detector come in its wait, a park waits so too, but a plain `ctl stop` stops that park or retreat where she is
         at her next look, as it stops any (`_stops_quits_own`, `_stop_posted`: answered with the quit; the review of
         S1X-quit found it held back with the quit, her park run whole). Once the agent's end is asked (`shutdown`, or a
@@ -2483,8 +2605,8 @@ class Supervisor:
         (asked HUNTING as her time up's park was about to begin, the review of S1T-agent found that park run whole); a
         park running at its end is stopped where she is with the guard not stood down: the park stays wanted. A quitting
         stop (`ctl stop --quit`, Stop's `quit`) is a hunt's as `ctl stop`'s (her hunt's stop parks her at its next look
-        with the game in front; with it behind, the agent brings it there itself once nobody has used the keyboard or
-        mouse for FRONT_QUIET_S, the stop ending with no retreat once QUIT_WAIT_S from the quit's taking is over:
+        with the game in front; with it behind, the agent brings it there itself at once, the owner's answer 3 of
+        2026-11-25, the stop ending with no retreat once QUIT_WAIT_S from the quit's taking is over:
         `_quit_hunt`; asked as its stack is built, its start goes on as any hunt's start does, bringing the game
         forward, and she parks at its first look), its reply promising no park of the guard's (`_said_hunt_quit`);
         parking or retreating, that park or retreat goes on to its end, neither stopped nor cut (she parks whenever she
@@ -2546,12 +2668,12 @@ class Supervisor:
         a park waits with it, its reply the quit's (`_quit_answer`: the agent ends next; told so at once while the quit
         waits out a Lie Detector, `_with_quit`: the quit's own reply minutes on maybe, past its console's wait), but a
         plain stop of the park or retreat run inside it (`_stops_quits_own`: `_stop_posted`'s); a hunt refused at once
-        (QUITTING, RESTARTING). `run --restart`'s quit posted in it makes it the restart's (`restart`: no wait and no
-        park of its own from then, the park it wants passed to the new agent; what moves her and a Lie Detector under
-        way still over first)."""
+        (QUITTING by the rule her park goes by then, `_quitting_words`; RESTARTING). `run --restart`'s quit posted in
+        it makes it the restart's (`restart`: no wait and no park of its own from then, the park it wants passed to the
+        new agent; what moves her and a Lie Detector under way still over first)."""
         wait = self._quitting
         if isinstance(ticket.cmd, Hunt):
-            return ticket.answer(Reply(False, RESTARTING if self._restarting else QUITTING))
+            return ticket.answer(Reply(False, self._quitting_words(self._restarting, wait)))
         wait.tickets.append(ticket)
         if getattr(ticket.cmd, "restart", False) and getattr(ticket.cmd, "quit", False):
             wait.restart = self._restarting = True
@@ -2563,17 +2685,32 @@ class Supervisor:
         activity's end, her hunt's stop's, whose wait isn't made yet: `_end_tickets`) is told before the quit's end: at
         once while it waits out a Lie Detector (`_quit_posted`, `_quit_waits_out`), and past its own wait (`answer`):
         what the quit waits for and what comes of it (out the Lie Detector, QUIT_WAITS_OUT, `run --restart`'s
-        RESTART_WAITS_OUT; else QUITTING, RESTARTING), and that it waits with it (WITH_QUIT), not ok (she isn't known to
-        be parked, as "no answer ...: it stands" had it). It waits with it all the same: a try of the window fix's in
-        the quit's wait ended for it, none after it (`command_waiting`). Told at once, this reply is its ticket's
-        (Ticket.answer: the first one given), the quit's end answering it again to no effect; past its own wait it's
-        `answer`'s return alone, the quit's end answering its ticket with the quit's own reply (the review of
-        S1Z-minors found the words said otherwise)."""
+        RESTART_WAITS_OUT; else by the rule her park goes by then, `_quitting_words`: QUITTING, in its wait again after
+        a Lie Detector QUITTING_AFTER, beside her hunt's stop QUITTING_HUNT; RESTARTING), and that it waits with it
+        (WITH_QUIT), not ok (she isn't known to be parked, as "no answer ...: it stands" had it). It waits with it all
+        the same: a try of the window fix's in the quit's wait ended for it, none after it (`command_waiting`). Told at
+        once, this reply is its ticket's (Ticket.answer: the first one given), the quit's end answering it again to no
+        effect; past its own wait it's `answer`'s return alone, the quit's end answering its ticket with the quit's own
+        reply (the review of S1Z-minors found the words said otherwise)."""
         if wait is not None and wait.lie:
             head = f"the Lie Detector: {RESTART_WAITS_OUT if wait.restart else QUIT_WAITS_OUT}"
         else:
-            head = RESTARTING if (self._restarting if wait is None else wait.restart) else QUITTING
+            head = self._quitting_words(self._restarting if wait is None else wait.restart, wait)
         return Reply(False, f"{head}; `{CTL_PARK if isinstance(cmd, Park) else CTL_STOP}` {WITH_QUIT}")
+
+    def _quitting_words(self, restart: bool, wait: _QuitWait | None = None) -> str:
+        """(the lock held, a `ctl stop --quit` or `run --restart` taken and not answered: `_quit_at`) What a command it
+        refuses (a hunt, a `ctl resume`), or a stop or a park waiting with it past its own wait (`_with_quit`), is told
+        of it, by the rule her park goes by now: `restart`, `run --restart`'s (RESTARTING); its wait (`wait`,
+        `_quitting`) again after a Lie Detector it waited out, the quiet rule whoever brought the game forward
+        (QUITTING_AFTER, `after`: the owner's option B of 2026-11-24's second round); with no wait made, her hunt's
+        stop's while a session runs, at its next look with the game in front (QUITTING_HUNT); else QUITTING. The review
+        of S1J-quit-now found QUITTING's rule said in both."""
+        if restart:
+            return RESTARTING
+        if wait is not None:
+            return QUITTING_AFTER if wait.after else QUITTING
+        return QUITTING_HUNT if self.session is not None else QUITTING
 
     def _stops_quits_own(self, cmd) -> bool:
         """(the lock held, a `ctl stop --quit` waiting: `_quitting`) Whether `cmd` is a plain `ctl stop` posted while a
@@ -2664,7 +2801,7 @@ class Supervisor:
         run to its end among them, never cancelled for a hunt that can't start (the review of S1X-quit found a `ctl
         park`'s park cancelled so, the quit answered "not parked: cancelled" and not waiting for the game again)."""
         if self._quit_at is not None:
-            return ticket.answer(Reply(False, RESTARTING if self._restarting else QUITTING))
+            return ticket.answer(Reply(False, self._quitting_words(self._restarting, self._quitting)))
         if self._held_ended(ticket.cmd):
             return ticket.answer(Reply(False, HELD_GONE))
         if self.state is State.HALTED and self.halt is Halt.STOPPED:
@@ -2704,9 +2841,10 @@ class Supervisor:
         hunt's failure came to later, and her care sent again with nobody having asked; `_start_hunt` answers one
         queued before a hunt it starts). While a `ctl stop --quit` or `run --restart` waits (`_quitting`: for the
         quiet and the game, or out the Lie Detector come in it, minutes maybe), no hard stop asked: answered at once,
-        the agent ending after it (QUITTING, RESTARTING), none taken from its queue meanwhile."""
+        the agent ending after it (QUITTING by the rule her park goes by then, `_quitting_words`; RESTARTING), none
+        taken from its queue meanwhile."""
         if self._quitting is not None and self._hard is None:
-            ticket.answer(Reply(False, RESTARTING if self._quitting.restart else QUITTING))
+            ticket.answer(Reply(False, self._quitting_words(self._quitting.restart, self._quitting)))
             return
         if self._hard is not None or (self.state is State.HALTED and self.session is None):
             self._queue.append(ticket)
@@ -2763,8 +2901,16 @@ class Supervisor:
         guard's; once the game is back after a stop for later, the game away, that made no retreat: `_wanted`; a held
         stop's made none either, the park the guard's). `quit` (`ctl stop --quit`'s: `_said_hunt_quit`): no park
         promised, the guard ending with the agent (`_quit_answer` says what's left), a stop for later saying what her
-        hunt's stop waited on, QUIT_WAIT_S from the quit's taking (`_stop_waited_on`: the keyboard or mouse in use all
-        through it, the game not brought to the front and why, or the desktop locked)."""
+        hunt's stop waited on, QUIT_WAIT_S from the quit's taking (`_stop_waited_on`: the game sent behind again each
+        time the agent brought it to the front, its gate's why, or the desktop locked), and a hunt taken over saying so
+        (TAKEN_NO_PARK, the takeover's words: FrontWatch.taken; the game sent behind again as the agent brings it to the
+        front at once for the quit, the owner's answer 3 of 2026-11-25, may count its losses: "not parked" had said
+        nothing of why), by how the session ended (`last_hunt`'s `over`, kept as it ends: no retreat and no park at its
+        end, she's the person's), whatever her last outcome (the review of 11bc6e1f found her retreat from a Lie
+        Detector earlier in that hunt, resumed after it, said instead, and "parked" where it had got her there)."""
+        if quit and (self.last_hunt or {}).get("over") == Over.TAKEN_OVER.value:
+            taken = self.front.taken
+            return Reply(False, f"not parked: {TAKEN_NO_PARK}" + ("" if taken is None else f" ({taken})"))
         reply = self._said_outcome()
         if reply.ok or (self.wanted_park is None and not quit):
             return reply
@@ -2779,11 +2925,11 @@ class Supervisor:
         """(a `ctl stop --quit`'s hunt's stop for later: QUIT_WAIT_S from the quit's taking of looks with nothing to act
         on, no retreat: `_quit_hunt`) What it waited on, in words, by what her hunt stood still for (`_stood_for`,
         `_hunt_waits`): the game not brought to the front (behind another window, minimized; not known), and why the
-        agent didn't bring it there (`_quit_not_front`: the keyboard or mouse in use all through it, its gate's why, or
-        Windows not bringing it), else what bringing it there doesn't mend (the desktop locked, the client at another
-        size, the game partly off the screen), as `_waiting_not_on_the_game` says it for idle and waiting. The review
-        of 2a30a90b found the desktop locked all through (a quit from a remote shell, the game in front behind the
-        lock) said as the game not brought to the front."""
+        agent didn't bring it there (`_quit_not_front`: its gate's why, Windows not bringing it, or the game sent
+        behind again each time it did, SENT_BEHIND), else what bringing it there doesn't mend (the desktop locked, the
+        client at another size, the game partly off the screen), as `_waiting_not_on_the_game` says it for idle and
+        waiting. The review of 2a30a90b found the desktop locked all through (a quit from a remote shell, the game in
+        front behind the lock) said as the game not brought to the front."""
         stood = self._stood_for
         if stood is None or stood in (GAME_AWAY["window"], GAME_AWAY["minimized"]):
             return self._quit_not_front()
@@ -3070,8 +3216,9 @@ class Supervisor:
         the Violetta watcher's OK click with its perception service (the owner's answer 1 B of 2026-11-22; the audit of
         ded92acf found it answered at the settle's end, the dialog left up for the next start). Its dialog not known for
         the game behind or minimized (its frames unfit to look at), the agent brings the game to the front itself to
-        look once the quit's rule on input lets it (`_quit_front`'s `look`: nobody at the keyboard or mouse for
-        FRONT_QUIET_S, its own Lie Detector clicks aside; not a move of hers, a restart's too), the Lie Detector over
+        look (`_quit_front`'s `look`: not a move of hers; a quit's at once, the owner's answer 3 of 2026-11-25; a
+        restart's once nobody has used the keyboard or mouse for FRONT_QUIET_S, its own Lie Detector clicks aside, as
+        before, that answer not reaching it), the Lie Detector over
         for her moves once a look since has the dialog gone for DIALOG_GONE_S (the review of S1Z-ld-dialog found the
         quit and the restart held to that bound, the person gone back to the console); not known with the game in front,
         not minimized (another size: no look made there), the window fix ticks in it by its own rules and gate
@@ -3126,7 +3273,8 @@ class Supervisor:
         not seen gone: `_cleared`) When it ends that wait (the ports' monotonic): PASS_DIALOG_S from the clear (the
         Violetta watcher's last look at the dialog), or QUIT_WAIT_S from its taking (`_quit_at`) where that's later, so
         one taken late in the dialog's wait has its own QUIT_WAIT_S for it to be seen gone, the agent bringing the game
-        to the front itself to look by its rule on input (`_quit_front`'s `look`), and for the person to close it: the
+        to the front itself to look (`_quit_front`'s `look`: a quit's at once, a restart's by its rule on input), and
+        for the person to close it: the
         review of S1Z-ld-dialog's fixes found one taken past the clear's bound answered at the next tick, not parked,
         nothing brought forward to look. At most max(PASS_DIALOG_S, QUIT_WAIT_S) from the later of the clear and its
         taking: QUIT_SAY_S and RESTART_SAY_S cover it."""
@@ -3296,10 +3444,10 @@ class Supervisor:
         stop's wait goes: behavior.hunter.Hunter._stop_waiting): `run --restart`'s (`_restarting`) ends it at once with
         no retreat (StopAsked for later: no wait for the game, the park wanted passed to the new agent); a quit's, once
         QUIT_WAIT_S from its taking is over, so too (`_said_hunt_quit` says what it waited on: `_stop_waited_on`); till
-        then, with the game behind or minimized, the agent brings it to the front itself once its gate lets it
-        (`_quit_front`: the segment's rule, nobody at the keyboard or mouse for FRONT_QUIET_S, Windows telling the
-        foreground's changes, a key player up), and her stop parks her at her next look (the owner's answer (b) of
-        2026-11-24's third round: "a quit during a hunt: the hunt's stop, then the same")."""
+        then, with the game behind or minimized, the agent brings it to the front itself at once, as soon as its gate
+        lets it (`_quit_front`: the segment's rule but for its quiet, the owner's answer 3 of 2026-11-25; Windows
+        telling the foreground's changes, a key player up), and her stop parks her at her next look (the owner's answer
+        (b) of 2026-11-24's third round: "a quit during a hunt: the hunt's stop, then the same")."""
         session = self._hunting
         hunter = getattr(session, "hunter", None)
         if (self._quit_at is None or session is None or not session.stop.asked()
@@ -3663,14 +3811,19 @@ class Supervisor:
         --restart`'s, else, ends the agent at once with no park of its own, the park it wants passed to the new agent
         (`_restart_ends`: the owner's answer (a) of 2026-11-24's third round); a quit halted on an error takes her out
         of it as `ctl park` takes her out of it (`_quit_halted`: the minor of run G's audit), then as from there; with
-        her idle hunter, the game in front and nobody at the keyboard or mouse for FRONT_QUIET_S, she parks now; no park
-        to be made, none; else it waits up to QUIT_WAIT_S from its posting (`_quit_at`), the agent bringing the game to
-        the front itself once nobody has used the keyboard or mouse for FRONT_QUIET_S (the owner's answer (b) of
-        2026-11-24's third round: `_quit_front`; typed in a console, its typing is the last input), and she parks then,
-        said in the log (and by the command at once: agent.ctl.QUIT_ASKED), a park wanted meanwhile unless one is
-        already; WAITING on what the game in front doesn't mend (`_waiting_not_on_the_game`: her idle hunter's failed
-        build, tried again meanwhile, the window fix setting a wrong size right, `_quit_fix`; the desktop locked), she
-        parks once that's over too, as said."""
+        the game behind or minimized (the console it's typed in in front, say), the agent brings it to the front itself
+        at once, a minimized one restored (the owner's answer 3 of 2026-11-25: `_quit_front`, through its gate with no
+        quiet rule), said in the log, and she parks at once, at the next tick, a look at the pass dialog since having
+        it not up, while nobody has used the keyboard or mouse since (`_brought`: else, or with that bring-forward not
+        taken for its own, by the quiet rule); with her idle hunter, the game in front already and nobody at the
+        keyboard or mouse for
+        FRONT_QUIET_S, she parks now; no park to be made, none; else it waits up to QUIT_WAIT_S from its posting
+        (`_quit_at`), with the game in front already for FRONT_QUIET_S with nobody at the keyboard or mouse (the
+        owner's answer (b) of 2026-11-24's third round, kept where the owner's answer 3 doesn't reach: someone may be
+        playing at it), with it behind for its gate to let it come forward, said in the log (and by the command at
+        once: agent.ctl.QUIT_ASKED), a park wanted meanwhile unless one is already; WAITING on what the game in front
+        doesn't mend (`_waiting_not_on_the_game`: her idle hunter's failed build, tried again meanwhile, the window fix
+        setting a wrong size right, `_quit_fix`; the desktop locked), she parks once that's over too, as said."""
         more = self._withdraw()  # (before her park: none starts at its end)
         restart = bool(getattr(ticket.cmd, "restart", False))
         with self._lock:
@@ -3695,16 +3848,21 @@ class Supervisor:
                 or self.state is State.HALTED):
             return  # (answered, a park made and said: its own; or the Lie Detector waited out, said next)
         brought = self._fronted_at != fronted  # (its first tick brought the game forward itself: said so, she parks
-        why = (FRONTED if brought else  # next; the review of S1Z-quit-now found "in use" said after it)
+        front = brought or self._in_view()  # next; the review of S1Z-quit-now found "in use" said after it)
+        why = (FRONTED if brought else
                self.why if self.state is State.WAITING and self.why else "the game isn't in front"
-               if self.ports.window.in_front() is not True else "the keyboard or mouse in use")
+               if not front else "the keyboard or mouse in use")
         if self.wanted_park is None:  # (one wanted already, a crash's or a Lie Detector's, kept as it is)
             self.wanted_park = WantedPark(f"`{CTL_STOP_QUIT}` with no hunt running ({why})", False,
                                           self.ports.clock.time(), ticket.cmd.by)
         if brought:
             return
-        parks = (QUIT_PARKS if self._waiting_not_on_the_game() is None else
-                 QUIT_PARKS.replace("she parks once ", "she parks once that's over and ", 1))
+        # (in front already: the quiet rule; behind, its gate refusing it now: the game brought forward once it lets it)
+        parks = (QUIT_QUIET if front else
+                 "the agent brings the game to the front itself and parks her as soon as its gate lets it")
+        if self._waiting_not_on_the_game() is not None:
+            parks = (parks.replace("she parks once ", "she parks once that's over and ", 1) if front else
+                     f"once that's over, {parks}")
         self.log(f"agent: `{CTL_STOP_QUIT}`: {why}: {parks}, within {QUIT_WAIT_S:g} s, then the agent ends")
 
     def _known_parked(self) -> Outcome | None:
@@ -3750,10 +3908,13 @@ class Supervisor:
         (`_quit_halted`). A Lie Detector to wait out with the agent not halted on it (`lie`: its alarm gone between the
         read that had the quit wait it out and the agent's settle after it): as at a clear of the agent's own
         (`_lie_gone`). `run --restart`'s: the agent's end at once, no park of its own (`_restart_ends`). Then her park
-        once she can be parked: IDLE, her idle hunter built, the game in front and nobody at the keyboard or mouse for
-        FRONT_QUIET_S (`_quit_quiet`; the owner's answer (b) of 2026-11-24's third round, the same once a Lie Detector
-        it waited out is over for her moves, its pass dialog seen gone: the agent's own Lie Detector clicks not
-        anyone's input there, `_Quiet`, the owner's option B of its second round; with the dialog seen up, WAITING
+        once she can be parked: IDLE, her idle hunter built, the game in front, by the agent's own bring-forward in
+        this wait with nobody's input since (`_brought`: at once, the owner's answer 3 of 2026-11-25) or with nobody at
+        the keyboard or mouse for FRONT_QUIET_S (`_quit_quiet`; the owner's answer (b) of 2026-11-24's third round, kept
+        for the game in front already, someone maybe playing at it, or touched since the agent brought it there; and
+        once a Lie Detector it waited out is over for her moves, its pass
+        dialog seen gone, whoever brought the game forward: the agent's own Lie Detector clicks not anyone's input
+        there, `_Quiet`, the owner's option B of its second round; with the dialog seen up, WAITING
         on it, no park), and, the game brought to the front by the agent itself, a look at the pass dialog since that
         has it not up (`_dialog_after_front`: not known counting as up; the review of S1Z-ld-dialog found her park begun
         at the next tick on a look from before it, the dialog up), made (`_park_now`, urgent if the park wanted is: a
@@ -3763,14 +3924,15 @@ class Supervisor:
         (`_quit_again`: the person had clicked back on the console, say; its wait goes on), or the Lie Detector's alarm
         came in it (`_lie_holds`: waited out next, `lie`, `_go_on` halting on it, her retreat from it first if any; a
         cycle of her park's, no hunt's reason for no park after it, as `_alarm_came` has it). Not yet, the game behind
-        or minimized: brought to the front by the agent itself once its gate lets it (`_quit_front`: nobody at the
-        keyboard or mouse for FRONT_QUIET_S, Windows telling the foreground's changes, a key player up, ...), nothing
-        more in that tick (its wait under Windows' foreground lock may take ports.FRONT_WAIT_S, past the wait's end
-        maybe): she parks at the next, the alarm read first; none begun once the wait is over. None, said, as soon as
+        or minimized (as the quit is taken, or sent there in its wait, her park cut short by it among it): brought to
+        the front by the agent itself at once, as soon as its gate lets it (`_quit_front`: Windows telling the
+        foreground's changes, a key player up, ...; no quiet rule), nothing more in that tick (its wait under Windows'
+        foreground lock may take ports.FRONT_WAIT_S, past the wait's end maybe): she parks at the next, the alarm read
+        first; none begun once the wait is over. None, said, as soon as
         none can be made (IDLE with no idle hunter; no game window: the game isn't running) or once the wait is over
         (`until`, QUIT_WAIT_S from the quit's taking or the Lie Detector's end for her moves, its pass dialog seen gone;
         why: what else the agent still waits on, `_waiting_not_on_the_game`, the dialog seen up among it, else the
-        keyboard or mouse in use all through it, whether it was not
+        keyboard or mouse in use all through it with the quiet rule holding her park, whether it was not
         told with the game in front, or the game not brought to the front and why, `_quit_not_front`). WAITING on her
         failed idle build, the window fix's tick first (`_quit_fix`), but none once that wait is over: no try begins
         then (one under way goes on to its end by its own gate, the client not left switched halfway). The Lie
@@ -3824,8 +3986,8 @@ class Supervisor:
                 # once the wait is over)
                 if self._hard is not None or self._alarm_up():  # (come in that try: halted on next, the Lie Detector
                     return                                       # waited out, not answered with it up)
-            # (the game behind or minimized: brought to the front once its gate lets it, none begun once the wait is
-            # over; brought there, nothing more now: she parks at the next tick, the alarm read first)
+            # (the game behind or minimized: brought to the front at once, as soon as its gate lets it, none begun once
+            # the wait is over; brought there, nothing more now: she parks at the next tick, the alarm read first)
             if self._quit_front(bring=self.ports.clock.monotonic() < wait.until):
                 return
             if self.ports.clock.monotonic() >= wait.until:
@@ -3837,29 +3999,82 @@ class Supervisor:
 
     def _quit_quiet(self) -> str | None:
         """(a `ctl stop --quit`'s park with the game in front: `_quit_tick`, `_quit_front`) Why it waits, in words
-        (IN_USE, or not known: someone is, UNTOLD); None: nobody has used the keyboard or mouse for FRONT_QUIET_S, by
-        someone's last input its watch has seen (`_quiet_why`: the window fix's last Alt+Enter in its wait and the
-        agent's own Lie Detector clicks aside)."""
-        return self._quiet_why()
+        (IN_USE, or not known: someone is, UNTOLD); None: the game is in front by the agent's own bring-forward in this
+        wait, nobody's input since (`_brought`: she parks at once then, the owner's answer 3 of 2026-11-25), or nobody
+        has used the keyboard or mouse for FRONT_QUIET_S, by someone's last input its watch has seen (`_quiet_why`: the
+        window fix's last Alt+Enter in its wait and the agent's own Lie Detector clicks aside), the rule for the game in
+        front already, someone maybe playing at it (the owner's answer (b) of 2026-11-24's third round), or touched
+        since the agent brought it there, and, whoever brought it forward, for her park after a Lie Detector the quit
+        waited out (its option B of the second round)."""
+        return None if self._brought() else self._quiet_why()
+
+    def _brought(self) -> bool:
+        """(a `ctl stop --quit`'s wait) Whether the game is in front by the agent's own bring-forward in it (its wait's
+        `brought_at`: `_quit_front`, taken for its own there), not seen out of the front since (by the agent's own
+        looks, `_quit_front`, or by Windows' word, `_front_left`), nobody's keyboard or mouse input seen since
+        (`_someone_since`: someone at the game it brought forward, the quiet rule then, as with it in front already;
+        the review of 11bc6e1f found her park begun at once over someone playing at the game the agent had brought
+        forward long before, her park held up meanwhile by her idle build, the pass dialog or the desktop's lock), and
+        that wait not its wait again after a Lie Detector (`after`: the quiet rule holds her park there, its option
+        B)."""
+        wait = self._quitting
+        at = None if wait is None or wait.after else wait.brought_at
+        return at is not None and self._front_left <= at and not self._someone_since(at)
+
+    def _someone_since(self, at: float) -> bool:
+        """(a `ctl stop --quit`'s wait: `_brought`, and whether its own bring-forward begun at `at` had someone's input
+        in it, `_quit_front`) Whether someone has used the keyboard or mouse since `at` (the ports' monotonic), from
+        OWN_KEYS_SLACK_S before it (Windows tells its last input in GetTickCount's steps, so one at `at` or after it may
+        read as up to a step before it: the slack leans toward someone, fail closed; the review of S1J-quit-now found it
+        past `at`, a click 40 ms after the bring-forward began taken for nobody's), by someone's last input its watch
+        has seen (`_Quiet`: Windows' last input sampled now too, its first sighting kept, the window fix's own Alt+Enter
+        and the agent's own Lie Detector clicks aside, an input not told whose yet someone's), or whether that can't be
+        told (the desktop's input age not told: fail closed, someone has); with no watch, by Windows' last input as it
+        is."""
+        age = self._input_age()
+        if age is None:
+            return True
+        now, quiet = self.ports.clock.monotonic(), self._quiet
+        if quiet is None:
+            last = now - age
+        else:
+            quiet.observe(now, self.ports.clock.time(), age, self._lie_clicks)
+            last = quiet.last()
+        return last is not None and last > at - OWN_KEYS_SLACK_S
 
     def _quit_front(self, bring: bool = True, look: bool = False) -> bool:
         """(a `ctl stop --quit`'s wait, IDLE or WAITING: `_quit_tick`; her hunt's stop for it: `_quit_hunt`; `look`, a
         quit's or `run --restart`'s wait out of a Lie Detector, its pass dialog not known for the game behind or
         minimized: `_cleared`) The game brought to the front by the agent itself, a minimized one restored (the ports'
-        window `bring_forward`: the hard stop's check and the switch one step), once its gate lets it (`front_refused`,
-        asked here for its words, and again by window.bring_to_front: a quit's wait's rule or a segment's, Windows
-        telling the foreground's changes, where it is known, nobody at the keyboard or mouse for FRONT_QUIET_S, a key
-        player up; never with the Lie Detector's alarm up or not read, after a hard stop, with a takeover's front held,
-        or as anything else there forbids it; a restart's look let through RESTART_HOLDS, `_looking`); in front
-        already, her park waits on the quiet alone (`_quit_quiet`, kept as the game in front's), and on a look at the
-        pass dialog since its own bring-forward (`_dialog_after_front`). When it came is kept (`_fronted_at`: her park
-        waits for a look since, and a Lie Detector's dialog is seen gone by looks since alone); `look`, said so
-        (LOOK_FRONT: not a move of hers, its dialog seen then). Why she isn't parked yet is kept (`_quit_note`) for its
-        end's words (`_quit_not_front`). Nothing with no game window, nor with the desktop locked or that not known (by
-        the desktop port itself, `_lock_why`, kept as why: bringing the game forward mends nothing there, and a
-        minimized game's why or her hunt's names no lock), nor, `bring` False (its wait over: `_quit_tick`), any
+        window `bring_forward`: the hard stop's check and the switch one step), as soon as its gate lets it
+        (`front_refused`, asked here for its words, and again by window.bring_to_front, all through it at once,
+        `_fronting`: the owner's answer 3 of 2026-11-25, "the game should be switched to the top immediately and execute
+        park", Windows telling the foreground's changes, where it is known, a key player up, no quiet rule; never with
+        the Lie Detector's alarm up or not read, after a hard stop, with a takeover's front held, or as anything else
+        there forbids it; a restart's look let through RESTART_HOLDS, `_looking`, by the quiet rule still: nobody at the
+        keyboard or mouse for FRONT_QUIET_S); in front already, her park waits on the quiet alone (`_quit_quiet`, kept
+        as the game in front's, none where it's in front by the agent's own bring-forward in this wait with nobody's
+        input since, `_brought`), and on a look at the pass dialog since its own bring-forward (`_dialog_after_front`);
+        behind, the wait's own return of it is no longer the game in front (`brought_at` dropped). When it came is kept
+        (`_fronted_at`: her park waits for a look since, and a Lie Detector's dialog is seen gone by looks since alone),
+        and, for a quit's (not `run --restart`'s look), taken for the agent's own only where the game was seen out of
+        the front as it began (`minimized` and `in_front` both told, not both in front: one not told may have had it in
+        front already, someone at it, its `bring_forward` coming at once then) and nobody's keyboard or mouse input came
+        in it, from its start, taken before those reads, on (`_someone_since`: its watch's, OWN_KEYS_SLACK_S before it
+        among it; not told, someone's: their own click may have brought it, Windows' foreground lock holding the
+        agent's back; the review of S1J-quit-now found its start taken after the reads, and its slack past it, a click
+        on the game between the two, or 40 ms after its start, taken for nobody's), else, in the quit's wait, said why
+        not (FRONT_NOT_KNOWN, INPUT_IN_IT, INPUT_UNTOLD_IN_IT) and her park by the quiet rule (her hunt's stop parks her
+        at its next look whoever brought it, as ever; the review of 11bc6e1f found both taken for its own, her park at
+        once over someone typing at the game): the wait's `brought_at` (her park at once, `_brought`) and
+        `_own_front_at` (the window fix's hold after the game's return guard.BACK_S alone for it, `own_return`); `look`,
+        said so (LOOK_FRONT: not a move of hers, its dialog seen then). Why she isn't parked yet is kept (`_quit_note`)
+        for its end's words (`_quit_not_front`). Nothing with no game window, nor with the desktop locked or that not
+        known (by the desktop port itself, `_lock_why`, kept as why: bringing the game forward mends nothing there, and
+        a minimized game's why or her hunt's names no lock), nor, `bring` False (its wait over: `_quit_tick`), any
         bring-forward begun, what stands in the way kept all the same. Whether it brought the game there."""
         w = self.ports.window
+        began = self.ports.clock.monotonic()  # (its start, before the reads: input from then on may have brought it)
         try:
             present, minimized, front = w.present(), w.minimized(), w.in_front()
         except Exception as e:  # (the ports can't tell: nothing brought forward)
@@ -3871,7 +4086,11 @@ class Supervisor:
             # forward behind the lock, the why "the game is minimized" or her hunt's own)
         if minimized is False and front is True:
             return self._quit_note(self._quit_quiet() or (None if look else self._dialog_after_front()), front=True)
-        self._looking = look
+        wait = self._quitting
+        if wait is not None:  # (seen out of the front: a return of it since isn't the wait's own bring-forward's)
+            wait.brought_at = None
+        restart = self._restarting
+        self._looking, self._fronting = look, not restart  # (a quit's own at once; a restart's look by the quiet rule)
         try:
             why = self.front_refused()
             if why is None and self._alarm_up(fail=True):
@@ -3886,15 +4105,42 @@ class Supervisor:
             except Exception as e:
                 return self._quit_note(f"Windows didn't bring it there ({type(e).__name__}: {e})")
         finally:
-            self._looking = False
+            self._looking = self._fronting = False
         if not came:
             return self._quit_note("Windows didn't bring it there")
-        self._fronted_at, self._front_clear = self.ports.clock.monotonic(), False
+        now = self._fronted_at = self.ports.clock.monotonic()
+        self._front_clear = False
+        self._quit_fronts += 1
+        if minimized is None or front is None:  # (not known out of the front: maybe in front already, someone at it)
+            not_own = FRONT_NOT_KNOWN
+        elif self._input_age() is None:
+            not_own = INPUT_UNTOLD_IN_IT
+        else:  # (someone's input from its start on, by the watch her park goes by: the same sightings, `_brought`)
+            not_own = INPUT_IN_IT if self._someone_since(began) else None
+        if not_own is None and not restart:  # (a quit's own: her park at once, the window fix's hold BACK_S alone)
+            self._own_front_at = now
+            if wait is not None:
+                wait.brought_at = now
         self._quit_note(None)
-        who = RUN_RESTART if self._restarting else CTL_STOP_QUIT
-        self.log(f"agent: `{who}`: nobody has used the keyboard or mouse for {FRONT_QUIET_S:g} s: "
-                 + (LOOK_FRONT if look else "the game " + ("restored and " if minimized is not False else "")
-                    + "brought to the front by the agent: she parks"))
+        if restart:  # (`run --restart`'s look: by the quiet rule)
+            said = f"`{RUN_RESTART}`: nobody has used the keyboard or mouse for {FRONT_QUIET_S:g} s: {LOOK_FRONT}"
+        elif look:
+            said = f"`{CTL_STOP_QUIT}`: {LOOK_FRONT}"
+        else:
+            waiting = self._waiting_not_on_the_game()
+            head = f"`{CTL_STOP_QUIT}`: the game " + ("restored and " if minimized is True else "")
+            if wait is not None and wait.after:
+                said = f"{head}brought to the front by the agent at once: {QUIT_QUIET} (the agent's own Lie Detector " \
+                       "clicks aside)"
+            elif not_own is not None and wait is not None:  # (its park by the quiet rule, as with the game in front
+                # already; her hunt's stop's parks her at its next look whoever brought it: `_quit_hunt`)
+                quiet = (QUIT_QUIET if waiting is None else
+                         QUIT_QUIET.replace("she parks once ", "she parks once that's over and ", 1) + f" ({waiting})")
+                said = f"{head}brought to the front at once, not taken for the agent's own ({not_own}): {quiet}"
+            else:
+                said = (f"{head}brought to the front by the agent at once: "
+                        + ("she parks" if waiting is None else f"she parks once that's over ({waiting})"))
+        self.log(f"agent: {said}")
         return True
 
     def _lock_why(self) -> str | None:
@@ -3928,11 +4174,13 @@ class Supervisor:
         (`_dialog_after_front`: seen up, or no look since, DIALOG_LEFT, DIALOG_UNKNOWN); the keyboard or mouse in use
         all through it (KEPT_IN_USE); with the game in front, whether it was in use not told (UNTOLD_IN_FRONT: nothing
         needed bringing forward, the review of dae952ff found it said as the game not brought to the front); else the
-        game not brought to the front and why (its gate's words, Windows not bringing it), or not brought there with
-        nothing said."""
+        game not brought to the front and why (its gate's words, Windows not bringing it), or, nothing said since the
+        agent brought it there, sent behind again each time before she parked (SENT_BEHIND: `_quit_fronts`; with the
+        quit's own bring-forward at once, the keyboard's or mouse's use no longer holds it back, the owner's answer 3 of
+        2026-11-25), or not brought there with nothing said."""
         why = self._quit_why
         if why is None:
-            return f"the game wasn't brought to the front in {QUIT_WAIT_S:g} s"
+            return SENT_BEHIND if self._quit_fronts else f"the game wasn't brought to the front in {QUIT_WAIT_S:g} s"
         if why in (DIALOG_LEFT, DIALOG_UNKNOWN):
             return why
         if self._quit_in_use:
@@ -3967,10 +4215,12 @@ class Supervisor:
 
     def _quit_status(self) -> str | None:
         """(`ctl status`'s snapshot) What a `ctl stop --quit` or `run --restart` taken and not answered yet waits on, in
-        words; None: none taken, or answered (the agent's end next: its `stopping` says so)."""
+        words (its rule: QUIT_PARKS, after a Lie Detector it waited out QUIT_PARKS_AFTER, her hunt's stop's while a
+        session runs with no wait of its own made QUIT_HUNT_PARKS: the review of S1J-quit-now found the quiet rule said
+        there); None: none taken, or answered (the agent's end next: its `stopping` says so)."""
         with self._lock:
             at, said, wait, restart = self._quit_at, self._quit_said, self._quitting, self._restarting
-            why = self._quit_why
+            why, hunting = self._quit_why, self.session is not None
         if at is None or said is not None:
             return None
         who = RUN_RESTART if restart else CTL_STOP_QUIT
@@ -3978,14 +4228,17 @@ class Supervisor:
             dialog = self._dialog_why  # (its settle over, its pass dialog not seen gone yet: `_cleared`)
             return f"`{who}` waits out the Lie Detector" + ("" if dialog is None else f" ({dialog})") + (
                 ", then the agent ends" if restart else
-                f", then, where a park is wanted after it, {QUIT_PARKS} within {QUIT_WAIT_S:g} s, then the agent ends")
+                f", then, where a park is wanted after it, {QUIT_PARKS_AFTER}, within {QUIT_WAIT_S:g} s, then the "
+                "agent ends")
         if restart:
             return f"`{who}`: the agent ends once what moves her is over, the park it wants passed to the new agent"
         if wait is not None and wait.parking:
             return f"`{who}`: she parks, then the agent ends"
         until = at + QUIT_WAIT_S if wait is None else wait.until
         left = max(0.0, until - self.ports.clock.monotonic())
-        return (f"`{who}`: {QUIT_PARKS}, within {left:.0f} s, then the agent ends"
+        rule = (QUIT_PARKS_AFTER if wait.after else QUIT_PARKS) if wait is not None else (
+            QUIT_HUNT_PARKS if hunting else QUIT_PARKS)
+        return (f"`{who}`: {rule}, within {left:.0f} s, then the agent ends"
                 + ("" if why is None else f" (not yet: {why})"))
 
     def _quit_halted(self, wait: _QuitWait) -> None:
@@ -4094,10 +4347,11 @@ class Supervisor:
         it passed to the new agent; `held`, not parked, the dialog's words its why, the park wanted after it kept for
         the next start. Where it's `held`, the dialog's words are in each reply, after the rest (the audit of ded92acf
         found a restart's parked reply at its bound dropping them). Else its wait starts again, QUIT_WAIT_S from now,
-        the dialog's close (`_quit_at`), said: by the same rule as its first (the owner's answer (b) of 2026-11-24's
-        third round: she parks once nobody has used the keyboard or mouse for FRONT_QUIET_S, the agent bringing the game
-        to the front itself), the agent's own Lie Detector clicks not anyone's input there (`_Quiet`: the owner's option
-        B of 2026-11-24's second round), nor her park made with the dialog seen up (WAITING on it, `_why_waiting`)."""
+        the dialog's close (`_quit_at`), said: she parks once nobody has used the keyboard or mouse for FRONT_QUIET_S
+        whoever brought the game forward (`after`: the owner's option B of 2026-11-24's second round, kept by the
+        owner's answer 3 of 2026-11-25, which doesn't reach it), the agent's own Lie Detector clicks not anyone's input
+        there (`_Quiet`), the agent bringing the game to the front itself at once where it's behind (that answer 3),
+        nor her park made with the dialog seen up (WAITING on it, `_why_waiting`)."""
         dialog = "" if held is None else f"; {held}"  # (its bound: the dialog's words kept in any reply)
         if no_park is not None:
             self._quit_over(wait, Reply(False, f"not parked: no park after the Lie Detector ({no_park}){dialog}"))
@@ -4116,10 +4370,10 @@ class Supervisor:
         with self._lock:
             self._quit_at = now
             wait.lie = wait.told = False
-            wait.until = now + QUIT_WAIT_S
-            self._quit_why, self._quit_in_use, self._quit_in_front = None, False, False
-        self.log(f"agent: `{CTL_STOP_QUIT}`: the Lie Detector is over, its pass dialog seen gone: {QUIT_PARKS} (the "
-                 f"agent's own Lie Detector clicks aside), within {QUIT_WAIT_S:g} s, then the agent ends")
+            wait.until, wait.after = now + QUIT_WAIT_S, True
+            self._quit_why, self._quit_in_use, self._quit_in_front, self._quit_fronts = None, False, False, 0
+        self.log(f"agent: `{CTL_STOP_QUIT}`: the Lie Detector is over, its pass dialog seen gone: {QUIT_PARKS_AFTER}, "
+                 f"within {QUIT_WAIT_S:g} s, then the agent ends")
         return False
 
     def _lie_gone(self, wait: _QuitWait) -> None:
@@ -4162,7 +4416,10 @@ class Supervisor:
         let through QUIT_HOLDS (`_fixing`: `front_refused`), so a client at a size her eyes can't read (full screen,
         say) is set right once the game is in front (the person's or the quit's own: `_quit_front`) and she parks
         within that wait where there's time for it (the minor of
-        run G's audit, by the owner's decision of 2026-11-19: the agent sets a wrong window size right itself); never
+        run G's audit, by the owner's decision of 2026-11-19: the agent sets a wrong window size right itself; its
+        hold after the game's return, twice guard.BACK_S, is for the person's, so the quit's own bring-forward at once
+        with nobody's input since holds it guard.BACK_S alone, its looks blind to a touch that soon after a return,
+        `own_return`, its try STEADY_S on from its first WAIT_POLL_S tick past that); never
         with the Lie Detector's alarm up (or not read), nor once a hard stop or the agent's end is asked, nor once that
         wait is over (`_quit_tick`: no try begun then); a try ends at its gate's next check for a `ctl stop` or `ctl
         park` waiting with the quit, as between hunts, and none starts while one does (`command_waiting`). Nothing else
@@ -4217,7 +4474,7 @@ class Supervisor:
         (`_restarting`: no wait, no park of its own)."""
         if self._quit_at is None:
             self._quit_at, self._quit_since = self.ports.clock.monotonic(), self.last_outcome
-            self._quit_why, self._quit_in_use, self._quit_in_front = None, False, False
+            self._quit_why, self._quit_in_use, self._quit_in_front, self._quit_fronts = None, False, False, 0
             self._quiet = _Quiet(self.ports.clock.time())
         if restart:
             self._restarting = True
@@ -4228,8 +4485,8 @@ class Supervisor:
         hunt that failed in its stop's wait: `_ended`, `_failed_quit`), `reply` how she came out: answered
         (`_quit_answer`), but where that park came out short for the game not in front (`_short_for_the_game`) with time
         left of the quit's wait (QUIT_WAIT_S from its taking: `_quit_at`), its wait again (`_quitting`, `_quit_tick`:
-        the park it left wanted), said, so she parks once nobody has used the keyboard or mouse for FRONT_QUIET_S, the
-        agent bringing the game back to the front itself. The review of 2a30a90b found a park cut short as the console
+        the park it left wanted), said, so the agent brings the game back to the front itself at once and she parks
+        (the owner's answer 3 of 2026-11-25). The review of 2a30a90b found a park cut short as the console
         the quit was typed in came to the front (one running as it came, the park after a hunt that failed in its stop's
         wait, its own once the person clicked back on the console) answering the quit at once: not parked, paged, the
         agent ended, the minute not waited, and nothing parking her once the game was back. With the Lie Detector come
@@ -4270,14 +4527,15 @@ class Supervisor:
             return False
         with self._lock:
             wait.parking = False
-        self._waits_again(reply, wait.until)
+        self._waits_again(reply, wait.until, wait.after)
         return True
 
-    def _waits_again(self, reply: Reply, until: float) -> None:
-        """A `ctl stop --quit`'s wait again (`_quit_after`, `_quit_again`), said."""
+    def _waits_again(self, reply: Reply, until: float, after: bool = False) -> None:
+        """A `ctl stop --quit`'s wait again (`_quit_after`, `_quit_again`), said: the game brought back to the front by
+        the agent at once and her park (QUIT_FRONTS; `after`, its wait again after a Lie Detector, QUIT_PARKS_AFTER)."""
         left = max(0.0, until - self.ports.clock.monotonic())
         self.log(f"agent: `{CTL_STOP_QUIT}`: her park came out short with the game not in front ({reply.said}): "
-                 f"{QUIT_PARKS}, within {left:.0f} s, then the agent ends")
+                 f"{QUIT_PARKS_AFTER if after else QUIT_FRONTS}, within {left:.0f} s, then the agent ends")
 
     def _short_for_the_game(self, reply: Reply) -> bool:
         """(a park or retreat made or let run for a `ctl stop --quit` over, `reply` how she came out) Whether she isn't

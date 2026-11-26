@@ -85,7 +85,12 @@ HardStopped), or cut by it once written.
   hard stop, end, `ctl stop` or `ctl park` waiting (for the loop, or with a `ctl stop --quit`:
   Supervisor.command_waiting); [checks] window_size_fix on (a lab/settings.toml that can't be taken counts as off); the
   game in front already, never brought forward; the player up; nobody playing her by the guard's check (`by_hand` known
-  False) and the game not come to the front within twice guard.BACK_S (`just_back`); anything that holds it off has its
+  False) and the game not come to the front within twice guard.BACK_S (`just_back`), but within guard.BACK_S alone for
+  a return that was a `ctl stop --quit`'s own bring-forward at once with nobody's input in it or since
+  (Supervisor.own_return: not a hunt's resume's look nor `run --restart`'s, nor one that may have found the game in
+  front already, so its wait leaves room for her park after the client is set right; OWN_BACK: the guard's looks tell
+  no touch from what brought the game back till then, so from then on `stopped` sees every touch through the try);
+  anything that holds it off has its
   caller's STEADY_S counted afresh. Through a try (`stopped`, before each Alt+Enter, right before its keys and through
   the hold between them): the same hold, stops and commands, the alarm down, the game still in front, and one look at
   her input (`played_now`), stopping on someone's input seen or Windows not telling it.
@@ -956,6 +961,11 @@ class PetFeature:
 
 
 NOT_IN_FRONT = "the game isn't in front: nothing brings it forward between hunts"  # (FixGate's)
+# (FixGate.why_not) Its hold after the game's return by a `ctl stop --quit`'s own bring-forward, nobody's input in it or
+# since (Supervisor.own_return), in words, by how long ago (`back`, s): guard.BACK_S alone, not twice, the guard's looks
+# not telling a touch from what brought the game back till then (the review of S1J-quit-now)
+OWN_BACK = (f"the game came to the front {{back:.0f}} s ago, by the agent's own bring-forward: none till {BACK_S:g} s "
+            "after (till then its looks can't tell a touch of someone's from what brought it)")
 
 
 class FixGate:
@@ -978,7 +988,15 @@ class FixGate:
         between hunts) or that not known; the player not up; someone playing her by the guard's check, or that not known
         (GuardFeature.by_hand: her input looked at all along, HANDS_KNOWN_S from the agent's start, HIDDEN_S after a gap
         or the player's last plan; fail closed); the game come to the front under twice BACK_S ago
-        (GuardFeature.just_back: the guard's own hold of a park after the game's return)."""
+        (GuardFeature.just_back: the guard's own hold of a park after the game's return, for whoever brought it), but
+        for a return that was a `ctl stop --quit`'s own bring-forward at once with nobody's input in it or since
+        (Supervisor.own_return: the owner's answer 3 of 2026-11-25, its hold had left no room within the quit's
+        QUIT_WAIT_S for her park after the client set right; not a hunt's resume's look nor `run --restart`'s), held
+        under BACK_S alone (OWN_BACK): the guard's looks don't count input within BACK_S of a return as someone playing
+        her (behavior.guard.Pass._hands), so a try begun sooner would go on through a touch then, `stopped` blind to it,
+        and a `ctl stop --quit` take that touch for its Alt+Enter's (the review of S1J-quit-now found her park begun at
+        once over it); from BACK_S on they see every touch, through the try too, and own_return any since the return
+        before it."""
         sup = self.supervisor
         why = self._held() or sup.stopping() or sup.command_waiting()
         if why is not None:
@@ -1000,10 +1018,22 @@ class FixGate:
         if played:
             return "someone's playing her"
         back = self.guard.just_back()
-        if back is not None:
+        if back is None:
+            return None
+        if not self._own_return(back):
             return (f"the game came to the front {back:.0f} s ago: whoever brought it may be about to play her "
                     f"(none till {2 * BACK_S:g} s after)")
-        return None
+        return OWN_BACK.format(back=back) if back < BACK_S else None
+
+    def _own_return(self, back: float) -> bool:
+        """Whether the game's return to the front `back` s ago was a `ctl stop --quit`'s own bring-forward, nobody's
+        input since (Supervisor.own_return), so its hold has nobody to wait for but the guard's looks' own BACK_S
+        (OWN_BACK); a Supervisor without it, or one that fails: no."""
+        own = getattr(self.supervisor, "own_return", None)
+        try:
+            return own is not None and own(back) is True
+        except Exception:
+            return False
 
     def stopped(self) -> str | None:
         """Why nothing more of a try may be sent now, the first that holds: the front held after a hunt taken over
@@ -1139,11 +1169,12 @@ class WindowFeature:
     def quit_tick(self, now: float) -> None:
         """(the Supervisor's `_quit_fix`: a `ctl stop --quit`'s wait, its idle build failed, the Lie Detector's alarm
         down, no hard stop nor end asked, time left of that wait) Its tick as between hunts, by its own rules and gate
-        (FixGate: the game in front already, which the quit's wait brings there itself once nobody has used the
-        keyboard or mouse for a while, the try never bringing it forward; nobody playing her, the game not just come to
-        the front, no `ctl stop` or `ctl park` waiting with the quit, [checks] window_size_fix; SizeFix's bound), so a
-        client at a size her eyes aren't calibrated for is set right and she parks within that wait where there's time
-        for it (the owner's decision of 2026-11-19: the agent sets a wrong window size right itself)."""
+        (FixGate: the game in front already, which the quit's wait brings there itself at once, the try never bringing
+        it forward; nobody playing her, the game not just come to the front, the quit's own bring-forward with nobody's
+        input since held guard.BACK_S alone, no `ctl stop` or `ctl park` waiting with the quit, [checks]
+        window_size_fix; SizeFix's bound), so a client at a size her eyes aren't calibrated for is set right and she
+        parks within that wait where there's time for it (the owner's decision of 2026-11-19: the agent sets a wrong
+        window size right itself)."""
         self.tick(now)
 
     @property

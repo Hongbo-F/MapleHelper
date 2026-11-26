@@ -1,6 +1,6 @@
 {
  "id": "input",
- "summary_md": "**One process puts keys and clicks into the game during autonomous play: the elevated key player** (since S1 the agent's child, elevated as the agent is; with no agent `python -m gamelab player --elevate`, which calls ShellExecute `runas`: one UAC prompt, the player's console started minimized and not activated, `SW_SHOWMINNOACTIVE`). MapleStory runs as administrator, and Windows blocks input from normal programs into an administrator window, so every other gamelab process (the agent, a dev command, the perception service, the short commands) only writes a JSON **plan** into `lab/inbox/` and reads the result from `lab/outbox/`. The player checks the plan, waits for each event's time, checks that the game is still the foreground window and no Lie Detector alarm is up, then calls `maplehelper/win32.py`: `send_key` (SendInput, keyboard, by **scan code**), `send_mouse_move` (SendInput, absolute mouse moves along a generated trail, then one `SetCursorPos`) or `send_mouse_button` (SendInput, left or right button). Every event it injects carries the constant `dwExtraInfo` tag `0x4D484C50` (\"MHLP\", `INJECTED_TAG`). The player also resizes the game window (`SetWindowPos`) when a plan asks, and brings the game to the front for plans that ask for focus (every plan but her retreat's, splices, the Lie Detector's cursor and clicks and a plan the agent's gate holds back, and none at all once the alarm is up).\n\n**The original helper app** (`python -m maplehelper`, which played its combos with the same `win32.send_key` from its own process, no plan files, no Lie Detector checks) was retired in S0 (2026-11-16): the player is the only sender.\n\n**Focus is changed by other processes too.** `window.bring_to_front` (no `window.focus` exists) restores a minimized game and calls `AttachThreadInput`, `BringWindowToTop` and `SetForegroundWindow` (and `SwitchToThisWindow` halfway through a nonzero wait). Nothing is done while `window.front_refused` says why not: the Lie Detector alarm's file, then the process's gate (the agent's, set by its loop: a hunt taken over until `ctl hunt`, the hard stop, the agent's end asked, a held stop, no key player up, and while a hunt's segment runs, or a start the Lie Detector stopped is built again, someone's keyboard or mouse input within 10 s; never a plan's focus then). Besides the player, it runs in a dev hunt (`_to_game` once the hunter is built, a minimized game restored as the command's eyes are made, at looks with no state for a 'window' problem, a full frame's retry, before each Alt+Enter), in the agent (a hunt's start's restore and size fix, by the gate's quiet rule when it's built again after the Lie Detector at its start, her segment's looks by that rule, a full frame's retry through her idle hunter's client; a `ctl stop --quit`'s own bring-forward, to park her or to look at a Lie Detector's pass dialog, and `run --restart`'s and a hunt's resume's to look at that dialog, each by the gate's quiet rule, never with the desktop locked; never its window fix or her pet's Alt+Enter try, which go only with the game in front already) and in the short commands (`act`, `do`, `snap`, `calibrate`, `lock`, `combo` directly; `stats --read`, `keys --read` through `_to_game`; `window --recover` through the size fix). Her retreat, a park, a plain `ctl stop`, the guard, `watch` and the perception service never bring the game forward. Her pet's tend between hunts (its food tap, the double-click on her, the panel's click, Esc) goes out with `focus` set unless [pet] only_when_in_front, so the player brings the game forward for it whoever is at the keyboard (through the agent's gate; never with the alarm up: no pet food or read then). `perception/eyes.py`'s own `Eyes._to_front` is never reached live: every command's eyes read the perception service's frames (`Eyes.full_frames`), and bench-look's `FrontEyes` refuses instead.\n\n**Checked by grep** (`.py`, `.c`, `.ps1`, `.bat`, `.js` under gamelab, maplehelper and tools, tests and `.analysis` aside): the only `SendInput` calls are the three in `maplehelper/win32.py` (lines 74, 99, 108). `send_key` is called only by the player's `_press` and, for key-ups alone, the agent's `release_held` (after its player ended uncleanly). `send_mouse_button` is called only by those two, `send_mouse_move` only by `window.move_cursor`, and `window.move_cursor` only by the player (the simulator's fakes replace these with refusals). `SetCursorPos` appears once (`window.py:166`), and so does the game-window `SetWindowPos` (`window.py:387`). There is no `PostMessage`, `SendMessage`, `keybd_event`, `mouse_event`, `SendKeys`, `BlockInput` or `ClipCursor` anywhere. The other `SetForegroundWindow`/`ShowWindow`/`SetWindowPos` calls are the mini-map handling its own window (`gamelab/ui/app.py`). Nothing but `control/client.py` writes the player's inbox, and the web page's only POST (`/control`) steers a replay.",
+ "summary_md": "**One process puts keys and clicks into the game during autonomous play: the elevated key player** (since S1 the agent's child, elevated as the agent is; with no agent `python -m gamelab player --elevate`, which calls ShellExecute `runas`: one UAC prompt, the player's console started minimized and not activated, `SW_SHOWMINNOACTIVE`). MapleStory runs as administrator, and Windows blocks input from normal programs into an administrator window, so every other gamelab process (the agent, a dev command, the perception service, the short commands) only writes a JSON **plan** into `lab/inbox/` and reads the result from `lab/outbox/`. The player checks the plan, waits for each event's time, checks that the game is still the foreground window and no Lie Detector alarm is up, then calls `maplehelper/win32.py`: `send_key` (SendInput, keyboard, by **scan code**), `send_mouse_move` (SendInput, absolute mouse moves along a generated trail, then one `SetCursorPos`) or `send_mouse_button` (SendInput, left or right button). Every event it injects carries the constant `dwExtraInfo` tag `0x4D484C50` (\"MHLP\", `INJECTED_TAG`). The player also resizes the game window (`SetWindowPos`) when a plan asks, and brings the game to the front for plans that ask for focus (every plan but her retreat's, splices, the Lie Detector's cursor and clicks and a plan the agent's gate holds back, and none at all once the alarm is up).\n\n**The original helper app** (`python -m maplehelper`, which played its combos with the same `win32.send_key` from its own process, no plan files, no Lie Detector checks) was retired in S0 (2026-11-16): the player is the only sender.\n\n**Focus is changed by other processes too.** `window.bring_to_front` (no `window.focus` exists) restores a minimized game and calls `AttachThreadInput`, `BringWindowToTop` and `SetForegroundWindow` (and `SwitchToThisWindow` halfway through a nonzero wait). Nothing is done while `window.front_refused` says why not: the Lie Detector alarm's file, then the process's gate (the agent's, set by its loop: a hunt taken over until `ctl hunt`, the hard stop, the agent's end asked, a held stop, no key player up, and while a hunt's segment runs, or a start the Lie Detector stopped is built again, someone's keyboard or mouse input within 10 s; never a plan's focus then). Besides the player, it runs in a dev hunt (`_to_game` once the hunter is built, a minimized game restored as the command's eyes are made, at looks with no state for a 'window' problem, a full frame's retry, before each Alt+Enter), in the agent (a hunt's start's restore and size fix, by the gate's quiet rule when it's built again after the Lie Detector at its start, her segment's looks by that rule, a full frame's retry through her idle hunter's client; a `ctl stop --quit`'s own bring-forward, to park her or to look at a Lie Detector's pass dialog, at once, and `run --restart`'s and a hunt's resume's to look at that dialog by the gate's quiet rule, never with the desktop locked; never its window fix or her pet's Alt+Enter try, which go only with the game in front already) and in the short commands (`act`, `do`, `snap`, `calibrate`, `lock`, `combo` directly; `stats --read`, `keys --read` through `_to_game`; `window --recover` through the size fix). Her retreat, a park, a plain `ctl stop`, the guard, `watch` and the perception service never bring the game forward. Her pet's tend between hunts (its food tap, the double-click on her, the panel's click, Esc) goes out with `focus` set unless [pet] only_when_in_front, so the player brings the game forward for it whoever is at the keyboard (through the agent's gate; never with the alarm up: no pet food or read then). `perception/eyes.py`'s own `Eyes._to_front` is never reached live: every command's eyes read the perception service's frames (`Eyes.full_frames`), and bench-look's `FrontEyes` refuses instead.\n\n**Checked by grep** (`.py`, `.c`, `.ps1`, `.bat`, `.js` under gamelab, maplehelper and tools, tests and `.analysis` aside): the only `SendInput` calls are the three in `maplehelper/win32.py` (lines 74, 99, 108). `send_key` is called only by the player's `_press` and, for key-ups alone, the agent's `release_held` (after its player ended uncleanly). `send_mouse_button` is called only by those two, `send_mouse_move` only by `window.move_cursor`, and `window.move_cursor` only by the player (the simulator's fakes replace these with refusals). `SetCursorPos` appears once (`window.py:166`), and so does the game-window `SetWindowPos` (`window.py:387`). There is no `PostMessage`, `SendMessage`, `keybd_event`, `mouse_event`, `SendKeys`, `BlockInput` or `ClipCursor` anywhere. The other `SetForegroundWindow`/`ShowWindow`/`SetWindowPos` calls are the mini-map handling its own window (`gamelab/ui/app.py`). Nothing but `control/client.py` writes the player's inbox, and the web page's only POST (`/control`) steers a replay.",
  "senders": [
   {
    "process": "player",
@@ -561,22 +561,22 @@
   {
    "process": "agent",
    "api": "Focus from the agent's process: window.bring_to_front through its own gate (Supervisor.front_refused), and plans with focus true that make the player bring the game forward",
-   "what": "A hunt's start in the agent brings a minimized game back (`_game_geometry`: its gate check and focus change one step, `client.while_open`, so the hard stop waits for one under way and none begins after it; its 3 s wait after it, window.come_to_front) and sets a wrong-sized client right (`_fit_start`; built again after a Lie Detector at its start, all of it by the gate's quiet rule: `Supervisor._start_again`), and her segment's looks bring the game back by the gate's quiet rule (a minimized game too: `restores`); a full frame's retry through a client that acts (her idle hunter's: her pet's panel reads, its PetWait's pictures) brings it forward once, with no key. Her pet's tend between hunts (its food tap, the double-click on her, the panel's click, Esc) goes out with focus true unless [pet] only_when_in_front (PetCare._feed, Actions.feed_pet, Actions.play), through the gate, whoever is at the keyboard. A `ctl stop --quit` brings the game forward itself (`Supervisor._quit_front`: LivePorts' window `bring_forward`, its gate check and focus change one step through `client.while_open`, a minimized game restored), once nobody has used the keyboard or mouse for 10 s by its watch on them (the agent's own Lie Detector clicks and Alt+Enter aside), to park her, or, `look`, to see a Lie Detector's pass dialog it waits out not known for the game behind, as `run --restart`'s look and a hunt's resume's (`_resume_front`) do; never with the desktop locked or that not known (the desktop port's own word, `_lock_why`). Between hunts the window fix's and her pet's PetWait's Alt+Enter tries never bring the game forward (`in_front_only`): they go only with it in front already, but for a game sent behind just before one of the PetWait's pictures, which that read brings forward once, with no key.",
-   "conditions": "The gate refuses, in turn: the front held after a hunt taken over (until `ctl hunt`), the hard stop, the agent's end asked (Supervisor.stopping, whatever the state), the running session's stop that has nothing more of the agent's own sent for it (a held or a hard stop, the agent's end), a hunt's segment (never a plan's focus; her looks only with Windows telling the foreground, where it's known, and nobody's keyboard or mouse input for 10 s), a `ctl stop --quit`'s wait (QUIT_HOLDS for a plan's focus; its own bring-forward by the same quiet rule, someone's last input by its watch, `_quiet_why`), `run --restart`'s (RESTART_HOLDS: nothing of the old agent's, but its look at a Lie Detector's pass dialog by a quit's rule, `_looking`), the agent's own looks at that dialog (`_looking`: a hunt's resume's too, the quiet rule all through its bring-forward), and no key player up. The alarm's file refuses all of it first. The FixGate's tries need the game in front, the player up, nobody playing her and [checks] window_size_fix on.",
+   "what": "A hunt's start in the agent brings a minimized game back (`_game_geometry`: its gate check and focus change one step, `client.while_open`, so the hard stop waits for one under way and none begins after it; its 3 s wait after it, window.come_to_front) and sets a wrong-sized client right (`_fit_start`; built again after a Lie Detector at its start, all of it by the gate's quiet rule: `Supervisor._start_again`), and her segment's looks bring the game back by the gate's quiet rule (a minimized game too: `restores`); a full frame's retry through a client that acts (her idle hunter's: her pet's panel reads, its PetWait's pictures) brings it forward once, with no key. Her pet's tend between hunts (its food tap, the double-click on her, the panel's click, Esc) goes out with focus true unless [pet] only_when_in_front (PetCare._feed, Actions.feed_pet, Actions.play), through the gate, whoever is at the keyboard. A `ctl stop --quit` brings the game forward itself (`Supervisor._quit_front`: LivePorts' window `bring_forward`, its gate check and focus change one step through `client.while_open`, a minimized game restored), at once (the owner's answer 3 of 2026-11-25), to park her, or, `look`, to see a Lie Detector's pass dialog it waits out not known for the game behind; `run --restart`'s look and a hunt's resume's (`_resume_front`) once nobody has used the keyboard or mouse for 10 s (a restart's by its watch on them, the agent's own Lie Detector clicks and Alt+Enter aside); never with the desktop locked or that not known (the desktop port's own word, `_lock_why`). Between hunts the window fix's and her pet's PetWait's Alt+Enter tries never bring the game forward (`in_front_only`): they go only with it in front already, but for a game sent behind just before one of the PetWait's pictures, which that read brings forward once, with no key.",
+   "conditions": "The gate refuses, in turn: the front held after a hunt taken over (until `ctl hunt`), the hard stop, the agent's end asked (Supervisor.stopping, whatever the state), the running session's stop that has nothing more of the agent's own sent for it (a held or a hard stop, the agent's end), a hunt's segment (never a plan's focus; her looks only with Windows telling the foreground, where it's known, and nobody's keyboard or mouse input for 10 s), a `ctl stop --quit`'s wait (QUIT_HOLDS for a plan's focus; its own bring-forward at once, `_fronting`; anything else by the same quiet rule, someone's last input by its watch, `_quiet_why`), `run --restart`'s (RESTART_HOLDS: nothing of the old agent's, but its look at a Lie Detector's pass dialog by that quiet rule, `_looking`), the agent's own looks at that dialog (`_looking`: a hunt's resume's too, the quiet rule all through its bring-forward), and no key player up. The alarm's file refuses all of it first. The FixGate's tries need the game in front, the player up, nobody playing her and [checks] window_size_fix on.",
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3845,
+     "line": 4045,
      "symbol": "Supervisor._quit_front"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2141,
+     "line": 2262,
      "symbol": "Supervisor._resume_front"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1286,
+     "line": 1377,
      "symbol": "Supervisor.front_refused"
     },
     {
@@ -606,7 +606,7 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 972,
+     "line": 982,
      "symbol": "FixGate.why_not"
     },
     {
@@ -679,7 +679,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3525,
+     "line": 3527,
      "symbol": "check_alarm"
     },
     {
@@ -889,12 +889,12 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 821,
+     "line": 826,
      "symbol": "PetFeature.tick"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 914,
+     "line": 919,
      "symbol": "PetFeature._gate"
     }
    ]
@@ -1039,7 +1039,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1125,
+     "line": 1202,
      "symbol": "Supervisor._after"
     },
     {
@@ -1083,12 +1083,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 863,
+     "line": 925,
      "symbol": "ParkActivity"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 4598,
+     "line": 4856,
      "symbol": "Supervisor._park_now"
     },
     {
@@ -1249,7 +1249,7 @@
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 1061,
+                 "line": 1091,
                  "symbol": "WindowFeature"
                 },
                 {
@@ -1584,12 +1584,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2475,
+     "line": 2597,
      "symbol": "Supervisor._stop_posted"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2727,
+     "line": 2865,
      "symbol": "Supervisor._cut"
     },
     {
@@ -1599,7 +1599,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2455,
+     "line": 2577,
      "symbol": "Supervisor._hard_posted"
     },
     {

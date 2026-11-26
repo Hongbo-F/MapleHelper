@@ -14,8 +14,8 @@ and the command it becomes (agent.supervisor's):
 - stop: `now`, `quit` and `restart`, true or false (false by default), and `held`: Stop(now, held), `now` the hard
   stop (`ctl stop --now`, `stop-player`); `quit`, kept here, the agent's end once it's answered (`ctl stop --quit`:
   agent.main posts its stop as the quitting one, Stop's `quit`, so she parks first, the agent bringing the game to the
-  front itself once nobody has used the keyboard or mouse for a while, and out a Lie Detector come meanwhile: its reply
-  QUIT_REPLY_S at most); `restart` (`run --restart`'s, `quit` with it), kept here too, that quit as `run --restart`'s,
+  front itself at once where it's behind, and out a Lie Detector come meanwhile: its reply QUIT_REPLY_S at most);
+  `restart` (`run --restart`'s, `quit` with it), kept here too, that quit as `run --restart`'s,
   Stop's `restart`: the agent ends at once with no park of its own, the park it wants passed to the new agent (its
   reply RESTART_REPLY_S at most); `held` the stop of that command's end, which ends the hunt so named alone
   (agent.supervisor's held stop: no park of the agent's own, and a hunt that comes after it never starts);
@@ -77,17 +77,21 @@ STOP_REPLY_S = 370.0
 # front (the owner's answer 2 of 2026-11-19): her looks while a hunt's segment runs (agent.session.FrontWatch,
 # Supervisor.front_refused: while she stands still nothing of the agent's is sent but a size fix's Alt+Enters, so it's a
 # person's, or her own last keys, those included, which only hold her looks back till this long after them; a size fix's
-# own don't hold back its next press: its `own`), and a `ctl stop --quit`'s own (the owner's answer (b) of 2026-11-24's
-# third round: Supervisor._quit_front, then her park), never over what someone is typing into (guess: twice
-# guard.BACK_S; a pause in typing rarely lasts it, and a window that took the front by itself costs her this much);
-# here, where `ctl` reads it for its words (agent.ctl.QUIT_ASKED) with nothing of the stack loaded
+# own don't hold back its next press: its `own`), never over what someone is typing into (guess: twice guard.BACK_S; a
+# pause in typing rarely lasts it, and a window that took the front by itself costs her this much); and before a `ctl
+# stop --quit` parks her with the game in front already, not by the agent's own bring-forward, or touched since it, and
+# after a Lie Detector it waited out (the owner's answer (b) of 2026-11-24's third round, kept where the answer 3 of
+# 2026-11-25 doesn't reach: Supervisor._quit_quiet; the quit's own bring-forward goes at once, `_quit_front`); here,
+# where `ctl` reads it for its words (agent.ctl.QUIT_ASKED) with nothing of the stack loaded
 FRONT_QUIET_S = 10.0
-# (`ctl stop --quit`; the owner's answers 2 of 2026-11-22 and (b) of 2026-11-24's third round) s, from the quit's
-# taking, the agent waits for her park before it ends, idle, waiting for the game or as her hunt's stop: once nobody has
-# used the keyboard or mouse for FRONT_QUIET_S, it brings the game to the front itself and she parks
-# (agent.supervisor's `_quit_tick`, `_quit_front`, `_quit_hunt`); while input goes on it waits, and past this it ends
-# with her not parked; said at once in the console that asks it (agent.ctl.QUIT_ASKED), and again from the end of a Lie
-# Detector it waited out, for her moves: its pass dialog seen gone. (`run --restart` waits for no game at all.)
+# (`ctl stop --quit`; the owner's answers 2 of 2026-11-22, (b) of 2026-11-24's third round and 3 of 2026-11-25) s, from
+# the quit's taking, the agent waits for her park before it ends, idle, waiting for the game or as her hunt's stop: with
+# the game behind or minimized, it brings the game to the front itself at once and she parks; in front already, or
+# touched since the agent brought it there, once nobody has used the keyboard or mouse for FRONT_QUIET_S
+# (agent.supervisor's `_quit_tick`, `_quit_front`, `_brought`, `_quit_hunt`); while input goes on then, or its gate
+# holds the game back, it waits, and past this it ends with her not
+# parked; said at once in the console that asks it (agent.ctl.QUIT_ASKED), and again from the end of a Lie Detector it
+# waited out, for her moves: its pass dialog seen gone. (`run --restart` waits for no game at all.)
 QUIT_WAIT_S = 30.0
 # (the owner's answer 1 of 2026-11-24) s a quit waits out a Lie Detector come in it at most, from its sighting: the
 # longest cycle the game makes by the alarm's own rules (control.lie_recorder.CAP_S: a test left unanswered and the
