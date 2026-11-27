@@ -49,9 +49,11 @@ class WindowPort(Protocol):
     """The game's window: there, minimized, the window in front; None where it couldn't be told. `process` (the agent's
     loop's: Supervisor._mark, _start): the game's process, its pid and when Windows says it started (a game started
     again is another), None with no game window or where it couldn't be told; a port without it tells none.
-    `bring_forward` (the agent's loop's alone: a `ctl stop --quit`'s, Supervisor._quit_front, once its gate lets it):
-    the game brought to the front, a minimized one restored; whether it's in front then. A port without it brings
-    nothing forward."""
+    `bring_forward` (the agent's loop's alone, once its gate lets it: a `ctl stop --quit`'s or `run --restart`'s park or
+    look at the Lie Detector's pass dialog, and her hunt's stop's for a quit, Supervisor._quit_front; a hunt's resume's
+    look at that dialog, Supervisor._resume_front; and the agent's own look at it after a Lie Detector with nothing else
+    waiting on it, Supervisor._idle_front): the game brought to the front, a minimized one restored; whether it's in
+    front then. A port without it brings nothing forward."""
 
     def present(self) -> bool | None: ...
 

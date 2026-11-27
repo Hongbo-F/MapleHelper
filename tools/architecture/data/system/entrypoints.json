@@ -64,7 +64,7 @@
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 326,
+                 "line": 355,
                  "symbol": "stop_here"
                 },
                 {
@@ -134,7 +134,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3005,
+                 "line": 3014,
                  "symbol": "_agent_refusal"
                 },
                 {
@@ -321,7 +321,7 @@
    "elevated": true,
    "single_instance": "Named mutex `Local\\gamelab-agent` (winsec.AGENT_MUTEX), taken first at its start: a second agent says one runs and ends 0; `run` with one up says how it is (`ctl status`).",
    "lifetime": "From its start (by hand, or the logon task) until `ctl stop --quit`, Ctrl+C in its console, the console's close, a logoff or shutdown, or its death.",
-   "stops": "`ctl stop --quit` (she parks first whenever she can be parked, none where the guard knows she's parked already, its reply at once; else, idle, waiting or as her hunt's stop, the agent brings the game to the front itself at once and she parks (the owner's answer 3 of 2026-11-25; typed in a console, it says so at once, hands off; with the game in front already, or touched before she parks, once nobody has used the keyboard or mouse for 10 s, 30 s at most); a Lie Detector come meanwhile, or up as it's asked, waited out, the agent and its key player up through it, then, where a park is wanted after it, she parks once nobody has used either for 10 s; not parked, its reply says so plainly (with the alarm still up as it ends, that the next start halts on it till `clear-alarm`, watching nothing meanwhile), it's paged, and the park is kept in the crash marker for its next start on the same game and map; no game running, nothing to park, nobody paged; `--now --quit`: no park, none kept), `run --restart` (its own quit: the agent ends at once, with no park of its own and no wait for the game, but where the new agent won't take her park over, another map or its guard off or on alert only, or another `run --restart` asked meanwhile won't, after her park first by the quit's rule, a park or retreat moving her and a Lie Detector under way over first, then a new agent once it has ended, whose guard makes the park it passed on once the game is in front and nobody plays her, nobody paged: the owner's answer (a) of 2026-11-24's third round; refused, the agent kept, while lab/settings.toml can't be taken or who plays can't play, `--foreground` or not, and with `--foreground` in a console that isn't elevated), Ctrl+C or Ctrl+Break in its console, its console closed, Windows' session end (WM_ENDSESSION: the fast shutdown, about 4 s), a start that fails (another agent, the stack before it, a bad settings file or a character who can't play, these two after a dead agent's keys are let go of, once a death: the next start lets go of none again for it), or a kill. Its shutdown: the controller's end, the player stopped (lab/STOP), the viewer killed, perceive stopped on its event, every Job closed, the crash marker clean, its pages let go (20 s at most), no park kept for its next start after a lab/STOP by hand as it shut down, the mutex let go of. No restart on failure in S1: a dead agent's next start adopts or stops what it left.",
+   "stops": "`ctl stop --quit` (she parks first whenever she can be parked, none where the guard knows she's parked already, its reply at once; else, idle, waiting or as her hunt's stop, the agent brings the game to the front itself at once and she parks (the owner's answer 3 of 2026-11-25; typed in a console, it says so at once, hands off; with the game in front already, or touched before she parks, once nobody has used the keyboard or mouse for 10 s; at a client size the Lie Detector's pass dialog isn't looked at, 1920x1080 windowed say, none of the agent's own, where no look follows it: brought there by the person, by that rule, that dialog closed first if it's up (no look sees it there), and where her idle hunter can't be built at that size (full screen, the window fix off or given up) only once it's set back, but none after the agent's own restore of a minimized game there, nor, at a start after a park the agent before kept with that dialog not seen gone (at a quit's or a restart's bound, or as it ended halted on a Lie Detector's cycle), till a look has it not up; 30 s at most); a Lie Detector come meanwhile, or up as it's asked, waited out, the agent and its key player up through it, then, where a park is wanted after it, she parks once nobody has used either for 10 s; not parked, its reply says so plainly (with the alarm still up as it ends, that the next start halts on it till `clear-alarm`, watching nothing meanwhile), it's paged, and the park is kept in the crash marker for its next start on the same game and map; no game running, nothing to park, nobody paged; `--now --quit`: no park, none kept), `run --restart` (its own quit: the agent ends at once, with no park of its own and no wait for the game, but where the new agent won't take her park over, another map or its guard off or on alert only, or another `run --restart` asked meanwhile won't, after her park first by the quit's rule, a park or retreat moving her and a Lie Detector under way over first, then a new agent once it has ended, whose guard makes the park it passed on once the game is in front and nobody plays her, nobody paged: the owner's answer (a) of 2026-11-24's third round; refused, the agent kept, while lab/settings.toml can't be taken or who plays can't play, `--foreground` or not, and with `--foreground` in a console that isn't elevated), Ctrl+C or Ctrl+Break in its console, its console closed, Windows' session end (WM_ENDSESSION: the fast shutdown, about 4 s), a start that fails (another agent, the stack before it, a bad settings file or a character who can't play, these two after a dead agent's keys are let go of, once a death: the next start lets go of none again for it), or a kill. Its shutdown: the controller's end, the player stopped (lab/STOP), the viewer killed, perceive stopped on its event, every Job closed, the crash marker clean, its pages let go (20 s at most), no park kept for its next start after a lab/STOP by hand as it shut down, the mutex let go of. No restart on failure in S1: a dead agent's next start adopts or stops what it left.",
    "reads_game": true,
    "sends_input": true,
    "summary": "Runs her hunts, parks, retreats and care between hunts in one process (the Supervisor's loop on its agent-controller thread, the only thread that sends plans, through the key player), and keeps perceive, the key player and the viewer running as its children, each in a Job object of its own. `ctl` steers it over its control pipe, verbs only. It calls SendInput itself only to let go of keys after its player ended uncleanly.",
@@ -334,12 +334,12 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 264,
+     "line": 270,
      "symbol": "cmd_run"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 331,
+     "line": 337,
      "symbol": "relaunch_elevated"
     },
     {
@@ -369,37 +369,37 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 568,
+     "line": 576,
      "symbol": "Agent.startup"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 538,
+     "line": 546,
      "symbol": "Agent.run"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 947,
+     "line": 955,
      "symbol": "Agent.shutdown"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 655,
+     "line": 663,
      "symbol": "agent-controller"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 658,
+     "line": 666,
      "symbol": "agent-desktop"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 760,
+     "line": 768,
      "symbol": "Agent._serve_ctl"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 827,
+     "line": 835,
      "symbol": "Agent._stop_now"
     },
     {
@@ -424,7 +424,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3005,
+     "line": 3014,
      "symbol": "_agent_refusal"
     },
     {
@@ -434,7 +434,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2727,
+     "line": 2877,
      "symbol": "Supervisor.loop"
     },
     {
@@ -510,22 +510,22 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3005,
+                 "line": 3014,
                  "symbol": "_agent_refusal"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2977,
+                 "line": 2986,
                  "symbol": "_drives_game"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3537,
+                 "line": 3551,
                  "symbol": "LieDetectorAlarm"
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1461,
+                 "line": 1551,
                  "symbol": "Supervisor.run_once"
                 },
                 {
@@ -816,7 +816,7 @@
                 },
                 {
                  "path": "gamelab/agent/ports.py",
-                 "line": 202,
+                 "line": 204,
                  "symbol": "routed"
                 },
                 {
@@ -948,17 +948,17 @@
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 505,
+                 "line": 534,
                  "symbol": "cmd_ctl"
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 312,
+                 "line": 341,
                  "symbol": "hard_stop"
                 },
                 {
                  "path": "gamelab/agent/ctl.py",
-                 "line": 326,
+                 "line": 355,
                  "symbol": "stop_here"
                 },
                 {
@@ -1068,7 +1068,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3005,
+                 "line": 3014,
                  "symbol": "_agent_refusal"
                 },
                 {
@@ -1284,7 +1284,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3541,
+     "line": 3555,
      "symbol": ""
     },
     {
@@ -1371,7 +1371,7 @@
     },
     {
      "path": "gamelab/agent/ports.py",
-     "line": 202,
+     "line": 204,
      "symbol": "routed"
     },
     {
@@ -1453,7 +1453,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3005,
+                 "line": 3014,
                  "symbol": "_agent_refusal"
                 }
                ]
@@ -1570,7 +1570,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/main.py",
-     "line": 264,
+     "line": 270,
      "symbol": "cmd_run"
     },
     {
@@ -1763,7 +1763,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1501,
+     "line": 1591,
      "symbol": "notifier.page"
     },
     {
@@ -1801,7 +1801,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/ports.py",
-     "line": 202,
+     "line": 204,
      "symbol": "routed"
     },
     {

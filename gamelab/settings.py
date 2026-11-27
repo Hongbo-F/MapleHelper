@@ -622,8 +622,8 @@ _LAYOUT = (
         ("guard", "the guard's pushes, and the agent's own: perceive restarting again and again, its",
          "control pipe failed, its start failed once its controller was made, the desktop",
          "locked, `ctl stop --quit` or a `run --restart` parking her first ending it with",
-         "her not parked, a Lie Detector's pass dialog still up 90 s after its clear, or not",
-         "known once the agent's own looks at it are spent"),
+         "her not parked, a Lie Detector's pass dialog still up, or not known, 90 s after",
+         "its clear, or not known once the agent's own looks at it are spent"),
         ("park",), ("vitals",), ("backpack",),
     )),
     ("recording", None, (

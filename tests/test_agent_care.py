@@ -28,7 +28,9 @@ from gamelab.agent.supervisor import (BUILD_AGAIN_S, CLICK_S, DIALOG_LEFT, DIALO
                                       NO_MAP, NO_MAP_TO_HUNT, NOT_KNOWN, QUIT_TITLE, RESUME_WAITS, SET_LATE, HardStop,
                                       Hunt, Park, Reply, Resume, Status, Stop, Supervisor, idle_yours)
 from gamelab.agent.supervisor import DIALOG_TITLE, IDLE_LOOK, IDLE_SIZE, LOOK_FRONT, dialog_page_yours
-from gamelab.agent.supervisor import DIALOG_UNSURE
+from gamelab.agent.supervisor import DIALOG_UNSURE, KEPT_UNSEEN, KEPT_WHEN, QUIT_SIZE, QUIT_SIZE_END
+from gamelab.agent.supervisor import FRONT_UNSEEN, IN_USE, KEPT_ONCE
+from gamelab.agent.supervisor import QUIT_SIZE_USED, QUIT_SIZE_WAITS, QUIT_WAITS_OUT, RESTARTING
 from gamelab.behavior import guard as g
 from gamelab.behavior import pet as pet_module
 from gamelab.behavior import retreat
@@ -3266,6 +3268,7 @@ def test_her_idle_hunter_not_built_at_a_size_with_no_calibration_is_built_once_a
 
 @pytest.mark.parametrize("person", ["nobody at it", "nobody at it, windowed at 1600x900", "sent behind and left alone",
                                     "touched right after it", "touched 40 ms after it",
+                                    "touched 10 ms after it, read a step early",
                                     "sent behind and back by itself", "its return seen late", "playing"])
 def test_the_window_fix_sets_a_wrong_size_right_in_a_quits_wait_so_she_parks_within_it(monkeypatch, desk, states,
                                                                                           person):
@@ -3289,7 +3292,10 @@ def test_the_window_fix_sets_a_wrong_size_right_in_a_quits_wait_so_she_parks_wit
     someone playing her by the guard's check): someone may be at it, so the hold counts that return as theirs, twice
     BACK_S from it, its try at 1020, and she still parks within the 30 s; so too touched 40 ms after it (1002.04: the
     review of S1J-quit-now found an input up to OWN_KEYS_SLACK_S past the agent's own bring-forward let through
-    `own_return`, its try at 1015). So too where the return the guard's looks see isn't known for the agent's own (the
+    `own_return`, its try at 1015), and touched 10 ms after it with Windows' last input read a step early (1002.01 read
+    as 1001.994, GetTickCount's 15.6 ms: the review of f839fead found it read as before the bring-forward, the try at
+    1015, `own_return` with no slack; it leans toward someone now, as `_someone_since` does). So too where the return
+    the guard's looks see isn't known for the agent's own (the
     review of 11bc6e1f found these fail-closed checks of `own_return` untested): "sent behind and back by itself"
     (another window up at 1002.1 and gone at 1002.15, by nobody's input, Windows telling both, between the guard's
     looks: the game in front at them all the same, but not by the agent's own return since), and "its return seen
@@ -3314,6 +3320,10 @@ def test_the_window_fix_sets_a_wrong_size_right_in_a_quits_wait_so_she_parks_wit
         world.at(1002.5, lambda: setattr(desk, "input_at", world.time()))  # (the mouse moved)
     elif person == "touched 40 ms after it":
         world.at(1002.04, lambda: setattr(desk, "input_at", world.time()))  # (the mouse moved)
+    elif person == "touched 10 ms after it, read a step early":
+        world.at(1002.01, lambda: setattr(desk, "input_at", world.time()))  # (the mouse moved)
+        monkeypatch.setattr(g.window, "last_input_age",  # (Windows' steps: read up to one early)
+                            lambda: NO_INPUT_S if desk.input_at is None else world.time() - desk.input_at + 0.0156)
     elif person == "sent behind and back by itself":  # (a window come up and gone by itself, Windows telling both)
         world.at(1002.1, lambda: (setattr(world, "front", False), setattr(game, "front", False),
                                   sup.foreground(False)))
@@ -3328,8 +3338,8 @@ def test_the_window_fix_sets_a_wrong_size_right_in_a_quits_wait_so_she_parks_wit
     assert world.fronted == ([1002.0, 1006.0] if behind else [1002.0]) and sup.fronted == [], _windows(sup)
     # (just back: by the agent's own bring-forward, nobody's input since, held BACK_S alone; with input since, a return
     # since that isn't its own, or one its looks see late, held as ever, twice that)
-    held = {"touched right after it": 3, "touched 40 ms after it": 3, "sent behind and back by itself": 3,
-            "its return seen late": 2}.get(person)
+    held = {"touched right after it": 3, "touched 40 ms after it": 3, "touched 10 ms after it, read a step early": 3,
+            "sent behind and back by itself": 3, "its return seen late": 2}.get(person)
     assert gates == [(True, care.OWN_BACK.format(back=3.0) if held is None else
                       f"the game came to the front {held} s ago: whoever brought it may be about to play her (none "
                       "till 10 s after)")]
@@ -3552,14 +3562,20 @@ def test_a_ctl_stop_in_the_window_fixs_try_in_a_hunts_resume_wait_ends_it_before
 
 
 def test_the_window_fix_says_the_size_it_leaves_where_the_pass_dialog_isnt_looked_at(monkeypatch):
-    """(agent.care.WindowFeature.kept_size, the review of a4df5fc1: the agent's own look at a Lie Detector's pass dialog
-    after it, Supervisor._kept_size) Read off the window alone, no capture: windowed at a size her eyes are calibrated
-    for other than the game's own 1366x768 (1920x1080), its size in words, the dialog not looked at there and the fix
-    leaving it; the game's own 1366x768, full screen or a size with no calibration (the fix sets those right once the
-    game is in front: a look is useful there), none; the game minimized, the size last read off that same window, else
-    not known (none read yet, another window's read, no game window since); no `calibrated` (no fix), none."""
+    """(agent.care.WindowFeature.kept_size, the review of a4df5fc1 and the audit of S1J: a bring-forward of the agent's
+    own that a look at a Lie Detector's pass dialog must follow, Supervisor._kept_size) Read off the window alone, no
+    capture: windowed at a size her eyes are calibrated for other than the game's own 1366x768 (1920x1080), its size in
+    words, the dialog not looked at there and the fix leaving it, and how to set it back at the game while the agent
+    runs (Alt+Enter twice, full screen then windowed at its own size, or its resolution in the game's options:
+    `python -m gamelab window 1366x768` is refused then, the audit of S1J); the game's own 1366x768, none; full screen
+    or a size with no calibration, none where the fix sets those right once the game is in front (a look is useful
+    there), but its words where it won't (the review of a4df5fc1's fixes found the tries made there): [checks]
+    window_size_fix off or lab/settings.toml not taken (its gate's `_switch`), or the fix given up (from full screen,
+    one Alt+Enter); the game minimized, the words last read off that same window, else not known (none read yet,
+    another window's read, no game window since); no `calibrated` (no fix), none."""
     game = _game(monkeypatch, World(), size=(1920, 1080))
-    gate = SimpleNamespace(stopped=lambda: None, why_not=lambda: None)
+    switch = [None]
+    gate = SimpleNamespace(stopped=lambda: None, why_not=lambda: None, _switch=lambda: switch[0])
     fit = care.WindowFeature(SimpleNamespace(), TITLE, gate, calibrated=lambda size: size in CALIBRATED,
                              viewer=lambda: None)
     shown, hwnd = SimpleNamespace(minimized=True), [1]
@@ -3570,26 +3586,44 @@ def test_the_window_fix_says_the_size_it_leaves_where_the_pass_dialog_isnt_looke
         return hwnd[0]
     monkeypatch.setattr(care.window, "find_game", find_game)
     monkeypatch.setattr(care.window, "minimized", lambda h: shown.minimized)
+    kept = ("1920x1080, a size the pass dialog isn't looked at and the window fix leaves: set it back to 1366x768 at "
+            "the game (Alt+Enter twice, full screen then windowed at its own size, or its resolution in the game's "
+            "options: `python -m gamelab window` is refused while the agent runs)")
     assert fit.kept_size() is None  # (minimized, none read yet: not known)
     shown.minimized = False
-    assert fit.kept_size() == "1920x1080"
+    assert fit.kept_size() == kept
     shown.minimized = True
-    assert fit.kept_size() == "1920x1080"  # (the size last read off that window)
+    assert fit.kept_size() == kept  # (the words last read off that window)
     hwnd[0] = 2
     assert fit.kept_size() is None  # (another window: the game started again, say)
     hwnd[0] = 1
-    assert fit.kept_size() == "1920x1080"
+    assert fit.kept_size() == kept
     hwnd[0] = None
     assert fit.kept_size() is None
     hwnd[0] = 1
     assert fit.kept_size() is None  # (no game window since its read: forgotten)
     shown.minimized = False
     windowed = {"left": 9, "top": 9, "width": 1920, "height": 1080}
-    sizes = ((dict(BACK), None), (dict(MONITOR), None), ({"left": 0, "top": 0, "width": 1600, "height": 900}, None),
-             (windowed, "1920x1080"))  # (1366x768, full screen, no calibration: the fix's to set right)
+    odd = {"left": 0, "top": 0, "width": 1600, "height": 900}
+    sizes = ((dict(BACK), None), (dict(MONITOR), None), (odd, None),
+             (windowed, kept))  # (1366x768; full screen, no calibration: the fix's to set right)
     for area, words in sizes:
         game.area = dict(area)
         assert fit.kept_size() == words, area
+    full = care.SET_BACK.format(keys="Alt+Enter, windowed at its own size")
+    twice = care.SET_BACK.format(keys="Alt+Enter twice, full screen then windowed at its own size")
+    for why, given_up in (("[checks] window_size_fix is off", False), ("it has given up", True)):
+        switch[0] = None if given_up else why
+        fit.fix.gave_up = "2 tries haven't set it right: waiting for the user" if given_up else None
+        wont = care.KEPT_WONT.format(why=why)
+        sizes = ((dict(BACK), None), (dict(MONITOR), f"full screen (3840x2160), {wont}: {full}"),
+                 (odd, f"1600x900, {wont}: {twice}"), (windowed, kept))  # (the fix won't set those right now)
+        for area, words in sizes:
+            game.area = dict(area)
+            assert fit.kept_size() == words, (why, area)
+    assert care.KEPT_WONT.format(why="it has given up") == ("a size the pass dialog isn't looked at, which the window "
+                                                             "fix won't set right (it has given up)")
+    switch[0], fit.fix.gave_up = None, None
     game.area = dict(BACK)
     assert fit.kept_size() is None
     shown.minimized = True
@@ -3612,9 +3646,11 @@ def test_the_agents_own_look_at_a_pass_dialog_isnt_made_at_a_size_it_isnt_looked
     (`dialog_page_yours`). Idle, the person playing her till their answer is over, the Lie Detector 1010 to 1040, its
     pass dialog up from 1038 and closed at the game (1039), the game in front at 1920x1080 from the clear's settle
     (1042: its size read) but where it's minimized before it:
-    - "behind": the game sent behind at 1047: nothing brought forward; its client set back to 1366x768 with the game
-      behind (1200: `python -m gamelab window 1366x768` typed in a console), the look 10 s after (1210), the dialog seen
-      gone 2 s on, IDLE;
+    - "behind": the game sent behind at 1047: nothing brought forward; its client set back to 1366x768 at the game and
+      the game sent behind again (1200: its client's area set here, as the words say, Alt+Enter twice or the game's
+      options, `python -m gamelab window 1366x768` being refused while the agent runs: the audit of S1J found these
+      words modelling that command, and the agent's naming it), the look 10 s after (1210), the dialog seen gone 2 s
+      on, IDLE;
     - "minimized": minimized at 1047 instead: the size last read kept for it, nothing brought forward; restored by the
       person at 1366x768 (1200): the dialog seen gone 2 s on, IDLE;
     - "minimized before a read" (at 1041: its size not known): one try, restoring it (1051), its size read then and the
@@ -3653,7 +3689,7 @@ def test_the_agents_own_look_at_a_pass_dialog_isnt_made_at_a_size_it_isnt_looked
     if unread:
         world.at(1053.0, away)
 
-    def set_back():  # (its client set back to 1366x768: the window command typed in a console; or restored by the
+    def set_back():  # (its client set back to 1366x768 at the game, the game behind again after; or restored by the
         game.area = dict(BACK)  # person at that size)
         desk.input_at = world.time()
         if minimized:
@@ -3664,9 +3700,10 @@ def test_the_agents_own_look_at_a_pass_dialog_isnt_made_at_a_size_it_isnt_looked
     whys = []
     world.at(1100.0, lambda: whys.append(sup.snapshot().why))
     _run(sup, world, 1300.0)
-    size = IDLE_SIZE.format(size="1920x1080")
+    size = IDLE_SIZE.format(size=f"1920x1080, {care.KEPT_LEAVES}: {care.SET_BACK.format(keys=care.FROM_WINDOWED)}")
     assert size == ("its client is 1920x1080, a size the pass dialog isn't looked at and the window fix leaves: set it "
-                    "back to 1366x768 with `python -m gamelab window 1366x768`")
+                    "back to 1366x768 at the game (Alt+Enter twice, full screen then windowed at its own size, or its "
+                    "resolution in the game's options: `python -m gamelab window` is refused while the agent runs)")
     assert whys == [f"{DIALOG_UNKNOWN}; {idle_yours(size)}"], case
     fronted = {"behind": [1210.0], "minimized": [], "minimized before a read": [1051.0]}[case]
     assert world.fronted == [pytest.approx(at, abs=0.3) for at in fronted], case
@@ -3681,6 +3718,653 @@ def test_the_agents_own_look_at_a_pass_dialog_isnt_made_at_a_size_it_isnt_looked
         assert f"agent: nobody has used the keyboard or mouse for 10 s: {restored}: try 1 of 3" in sup.said
         assert sup.said.count(f"agent: halted (lie detector): {DIALOG_UNKNOWN}; {IDLE_LOOK}") == 1  # (1042)
         assert sup.said.count(f"agent: halted (lie detector): {DIALOG_UNKNOWN}; {idle_yours(size)}") == 1  # (1051)
+
+
+# (WindowFeature.kept_size's words for a client windowed at 1920x1080: Supervisor._kept_size's IDLE_SIZE)
+KEPT_1920 = IDLE_SIZE.format(size=f"1920x1080, {care.KEPT_LEAVES}: {care.SET_BACK.format(keys=care.FROM_WINDOWED)}")
+
+
+def _sized_quit(monkeypatch, desk, size: tuple[int, int], **kw):
+    """The agent with its care features (`_fit_agent`) on a fake game windowed at `size` behind the console a quit is
+    typed in (Windows telling it, from the agent's start), her idle hunter's eyes made at the client's size as
+    gamelab.__main__'s are, and the pass dialog's look as the perception service makes it, at the game's own 1366x768
+    alone (`_dialog_at_its_own_size`): (world, game, sup, her trips)."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, size=size)
+    if size == (1366, 768):
+        game.area = dict(BACK)
+    went = _trips(monkeypatch, world)
+    world.front = game.front = False
+    desk.front = CONSOLE
+    sup = _heard(world, _fit_agent(monkeypatch, world, game, **kw), desk, game)
+    _dialog_at_its_own_size(world, game, sup)
+    monkeypatch.setattr(care.window, "minimized", lambda hwnd: world.minimized)
+    made = sup.build
+
+    def build(map_id):
+        hunter = made(map_id)
+        area = game.client_rect(1)
+        hunter.senses.eyes.geo.client = (area["width"], area["height"])
+        return hunter
+    sup.build = build
+    return world, game, sup, went
+
+
+def _clicked_in(world: World, game: Game, desk, sup, at: float) -> None:
+    """The person brings the game to the front themselves at `at` (their click: input then; Windows telling it)."""
+    def go():
+        world.front = game.front = True
+        desk.front, desk.input_at = TITLE, world.time()
+        sup.foreground(True)
+    world.at(at, go)
+
+
+@pytest.mark.parametrize("case", ["hands off", "typing back at their window", "brought to the front by them",
+                                  "brought to the front by them, playing", "brought to the front by them, played",
+                                  "minimized", "minimized, sent behind and brought back", "minimized, sent behind",
+                                  "run --restart --guard off", "at 1366x768"])
+def test_a_quit_brings_nothing_forward_at_a_size_the_pass_dialog_isnt_looked_at(monkeypatch, desk, states, case):
+    """The audit of S1J: the owner's answer 3 of 2026-11-25 has a `ctl stop --quit` with the game behind or minimized
+    bring it to the front at once and park her, her park after that bring-forward waiting for a look at the pass
+    dialog since that has it not up (`_dialog_after_front`: the agent hasn't seen the screen). With the client
+    windowed at 1920x1080 (a size her eyes are calibrated for, so her idle hunter builds and the agent idles there, but
+    the perception service looks for the dialog at the game's own 1366x768 alone, and the window fix leaves it) that
+    look never comes: the quit pulled the game over the person's window at once and again each time it was behind
+    (30 times in 30 s, their keys landing in the game), never parked her, and its end blamed the keyboard and mouse
+    (KEPT_IN_USE, "she parks only 10 s after its last use"), its words promising the park all along. Now, as the
+    agent's own look after an idle Lie Detector makes none there (`_kept_size`), the quit's own wait brings nothing
+    forward there: said once, in `ctl status` and in its end's reply (QUIT_SIZE, QUIT_SIZE_END, with the size and how
+    to set it back at the game, `python -m gamelab window` being refused while the agent runs), paged, the park kept
+    for the next start; brought to the front by the person, she parks by the quiet rule. `ctl stop --quit` typed in a
+    console at 1001.5, taken at 1002:
+    - "hands off": nothing brought forward, not parked at 1032, QUIT_SIZE_END, paged; a `ctl hunt` refused meanwhile
+      (1010) is told that rule, not QUITTING's "the game brought to the front by the agent at once" (the review of
+      994b93f8);
+    - "typing back at their window": the person's keys in the console every 0.5 s: the same, nothing pulled over them;
+    - "brought to the front by them" (1008): she parks 10 s after their click, ok (no look held it: not the agent's
+      own bring-forward, nor at that size where none can come: QUIT_SIZE asks them to close the pass dialog first if
+      it's up, the review of 8b5753a1); `ctl status` meanwhile says that rule, with the keyboard's and mouse's use
+      beside it, not QUIT_PARKS' "the game brought to the front by the agent at once" (the review of 994b93f8);
+    - "brought to the front by them, playing" (their keys every 0.5 s from 1008.5 on): not parked at 1032,
+      the keyboard or mouse in use all through (KEPT_IN_USE, true there: the game in front), not
+      QUIT_SIZE_END's "the game wasn't brought to the front";
+    - "brought to the front by them, played" (their keys to 1020, the game sent behind at 1021 and left there): not
+      parked at 1032, the game in front only while the keyboard or mouse was in use, then sent behind (QUIT_SIZE_USED),
+      not QUIT_SIZE_END's "the game wasn't brought to the front", which it had been (the review of 8b5753a1);
+    - "minimized" (in front at the agent's start, minimized at 1000.6, its size never read: a minimized client isn't
+      its own): restored once, its size read then, said, and not brought forward again: her park after that
+      bring-forward waits for a look that can't come there, so not parked at 1032, its why FRONT_UNSEEN's words with
+      the size, no Lie Detector's dialog said "still up" in a run with none (the review of 994b93f8);
+    - "minimized, sent behind and brought back" (the person back at the console at 1004, the game brought to the front
+      by them at 1006 and left): nothing restored again; `ctl status` says her park can't come there, not QUIT_SIZE's
+      "brought there, she parks" (the review of 994b93f8 found it said, and no park after the person's click), and the
+      reply the same;
+    - "minimized, sent behind" (at 1004, left there): the same reply, not QUIT_SIZE_END's "the game wasn't brought to
+      the front", which the agent had (the review of 994b93f8);
+    - "run --restart --guard off" (taken as a quit: its new agent won't take her park over): as hands off, in its
+      words;
+    - "at 1366x768": brought to the front at once, she parks at the next tick (the rule as it was)."""
+    size = (1366, 768) if case == "at 1366x768" else (1920, 1080)
+    world, game, sup, went = _sized_quit(monkeypatch, desk, size)
+    minimized = case.startswith("minimized")
+    if minimized:  # (in front at the agent's start, then minimized before its size was read: the person's click)
+        world.front = game.front = True
+        desk.front = TITLE
+
+        def away():
+            world.front = game.front = False
+            world.minimized, desk.front, desk.input_at = True, CONSOLE, world.time()
+            sup.foreground(False)
+        world.at(1000.6, away)
+    world.at(1001.5, lambda: setattr(desk, "input_at", world.time()))  # (the command typed: Enter)
+    if case == "typing back at their window":
+        _plays(world, desk, 1003.0, 1031.0)
+    elif case.startswith("brought to the front by them"):
+        _clicked_in(world, game, desk, sup, 1008.0)
+        if case.endswith("playing"):
+            _plays(world, desk, 1008.5, 1040.0)
+        elif case.endswith("played"):  # (their keys to 1020, then the game sent behind and left: their click elsewhere)
+            _plays(world, desk, 1008.5, 1020.0)
+
+            def behind():
+                world.front = game.front = False
+                desk.front, desk.input_at = CONSOLE, world.time()
+                sup.foreground(False)
+            world.at(1021.0, behind)
+    elif case.startswith("minimized, sent behind"):  # (back at the console after the agent's restore)
+        def behind():
+            world.front = game.front = False
+            desk.front, desk.input_at = CONSOLE, world.time()
+            sup.foreground(False)
+        world.at(1004.0, behind)
+        if case.endswith("brought back"):
+            _clicked_in(world, game, desk, sup, 1006.0)
+    restart = case.startswith("run --restart")
+    cmd = (Stop(quit=True, restart=True, by="run --restart", next_map=MAP, next_guard="off") if restart else
+           Stop(quit=True))
+    statuses = []
+    for at in (1005.0, 1010.0):
+        world.at(at, lambda: statuses.append(sup.snapshot().quit))
+    posts = [(1002.0, cmd)] + ([(1010.0, Hunt(HuntPolicy(0, 10.0)))] if case == "hands off" else [])
+    t = _run(sup, world, 1100.0, posts)
+    who = "run --restart" if restart else "ctl stop --quit"
+    if case == "at 1366x768":
+        assert world.fronted == [1002.0] and t[0].reply == Reply(True, WENT.said()), t[0].reply
+        assert [(w[0], w[2], w[3]) for w in went] == [(1002.25, "park", "there")]
+        return
+    unparked = ("she's where she was, and nothing watches her until the agent starts again (its next start wants her "
+                "parked, on this game and map: its guard's once the game is in front)")
+    if minimized:  # (restored once, its size not known minimized: none more, and no park after it there)
+        assert world.fronted == [1002.0] and not world.minimized and went == [] and world.sent == [], world.fronted
+        assert (f"agent: `ctl stop --quit`: the game restored and brought to the front by the agent at once, its "
+                f"client's size not known while it was minimized: no look at the pass dialog follows there, so none "
+                f"more ({KEPT_1920})") in sup.said
+        held = FRONT_UNSEEN.format(size=KEPT_1920)
+        assert held == ("the agent brought the game to the front itself, and her park after that waits for a look that "
+                        "has no Lie Detector's pass dialog up, which doesn't come at its client's size (its client is "
+                        "1920x1080, a size the pass dialog isn't looked at and the window fix leaves: set it back to "
+                        "1366x768 at the game (Alt+Enter twice, full screen then windowed at its own size, or its "
+                        "resolution in the game's options: `python -m gamelab window` is refused while the agent "
+                        "runs))")
+        assert statuses == [f"`{who}`: {held}, within {left:.0f} s, then the agent ends" for left in (27, 22)], statuses
+        assert not [line for line in sup.said if "she doesn't park yet" in line and (
+            QUIT_SIZE.format(size=KEPT_1920) in line or DIALOG_UNKNOWN in line)], sup.said
+        assert sup.said.count(f"agent: `{who}`: she doesn't park yet: {held}") == 1, sup.said
+        assert t[0].reply == Reply(False, f"not parked: {held}; {unparked}"), t[0].reply
+        assert [p[1] for p in world.pages] == [QUIT_TITLE]
+        return
+    assert world.fronted == [] and not world.minimized, (case, world.fronted)
+    note = QUIT_SIZE.format(size=KEPT_1920)
+    assert note == ("the agent doesn't bring the game to the front itself (its client is 1920x1080, a size the pass "
+                    "dialog isn't looked at and the window fix leaves: set it back to 1366x768 at the game (Alt+Enter "
+                    "twice, full screen then windowed at its own size, or its resolution in the game's options: "
+                    "`python -m gamelab window` is refused while the agent runs)): brought there, she parks once "
+                    "nobody has used the keyboard or mouse for 10 s (close the Lie Detector's pass dialog first if "
+                    "it's up: no look sees it at that size)")
+    played = 2 if case.endswith("played") else 1  # (said again once it's behind again: a change)
+    assert sup.said.count(f"agent: `{who}`: she doesn't park yet: {note}") == played, case
+    assert f"agent: `{who}`: the game isn't in front: {note}, within 30 s, then the agent ends" in sup.said, case
+    if case.startswith("brought to the front by them"):  # (in front by their click: the quiet rule, its use said)
+        assert statuses == [f"`{who}`: {note}, within 27 s, then the agent ends",
+                            f"`{who}`: {note}, within 22 s, then the agent ends (not yet: {IN_USE})"], statuses
+        if case.endswith("playing"):
+            assert t[0].reply == Reply(False, f"not parked: {KEPT_IN_USE}; {unparked}"), t[0].reply
+            assert went == [] and [p[1] for p in world.pages] == [QUIT_TITLE]
+            return
+        if case.endswith("played"):  # (in front only while in use, then sent behind: not "wasn't brought there")
+            assert QUIT_SIZE_USED.format(size="x") == ("the game was in front in its 30 s only while the keyboard or "
+                                                       "mouse was in use (she parks only 10 s after its last use), "
+                                                       "then sent behind, and the agent doesn't bring it there itself "
+                                                       "(x)")
+            assert t[0].reply == Reply(False, f"not parked: {QUIT_SIZE_USED.format(size=KEPT_1920)}; {unparked}"), \
+                t[0].reply
+            assert went == [] and world.fronted == [] and [p[1] for p in world.pages] == [QUIT_TITLE]
+            return
+        assert t[0].reply == Reply(True, WENT.said()) and [w[2:4] for w in went] == [("park", "there")]
+        assert went[0][0] == pytest.approx(1018.0, abs=0.3) and world.pages == []
+        return
+    first = " (the new agent won't take her park over: its guard will be off)" if restart else ""
+    assert statuses == [f"`{who}`{first}: {note}, within {left:.0f} s, then the agent ends" for left in (27, 22)], \
+        statuses
+    if case == "hands off":  # (a hunt refused in that wait: the rule there, nothing brought forward)
+        assert t[1].reply == Reply(False, f"the agent is stopping: `ctl stop --quit` waits to park her first ({note}), "
+                                          "then it ends"), t[1].reply
+    why = f"not parked: {QUIT_SIZE_END.format(size=KEPT_1920)}"
+    assert QUIT_SIZE_END.format(size="x") == ("the game wasn't brought to the front in its 30 s, and the agent "
+                                              "doesn't bring it there itself (x)")
+    left = "she's where she was, and the new agent won't park her (its guard will be off)" if restart else unparked
+    assert t[0].reply == Reply(False, f"{why}; {left}"), t[0].reply
+    assert KEPT_IN_USE not in t[0].reply.said and went == [] and world.sent == []
+    assert [p[1] for p in world.pages] == [QUIT_TITLE] and 1032.0 <= world.pages[0][0] <= 1032.5
+
+
+@pytest.mark.parametrize("who", ["quit", "restart", "quit, minimized before a read",
+                                 "restart, minimized before a read"])
+def test_a_quits_look_at_the_pass_dialog_isnt_made_at_a_size_its_not_looked_at(monkeypatch, desk, states, who):
+    """The audit of S1J: a `ctl stop --quit` (or `run --restart`) waiting out a Lie Detector, its pass dialog not known
+    for the game behind, has the agent bring the game to the front itself to look (a quit's at once, a restart's by
+    the quiet rule); with the client windowed at 1920x1080 no look comes there, and the quit pulled the game over the
+    person's window again and again till the dialog's bound (81 times, 161 of their keys landing in the game). Idle, the
+    Lie Detector 1010 to 1050 answered at the game (keys to 1037), its dialog closed at 1039, the person back at their
+    window from 1041 typing every 0.5 s; the quit at 1040 from a phone: nothing brought forward to look, HALTED's why
+    saying so with the size (`_lie_why`: `idle_yours`), and at the bound (1140) answered not parked, the dialog's words
+    with the size, the park after it kept, or passed on, held for a look (KEPT_WHEN). "minimized before a read": the
+    game minimized at 1041 instead, before its size was ever read (a minimized client isn't its own), and minimized
+    again each time it comes (every 3 s from 1055; the quit's person typing in their own window, the restart's with
+    their hands off for its quiet rule): the look restores it once (1052, the clear's settle over), its size read then,
+    said, and none after (the review of 994b93f8 found a quit's and a restart's look restoring it again each time,
+    till the bound: 30 times, 145 of the person's keys landing in the game); HALTED's why says it from then. A `ctl
+    hunt` refused in that wait (1100) is told what it waits for, the Lie Detector (QUIT_WAITS_OUT, the size beside it),
+    not QUITTING_SIZE's "brought there, she parks", which no park follows there (the review of 8b5753a1); a restart's,
+    RESTARTING, as before."""
+    monkeypatch.setattr(client, "alarm_retreat", lambda: (world.t - world.alarm_at, 9.0, "mini-game notice"))
+    world, game, sup, went = _sized_quit(monkeypatch, desk, (1920, 1080))
+    world.front = game.front = True  # (in front through the Lie Detector: answered at the game)
+    desk.front = TITLE
+    _plays(world, desk, 1000.5, 1037.0)
+    world.lie_detector(1010.0, 1050.0)
+    world.pass_dialog(1038.0, True)
+    minimized = who.endswith("minimized before a read")
+
+    def closed():  # (closed at the game, the person's click)
+        desk.input_at = world.time()
+        world.dialog, world.dialog_since = False, world.t
+    world.at(1039.0, closed)
+
+    def away():  # (back to their window: the game sent behind, or minimized, each time it's back in front)
+        if world.minimized or (minimized and not world.front):
+            return
+        world.front = game.front = False
+        world.minimized = minimized
+        desk.front, desk.input_at = CONSOLE, world.time()
+        sup.foreground(False)
+    for at in [1041.0] + ([1055.0 + 3.0 * k for k in range(30)] if minimized else []):
+        world.at(at, away)
+    if not who.startswith("restart, minimized"):
+        _plays(world, desk, 1041.5, 1139.0)
+    whys = []
+    world.at(1100.0, lambda: whys.append(sup.snapshot().why))
+    cmd = Stop(quit=True, restart=True, by="run --restart", next_map=MAP, next_guard="on") if who.startswith(
+        "restart") else Stop(quit=True)
+    t = _run(sup, world, 1300.0, [(1040.0, cmd)] + ([] if minimized else [(1100.0, Hunt(HuntPolicy(0, 10.0)))]))
+    assert world.fronted == ([pytest.approx(1052.0, abs=0.3)] if minimized else []), world.fronted
+    if minimized:
+        assert world.minimized, who  # (minimized again at 1055, and left so)
+        assert any(line.endswith(f"; restored, its client's size not known while it was minimized: no look at the pass "
+                                 f"dialog follows there, so none more ({KEPT_1920})") for line in sup.said), sup.said
+    who = who.split(",")[0]
+    if not minimized:  # (a `ctl hunt` refused at 1100 in that wait: what it waits for, not QUITTING_SIZE's rule)
+        refused = (RESTARTING if who != "quit" else
+                   f"the agent is stopping: the Lie Detector: {QUIT_WAITS_OUT}; {idle_yours(KEPT_1920)}")
+        assert t[1].reply == Reply(False, refused), t[1].reply
+    waits = (f"`ctl stop --quit` waits it out" if who == "quit" else "`run --restart` waits it out")
+    assert len(whys) == 1 and whys[0].startswith(f"{DIALOG_UNKNOWN}; {waits}") and whys[0].endswith(
+        f"; {idle_yours(KEPT_1920)}"), whys
+    held = f"{DIALOG_UNKNOWN}: {KEPT_1920}"
+    reply = t[0].reply
+    if who == "quit":
+        assert reply.said.startswith(f"not parked: {held}; she's where she was, and nothing watches her until the "
+                                     "agent starts again (its next start wants her parked, on this game and map: its "
+                                     "guard's once the game is in front and a look has the Lie Detector's pass dialog "
+                                     "not up"), reply
+    else:
+        assert reply.said.startswith(f"not parked: {held}: `run --restart` ends the agent at once, with no park of "
+                                     "its own; she's where she was, and the new agent wants her parked, on this game "
+                                     "and map: its guard's once the game is in front and nobody plays her, and a look "
+                                     "has the Lie Detector's pass dialog not up"), reply
+    assert not reply.ok and marker.read()["wanted"]["dialog"] == marker.UNSEEN and world.sent == []
+    assert len([line for line in sup.said if KEPT_1920 in line and "doesn't park yet" in line or
+                "the game not brought to the front to look at the pass dialog: its client is 1920x1080" in line]) == 1
+
+
+@pytest.mark.parametrize("fix", ["switched off", "given up"])
+def test_no_look_of_the_agents_own_at_full_screen_where_the_window_fix_wont_set_it_right(monkeypatch, desk, states,
+                                                                                        fix):
+    """The review of a4df5fc1's fixes (agent.care.WindowFeature.kept_size): a full screen client, or one at a size
+    with no calibration, was taken for one the window fix sets right once the game is in front, so the agent's own
+    3 looks after an idle Lie Detector were made where it never did ([checks] window_size_fix off, lab/settings.toml
+    not taken, or the fix given up), each pulling the game over the person's window, its dialog's look never known
+    there, `ctl status` and the page at 90 s promising them. Now the window fix's words say the size and why it won't
+    set it right, and how to set it back at the game (one Alt+Enter from full screen), so none is made: said in
+    HALTED's why (`idle_yours`) and the page (`dialog_page_yours`). Idle, the client full screen (3840x2160: her idle
+    build failing, so WAITING), the Lie Detector 1010 to 1040 answered at the game, the game sent behind at 1047 and
+    nobody at it after: nothing brought forward."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, full=True)
+    _trips(monkeypatch, world)
+    sup = _heard(world, _fit_agent(monkeypatch, world, game), desk, game)
+    _dialog_at_its_own_size(world, game, sup)
+    if fix == "switched off":
+        paths.SETTINGS.write_text("[checks]\nwindow_size_fix = false\n", encoding="utf-8")
+        why = "[checks] window_size_fix is off"
+    else:
+        sup.window.fix.gave_up = "2 tries haven't set it right: waiting for the user to set the client back to 1366x768"
+        why = "it has given up"
+    _plays(world, desk, 1000.5, 1037.0)
+    world.lie_detector(1010.0, 1040.0)
+
+    def away():
+        world.front = game.front = False
+        desk.front, desk.input_at = CONSOLE, world.time()
+        sup.foreground(False)
+    world.at(1047.0, away)
+    whys = []
+    world.at(1100.0, lambda: whys.append(sup.snapshot().why))
+    _run(sup, world, 1200.0)
+    words = IDLE_SIZE.format(size=f"full screen (3840x2160), {care.KEPT_WONT.format(why=why)}: "
+                                  f"{care.SET_BACK.format(keys=care.FROM_FULL)}")
+    assert world.fronted == [] and game.plans == [], (fix, world.fronted)
+    assert whys == [f"{DIALOG_UNKNOWN}; {idle_yours(words)}"], whys
+    assert [p for p in world.pages if p[1] == DIALOG_TITLE] == [(1130.0, DIALOG_TITLE, dialog_page_yours(words), False,
+                                                                 "guard")]
+
+
+def test_a_quits_rule_where_her_idle_hunter_cant_be_built_at_its_size_waits_for_that_too(monkeypatch, desk, states):
+    """The review of 8b5753a1: at a client size the window fix won't set right (full screen, or one with no
+    calibration, with the fix switched off or given up: agent.care.WindowFeature.kept_size's KEPT_WONT) a `ctl stop
+    --quit` brings nothing forward of its own, as at 1920x1080 windowed, but her idle hunter can't be built there
+    either (WAITING on its failed build), so no park comes whoever brings the game forward: `ctl status` said
+    QUIT_SIZE's "brought there, she parks once nobody has used the keyboard or mouse for 10 s", and, the game brought in
+    by the person with nothing else of the quit's in the way, the at-once rule (QUIT_PARKS). Now its rule says she parks
+    once what the agent waits on is over too (QUIT_SIZE_WAITS: her idle build's failure, which setting the client back
+    mends), all through. Full screen at 3840x2160, [checks] window_size_fix off, the quit typed at 1001.5 with the game
+    behind, the person bringing it to the front at 1008 and leaving it: not parked at 1032, her idle build's words its
+    why, paged."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world, full=True)
+    went = _trips(monkeypatch, world)
+    world.front = game.front = False
+    desk.front = CONSOLE
+    sup = _heard(world, _fit_agent(monkeypatch, world, game), desk, game)
+    _dialog_at_its_own_size(world, game, sup)
+    monkeypatch.setattr(care.window, "minimized", lambda hwnd: world.minimized)
+    paths.SETTINGS.write_text("[checks]\nwindow_size_fix = false\n", encoding="utf-8")
+    world.at(1001.5, lambda: setattr(desk, "input_at", world.time()))  # (the command typed: Enter)
+    _clicked_in(world, game, desk, sup, 1008.0)
+    statuses = []
+    for at in (1005.0, 1015.0, 1025.0):
+        world.at(at, lambda: statuses.append((sup.snapshot().state, sup.snapshot().why, sup.snapshot().quit)))
+    t = _run(sup, world, 1100.0, [(1002.0, Stop(quit=True))])
+    wont = care.KEPT_WONT.format(why="[checks] window_size_fix is off")
+    size = IDLE_SIZE.format(size=f"full screen (3840x2160), {wont}: {care.SET_BACK.format(keys=care.FROM_FULL)}")
+    waiting = statuses[0][1]
+    assert waiting.startswith(f"her idle hunter not built on map {MAP} (RuntimeError: not calibrated at 3840x2160"), \
+        waiting
+    rule = QUIT_SIZE_WAITS.format(size=size, waiting=waiting)
+    assert QUIT_SIZE_WAITS.format(size="x", waiting="y") == (
+        "the agent doesn't bring the game to the front itself (x): brought there, she parks once that's over and "
+        "nobody has used the keyboard or mouse for 10 s (y; close the Lie Detector's pass dialog first if it's up: no "
+        "look sees it at that size)")
+    assert statuses == [(State.WAITING, waiting, f"`ctl stop --quit`: {rule}, within 27 s, then the agent ends"),
+                        (State.WAITING, waiting, f"`ctl stop --quit`: {rule}, within 17 s, then the agent ends (not "
+                                                 f"yet: {IN_USE})"),
+                        (State.WAITING, waiting, f"`ctl stop --quit`: {rule}, within 7 s, then the agent ends")], \
+        statuses
+    assert world.fronted == [] and went == [] and world.sent == [] and game.plans == []
+    assert t[0].reply.said.startswith(f"not parked: {waiting}; she's where she was"), t[0].reply
+    assert [p[1] for p in world.pages] == [QUIT_TITLE]
+
+
+@pytest.mark.parametrize("case", ["behind", "minimized before a read", "at 1366x768"])
+def test_a_hunts_resume_look_at_the_pass_dialog_isnt_made_at_a_size_its_not_looked_at(monkeypatch, desk, states, case):
+    """The review of 8b5753a1: a hunt's resume after a Lie Detector waits for its pass dialog seen gone, and with the
+    game behind or minimized (its look not known: its frames unfit) the agent brings the game to the front itself to
+    look once nobody has used the keyboard or mouse for 10 s (Supervisor._resume_front). With the client windowed at
+    1920x1080 (a size her eyes are calibrated for, which the window fix leaves, where the perception service looks for
+    the dialog at the game's own 1366x768 alone) no look comes there: the person back at their own window, sending the
+    game behind again 3 s after each, had it pulled over their window 26 times from 1062 to 1387, no loss counted in
+    that wait and no bound on its tries, the hunt never resuming. Now, as a quit's look and the agent's own make none
+    there (`_kept_size`), none is made: said once in the session's log, and HALTED's why says it with the size and how
+    to set it back at the game (`idle_yours`). A `ctl hunt` until stopped, the Lie Detector 1031 to 1050 answered at
+    the game (keys to 1045), the person back at their window at 1052:
+    - "behind": nothing brought forward, no resume;
+    - "minimized before a read" (minimized at 1052 instead, its client's size never read: a minimized client isn't its
+      own): restored once (1062: 10 s of quiet), its size read then, none after (the person minimizing it again 3 s
+      on);
+    - "at 1366x768": brought forward once (1062), the dialog seen gone there, the hunt resumes (the rule as it was)."""
+    world = desk.world = World()
+    size = (1366, 768) if case == "at 1366x768" else (1920, 1080)
+    game = _game(monkeypatch, world, size=size)
+    if size == (1366, 768):
+        game.area = dict(BACK)
+    _trips(monkeypatch, world)
+    sessions, logged = [], []
+
+    def session_for(policy):
+        def stack(policy):
+            h = _hunter(world, [], Feed(world))
+            return h, SimpleNamespace(), SimpleNamespace(h=h)
+        sessions.append(made := HuntSession(policy, stack, clock=world, log=logged.append, freeze=False,
+                                            again=lambda policy, before: stack(policy)))
+        return made
+    sup = _heard(world, _fit_agent(monkeypatch, world, game, session_for=session_for), desk, game)
+    _dialog_at_its_own_size(world, game, sup)
+    monkeypatch.setattr(care.window, "minimized", lambda hwnd: world.minimized)
+    _grinds(monkeypatch, world)
+    world.lie_detector(1031.0, 1050.0)
+    _plays(world, desk, 1031.5, 1045.0)  # (the test answered at the game)
+    minimized, sent_behind = case == "minimized before a read", []
+
+    def away():  # (the person back at their own window: Alt+Tab or a minimize, their input, Windows telling it)
+        if not world.front:
+            return
+        world.front = game.front = False
+        world.minimized = minimized
+        desk.front, desk.input_at = CONSOLE, world.time()
+        sent_behind.append(round(world.t, 2))
+        sup.foreground(False)
+    world.at(1052.0, away)
+    world.told.append(lambda front: world.at(world.t + 3.0, away) if front else None)  # (again, 3 s after each)
+    whys = []
+    world.at(1100.0, lambda: whys.append(sup.snapshot().why))
+    _run(sup, world, 1400.0, [(1001.0, Hunt(HuntPolicy(0, None)))])
+    if case == "at 1366x768":
+        assert world.fronted == [1062.0] and sessions[0].resumes == 1, world.fronted
+        return
+    assert whys == [f"{RESUME_WAITS}: {DIALOG_UNKNOWN}; {idle_yours(KEPT_1920)}"], whys
+    assert world.fronted == ([pytest.approx(1062.0, abs=0.3)] if minimized else []), world.fronted
+    assert sent_behind == ([1052.0, pytest.approx(1065.0, abs=0.3)] if minimized else [1052.0]), sent_behind
+    assert sessions[0].resumes == 0 and _seq(states)[-1] == "halted (lie detector)", _seq(states)
+    refused = [line for line in logged if line.startswith("session: the game not brought to the front to look")]
+    assert refused == [f"session: the game not brought to the front to look at the Lie Detector's pass dialog "
+                       f"({KEPT_1920})"], refused
+    assert not [s for s in world.sent if s[0] > 1050.0], world.sent
+    if not minimized:  # (its size known all through: no word of the game brought back after the keyboard's quiet)
+        assert not [line for line in logged if "brought back then" in line], logged
+
+
+# (Supervisor.park_unseen: the hold on her parks lifted, a look since the agent's start having the dialog not up)
+LOOKED_NOT_UP = ("agent: a look has had the Lie Detector's pass dialog not up since the agent's start: her "
+                 "parks aren't held for it any more")
+
+
+
+@pytest.mark.parametrize("case", ["at 1366x768", "at 1920x1080", "seen up"])
+def test_a_park_kept_with_its_pass_dialog_not_seen_gone_waits_at_the_next_start_for_a_look(monkeypatch, desk, states,
+                                                                                         case):
+    """The audit of S1J: a quit's or a restart's Lie Detector pass dialog's bound keeps the park after it for the next
+    start (or the new agent) with that dialog not seen gone said (the crash marker's `wanted` `dialog`, marker.UNSEEN):
+    one rule wherever her retreat got her, where it had been made at the next start blind to the dialog where her
+    retreat fell short, and none kept where it got her there with someone's input since. The next start's guard holds
+    it till a look since that start has the dialog not up (Supervisor.park_unseen: one made with the game in front at
+    its own 1366x768 alone), its "She can't park yet" saying why (KEPT_UNSEEN), then parks her by its own rules:
+    - "at 1366x768": the game in front, the dialog's look not up from 1003: parked then;
+    - "at 1920x1080": no look comes: held for good, the words naming the size and how to set it back, whatever park is
+      wanted since, or none (the dialog's hold, not that park's: the review of 994b93f8 found it dropped with the park
+      it was kept on);
+    - "seen up": the dialog seen up as the agent starts, closed at 1100: held by it, then parked."""
+    world = desk.world = World()
+    size = (1920, 1080) if case == "at 1920x1080" else (1366, 768)
+    game = _game(monkeypatch, world, size=size)
+    if size == (1366, 768):
+        game.area = dict(BACK)
+    went = _trips(monkeypatch, world)
+    previous = {"pid": 1, "clean": True, "state": "waiting", "map": MAP,
+                "wanted": {**marker.wanted(WantedPark("after the Lie Detector", False, EPOCH + 900.0, "lie detector"),
+                                           GAME, unseen=True)}}
+    assert previous["wanted"]["dialog"] == marker.UNSEEN and marker.unseen(previous)
+    sup = _fit_agent(monkeypatch, world, game, previous=previous)
+    _dialog_at_its_own_size(world, game, sup)
+    made = sup.build
+
+    def build(map_id):
+        hunter = made(map_id)
+        area = game.client_rect(1)
+        hunter.senses.eyes.geo.client = (area["width"], area["height"])
+        return hunter
+    sup.build = build
+    if case == "seen up":
+        world.dialog, world.dialog_since = True, 990.0
+        world.pass_dialog(1100.0, False)
+    else:
+        world.dialog, world.dialog_since = None, None
+        if size == (1366, 768):
+            world.pass_dialog(1003.0, False)
+    _run(sup, world, 1300.0)
+    starts = [line for line in sup.said if line.startswith("agent: the park the agent before still wanted")]
+    assert starts == [f"agent: the park the agent before still wanted as it ended (after the Lie Detector): a park "
+                      f"wanted, the guard's once the game is in front {KEPT_WHEN}"], starts
+    waits = [p[2] for p in world.pages if p[1] == "She can't park yet"]
+    assert len(waits) == 1, (case, waits)  # (once an episode)
+    if case == "at 1920x1080":
+        assert went == [] and world.sent == [] and sup.wanted_park is not None, went
+        assert f"; {KEPT_UNSEEN}: {KEPT_1920}: she parks once it's put right" in waits[0], waits
+        for park in (WantedPark("she's being touched", False, EPOCH + 1300.0, "the guard"), None):  # (another park, or
+            sup.wanted_park = park  # none: held all the same, the dialog's hold)
+            assert sup.park_unseen() == f"{KEPT_UNSEEN}: {KEPT_1920}", park
+        return
+    assert [w[2:4] for w in went] == [("park", "there")], (case, went)
+    assert went[0][0] >= (1100.0 if case == "seen up" else 1003.0), went
+    if case == "at 1366x768":
+        assert waits[0].endswith(f"; {KEPT_UNSEEN}: she parks once it's put right"), waits
+        assert LOOKED_NOT_UP in sup.said
+    else:
+        assert "the Lie Detector's pass dialog is up (nothing moves her with it up)" in waits[0], waits
+
+
+@pytest.mark.parametrize("end", ["in its pass dialog's wait", "with its alarm up"])
+def test_a_park_kept_as_the_agent_ends_halted_on_a_lie_detector_waits_at_the_next_start_for_a_look(monkeypatch, desk,
+                                                                                                   states, end):
+    """The review of 8b5753a1: a park kept for the next start was held there for a look at the Lie Detector's pass
+    dialog (marker.UNSEEN: Supervisor.park_unseen) only where it was kept at a quit's or a restart's bound, or at the
+    agent's end in a hunt's wait on it. The agent's plain end (Ctrl+C, its console's close) while halted on an idle Lie
+    Detector whose cycle wasn't over kept the park her short retreat left wanted with nothing said of that dialog: at
+    1920x1080 windowed (no look comes there, nor the Violetta watcher's OK click) the next start's guard made it at
+    once into the dialog still up, 8 plans sent ("Parking her", "She's parked"). Now any park kept while the agent is
+    halted on a Lie Detector's cycle is kept so (`_kept_unseen`), and the next start holds every park of hers for a
+    look, as after a quit's bound. Idle at 1920x1080 windowed, the Lie Detector 1010 to 1040 answered at the game, her
+    retreat from it short, its pass dialog up from 1038, never closed:
+    - "in its pass dialog's wait": the agent's end at 1100, halted on it (the dialog not known at that size);
+    - "with its alarm up": the agent's end at 1030, its alarm up (cleared by `clear-alarm` before the next start).
+    The next start (its end clean, the same game and map), the dialog up still: nothing sent, the guard's "She can't
+    park yet" with KEPT_UNSEEN and the size, the park still wanted."""
+    monkeypatch.setattr(client, "alarm_retreat", lambda: (world.t - world.alarm_at, 9.0, "mini-game notice"))
+    world, game, sup, went = _sized_quit(monkeypatch, desk, (1920, 1080))
+    world.front = game.front = True  # (in front through the Lie Detector: answered at the game)
+    desk.front = TITLE
+    _plays(world, desk, 1012.0, 1037.0)
+    world.lie_detector(1010.0, 1040.0)
+    world.pass_dialog(1038.0, True)  # (up in truth: at 1920x1080 nobody clicks its OK)
+    _run(sup, world, 1100.0 if end == "in its pass dialog's wait" else 1030.0)  # (the agent's end then: Ctrl+C)
+    assert [(w[2], w[3]) for w in went] == [("lie_detector", "not there")], went
+    assert _seq(states)[-1] == "halted (lie detector)", _seq(states)
+    kept = marker.read()
+    assert (kept["wanted"]["why"], kept["wanted"]["by"]) == ("not parked: too late", "lie detector"), kept["wanted"]
+    assert kept["wanted"]["dialog"] == marker.UNSEEN and marker.unseen(kept), kept["wanted"]
+    previous = dict(kept, clean=True)  # (agent.main writes `clean` at its end)
+    world, game, nxt, went = _sized_quit(monkeypatch, desk, (1920, 1080), previous=previous)
+    world.front = game.front = True
+    desk.front, desk.input_at = TITLE, None  # (nobody at the PC)
+    world.dialog, world.dialog_since = True, 990.0  # (up in truth still)
+    _run(nxt, world, 1060.0)
+    starts = [line for line in nxt.said if line.startswith("agent: the park the agent before still wanted")]
+    assert starts == ["agent: the park the agent before still wanted as it ended (not parked: too late): a park "
+                      f"wanted, the guard's once the game is in front {KEPT_WHEN}"], starts
+    assert went == [] and world.sent == [] and nxt.wanted_park is not None, went
+    waits = [p[2] for p in world.pages if p[1] == "She can't park yet"]
+    assert len(waits) == 1 and f"; {KEPT_UNSEEN}: {KEPT_1920}: she parks once it's put right" in waits[0], waits
+    assert nxt.park_unseen() == f"{KEPT_UNSEEN}: {KEPT_1920}"
+
+
+def _kept_unseen() -> dict:
+    """The crash marker of an agent that ended cleanly keeping its park after a Lie Detector with that Lie Detector's
+    pass dialog not seen gone (a quit's or a restart's bound: marker.UNSEEN), on this game and map."""
+    wanted = marker.wanted(WantedPark("after the Lie Detector", False, EPOCH + 900.0, "lie detector"), GAME,
+                           unseen=True)
+    return {"pid": 1, "clean": True, "state": "halted", "halt": "lie detector", "map": MAP, "wanted": wanted}
+
+
+@pytest.mark.parametrize("case", ["behind, brought in by the person", "in front (a phone's quit)", "at 1366x768"])
+def test_a_next_starts_quit_waits_on_the_pass_dialog_its_kept_park_was_kept_with(monkeypatch, desk, states, case):
+    """The review of 994b93f8: a park the agent before kept with its Lie Detector's pass dialog not seen gone (the
+    audit of S1J) held the next start's guard alone (Supervisor.park_unseen): that start's `ctl stop --quit` made the
+    same park into the dialog, at 1920x1080 windowed where no look comes. Typed in the console with the game behind,
+    nothing of the agent's own brought it forward (QUIT_SIZE: "brought there, she parks ..."), the person brought it in
+    as told (1008), and she parked 10 s on; with the game in front already (a phone's quit), at once. Now every park of
+    hers waits on that dialog (`_park_held`): not parked, its why KEPT_UNSEEN with the size, in `ctl status` (not
+    QUIT_SIZE's promise) and its reply at 1032, the park kept for the next start with that dialog not seen gone still
+    (KEPT_WHEN), nothing sent, the dialog up in truth all through. At 1366x768 (the game behind: brought to the front
+    at once, the look follows, the dialog not up) she parks, the hold lifted, said."""
+    size = (1366, 768) if case == "at 1366x768" else (1920, 1080)
+    world, game, sup, went = _sized_quit(monkeypatch, desk, size, previous=_kept_unseen())
+    if case.startswith("in front"):
+        world.front = game.front = True
+        desk.front = TITLE
+    else:
+        world.at(1001.5, lambda: setattr(desk, "input_at", world.time()))  # (the command typed: Enter)
+    if size == (1920, 1080):
+        world.dialog, world.dialog_since = True, 990.0  # (up in truth all through: left up, never closed)
+    if case.startswith("behind"):
+        _clicked_in(world, game, desk, sup, 1008.0)
+    statuses = []
+    world.at(1010.0, lambda: statuses.append(sup.snapshot().quit))
+    t = _run(sup, world, 1100.0, [(1002.0, Stop(quit=True))])
+    if case == "at 1366x768":
+        assert world.fronted == [1002.0] and t[0].reply == Reply(True, WENT.said()), t[0].reply
+        assert [(w[0], w[2], w[3]) for w in went] == [(1002.25, "park", "there")]
+        assert LOOKED_NOT_UP in sup.said
+        return
+    held = f"{KEPT_UNSEEN}: {KEPT_1920}"
+    assert world.fronted == [] and went == [] and world.sent == [], (world.fronted, went)
+    assert statuses == [f"`ctl stop --quit`: {held}, within 22 s, then the agent ends"], statuses
+    assert t[0].reply == Reply(False, f"not parked: {held}; she's where she was, and nothing watches her until the "
+                                      "agent starts again (its next start wants her parked, on this game and map: its "
+                                      f"guard's once the game is in front {KEPT_WHEN})"), t[0].reply
+    assert marker.read()["wanted"]["dialog"] == marker.UNSEEN
+    assert not [line for line in sup.said if QUIT_SIZE.format(size=KEPT_1920) in line], sup.said
+    assert f"agent: `ctl stop --quit`: {held}: she parks only once that's put right, within 30 s, then the agent " \
+           "ends" in sup.said
+
+
+@pytest.mark.parametrize("case", ["ctl park", "ctl stop", "played by hand, then ctl park", "a park asked"])
+def test_every_park_of_hers_waits_on_the_pass_dialog_a_park_was_kept_with_whatever_is_wanted_since(monkeypatch, desk,
+                                                                                                states, case):
+    """The review of 994b93f8: the next start's hold on a park the agent before kept with its Lie Detector's pass
+    dialog not seen gone (Supervisor.park_unseen) held the guard's park alone, and was dropped as soon as the park
+    wanted changed (the `wanted_park` setter): a `ctl park` from a phone at 1920x1080 windowed parked her into the
+    dialog, and its outcome (short: the dialog up) dropped the hold, the guard's own three parks following into it
+    ("Parking her", "She can't park"), 32 plans in all; someone playing her by hand had the guard's note done drop it
+    too. Now the hold is the dialog's, kept through any park wanted, a park's outcome and the guard's note done, and
+    every park of hers asks it: the game in front at 1920x1080, nobody at the PC but as said, the dialog up in truth all
+    through, no park of hers getting her there: a `ctl park` (1002) or a `ctl stop` (1002) is told why with nothing
+    sent, a park wanted, the guard's once a look has had that dialog not up (KEPT_ONCE; `ctl stop` ok, no hunt being
+    run); played by hand at the game (1003 to 1006: the guard's note done, no park wanted since), still held, and a
+    `ctl park` (1020) told so; a park asked of the loop (1002: Supervisor.request_park, as the guard's start_park asks
+    one, here not the guard's), none made, blocked so, the park wanted kept as it was. No park plan sent all through,
+    the guard's "She can't park yet" once."""
+    world, game, sup, went = _sized_quit(monkeypatch, desk, (1920, 1080), previous=_kept_unseen())
+    world.front = game.front = True
+    desk.front = TITLE
+    world.dialog, world.dialog_since = True, 990.0  # (up in truth all through)
+    by_hand = case.startswith("played")
+    if by_hand:
+        _plays(world, desk, 1003.0, 1006.0)
+    flags = []
+    world.at(1015.0, lambda: flags.append((sup.wanted_park, sup.park_unseen())))
+    asked = case == "a park asked"
+    if asked:
+        world.at(1002.0, lambda: sup.request_park("a test"))
+    posts = [] if asked else [(1020.0 if by_hand else 1002.0, Stop() if case == "ctl stop" else Park())]
+    t = _run(sup, world, 1300.0, posts)
+    held = f"{KEPT_UNSEEN}: {KEPT_1920}"
+    wanted = f"a park wanted, the guard's {KEPT_ONCE}"
+    assert KEPT_ONCE == "once a look has had that dialog not up"
+    if asked:  # (none made: blocked so, the park wanted it was asked on kept as it was)
+        assert went == [] and world.sent == [], went
+        assert sup.last_outcome.outcome == f"blocked: {held}" and sup.last_outcome.by == "a test"
+        assert f"agent: the park a test asked for not made ({held})" in sup.said
+        assert sup.wanted_park.why == "after the Lie Detector" and sup.park_unseen() == held
+        return
+    assert t[0].reply == (Reply(True, f"no hunt is running; {held}: nothing sent; {wanted}") if case == "ctl stop" else
+                          Reply(False, f"{held}: nothing sent; {wanted}")), t[0].reply
+    assert went == [] and world.sent == [], went  # (no park of hers at all: the guard's after it among them)
+    assert sup.park_unseen() == held
+    assert [p[1] for p in world.pages if p[4] in ("guard", "park")] == ["She can't park yet"], world.pages
+    if by_hand:  # (the guard's note done for her played by hand: no park wanted then, the hold kept all the same; the
+        assert flags == [(None, held)], flags  # `ctl park`'s park wanted done so again, played within HAND_S)
+        assert sup.wanted_park is None
+    else:
+        assert sup.wanted_park.why == "after the Lie Detector"  # (the one kept, as it was)
 
 
 @pytest.mark.parametrize("then", ["left in front", "then sent behind"])

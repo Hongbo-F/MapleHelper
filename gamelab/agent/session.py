@@ -309,9 +309,10 @@ class FrontWatch:
     def came(self, since: int) -> None:
         """(the agent's own bring-forward of the game came: Supervisor._quit_front) The game in front from now, unless
         Windows has told it leave the front since `since` (`departures()` as that bring-forward began: that word is
-        newer, and stands)."""
+        newer, and stands), or told a foreground it couldn't read meanwhile (`front` None: a gate that let it begin had
+        it known, so that word is newer, and stands, the gate failing closed on it: the review of S1J-restart-park)."""
         with self._lock:
-            if self._left == since:
+            if self._left == since and self.front is not None:
                 self.front = True
 
     def word(self) -> tuple[bool | None, str | None]:

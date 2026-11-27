@@ -26,7 +26,10 @@ no character and loads nothing of the stack.
   (the owner's answers 2 of 2026-11-22, (b) of 2026-11-24's third round and 3 of 2026-11-25): with the game behind or
   minimized (typed here, this console is in front), the agent brings it to the front itself at once and she parks
   (what to do is said at once as the quit reaches the agent, QUIT_ASKED, once it's written, `say_quit_asked`: hands
-  off), with it in front already, or touched before she parks, once nobody has used the keyboard or mouse for
+  off; not with its client at a size the Lie Detector's pass dialog isn't looked at, 1920x1080 windowed say, where no
+  look follows the bring-forward: the game the person's to set right or bring there, agent.supervisor's `_kept_size`,
+  her park waiting there on such a look all the same where it does, `_park_held`), with it in
+  front already, or touched before she parks, once nobody has used the keyboard or mouse for
   agent.control.FRONT_QUIET_S, idle or waiting (hunting, her hunt's stop parks her at its next look with the game in
   front, whoever is at it), and again at once after a park the game sent behind cut short,
   agent.control.QUIT_WAIT_S at most from its taking; a Lie Detector come
@@ -131,11 +134,28 @@ HELD_ASKED = ("`ctl stop` asked: the hunt ends with `tour --loop`, where she is 
 # `_known_parked`, agent.care.GuardFeature.known_parked), in the guard's words: a park this agent made (it knows none of
 # an agent's before it), and nobody touching the game since by its looks, the switch to this console by hand among it
 # (a click on it, a mouse move with the game in front, Alt+Tab from it), so typed by hand at the PC that's seldom so
-# (the review of 4b0a388d found it said as if a click on the console didn't count: it does) ...
+# (the review of 4b0a388d found it said as if a click on the console didn't count: it does); and none of the agent's own
+# bring-forwards at a client size the Lie Detector's pass dialog isn't looked at, where no look follows them, her park
+# after one waiting for it (1920x1080 windowed, say: agent.supervisor's `_kept_size`, QUIT_SIZE; the audit of S1J found
+# the game pulled over the person's window again and again there, her park never coming), the game the person's to set
+# right or bring forward, she parking then but where her park waits on such a look all the same (`_park_held`: a
+# minimized game the agent restored to read its size, or a park the agent before kept with that dialog not seen gone;
+# the review of 994b93f8 found "bring it to the front yourself" said of a park that couldn't come), that dialog closed
+# first if it's up (no look sees it there, her park made with none: SIZE_CLOSE), and only windowed at a size her idle
+# hunter is built at (1920x1080): full screen or at one with no calibration, the window fix off or given up, she parks
+# only once it's set back (QUIT_SIZE_WAITS; the review of 8b5753a1 found "bring it to the front yourself" said of
+# both) ...
 QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends. The agent brings the game to the front now and parks "
               "her: keep your hands off the keyboard and mouse till then (touched before she parks, or with the game "
-              f"in front already, she parks once nobody has used either for {FRONT_QUIET_S:g} s; while they're in use "
-              f"it waits, {control.QUIT_WAIT_S:g} s at most; past that, or with no park to be made, the agent ends "
+              f"in front already, she parks once nobody has used either for {FRONT_QUIET_S:g} s; with its client at a "
+              "size the Lie Detector's pass dialog isn't looked at, 1920x1080 windowed say, the agent doesn't bring it "
+              "forward: set it back to 1366x768 at the game first, or, windowed at 1920x1080, bring it to the front "
+              "yourself, closing that dialog first if it's up (nothing sees it there), she parking then but where her "
+              "park waits on a look at that dialog all the same, which doesn't come there (the agent having restored a "
+              "minimized game to read its size, or the agent before having ended with that dialog not seen gone: `ctl "
+              "status` says so); full screen, or at a size with no calibration, with the window fix off or given up, "
+              "she parks only once it's set back; while the keyboard or mouse is in use it waits, "
+              f"{control.QUIT_WAIT_S:g} s at most; past that, or with no park to be made, the agent ends "
               "with her where she is, and says so; while she hunts, her hunt's stop parks her at its next look with "
               "the game in front, whoever is at it, and a hunt's start under way brings the game forward at once, as "
               "a hunt's start does, and she parks at its first look). If the guard knows she's parked already (this "
@@ -144,7 +164,8 @@ QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends. The agent brin
               "mouse move with the game in front, Alt+Tab from it). A Lie Detector meanwhile is waited out: answer the "
               "test at the game, close its pass dialog (\"You have successfully passed\") or leave it for the agent's "
               "click about a minute after it shows (with the game behind, the agent brings it to the front at once to "
-              f"see the dialog closed), then keep your hands off the keyboard and mouse for {FRONT_QUIET_S:g} s: she "
+              "see the dialog closed, not at such a size: set it back to 1366x768 then), then keep your hands off the "
+              f"keyboard and mouse for {FRONT_QUIET_S:g} s: she "
               f"parks then, within {control.QUIT_WAIT_S:g} s of the dialog's close, where a park is wanted after it")
 # ... and `run --restart` (`say_restart_asked`; the owner's answer (a) of 2026-11-24's third round: agent.supervisor's
 # `_restart_ends`): the agent running ends at once with no park of its own and no wait for the game, but for a park or
@@ -158,19 +179,27 @@ QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends. The agent brin
 # first as `ctl stop --quit` does (the game brought to the front now: hands off; hunting, her hunt's stop's at its next
 # look, whoever is at the game, the review of S1J-restart-park; QUIT_WAIT_S at most, then not parked, said and paged:
 # agent.supervisor's `_first_park`), then ends; none where the guard knows she's parked already (seldom so typed by
-# hand, as above)
+# hand, as above); and, as above, none of its bring-forwards, a look's or a park's, at a client size the pass dialog
+# isn't looked at (the audit of S1J), her park waiting there on such a look all the same where it does (the review of
+# 994b93f8)
 RESTART_ASKED = ("`run --restart`: the agent running ends at once, with no park of its own and no wait for the game (a "
                  "park or retreat moving her finishes first, and a Lie Detector under way is waited out till its pass "
                  "dialog is closed: answer the test at the game, then close the dialog or leave it for the agent's "
                  "click; with the game behind, the agent brings it to the front itself to see that once nobody has "
-                 f"used the keyboard or mouse for {FRONT_QUIET_S:g} s). The park it wants passes to the new agent, "
-                 "whose guard parks her once the game is in front and nobody plays her. Where the new agent won't take "
-                 "it over (it will watch another map than the one she's on, or its guard will be off or on alert only: "
-                 "by this command's --map, --guard or --no-controller, or by lab/settings.toml; or another `run "
-                 "--restart` asked meanwhile won't), the agent running parks her first as `ctl stop --quit` does, then "
-                 "ends: it brings the game to the front now and parks her, so keep your hands off the keyboard and "
-                 "mouse till then (with the game in front already, or touched before she parks, she parks once nobody "
-                 f"has used either for {FRONT_QUIET_S:g} s; while she hunts, her hunt's stop parks her at its next "
+                 f"used the keyboard or mouse for {FRONT_QUIET_S:g} s, not with its client at a size the dialog isn't "
+                 "looked at, 1920x1080 windowed say: set it back to 1366x768 then). The park it wants passes to the "
+                 "new agent, whose guard parks her once the game is in front and nobody plays her. Where the new agent "
+                 "won't take it over (it will watch another map than the one she's on, or its guard will be off or on "
+                 "alert only: by this command's --map, --guard or --no-controller, or by lab/settings.toml; or another "
+                 "`run --restart` asked meanwhile won't), the agent running parks her first as `ctl stop --quit` does, "
+                 "then ends: it brings the game to the front now and parks her, so keep your hands off the keyboard "
+                 "and mouse till then (with the game in front already, or touched before she parks, she parks once "
+                 f"nobody has used either for {FRONT_QUIET_S:g} s; at such a size it doesn't bring it forward: set it "
+                 "back to 1366x768 at the game first, or, windowed at 1920x1080, bring it to the front yourself, "
+                 "closing that dialog first if it's up, she parking then but where her park waits on a look at that "
+                 "dialog all the same, `ctl status` saying so (full screen, or at a size with no calibration, with the "
+                 "window fix off or given up, only once it's set back); while she hunts, her hunt's stop parks her at "
+                 "its next "
                  f"look with the game in front, whoever is at it; {control.QUIT_WAIT_S:g} s at most, then it ends with "
                  "her where she is, says so and pages). None "
                  "passes, and none is made, if the guard knows she's parked already (this agent's last park got her "

@@ -1591,6 +1591,12 @@ def test_the_agents_own_bring_forward_has_the_game_in_front_till_windows_tells_a
     watch.told(False)
     watch.came(since)
     assert watch.word()[0] is False and watch.departures() == since + 1
+    # (the review of S1J-restart-park: a foreground Windows told as one it couldn't read while the bring-forward ran,
+    # no departure counted, stands, as newer: not known, so the gate fails closed on it, not the game in front)
+    since = watch.departures()
+    watch.told(None)
+    watch.came(since)
+    assert watch.word()[0] is None and watch.departures() == since
 
 
 def test_the_losses_within_the_window_take_it_over_once_and_zero_never_does():

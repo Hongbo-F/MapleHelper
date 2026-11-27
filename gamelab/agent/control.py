@@ -120,9 +120,16 @@ QUIT_REPLY_S = 1270.0
 # wanted by it (its guard's, on, the map she's on its own), or that the new agent won't park her, the agent before
 # having tried to park her first (agent.supervisor's `_wont_take`: its guard off or on alert only, another map than
 # hers, either not told, her hunt's stack not built yet); agent.main.passes_park reads them by the restart's
-# `--guard` (RESTART_GUARD said then: on, the first; off or on alert only, the second)
+# `--guard` (RESTART_GUARD said then: on, the first; off or on alert only, the second); and, kept or passed on at a
+# quit's or a restart's Lie Detector pass dialog's bound with that dialog not seen gone (agent.supervisor's
+# `_park_unseen`, the crash marker's marker.UNSEEN), what it adds to that park's "once the game is in front": that
+# agent holds it, every park of hers with it, till a look has the dialog not up (agent.supervisor's `park_unseen`), as
+# agent.main says it after the reply (RESTART_HELD: the review of 994b93f8 found "it parks her ... whenever a park is
+# wanted" said of it)
 NEW_WANTS = "the new agent wants her parked"
 WONT_PARK = "the new agent won't park her"
+KEPT_WHEN = ("and a look has the Lie Detector's pass dialog not up (not seen gone as the agent ended; a look made with "
+             "the game in front at its own 1366x768 alone)")
 REPLY_S = 70.0
 STATUS_S = 10.0
 MAX_MINUTES = 1440.0     # a hunt's minutes at most (a day)

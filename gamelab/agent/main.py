@@ -162,6 +162,12 @@ RESTART_GUARD = {"off": "the new agent's guard is off for its run (`--guard off`
                           "before parks her first (its reply above says how she came out)",
                  "on": "the new agent's guard is on for its run (`--guard on`, over lab/settings.toml's [guard] mode): "
                        "it parks her once the game is in front and nobody plays her, whenever a park is wanted"}
+# ... and on, where the park passed on is held for a look at the Lie Detector's pass dialog the agent before ended with
+# not seen gone (agent.control.KEPT_WHEN in its reply: agent.supervisor's `_park_unseen`, the new agent's `park_unseen`,
+# which at a client size the dialog isn't looked at never lifts: the review of 994b93f8 found RESTART_GUARD["on"]'s
+# "whenever a park is wanted" said of it)
+RESTART_HELD = (f"{RESTART_GUARD['on']}, but this one only once a look has the Lie Detector's pass dialog not up too "
+                "(the agent before ended with it not seen gone: its reply above says so)")
 # (`run --foreground` in a console that isn't elevated, `--restart` too: refused, and what starts it elevated)
 FOREGROUND_UNELEVATED = ("`run --foreground` runs the agent in this process, which must be elevated: `python -m "
                          "gamelab {run}` starts it elevated (one UAC prompt, or the logon task)")
@@ -390,7 +396,8 @@ def _restart(args=None, *, clock: Callable[[], float] = time.monotonic,
     quit's rule, then ends, the owner's answer 2 of 2026-11-25); what comes of it said once the quit is written:
     agent.ctl.say_restart_asked; its reply waited for agent.control.QUIT_REPLY_S (a quit's: it may park her first),
     said, and with `--guard` (which holds over lab/settings.toml's for the new agent's run) what the new agent's guard
-    does, RESTART_GUARD, where that reply leaves the park it speaks of (`passes_park`: by the mode); and, once it has
+    does, RESTART_GUARD, where that reply leaves the park it speaks of (`passes_park`: by the mode; on, a park passed
+    on held for a look at the Lie Detector's pass dialog, RESTART_HELD: the review of 994b93f8); and, once it has
     taken that
     (`quit_taken`), waited for RESTART_WAIT_S at most from the ask to be gone (its mutex let go of, looked at every
     elevate.POLL_S), on `clock` and `sleep`; None to start one then
@@ -418,7 +425,8 @@ def _restart(args=None, *, clock: Callable[[], float] = time.monotonic,
         return 1
     print(f"the agent: {reply.said}")
     if guard in RESTART_GUARD and quit_taken(reply) and passes_park(reply, guard):  # (`--guard`'s holds over the
-        print(RESTART_GUARD[guard])                                                 # file for the new agent's run)
+        print(RESTART_HELD if guard == "on" and control.KEPT_WHEN in reply.said  # file for the new agent's run;
+              else RESTART_GUARD[guard])  # a park passed on held for a look at the pass dialog, said so)
     if not quit_taken(reply):
         print("the agent didn't take `run --restart`'s `ctl stop --quit`: not restarted (`run --restart` again asks it "
               "again; an agent started before `run --restart` told it the new agent's map and guard refuses it as a "

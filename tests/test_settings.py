@@ -132,8 +132,8 @@ def test_the_templates_head_and_rows_say_when_each_part_is_read_and_what_a_bad_e
     assert host.PAGE_KIND == "guard" and said("guard") == (
         "the guard's pushes, and the agent's own: perceive restarting again and again, its control pipe failed, its "
         "start failed once its controller was made, the desktop locked, `ctl stop --quit` or a `run --restart` parking "
-        "her first ending it with her not parked, a Lie Detector's pass dialog still up 90 s after its clear, or not "
-        "known once the agent's own looks at it are spent")
+        "her first ending it with her not parked, a Lie Detector's pass dialog still up, or not known, 90 s after its "
+        "clear, or not known once the agent's own looks at it are spent")
     assert said("hunt_stop") == ("out of darts, out of MP, too strong, HP not read, the Lie Detector's pass dialog "
                                  "seen up as she hunts")  # (the review of S1Z-ld-dialog: both pages left out)
     assert said("low_hp") == (

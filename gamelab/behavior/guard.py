@@ -208,7 +208,8 @@ class Seen:
     front: bool = True   # the game in front
     held: bool = False   # ... only just back, or her input not told by Windows at this pass (Pass._hands): no park now
     player: bool = True  # the player up
-    dialog: bool = False  # the Lie Detector's pass dialog up (the agent's: her moves held while it is), no park yet
+    dialog: bool = False  # the Lie Detector's pass dialog up (the agent's: her moves held while it is), no park yet ...
+    dialog_why: str = ""  # ... or why it holds her park in words where it isn't seen up (not known gone, the agent's)
     by_hand: bool = False
     hp: str = ""         # her HP in words
 
@@ -277,7 +278,7 @@ class Guard:
             return "alert" if self._alert("alert", "She needs you", f"{why}; the guard is on alert only: no moves") else None
         if not seen.front or not seen.player or seen.dialog:
             whose = ("the game isn't in front" if not seen.front else "the player isn't running" if not seen.player
-                     else "the Lie Detector's pass dialog is up (nothing moves her with it up)")
+                     else seen.dialog_why or "the Lie Detector's pass dialog is up (nothing moves her with it up)")
             self._alert("wait", "She can't park yet", f"{why}; {whose}: she parks once it's put right", critical)
             return None
         if seen.held or now - st.get("park_at", 0.0) < PARK_AGAIN_S:
@@ -302,7 +303,8 @@ class Pass:
     `busy()` what hunts now (None: running_hunt, the HUNTING hook's), `parked(since)` how her last park or stop's
     retreat came out since `since`, (there, in words) or None (None: none known), and `dialog()` whether the Lie
     Detector's pass dialog is up now (the agent's: her moves held while it's seen up, agent.supervisor; None: never),
-    which holds her park as the game not in front does."""
+    or, in words, why it holds her park where it isn't seen up (the agent's: a park the agent before kept with it not
+    seen gone, till a look has it not up), which holds her park as the game not in front does."""
 
     def __init__(self, guard: Guard, latest: Callable, low: Callable, title: str, vitals: Vitals, *,
                  mode: Callable[[], str] | None = None, note: Callable[[], dict] | None = None,
@@ -406,7 +408,8 @@ class Pass:
             if self.busy() is not None:  # (a hunt, a park or a retreat going on: the agent's)
                 return None
             seen.alarm, seen.player = client.alarm_up(), client.player_up()
-            seen.dialog = self.dialog is not None and bool(self.dialog())
+            dialog = None if self.dialog is None else self.dialog()
+            seen.dialog, seen.dialog_why = bool(dialog), dialog if isinstance(dialog, str) else ""
             # (her input not told: whether someone plays her isn't known, so no park this pass, the episode kept)
             seen.front = self.front
             seen.held = bool(self.front and now < self.front_at + 2 * BACK_S) or self.unknown

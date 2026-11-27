@@ -7,9 +7,11 @@ hunt's lab/hunt.json before S1).
 Its fields, the union of the specs' (one file, one writer at a time): `pid` and `created` (the agent's process, and
 when Windows says it started: a pid given again later isn't it), `started` (the agent's start, wall time), `state` and
 `halt` (agent.states' values), `activity` (what runs: its telemetry name) and `command` (who asked for it), `map`, `t`
-(the write's wall time) and `wanted` (the park the Supervisor wants, with the game's process it was first wanted on:
-`wanted`; none: none wanted, none kept, or no game window then); and the process's own, which `python -m gamelab
-run` writes (agent.main, [AGT] 6.2): `elevated`, `clean` (false from its start, true once its shutdown is over),
+(the write's wall time) and `wanted` (the park the Supervisor wants, with the game's process it was first wanted on,
+and, kept with a Lie Detector's pass dialog not seen gone, at a quit's or a restart's bound or with the agent halted on
+that Lie Detector's cycle, `dialog` UNSEEN: `wanted`, `unseen`; none: none wanted, none kept, or no game window then);
+and the process's own, which `python -m
+gamelab run` writes (agent.main, [AGT] 6.2): `elevated`, `clean` (false from its start, true once its shutdown is over),
 `children` ({name: {pid, created}}, at each child's start), `character` and `keys_let_go` (after an agent that died,
 whose keys a start let go of: that dead agent's {pid, created}, kept by a start that refused after it, so the next
 lets go of none again for that death); at its start it writes the Supervisor's fields afresh too (none of the agent
@@ -39,6 +41,7 @@ WRITE_RETRY_S = 0.5  # s the file's replace is tried again while a reader holds 
 # The states a marker left behind by an agent that died means she was left where it had her (a park's due at once)
 LEFT_BEHIND = (State.HUNTING.value, State.PARKING.value, State.RETREATING.value)
 CRASH = "crash"  # whom the park wanted after a dead agent is for (WantedPark.by)
+UNSEEN = "not seen gone"  # (`wanted`'s `dialog`) a park kept with its Lie Detector's pass dialog not seen gone
 
 _LOCK = threading.Lock()  # (one update at a time in a process: read, merged, written)
 
@@ -108,14 +111,29 @@ def left_behind(record: dict | None = None, now: float | None = None) -> WantedP
                       True, time.time() if now is None else now, CRASH)
 
 
-def wanted(park: WantedPark | None, game) -> dict | None:
+def wanted(park: WantedPark | None, game, unseen: bool = False) -> dict | None:
     """A park wanted (the Supervisor's wanted_park) as the marker keeps it (`wanted`): its fields, and the game's
     process it was first wanted on (`game`: its pid and when Windows says it started, as agent.ports' window `process`
-    gives them; a game started again is another); None with none wanted, or with the game's process not known (no game
-    window then: she was in no game for a park)."""
+    gives them; a game started again is another), and, `unseen` (kept with a Lie Detector's pass dialog not seen gone:
+    a quit's or a restart's at its bound, or with the agent halted on that Lie Detector's cycle, the Supervisor's
+    `_kept_unseen`), that it was (`dialog`: UNSEEN), so the next start holds it, every park of hers with it, till a look
+    has the dialog not up (`unseen`); None with none wanted, or with the game's process not known (no game window then:
+    she was in no game for a park)."""
     if park is None or not game:
         return None
-    return {**dataclasses.asdict(park), "game": [game[0], game[1]]}
+    kept = {**dataclasses.asdict(park), "game": [game[0], game[1]]}
+    if unseen:
+        kept["dialog"] = UNSEEN
+    return kept
+
+
+def unseen(record: dict | None) -> bool:
+    """Whether the park the agent before still wanted as it ended (`record`'s `wanted`, as `carried` reads it) was kept
+    with its Lie Detector's pass dialog not seen gone (`wanted`'s `dialog`, UNSEEN): the next start holds every park
+    of hers till a look has the dialog not up (the audit of S1J found it made blind to the dialog, its look not known;
+    the review of 994b93f8, the guard's alone held)."""
+    kept = record.get("wanted") if isinstance(record, dict) else None
+    return isinstance(kept, dict) and kept.get("dialog") == UNSEEN
 
 
 def same_game(was, now) -> bool:

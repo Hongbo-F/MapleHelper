@@ -110,8 +110,10 @@ HardStopped), or cut by it once written.
   paged once, and the person waited for. A hunt asked meanwhile is told what will come (the Supervisor's `build_help`):
   the agent's Alt+Enter, or with the fix given up or [checks] window_size_fix off, that the person sets the client back.
   `kept_size()` (Supervisor._kept_size: the agent's own look at a Lie Detector's pass dialog with nothing else waiting
-  on it) says the client's size where the dialog isn't looked at and the fix leaves it (windowed at a size her eyes are
-  calibrated for, 1920x1080), so no such look is made there: it would mend nothing (the review of a4df5fc1).
+  on it, and a `ctl stop --quit`'s or `run --restart`'s park or look) says the client's size where the dialog isn't
+  looked at and the fix leaves it (windowed at a size her eyes are calibrated for, 1920x1080) or won't set it right
+  (full screen or a size with no calibration, the fix given up or switched off), and how to set it back at the game,
+  so no such bring-forward is made there: it would mend nothing (the review of a4df5fc1; the audit of S1J).
 `follow_keys`, `client_fit` and `resized` are the pet host's helpers, moved here from gamelab.__main__ with what they
 took of it as parameters (`log`, `calibrated`: this layer never imports it). `install` makes the four features and
 their gate for a Supervisor.
@@ -750,11 +752,19 @@ class GuardFeature:
         want = self.supervisor.wanted_park
         return {} if want is None else {"why": want.why, "urgent": want.urgent}
 
-    def _dialog(self) -> bool:
+    def _dialog(self) -> bool | str:
         """(its Pass's `dialog`) Whether the Lie Detector's pass dialog is seen up now (the Supervisor's
-        `pass_dialog_up`: no move of hers starts while it is): its park held, the episode kept, "She can't park yet"
-        said once an episode, as with the game not in front; she parks once it's closed."""
-        return self.supervisor.pass_dialog_up() is not None
+        `pass_dialog_up`: no move of hers starts while it is), or, the agent before having kept a park with that dialog
+        not seen gone, why its park waits till a look has it not up (the Supervisor's `park_unseen`, in words, whatever
+        park is wanted since, as every park of hers waits so: the audit of S1J, the review of 994b93f8): its park held,
+        the episode kept, "She can't park yet" said once an episode, as with the game not in front; she parks once it's
+        closed, or so seen."""
+        sup = self.supervisor
+        if sup.pass_dialog_up() is not None:
+            return True
+        unseen = getattr(sup, "park_unseen", None)
+        why = None if unseen is None else unseen()
+        return why if isinstance(why, str) else False
 
     def _note_done(self) -> None:
         self.supervisor.wanted_park = None
@@ -981,6 +991,18 @@ NOT_IN_FRONT = "the game isn't in front: nothing brings it forward between hunts
 # not telling a touch from what brought the game back till then (the review of S1J-quit-now)
 OWN_BACK = (f"the game came to the front {{back:.0f}} s ago, by the agent's own bring-forward: none till {BACK_S:g} s "
             "after (till then its looks can't tell a touch of someone's from what brought it)")
+# (WindowFeature.kept_size) Why a look at the Lie Detector's pass dialog can't follow the game brought to the front at
+# the client's size, in words: one her eyes are calibrated for, which the window fix leaves (1920x1080 windowed), or
+# one it won't set right (`why`: given up, switched off, lab/settings.toml not taken); and how the person sets it
+# back at the game while the agent runs (`keys`: from windowed at another size, Alt+Enter twice, full screen then
+# windowed at its own size; from full screen, once), `python -m gamelab window 1366x768` being refused then (the
+# audit of S1J found those words naming it)
+KEPT_LEAVES = "a size the pass dialog isn't looked at and the window fix leaves"
+KEPT_WONT = "a size the pass dialog isn't looked at, which the window fix won't set right ({why})"
+SET_BACK = ("set it back to 1366x768 at the game ({keys}, or its resolution in the game's options: `python -m gamelab "
+            "window` is refused while the agent runs)")
+FROM_WINDOWED = "Alt+Enter twice, full screen then windowed at its own size"
+FROM_FULL = "Alt+Enter, windowed at its own size"
 
 
 class FixGate:
@@ -1208,16 +1230,21 @@ class WindowFeature:
         return self.fix.pressed_at
 
     def kept_size(self) -> str | None:
-        """(Supervisor._kept_size: the agent's own look at a Lie Detector's pass dialog with nothing else waiting on it,
-        `_idle_front`, and its words, `_idle_never`; the review of a4df5fc1) The client's size in words ("1920x1080")
-        where the pass dialog isn't looked at (the perception service looks for it at the game's own 1366x768 alone, as
-        the Violetta watcher does) and this fix leaves it: windowed at a size her eyes are calibrated for
-        (`calibrated`: client_fit finds no fault there, so no episode and no Alt+Enter), so bringing the game to the
-        front to look mends nothing, the person's to set back. Read off the window alone, no capture (client_fit's
-        way); the game minimized (its client then not its own), the size last read off that same window (its handle),
-        else not known. None: 1366x768, full screen or a size with no calibration (this fix sets those right by its
-        own gate once the game is in front, so a look is useful there), not known, no game window, or no `calibrated`
-        (no fix)."""
+        """(Supervisor._kept_size: a bring-forward of the agent's own that a look at a Lie Detector's pass dialog must
+        follow: its own look with nothing else waiting on it, `_idle_front`, and its words, `_idle_never`; a `ctl stop
+        --quit`'s or `run --restart`'s park or look, `_quit_front`; the review of a4df5fc1, and the audit of S1J, which
+        found the quit's pulling a 1920x1080 game over the person's window again and again, her park never coming) The
+        client's size in words, why the look can't follow and how to set it back, where the pass dialog isn't looked at
+        (the perception service looks for it at the game's own 1366x768 alone, as the Violetta watcher does) and this
+        fix won't set it right, so bringing the game to the front mends nothing, the person's to set back: windowed at
+        a size her eyes are calibrated for (`calibrated`: client_fit finds no fault there, so no episode and no
+        Alt+Enter; KEPT_LEAVES), or full screen or at a size with no calibration with the fix given up (SizeFix.gave_up)
+        or switched off, lab/settings.toml not taken among it (FixGate._switch; KEPT_WONT: the review of a4df5fc1's
+        fixes found the tries made there), the way back the person's at the game (SET_BACK: `python -m gamelab window`
+        is refused while the agent runs, the audit of S1J). Read off the window alone, no capture (client_fit's way);
+        the game minimized (its client then not its own), the words last read off that same window (its handle), else
+        not known. None: 1366x768, full screen or a size with no calibration this fix sets right by its own gate once
+        the game is in front (a look is useful there), not known, no game window, or no `calibrated` (no fix)."""
         from ..screen import GAME_VIEW
         if self.calibrated is None:
             return None
@@ -1231,10 +1258,30 @@ class WindowFeature:
             return kept[1] if kept is not None and kept[0] == hwnd else None
         area = window.client_rect(hwnd)
         size = (area["width"], area["height"])
-        words = (None if size == GAME_VIEW or window.full_screen(hwnd, area) or not self.calibrated(size) else
-                 f"{size[0]}x{size[1]}")
+        full = window.full_screen(hwnd, area)
+        shown = f"full screen ({size[0]}x{size[1]})" if full else f"{size[0]}x{size[1]}"
+        keys = SET_BACK.format(keys=FROM_FULL if full else FROM_WINDOWED)
+        if size == GAME_VIEW:
+            words = None
+        elif not full and self.calibrated(size):
+            words = f"{shown}, {KEPT_LEAVES}: {keys}"
+        else:
+            wont = self._wont_fix()
+            words = None if wont is None else f"{shown}, {KEPT_WONT.format(why=wont)}: {keys}"
         self._kept = (hwnd, words)
         return words
+
+    def _wont_fix(self) -> str | None:
+        """(`kept_size`, the client full screen or at a size with no calibration) Why this fix won't set it right, in
+        words: given up (SizeFix.gave_up: no try till the person sets it right), or [checks] window_size_fix off or
+        lab/settings.toml not taken (FixGate._switch); None: it will, by its own gate once the game is in front."""
+        if self.fix.gave_up is not None:
+            return "it has given up"
+        switch = getattr(self.gate, "_switch", None)
+        try:
+            return None if switch is None else switch()
+        except Exception as e:  # (not known: as a switch that can't be read, off)
+            return f"lab/settings.toml not read ({type(e).__name__}: {e})"
 
     def _gave_up(self) -> None:
         """Its fix given up (SizeFix.gave_up: no try comes until the client is set right, by the person, which ends the

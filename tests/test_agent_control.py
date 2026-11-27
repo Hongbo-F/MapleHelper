@@ -2072,15 +2072,22 @@ def test_run_restart_stops_the_agent_then_starts_one(monkeypatch, capsys):
                                  "way is waited out till its pass dialog is closed: answer the test at the game, then "
                                  "close the dialog or leave it for the agent's click; with the game behind, the agent "
                                  "brings it to the front itself to see that once nobody has used the keyboard or mouse "
-                                 "for 10 s). The park it wants passes to the new agent, whose guard parks her once the "
-                                 "game is in front and nobody plays her. Where the new agent won't take it over (it "
-                                 "will watch another map than the one she's on, or its guard will be off or on alert "
-                                 "only: by this command's --map, --guard or --no-controller, or by lab/settings.toml; "
-                                 "or another `run --restart` asked meanwhile won't), the agent running parks her first "
-                                 "as `ctl stop --quit` does, then ends: it brings the game to the front now and parks "
-                                 "her, so keep your hands off the keyboard and mouse till then (with the game in front "
-                                 "already, or touched before she parks, she parks once nobody has used either for 10 "
-                                 "s; while she hunts, her hunt's stop parks her at its next look with the game in "
+                                 "for 10 s, not with its client at a size the dialog isn't looked at, 1920x1080 "
+                                 "windowed say: set it back to 1366x768 then). The park it wants passes to the new "
+                                 "agent, whose guard parks her once the game is in front and nobody plays her. Where "
+                                 "the new agent won't take it over (it will watch another map than the one she's on, "
+                                 "or its guard will be off or on alert only: by this command's --map, --guard or "
+                                 "--no-controller, or by lab/settings.toml; or another `run --restart` asked meanwhile "
+                                 "won't), the agent running parks her first as `ctl stop --quit` does, then ends: it "
+                                 "brings the game to the front now and parks her, so keep your hands off the keyboard "
+                                 "and mouse till then (with the game in front already, or touched before she parks, "
+                                 "she parks once nobody has used either for 10 s; at such a size it doesn't bring it "
+                                 "forward: set it back to 1366x768 at the game first, or, windowed at 1920x1080, bring "
+                                 "it to the front yourself, closing that dialog first if it's up, she parking then but "
+                                 "where her park waits on a look at that dialog all the same, `ctl status` saying so "
+                                 "(full screen, or at a size with no calibration, with the window fix off or given up, "
+                                 "only once it's set back); while she hunts, her hunt's stop parks her "
+                                 "at its next look with the game in "
                                  "front, whoever is at it; 30 s at most, then it ends with her where she is, says so "
                                  "and pages). None passes, and none is made, if the guard knows "
                                  "she's parked already (this agent's last park got her there and nobody has touched "
@@ -2089,8 +2096,16 @@ def test_run_restart_stops_the_agent_then_starts_one(monkeypatch, capsys):
     assert ctl.QUIT_ASKED == ("`ctl stop --quit`: she parks, then the agent ends. The agent brings the game to the "
                               "front now and parks her: keep your hands off the keyboard and mouse till then (touched "
                               "before she parks, or with the game in front already, she parks once nobody has used "
-                              "either for 10 s; while they're "
-                              "in use it waits, 30 s at most; past that, or with no park to be made, the agent ends "
+                              "either for 10 s; with its client at a size the Lie Detector's pass dialog isn't looked "
+                              "at, 1920x1080 windowed say, the agent doesn't bring it forward: set it back to 1366x768 "
+                              "at the game first, or, windowed at 1920x1080, bring it to the front yourself, closing "
+                              "that dialog first if it's up (nothing sees it there), she parking then but where her "
+                              "park waits on a look at that dialog all the same, which doesn't come there (the agent "
+                              "having restored a minimized game to read its size, or the agent before having ended "
+                              "with that dialog not seen gone: `ctl status` says so); full screen, or at a size with "
+                              "no calibration, with the window fix off or given up, she parks only once it's set back; "
+                              "while the keyboard or mouse "
+                              "is in use it waits, 30 s at most; past that, or with no park to be made, the agent ends "
                               "with her where she is, and says so; while she hunts, her hunt's stop parks her at its "
                               "next look with the game in front, whoever is at it, and a hunt's start under way "
                               "brings the game forward at once, as a hunt's start does, and she parks at its first "
@@ -2101,7 +2116,8 @@ def test_run_restart_stops_the_agent_then_starts_one(monkeypatch, capsys):
                               "the game in front, Alt+Tab from it). A Lie Detector meanwhile is waited out: answer the "
                               "test at the game, close its pass dialog (\"You have successfully passed\") or leave it "
                               "for the agent's click about a minute after it shows (with the game behind, the agent "
-                              "brings it to the front at once to see the dialog closed), then keep your hands off the "
+                              "brings it to the front at once to see the dialog closed, not at such a size: set it "
+                              "back to 1366x768 then), then keep your hands off the "
                               "keyboard and mouse for 10 s: she parks then, within 30 s of the dialog's close, where a "
                               "park is wanted after it")
     assert "the agent: she parked; the agent stops now (ctl stop --quit)" in out
@@ -2152,8 +2168,11 @@ def test_run_restart_with_guard_says_what_the_new_agents_guard_does_with_the_par
     said of a park that doesn't exist. Nor, on, where the new agent won't park her (another map than hers: the old
     agent tried first, WONT_PARK): the review of 27904200 found "it parks her ... whenever a park is wanted" said right
     after that reply, with `--map M` or no map told; nor, off or on alert only, after the words of a park passed on
-    (never their reply live: the rule is the mode's)."""
-    from gamelab.agent.control import NEW_WANTS, WONT_PARK
+    (never their reply live: the rule is the mode's). On, a park passed on held for a look at the Lie Detector's pass
+    dialog the agent before ended with not seen gone (KEPT_WHEN in its reply) has that said too (main.RESTART_HELD:
+    the review of 994b93f8 found "it parks her ... whenever a park is wanted" said of it, which at 1920x1080 windowed
+    it never does)."""
+    from gamelab.agent.control import KEPT_WHEN, NEW_WANTS, WONT_PARK
     from gamelab.agent.supervisor import (FIRST, KNOWN_PARKED, NEXT_ALERT, NEXT_OFF, NEXT_UNTOLD, NOBODY_SINCE,
                                           NOTHING_TO_PARK, RESTARTS)
     ran, asked = [], []
@@ -2177,6 +2196,8 @@ def test_run_restart_with_guard_says_what_the_new_agents_guard_does_with_the_par
                                   f"({NEXT_UNTOLD}){stops}"), False)]
     else:  # (a park passed on: not this mode's)
         replies.append((Reply(False, new_wants + stops), False))
+    held = Reply(False, f"{new_wants}, {KEPT_WHEN}{stops}")  # (passed on held for a look at the pass dialog)
+    replies.append((held, mode == "on"))
     for guard, (reply, says) in [(mode, replies[0]), (None, replies[0]), *((mode, r) for r in replies[1:])]:
         running = iter([True, True, False])
         monkeypatch.setattr(winsec, "agent_running", lambda running=running: next(running, False))
@@ -2189,7 +2210,8 @@ def test_run_restart_with_guard_says_what_the_new_agents_guard_does_with_the_par
         assert main.cmd_run(cli.build_parser().parse_args(argv), None) == 0
         out = capsys.readouterr().out.splitlines()
         said = [line for line in out if line.startswith("the new agent's guard")]
-        assert said == ([main.RESTART_GUARD[mode]] if guard and says else []), (reply.said, out)
+        line = main.RESTART_HELD if reply is held else main.RESTART_GUARD[mode]
+        assert said == ([line] if guard and says else []), (reply.said, out)
         assert main.passes_park(reply, mode) is says, reply.said
         assert main.passes_park(Reply(True, reply.said), mode) is False  # (parked: none passes)
         if guard and says:
@@ -2198,6 +2220,9 @@ def test_run_restart_with_guard_says_what_the_new_agents_guard_does_with_the_par
                          {"quit": True, "restart": True, "guard": "off"}]
     assert "nothing of its parks her" in main.RESTART_GUARD["off"] and "first" in main.RESTART_GUARD["alert"]
     assert "it parks her once the game is in front" in main.RESTART_GUARD["on"]
+    assert main.RESTART_HELD.startswith(main.RESTART_GUARD["on"]) and main.RESTART_HELD.endswith(
+        ", but this one only once a look has the Lie Detector's pass dialog not up too (the agent before ended with it "
+        "not seen gone: its reply above says so)")
 
 
 def test_run_restart_tells_the_agent_the_new_agents_map_and_guard_as_it_will_have_them(monkeypatch):
