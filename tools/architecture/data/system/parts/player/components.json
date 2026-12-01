@@ -123,7 +123,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3014,
+                   "line": 3058,
                    "symbol": "_agent_refusal"
                   },
                   {
@@ -226,7 +226,7 @@
                   },
                   {
                    "path": "gamelab/control/window_size.py",
-                   "line": 389,
+                   "line": 404,
                    "symbol": "client.submit"
                   },
                   {
@@ -242,7 +242,7 @@
      "runs_as": "library code on the caller's thread (the main thread for each plan; the key-player thread for a splice)",
      "started_by": "Player.run, for every plan the loop takes, before any key",
      "lives": "a check per plan",
-     "does": "A plan is plain data, never code. It may hold at most 400 events within 20 s, using only keys `config.toml` can name and the two mouse buttons, plus pointer moves in game-window pixels. It may resize the window only to 1366x768 or 1920x1080, and record at most 900 frames. The two Lie Detector click kinds are held to their exact shape even with no alarm up. **With the Lie Detector alarm up**, only three kinds of plan get through, and only for her retreat's window (decision 1, 2026-11-16): from the sighting until the countdown of the form seen first is a second from running out (9 s from the mini-game's notice, 14 from the countdown's box, 27 from the quiz's warning, none from a test seen first), the window closed at once once a test is on screen. The alarm counts as up when the watchdog has set it, or when `lab/ALARM.json` is there, even if another program wrote it. The three kinds are `retreat` (her arrows, jump, up and down), `lie_cursor` (one pointer move inside the mini-game's board, or one click on a Violetta answer button) and `lie_ok` (one click on the OK button of the 'passed' dialog); past the window or with a test on screen every one is refused (owner question 34: every input stops, the cursor's and OK's included), a plan playing stopped at its next wait (RETREAT_CLOSED). Her pet's food is a plan of no kind since 2026-11-16: refused under the alarm. Her move keys come from `config.toml`, overridden by `lab/alarm_keys.json`, which the other commands keep up to date; it is read again whenever it changes. A refused plan is logged and answered as an error, carrying the alarm's window (its payload) for the sender's retreat.",
+     "does": "A plan is plain data, never code. It may hold at most 400 events within 20 s, using only keys `config.toml` can name and the two mouse buttons, plus pointer moves in game-window pixels. It may resize the window only to 1366x768, the game's native resolution, and record at most 900 frames. The two Lie Detector click kinds are held to their exact shape even with no alarm up. **With the Lie Detector alarm up**, only three kinds of plan get through, and only for her retreat's window (decision 1, 2026-11-16): from the sighting until the countdown of the form seen first is a second from running out (9 s from the mini-game's notice, 14 from the countdown's box, 27 from the quiz's warning, none from a test seen first), the window closed at once once a test is on screen. The alarm counts as up when the watchdog has set it, or when `lab/ALARM.json` is there, even if another program wrote it. The three kinds are `retreat` (her arrows, jump, up and down), `lie_cursor` (one pointer move inside the mini-game's board, or one click on a Violetta answer button) and `lie_ok` (one click on the OK button of the 'passed' dialog); past the window or with a test on screen every one is refused (owner question 34: every input stops, the cursor's and OK's included), a plan playing stopped at its next wait (RETREAT_CLOSED). Her pet's food is a plan of no kind since 2026-11-16: refused under the alarm. Her move keys come from `config.toml`, overridden by `lab/alarm_keys.json`, which the other commands keep up to date; it is read again whenever it changes. A refused plan is logged and answered as an error, carrying the alarm's window (its payload) for the sender's retreat.",
      "rate": "once per plan",
      "talks_to": [
                   {
@@ -503,17 +503,17 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 879,
+       "line": 884,
        "symbol": "recordings.screenshot"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 955,
+       "line": 960,
        "symbol": "client.submit"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 948,
+       "line": 953,
        "symbol": "recordings.record"
       },
       {
@@ -533,7 +533,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1417,
+       "line": 1460,
        "symbol": "client.submit"
       }
      ]
@@ -544,7 +544,7 @@
      "runs_as": "library code on the caller's thread (the main thread, the key-player thread and the watchdog)",
      "started_by": "called by Player.run, the key-player thread and the watchdog",
      "lives": "as long as the process (loaded once at start)",
-     "does": "`gamelab/window.py` and `maplehelper/win32.py`. They find the game window by its title and read its drawing area (the client area). They tell whether it is minimized, or whether another window covers part of it. They bring it to the front without sending keys (SetForegroundWindow, with an Alt+Tab-like fallback), and resize it to 1366x768 or 1920x1080. They move the pointer along a generated human-like path (SendInput mouse moves, then SetCursorPos), and press keys by scan code and mouse buttons with SendInput. Each input carries a tag (\"MHLP\") so maplehelper's own keyboard hook can tell it apart from your real key presses.",
+     "does": "`gamelab/window.py` and `maplehelper/win32.py`. They find the game window by its title and read its drawing area (the client area). They tell whether it is minimized, or whether another window covers part of it. They bring it to the front without sending keys (SetForegroundWindow, with an Alt+Tab-like fallback), and resize it to 1366x768, the game's native resolution. They move the pointer along a generated human-like path (SendInput mouse moves, then SetCursorPos), and press keys by scan code and mouse buttons with SendInput. Each input carries a tag (\"MHLP\") so maplehelper's own keyboard hook can tell it apart from your real key presses.",
      "rate": "as called: every key, pointer step and look",
      "talks_to": [
       {
@@ -561,27 +561,27 @@
      "evidence": [
       {
        "path": "gamelab/window.py",
-       "line": 136,
+       "line": 150,
        "symbol": "move_cursor"
       },
       {
        "path": "gamelab/window.py",
-       "line": 173,
+       "line": 187,
        "symbol": "find_game"
       },
       {
        "path": "gamelab/window.py",
-       "line": 239,
+       "line": 253,
        "symbol": "shows"
       },
       {
        "path": "gamelab/window.py",
-       "line": 376,
+       "line": 396,
        "symbol": "resize_client"
       },
       {
        "path": "gamelab/window.py",
-       "line": 452,
+       "line": 472,
        "symbol": "bring_to_front"
       },
       {

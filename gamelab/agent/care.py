@@ -8,7 +8,8 @@ wait, the window fix's `quit_tick(now)` alone), and calls their hooks where they
 them: `drain()` at every tick in every state and at every look at the alarm while a hunt waits on it, `adopt(hunter)`
 for each hunter it builds or takes, `parked(outcome, by)` for how each retreat and park came out, `hunt_began()`,
 `on_start(marker)`, `on_stood_down(by)` (a park stopped by `ctl stop`, a hard stop, a park wanted dropped as the game
-was started again), and `status()` for `ctl status`.
+was started again), `hunting(words)` and `hunting_right()` (her hunt's looks at the wrong resolution, and one
+passing after them), and `status()` for `ctl status`.
 A hard stop or the agent's end asked while a feature sends (her pet's check: a double-click, foods, Esc, seconds apart;
 its Alt+Enter-twice try, and the window fix's) stops it there: each plan and each Alt+Enter of theirs asks the
 Supervisor's `stopping` first (Stopping, or the FixGate's `stopped`), nothing more sent; a hard stop come between that
@@ -71,11 +72,12 @@ HardStopped), or cut by it once written.
   WAIT_POLL_S and right before each tend) its PetWait instead (said once, nothing sent but the one bounded
   Alt+Enter-twice try, booked in control.window_size.FIXER, by the FixGate, refit never bringing the game forward for
   it; its pictures through her idle hunter's client, which acts, so a game sent behind just before one of them while it
-  draws off its client is brought forward once by that read, with no key; none with [pet] care off), and at another size
-  the eyes are calibrated for (`resized`) her idle hunter built again (Supervisor.rebuild). Its PetWait is her idle
-  hunter's (its picture and eyes): with none built (at the agent's start with the client at a size no calibration is
-  for, say: its build fails until the client is set right) there's no PetWait and no tend, nothing said, and no
-  Alt+Enter tried for her pet: the window fix sets the client right first (WindowFeature). After a hunt taken over,
+  draws off its client is brought forward once by that read, with no key; none with [pet] care off, nor at the wrong
+  resolution). Its PetWait is her idle hunter's (its picture and eyes): with none built (the client at another size
+  than her eyes', full screen or windowed at another, say: it's dropped as the client leaves that size,
+  WindowFeature.misfit, and its build fails until the client is set right) there's no PetWait and no tend, nothing
+  said, and no Alt+Enter tried for her pet: the window fix sets the client right first, or says it's the wrong
+  resolution (WindowFeature). After a hunt taken over,
   while the front is held (Supervisor.front_held, until `ctl hunt`: someone is using the PC, the owner's answer 2 of
   2026-11-19), nothing is tended, the game in front or not, and its PetWait isn't tried either (the client not looked
   at), said once.
@@ -96,8 +98,13 @@ HardStopped), or cut by it once written.
   STEADY_S counted afresh. Through a try (`stopped`, before each Alt+Enter, right before its keys and through
   the hold between them): the same hold, stops and commands, the alarm down, the game still in front, and one look at
   her input (`played_now`), stopping on someone's input seen or Windows not telling it.
-- WindowFeature: the window fix. While the agent waits on her idle build that failed at a size her eyes aren't
-  calibrated for (Supervisor.idle_build_failed; in a `ctl stop --quit`'s wait too, `quit_tick`, the one feature ticked
+- WindowFeature: the window fix. Her idle hunter dropped as the client leaves the size her eyes are made for (`misfit`,
+  Supervisor._refit, each tick IDLE or WAITING, a quit's wait among it: full screen, or windowed at another size; the
+  owner's answer of 2026-12-01), so its build fails there and the agent waits on it, built again at once as the client
+  is back at her eyes' size before an episode was opened (`fit_again`: the review of 87ef7301 found her unbuilt for
+  BUILD_AGAIN_S after a moment of full screen). While the agent waits on her idle
+  build that failed at a size her eyes aren't calibrated for (Supervisor.idle_build_failed; in a `ctl stop --quit`'s
+  wait too, `quit_tick`, the one feature ticked
   then, so she parks within it where there's time for it, none begun once that wait is over; its last Alt+Enter's
   answer kept, `pressed_at`, which that quit takes for the agent's own input), or on a Lie Detector's pass dialog whose
   look isn't known with the game in front at a size her eyes aren't calibrated for (Supervisor.dialog_unseen: the
@@ -109,14 +116,31 @@ HardStopped), or cut by it once written.
   no keys (`viewer`); set right, her idle hunter built at once (Supervisor.build_soon); given up, its viewer let go of,
   paged once, and the person waited for. A hunt asked meanwhile is told what will come (the Supervisor's `build_help`):
   the agent's Alt+Enter, or with the fix given up or [checks] window_size_fix off, that the person sets the client back.
+  Full screen or windowed at another size than the game's native 1366x768 (window.CLIENT_SIZES; its window resized by
+  something else, Chrome Remote Desktop's desktop say), the same fix (the owner's rule of 2026-11-19: the review of
+  87ef7301 found every windowed size taken for the wrong resolution, which Alt+Enter twice had set right). At the wrong
+  resolution, set in the game's options (the owner's answer of 2026-12-01: 1920x1080 never used live;
+  window_size.wrong_resolution: windowed at 1920x1080, window.WRONG_RESOLUTIONS, or at a size a try's way back left it
+  windowed at, the game's own resolution, window_size.WindowFixer.resolution, which Alt+Enter twice comes back to): no
+  Alt+Enter, nothing of the agent's own setting it right, its words (window.wrong_resolution) said once, paged once a
+  size seen ([alerts] resolution: RESOLUTION), again once the client was set right and goes wrong again, and told to a
+  hunt asked meanwhile; a `ctl stop --quit` or `run --restart` there is answered at once, not parked (`resolution()`:
+  Supervisor._wrong_resolution), in a hunt too (Supervisor._quit_hunt).
+  So too with no idle hunter built nor failing (no map between hunts, or the agent waiting on the game or the desktop:
+  `_unbuilt`), and in a hunt at a look whose fault is the client's size (`hunting`: Supervisor._hunt_wrong, her hunt's
+  own fix held there), paged once a size across them till the client is set right (`_page_wrong`; a look of her hunt's
+  passing, `hunting_right`): the review of f4c8b0b8 found it neither said nor paged there.
   `kept_size()` (Supervisor._kept_size: the agent's own look at a Lie Detector's pass dialog with nothing else waiting
   on it, and a `ctl stop --quit`'s or `run --restart`'s park or look) says the client's size where the dialog isn't
-  looked at and the fix leaves it (windowed at a size her eyes are calibrated for, 1920x1080) or won't set it right
-  (full screen or a size with no calibration, the fix given up or switched off), and how to set it back at the game,
-  so no such bring-forward is made there: it would mend nothing (the review of a4df5fc1; the audit of S1J).
-`follow_keys`, `client_fit` and `resized` are the pet host's helpers, moved here from gamelab.__main__ with what they
-took of it as parameters (`log`, `calibrated`: this layer never imports it). `install` makes the four features and
-their gate for a Supervisor.
+  looked at and nothing of the agent's own sets it right (the wrong resolution, or full screen or windowed at another
+  size with the fix given up or switched off), and how to set it right at the game, so no such bring-forward is made
+  there: it would mend nothing (the review of a4df5fc1; the audit of S1J). Read off the window alone, a minimized
+  game's from its last read of that same window, which is let go of once the episode ends or her idle hunter is built
+  (`_over`; the review of f4c8b0b8 found a resolution set right still read as wrong there, a quit answered not parked
+  in its words).
+`follow_keys` and `client_fit` are the pet host's helpers, moved here from gamelab.__main__ with what they took of it
+as parameters (`log`, `calibrated`: this layer never imports it). `install` makes the four features and their gate for
+a Supervisor.
 """
 
 import time
@@ -250,12 +274,9 @@ def client_fit(title: str, perception, want: tuple[int, int] | None = None, *,
     return problem if problem is not None and problem.kind == "drawn" else None
 
 
-def resized(title: str, eyes: tuple[int, int], *, calibrated: Callable[[tuple[int, int]], bool]) \
-        -> tuple[int, int] | None:
-    """The client's size if it's windowed at a size the eyes have a calibration for (`calibrated`) that isn't the size
-    of these (`eyes`): her eyes are made again for it then (the agent's idle hunter; `pet --every` ended for its
-    babysitter to start it again, where waiting it waited for ever with eyes made at 1920x1080 and the game back at its
-    own 1366x768, unfed); None otherwise (a size it waits on). (The pet host's, `pet --every`'s.)"""
+def _client(title: str) -> tuple[tuple[int, int], bool] | None:
+    """The game's client size and whether it's full screen, read off the window alone (no capture); None: no game
+    window, or the game minimized (its client then not its own)."""
     try:
         hwnd = window.find_game(title)
         if window.minimized(hwnd):
@@ -263,10 +284,12 @@ def resized(title: str, eyes: tuple[int, int], *, calibrated: Callable[[tuple[in
         area = window.client_rect(hwnd)
     except RuntimeError:
         return None
-    size = (area["width"], area["height"])
-    if size == eyes or window.full_screen(hwnd, area) or not calibrated(size):
-        return None
-    return size
+    return (area["width"], area["height"]), window.full_screen(hwnd, area)
+
+
+def _shown(size: tuple[int, int], full: bool) -> str:
+    """A client's size in words: "full screen (WxH)" or "WxH"."""
+    return f"full screen ({size[0]}x{size[1]})" if full else f"{size[0]}x{size[1]}"
 
 
 def share_pet(hunter, care: PetCare) -> PetCare:
@@ -795,8 +818,8 @@ class PetFeature:
     food the player refuses or doesn't answer said and tried at the next tick; the game's window back after none,
     `back`. With `calibrated` (gamelab.__main__._calibrated), every WAIT_POLL_S the client looked at, and right before
     each tend once a look said it may go (`pet --every` asked before each: the client may have gone full screen, or to
-    its login screen where a key types into a field, since): at another size the eyes are calibrated for, her idle
-    hunter built again (Supervisor.rebuild); unfit to read (client_fit), its PetWait instead of a tend (said once,
+    its login screen where a key types into a field, since; at another size than her eyes' her idle hunter is dropped
+    meanwhile, WindowFeature.misfit): unfit to read (client_fit), its PetWait instead of a tend (said once,
     nothing sent but the one bounded Alt+Enter-twice try when the pet is due a food, booked in window_size.FIXER, by
     the FixGate, refit never bringing the game forward for it: `gate`, its PetWait's `may_try` and `in_front_only`, its
     pictures her idle hunter's, whose client acts: see the top; with `[pet] care` off, or no gate, none). No PetWait
@@ -883,8 +906,6 @@ class PetFeature:
         # (the client looked at every WAIT_POLL_S, and once more right before a tend a look said may go)
         if there and self.calibrated is not None and (now >= self._poll or (due and not self.waiting)):
             self._poll = now + WAIT_POLL_S
-            if self._resized():
-                return
             self.waiting = self.wait is not None and self.wait()
         if there and self.waiting:  # (the client unfit: nothing sent, said once)
             return
@@ -923,18 +944,6 @@ class PetFeature:
         why = None if self.wait is None or not self.waiting or self.wait.waiting is None else self.wait.waiting[1]
         return {"fullness": None if level is None else round(level, 1), "due": due, "waiting": why,
                 "window_tries": len(window_size.FIXER.recent(time.monotonic()))}
-
-    def _resized(self) -> bool:
-        """Her idle hunter's eyes for another size than the client's now, one the eyes are calibrated for: built again
-        (Supervisor.rebuild), said; whether it was."""
-        eyes = _eyes_of(self.hunter)
-        size = None if eyes is None else resized(self.title, eyes, calibrated=self.calibrated)
-        if size is None:
-            return False
-        self.supervisor.rebuild(f"the game's client is {size[0]}x{size[1]} now, a size calibrated but not her eyes' "
-                                f"({eyes[0]}x{eyes[1]})")
-        self.hunter, self.wait, self.waiting = None, None, False
-        return True
 
     def _stopped(self) -> str | None:
         """Why nothing more of her pet's care may be sent now (the Supervisor's `stopping`: a hard stop or its end
@@ -992,17 +1001,28 @@ NOT_IN_FRONT = "the game isn't in front: nothing brings it forward between hunts
 OWN_BACK = (f"the game came to the front {{back:.0f}} s ago, by the agent's own bring-forward: none till {BACK_S:g} s "
             "after (till then its looks can't tell a touch of someone's from what brought it)")
 # (WindowFeature.kept_size) Why a look at the Lie Detector's pass dialog can't follow the game brought to the front at
-# the client's size, in words: one her eyes are calibrated for, which the window fix leaves (1920x1080 windowed), or
-# one it won't set right (`why`: given up, switched off, lab/settings.toml not taken); and how the person sets it
-# back at the game while the agent runs (`keys`: from windowed at another size, Alt+Enter twice, full screen then
-# windowed at its own size; from full screen, once), `python -m gamelab window 1366x768` being refused then (the
-# audit of S1J found those words naming it)
-KEPT_LEAVES = "a size the pass dialog isn't looked at and the window fix leaves"
-KEPT_WONT = "a size the pass dialog isn't looked at, which the window fix won't set right ({why})"
-SET_BACK = ("set it back to 1366x768 at the game ({keys}, or its resolution in the game's options: `python -m gamelab "
-            "window` is refused while the agent runs)")
-FROM_WINDOWED = "Alt+Enter twice, full screen then windowed at its own size"
+# the client's size, in words, where nothing of the agent's own sets it right: at the wrong resolution
+# (window_size.wrong_resolution: windowed at 1920x1080, or at a size a try's way back left it windowed at), its words;
+# full screen or windowed at another size (`size`) with the window fix not setting it right (`why`: given up, switched
+# off, lab/settings.toml not taken), and how the person sets it back at the game while the agent runs (`keys`: from
+# full screen one Alt+Enter, FROM_FULL; windowed, Alt+Enter twice or its resolution in the game's options,
+# FROM_WINDOWED, whether it's the game's own not known with no try made), `python -m gamelab window 1366x768` being
+# refused then (the audit of S1J found those words naming it)
+KEPT_WONT = ("its client is {size}, a size the pass dialog isn't looked at, which the window fix won't set right "
+             "({why}): set it back to 1366x768 at the game ({keys}: `python -m gamelab window` is refused while the "
+             "agent runs)")
 FROM_FULL = "Alt+Enter, windowed at its own size"
+FROM_WINDOWED = "Alt+Enter twice, full screen then windowed at its own size, or its resolution in the game's options"
+# (WindowFeature: the client at the wrong resolution, windowed at 1920x1080 or at a size a try's way back left it
+# windowed at, set in the game's options, which nothing of the agent's own sets right: `_wrong`) its page's kind of
+# alert ([alerts] resolution:
+# the PC's beeps and toast and the phone, by default), title and text, and what a hunt asked meanwhile is told (the
+# Supervisor's `build_help`)
+RESOLUTION = "resolution"
+RESOLUTION_TITLE = "MapleStory: the wrong resolution"
+RESOLUTION_PAGE = ("{words}. Till then nothing that needs her eyes runs: no guard's pass or park, no hunt, no pet "
+                   "food, no look at the Lie Detector's pass dialog")
+RESOLUTION_HELP = "{words} (nothing of the agent's own sets it right)"
 
 
 class FixGate:
@@ -1147,9 +1167,16 @@ class WindowFeature:
     whenever none may, at the episode's end, while the game is minimized and once the fix has given up), never bringing
     the game forward (`in_front_only`), cut short by the gate (FixGate.stopped). Set right, by it or by hand: her idle
     hunter tried again at once (Supervisor.build_soon). Given up: its viewer closed and not made again, paged once
-    (alert "guard", regular), and it waits for the person (the client set right, the episode over: `_gave_up`). Nothing
-    with no `calibrated` or no `viewer`. Only on the controller thread, as every Alt+Enter of the agent's (window_size:
-    one try at a time)."""
+    (alert "guard", regular), and it waits for the person (the client set right, the episode over: `_gave_up`).
+    Full screen or windowed at another size (its window resized by something else: the owner's rule of 2026-11-19
+    covers both), the same fix; at the wrong resolution (window_size.wrong_resolution: windowed at 1920x1080, or at a
+    size a try's way back left it windowed at, the game's own resolution set in its options, which Alt+Enter twice comes
+    back to), no try, its words said and paged (`_wrong`, after a try that finds it too; with no idle hunter built nor
+    failing, no map between hunts say: `_unbuilt`; in a hunt, from its looks: `hunting`). Her idle hunter dropped as
+    the client leaves the size her eyes are made for (`misfit`), built again at once as it's back before an episode was
+    opened (`fit_again`), and the client's size where nothing of the agent's own sets it right, for its look at the pass
+    dialog and a quit (`kept_size`, `resolution`). Nothing with no `calibrated`; no tick with no `viewer`. Only on the
+    controller thread, as every Alt+Enter of the agent's (window_size: one try at a time)."""
     name = "window"
 
     def __init__(self, supervisor, title: str, gate: FixGate, *,
@@ -1164,8 +1191,14 @@ class WindowFeature:
         self.why_not: str | None = None  # why no try may come now (None: one may)
         self._said: set[str] = set()     # whys said this episode
         self._paged = False              # its give-up paged this episode
+        # the wrong resolutions paged since the client was last set right, in words (`_page_wrong`: between hunts and in
+        # a hunt alike)
+        self._wrong_paged: set[str] = set()
+        self._hunt_said: str | None = None  # the wrong resolution said in her hunt's looks (`hunting`), in words
+        self._dropped = False  # her idle hunter dropped for the client's size, not built since (`misfit`, `fit_again`)
         self._next = float("-inf")       # when the client is looked at next (the Supervisor's monotonic)
-        self._kept: tuple[int, str | None] | None = None  # (`kept_size`) its last read: the window's handle, its words
+        # (`_read`) its last read: the window's handle, its words for `kept_size` and for `resolution`
+        self._kept: tuple[int, str | None, str | None] | None = None
 
     def tick(self, now: float) -> None:
         if self.calibrated is None or self.viewer is None or now < self._next:
@@ -1175,17 +1208,19 @@ class WindowFeature:
         built = sup.idle_build_failed() is None
         dialog = getattr(sup, "dialog_unseen", lambda: None)() if built else None
         if built and dialog is None:  # (built, or none wanted, or the agent waits on the game or the desktop)
+            if sup.hunter is None and self._unbuilt():  # (none built, none failing: no map, say)
+                return
             return self._over(gone=sup.hunter is not None or sup.ports.window.present() is False)
+        wrong = self._read()[1]
+        if wrong is not None:  # (windowed at 1920x1080 or at a size a try came back to: no Alt+Enter mends it)
+            return self._wrong(wrong, dialog)
         problem = client_fit(self.title, None, None, calibrated=self.calibrated)
         if problem is None or problem.kind != "size":
-            if self.unfit is not None:
-                self.log("window: the client is fit again" + (": her idle hunter is built at once" if dialog is None
-                                                              else ""))
-                sup.build_soon("the game's client is a size her eyes are calibrated for again")
-            return self._over(gone=True)
+            return self._fit(dialog)
         helps = self._help()
-        if self.unfit is None:  # (said by what will come, as a hunt asked meanwhile is told: the review of S1U-agent)
-            self.unfit = self._size_words()
+        size = self._size_words()
+        if self.unfit != size:  # (said by what will come, as a hunt asked meanwhile is told: the review of S1U-agent;
+            self.unfit = size   # again where the size changed in it, the wrong resolution sent full screen, say)
             held = "her idle hunter can't be built at this size" if dialog is None else dialog
             self.log(f"window: the client is {self.unfit}: {held}; {helps}")
         sup.build_help = helps
@@ -1205,6 +1240,8 @@ class WindowFeature:
             self.client = self.viewer()
         if self.fix(problem):
             sup.build_soon("the game's client set right with Alt+Enter")
+        elif (wrong := self._read()[1]) is not None:  # (its try came back windowed at the game's own resolution)
+            self._wrong(wrong, dialog)
         elif self.fix.gave_up is not None:
             sup.build_help = self._help()
             self._gave_up()
@@ -1233,48 +1270,192 @@ class WindowFeature:
         """(Supervisor._kept_size: a bring-forward of the agent's own that a look at a Lie Detector's pass dialog must
         follow: its own look with nothing else waiting on it, `_idle_front`, and its words, `_idle_never`; a `ctl stop
         --quit`'s or `run --restart`'s park or look, `_quit_front`; the review of a4df5fc1, and the audit of S1J, which
-        found the quit's pulling a 1920x1080 game over the person's window again and again, her park never coming) The
-        client's size in words, why the look can't follow and how to set it back, where the pass dialog isn't looked at
-        (the perception service looks for it at the game's own 1366x768 alone, as the Violetta watcher does) and this
-        fix won't set it right, so bringing the game to the front mends nothing, the person's to set back: windowed at
-        a size her eyes are calibrated for (`calibrated`: client_fit finds no fault there, so no episode and no
-        Alt+Enter; KEPT_LEAVES), or full screen or at a size with no calibration with the fix given up (SizeFix.gave_up)
-        or switched off, lab/settings.toml not taken among it (FixGate._switch; KEPT_WONT: the review of a4df5fc1's
-        fixes found the tries made there), the way back the person's at the game (SET_BACK: `python -m gamelab window`
-        is refused while the agent runs, the audit of S1J). Read off the window alone, no capture (client_fit's way);
-        the game minimized (its client then not its own), the words last read off that same window (its handle), else
-        not known. None: 1366x768, full screen or a size with no calibration this fix sets right by its own gate once
-        the game is in front (a look is useful there), not known, no game window, or no `calibrated` (no fix)."""
-        from ..screen import GAME_VIEW
+        found the quit's pulling the game over the person's window again and again, her park never coming) The
+        client's size in words, why the look can't follow and how to set it right, where the pass dialog isn't looked
+        at (the perception service looks for it at the game's own 1366x768 alone, as the Violetta watcher does) and
+        nothing of the agent's own sets it right, so bringing the game to the front mends nothing, the person's to set
+        right (`_read`): the wrong resolution (window_size.wrong_resolution: windowed at 1920x1080, or at a size a try's
+        way back left it windowed at; set in the game's options), or full screen or windowed at another size with the
+        fix given up or switched off (KEPT_WONT: the review of a4df5fc1's fixes found the tries made there). None:
+        1366x768, full screen or windowed at another size this fix sets right by its own gate once the game is in front
+        (a look is useful there), not known, no game window, or no `calibrated` (no fix)."""
+        return self._read()[0]
+
+    def resolution(self) -> str | None:
+        """(Supervisor._wrong_resolution: a `ctl stop --quit` or `run --restart` answered at once there, not parked,
+        nothing of the agent's own setting it right; IDLE's no-map why, `_ready_tick`; her hunt's looks, `_hunt_wrong`)
+        The wrong resolution's words (window.wrong_resolution) while the client is windowed at it
+        (window_size.wrong_resolution: at 1920x1080, or at a size a try's way back left it windowed at, the game's own
+        resolution; `_read`: a minimized game's last read of that same window, let go of once the episode ends or her
+        idle hunter is built); None: not so (windowed at another size, a size this fix sets right, among it), not known,
+        no game window, or no `calibrated` (no fix)."""
+        return self._read()[1]
+
+    def misfit(self) -> str | None:
+        """(Supervisor._refit: each tick IDLE or WAITING with her idle hunter built, a `ctl stop --quit`'s wait among
+        it) Why her idle hunter's eyes don't fit the client now, in words: they're made for another size than the
+        client's (full screen, or windowed at another size), so she's dropped (Supervisor.rebuild), her build fails at
+        that size and the agent waits on it: this fix sets it right by its own gate, then she's built and the look and
+        her park follow; at the wrong resolution it's said (`_wrong`). Remembered (`_dropped`): back at her eyes' size
+        before an episode was opened, she's built again at once (`fit_again`). The owner's answer of 2026-12-01 and the
+        call stated with it (i): the audit of S1J found the agent IDLE at full screen with her idle hunter built for
+        1366x768, this fix never ticking and a quit bringing the game forward again and again, never parking her. None:
+        they fit, the game minimized (its client then not its own) or gone, no idle hunter or eyes known, or no
+        `calibrated` (no fix). Read off the window alone, no capture."""
         if self.calibrated is None:
             return None
+        eyes = _eyes_of(self.supervisor.hunter)
+        read = None if eyes is None else _client(self.title)
+        if read is None or read[0] == tuple(eyes):
+            return None
+        self._dropped = True
+        return f"the game's client is {_shown(*read)} now, not her eyes' {eyes[0]}x{eyes[1]}"
+
+    def fit_again(self) -> None:
+        """(Supervisor._refit: each tick the agent waits on her idle build that failed, a `ctl stop --quit`'s wait among
+        it) Its episode over as soon as the client is windowed at a size her eyes are calibrated for again, set so by
+        the person most often (the wrong resolution set right in the game's options, full screen left by Alt+Enter at
+        the game), her idle hunter built in that very tick (`_fit`, `build_soon`): `tick`'s own look comes every
+        WAIT_POLL_S, and the guard's pass, every guard.GUARD_S, had come between, her park wanted asked with her not
+        built yet, blocked ("She can't park" pushed, the next one 120 s on). So too with no episode opened, after her
+        idle hunter was dropped for the client's size (`_dropped`: `misfit`), the client back before this fix's tick
+        opened one: her build had failed at that size, tried again BUILD_AGAIN_S on only (the review of 87ef7301 found
+        a full screen moment of 2 s leave her unbuilt for 30 s, the guard blind and her pet untended), once (her build
+        failing then for something else waits its BUILD_AGAIN_S). Read off the window alone; nothing with neither, the
+        game minimized or gone, or no `calibrated`."""
+        if self.calibrated is None or (self.unfit is None and not self._dropped):
+            return
+        if not self._fits():
+            return
+        if self.unfit is not None:
+            return self._fit(None)
+        self._dropped = False  # (said by the build's own line: "her idle hunter tried again at once: ...")
+        self.supervisor.build_soon("the game's client is a size her eyes are calibrated for again")
+
+    def _fits(self) -> bool:
+        """(`fit_again`, `_unbuilt`) Whether the client is windowed at a size her eyes are calibrated for now, read off
+        the window alone; not with the game minimized or gone."""
+        read = _client(self.title)
+        return read is not None and not read[1] and self.calibrated(read[0])
+
+    def _unbuilt(self) -> bool:
+        """(`tick`: no idle hunter built and none failing to be, as none is wanted with no map between hunts, or as
+        the agent waits on the game or the desktop) The wrong resolution said and paged all the same (`_wrong`: the
+        review of f4c8b0b8 found it neither with no map, the agent IDLE there, a `ctl hunt --map M` the first to meet
+        it), its episode over once the client is windowed at a size her eyes are calibrated for (`_fit`, said; gone
+        full screen or windowed at another size meanwhile, kept till then: no fix of the agent's own is wanted there
+        with nothing to build, and a hunt's start sets it right); whether it's either (nothing more in the tick)."""
+        wrong = self._read()[1]
+        if wrong is not None:
+            self._wrong(wrong, None)
+            return True
+        if self.unfit is not None and self._fits():
+            self._fit(None, build=False)
+            return True
+        return False
+
+    def _fit(self, dialog: str | None, build: bool = True) -> None:
+        """(`tick`, `fit_again`, `_unbuilt`) The client fit again: with an episode on, said (her idle hunter built at
+        once where it waits on her idle build: `dialog` None and `build`), her idle hunter tried again at once
+        (Supervisor.build_soon, her drop for the client's size answered: `_dropped`); the episode over."""
+        if self.unfit is not None:
+            self.log("window: the client is fit again"
+                     + (": her idle hunter is built at once" if dialog is None and build else ""))
+            self._dropped = False
+            self.supervisor.build_soon("the game's client is a size her eyes are calibrated for again")
+        self._over(gone=True)
+
+    def _read(self) -> tuple[str | None, str | None]:
+        """(`kept_size`, `resolution`, `tick`, `_unbuilt`) The client's size read off the window alone, no capture
+        (client_fit's way), in words: (where nothing of the agent's own sets it right, `kept_size`'s; the wrong
+        resolution, `resolution`'s). At the wrong resolution (window_size.wrong_resolution: windowed at 1920x1080, or at
+        a size a try's way back left it windowed at, kept in its fix's fixer, window_size.FIXER), its words, both
+        (window.wrong_resolution); full screen or windowed at another size with this fix not setting it right (given
+        up, switched off, lab/settings.toml not taken: `_wont_fix`), KEPT_WONT's, the first alone; the game minimized
+        (its client then not its own), those last read off that same window (its handle: let go of once the episode
+        ends or her idle hunter is built, `_over`), else not known. (None, None): 1366x768, full screen or windowed at
+        another size this fix sets right (the owner's rule of 2026-11-19: the review of 87ef7301 found every windowed
+        size taken for the wrong resolution, which Alt+Enter twice had set right), not known, no game window, or no
+        `calibrated` (no fix)."""
+        if self.calibrated is None:
+            return None, None
         try:
             hwnd = window.find_game(self.title)
         except RuntimeError:  # (no game window)
             self._kept = None
-            return None
+            return None, None
         if window.minimized(hwnd):
             kept = self._kept
-            return kept[1] if kept is not None and kept[0] == hwnd else None
+            return (kept[1], kept[2]) if kept is not None and kept[0] == hwnd else (None, None)
         area = window.client_rect(hwnd)
         size = (area["width"], area["height"])
         full = window.full_screen(hwnd, area)
-        shown = f"full screen ({size[0]}x{size[1]})" if full else f"{size[0]}x{size[1]}"
-        keys = SET_BACK.format(keys=FROM_FULL if full else FROM_WINDOWED)
-        if size == GAME_VIEW:
-            words = None
-        elif not full and self.calibrated(size):
-            words = f"{shown}, {KEPT_LEAVES}: {keys}"
-        else:
+        if size in window.CLIENT_SIZES:
+            kept = wrong = None
+        elif (wrong := window_size.wrong_resolution(size, full, self.fix.fixer)) is not None:
+            kept = wrong
+        else:  # (full screen, or windowed at another size: this fix's to set right by its own gate, unless it won't)
             wont = self._wont_fix()
-            words = None if wont is None else f"{shown}, {KEPT_WONT.format(why=wont)}: {keys}"
-        self._kept = (hwnd, words)
-        return words
+            kept = None if wont is None else KEPT_WONT.format(size=_shown(size, full), why=wont,
+                                                              keys=FROM_FULL if full else FROM_WINDOWED)
+        self._kept = (hwnd, kept, wrong)
+        return kept, wrong
+
+    def _wrong(self, words: str, dialog: str | None) -> None:
+        """(`tick`: the client at the wrong resolution, windowed at 1920x1080 or at a size its try's way back left it
+        windowed at, `_read`; `_unbuilt`) The wrong resolution, set in the game's options (the owner's answer of
+        2026-12-01: "the 1920x1080 window size should never happen, should throw a warning complaining about the wrong
+        resolution"): no Alt+Enter (Alt+Enter twice comes back to it), nothing of the agent's own setting it
+        right (its viewer let go of, STEADY_S afresh); why none comes its words (`why_not`), and a hunt asked meanwhile
+        told them (`build_help`: RESOLUTION_HELP); said in lab/agent.log with what it holds up (her idle build, with no
+        map between hunts any hunt's start, or the Lie Detector's pass dialog's look, `dialog`), once a change, and
+        paged (`_page_wrong`) once a size seen, again once the client was set right and goes wrong again (the episode
+        over then: `_over`)."""
+        sup = self.supervisor
+        self.fix.restart_steady()
+        self._close()
+        self.why_not = words
+        sup.build_help = RESOLUTION_HELP.format(words=words)
+        if self.unfit == words:
+            return
+        self.unfit = words
+        held = (dialog if dialog is not None else
+                "her idle hunter isn't built at it" if getattr(sup, "map_id", None) else "no hunt starts at it")
+        self.log(f"window: {words}: {held}, and no Alt+Enter of the agent's own sets it right")
+        self._page_wrong(words)
+
+    def _page_wrong(self, words: str) -> None:
+        """The wrong resolution (`words`) paged (RESOLUTION: the PC's beeps and toast and the phone by default, not
+        critical), once a size seen since the client was last set right, between hunts (`_wrong`) and in a hunt
+        (`hunting`) alike: one seen in a hunt isn't paged again as her idle build fails at it after the hunt."""
+        if words not in self._wrong_paged:
+            self._wrong_paged.add(words)
+            _pager(self.supervisor, RESOLUTION)(RESOLUTION_TITLE, RESOLUTION_PAGE.format(words=words), False)
+
+    def hunting(self, words: str) -> None:
+        """(Supervisor._hunt_wrong: a look of her hunt's with nothing to act on for the client's size, windowed at the
+        wrong resolution, `words` its words; her hunt stands still there, its own Alt+Enter held) Said in lab/agent.log
+        once a change, and paged once a size seen (`_page_wrong`), as between hunts: the review of f4c8b0b8 found
+        nothing said or paged till the hunt ended. No episode of its own (the hunt's end, its hunter taken for her idle
+        one, ends none, so a size paged in it isn't paged again after it)."""
+        if words == self._hunt_said:
+            return
+        self._hunt_said = words
+        self.log(f"window: {words}: her hunt stands still, and no Alt+Enter of the agent's own sets it right")
+        self._page_wrong(words)
+
+    def hunting_right(self) -> None:
+        """(Supervisor._hunt_saw: a look of her hunt's passed after it stood still at the wrong resolution) The client
+        set right: a wrong resolution after it said and paged again, and the client's last read let go of (`_read`'s,
+        kept for a minimized game: its words not kept past their setting right, as `_over` has it)."""
+        self._hunt_said, self._kept = None, None
+        self._wrong_paged = set()
 
     def _wont_fix(self) -> str | None:
-        """(`kept_size`, the client full screen or at a size with no calibration) Why this fix won't set it right, in
-        words: given up (SizeFix.gave_up: no try till the person sets it right), or [checks] window_size_fix off or
-        lab/settings.toml not taken (FixGate._switch); None: it will, by its own gate once the game is in front."""
+        """(`_read`, the client full screen, or windowed at another size not the wrong resolution) Why this fix won't
+        set it right, in words: given up (SizeFix.gave_up: no try till the person sets it right), or [checks]
+        window_size_fix off or lab/settings.toml not taken (FixGate._switch); None: it will, by its own gate once the
+        game is in front."""
         if self.fix.gave_up is not None:
             return "it has given up"
         switch = getattr(self.gate, "_switch", None)
@@ -1312,7 +1493,10 @@ class WindowFeature:
                 "game to the front and leave it alone, or set its client back to 1366x768 yourself")
 
     def adopt(self, hunter) -> None:
-        """A hunter the agent builds or takes: the episode over (her idle hunter built), its viewer let go of."""
+        """A hunter the agent builds or takes: the episode over (her idle hunter built), its viewer let go of, her drop
+        for the client's size answered (`_dropped`); a hunt's words of the wrong resolution said afresh in the next
+        (`hunting`)."""
+        self._hunt_said, self._dropped = None, False
         self._over(gone=True)
 
     def status(self) -> dict:
@@ -1322,12 +1506,19 @@ class WindowFeature:
 
     def _over(self, gone: bool) -> None:
         """No try now: its viewer closed, STEADY_S afresh; with `gone` (her idle hunter built, the client fit, the game
-        window gone) the episode over too (the fix's tries and give-up, the whys said, the page, `build_help`)."""
+        window gone) the episode over too (the fix's tries and give-up, the whys said, the pages, the wrong resolutions
+        paged among them, `build_help`), and the client's last read let go of (`_read`'s, kept for a minimized game:
+        read afresh at the next, so a minimized game's size is not known till it's restored; the review of f4c8b0b8
+        found the wrong resolution's words kept from before the person set it right, a quit then answered not parked
+        in them with nothing restored, her park never made)."""
         self._close()
         self.fix.restart_steady()
+        if gone:
+            self._kept = None
         if gone and self.unfit is not None:
             self.fix.passed()
             self.unfit, self.why_not, self._said, self._paged = None, None, set(), False
+            self._wrong_paged = set()
             self.supervisor.build_help = None
 
     def _close(self) -> None:

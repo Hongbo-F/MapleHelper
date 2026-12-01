@@ -97,7 +97,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2539,
+     "line": 2582,
      "symbol": "screen_world"
     },
     {
@@ -182,22 +182,22 @@
     },
     {
      "path": "gamelab/window.py",
-     "line": 173,
+     "line": 187,
      "symbol": "find_game"
     },
     {
      "path": "gamelab/window.py",
-     "line": 181,
+     "line": 195,
      "symbol": "client_rect"
     },
     {
      "path": "gamelab/window.py",
-     "line": 239,
+     "line": 253,
      "symbol": "shows"
     },
     {
      "path": "gamelab/window.py",
-     "line": 274,
+     "line": 288,
      "symbol": "overs"
     },
     {
@@ -242,12 +242,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2546,
+     "line": 2589,
      "symbol": "glimpse"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1207,
+     "line": 1228,
      "symbol": "_lie_detector_look"
     }
    ]
@@ -282,7 +282,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2553,
+     "line": 2596,
      "symbol": "Recording"
     },
     {
@@ -397,7 +397,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2557,
+     "line": 2600,
      "symbol": "LieTracking"
     },
     {
@@ -617,7 +617,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 877,
+     "line": 882,
      "symbol": "cmd_snap"
     },
     {
@@ -627,7 +627,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1417,
+     "line": 1460,
      "symbol": "submit"
     },
     {
@@ -677,7 +677,7 @@
     },
     {
      "path": "gamelab/window.py",
-     "line": 253,
+     "line": 267,
      "symbol": "pointer_on"
     }
    ]
@@ -702,17 +702,17 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1028,
+                 "line": 1033,
                  "symbol": "_eyes"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1081,
+                 "line": 1101,
                  "symbol": "_perception"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1184,
+                 "line": 1204,
                  "symbol": "_hunter"
                 },
                 {
@@ -787,7 +787,7 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1046,
+     "line": 1066,
      "symbol": "full_frames"
     },
     {
@@ -860,7 +860,7 @@
   {
    "process": "hunt",
    "what": "window state",
-   "how": "At its start: FindWindowW, IsIconic (a minimized game restored), client_rect (its size picks the eyes' calibration; the client's place printed), GetForegroundWindow's title (_to_game: it won't start if the game won't come to the front); a client of an uncalibrated size waited on every 1 s for up to 180 s. During: the size fix (SizeFix, refit) reads find_game, IsIconic, client_rect and full_screen (MonitorFromWindow) when a look reports a size or drawn fault. Not-in-front, covered and minimized come from the service's Problem, not its own reads.",
+   "how": "At its start: FindWindowW, IsIconic (a minimized game restored), client_rect (its size the eyes' calibration's, the game's native 1366x768 alone: another refused, windowed in the wrong resolution's words; the client's place printed), GetForegroundWindow's title (_to_game: it won't start if the game won't come to the front); a client of an uncalibrated size waited on every 1 s for up to 180 s. During: the size fix (SizeFix, refit) reads find_game, IsIconic, client_rect and full_screen (MonitorFromWindow) when a look reports a size or drawn fault. Not-in-front, covered and minimized come from the service's Problem, not its own reads.",
    "rate": "at its start; then only on a fault",
    "purpose": "Choose the eyes' geometry, set a wrong client size right with Alt+Enter twice, and know when to bring the game forward (an input, not a read).",
    "when": "at its start, and on size/drawn faults during",
@@ -872,27 +872,27 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1486,
+     "line": 1529,
      "symbol": "_to_game"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1232,
+     "line": 1253,
      "symbol": "_fit_start"
     },
     {
      "path": "gamelab/control/window_size.py",
-     "line": 577,
+     "line": 633,
      "symbol": "SizeFix.__call__"
     },
     {
      "path": "gamelab/control/window_size.py",
-     "line": 233,
+     "line": 247,
      "symbol": "refit"
     },
     {
      "path": "gamelab/window.py",
-     "line": 220,
+     "line": 234,
      "symbol": "full_screen"
     },
     {
@@ -922,22 +922,22 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 696,
+     "line": 719,
      "symbol": "GuardFeature.latest"
     },
     {
      "path": "gamelab/behavior/pet.py",
-     "line": 322,
+     "line": 325,
      "symbol": "PetCare.check"
     },
     {
      "path": "gamelab/behavior/pet.py",
-     "line": 506,
+     "line": 509,
      "symbol": "PetWait"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 1352,
+     "line": 1543,
      "symbol": "WindowFeature._picture"
     },
     {
@@ -950,7 +950,7 @@
   {
    "process": "agent",
    "what": "window state",
-   "how": "Its ports every tick: FindWindowW and IsIconic (the game there, minimized), GetForegroundWindow's title (in front), the input desktop's name (locked: window.desktop_locked), GetLastInputInfo (window.last_input_age: the guard's check that someone plays her, and the gate's quiet rule); her pet's care and the window fix: client_rect, full_screen and whether the size is calibrated (client_fit, resized); and each change of the foreground window by its title, through a read-only WinEvent hook on its desktop thread (EVENT_SYSTEM_FOREGROUND, out of context), which counts the game's losses of the front while she hunts.",
+   "how": "Its ports every tick: FindWindowW and IsIconic (the game there, minimized), GetForegroundWindow's title (in front), the input desktop's name (locked: window.desktop_locked), GetLastInputInfo (window.last_input_age: the guard's check that someone plays her, and the gate's quiet rule); her pet's care and the window fix: client_rect, full_screen and whether the size is calibrated (client_fit; `_client` for WindowFeature.misfit, her idle hunter's eyes against it, and `_read`, the wrong resolution); and each change of the foreground window by its title, through a read-only WinEvent hook on its desktop thread (EVENT_SYSTEM_FOREGROUND, out of context), which counts the game's losses of the front while she hunts.",
    "rate": "every tick (0.25 s); the client every WAIT_POLL_S while it's unfit; the hook at each foreground change",
    "purpose": "WAITING or IDLE by the game window and the desktop; whether someone plays her by hand; the window fix's and her pet's Alt+Enter tries (the FixGate: nobody playing her, the game in front already) and a hunt segment's bring-back (its quiet rule: nobody's input for 10 s) never over someone's typing; a hunt taken over after repeated losses of the front.",
    "when": "always while the agent runs",
@@ -972,28 +972,28 @@
     },
     {
      "path": "gamelab/window.py",
-     "line": 435,
+     "line": 455,
      "symbol": "desktop_locked"
     },
     {
      "path": "gamelab/window.py",
-     "line": 395,
+     "line": 415,
      "symbol": "last_input_age"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 566,
+     "line": 589,
      "symbol": "GuardFeature._look"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 225,
+     "line": 249,
      "symbol": "client_fit"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 253,
-     "symbol": "resized"
+     "line": 277,
+     "symbol": "_client"
     },
     {
      "path": "gamelab/agent/desktop.py",
@@ -1002,7 +1002,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 4276,
+     "line": 4320,
      "symbol": "Supervisor._why_waiting"
     }
    ]
@@ -1027,22 +1027,22 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2258,
+     "line": 2301,
      "symbol": "cmd_bench_capture"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2273,
+     "line": 2316,
      "symbol": "Grabber"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2097,
+     "line": 2140,
      "symbol": "cmd_bench_look"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2119,
+     "line": 2162,
      "symbol": "Grabber"
     },
     {
@@ -1067,17 +1067,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 2387,
+     "line": 2430,
      "symbol": "cmd_watch"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2451,
+     "line": 2494,
      "symbol": "full_frame"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1596,
+     "line": 1639,
      "symbol": "_hunt_look"
     },
     {
@@ -1087,17 +1087,17 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1280,
+     "line": 1323,
      "symbol": "cmd_keys"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1389,
+     "line": 1432,
      "symbol": "_keys_recorded"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1685,
+     "line": 1728,
      "symbol": "_perception"
     }
    ]
@@ -1112,17 +1112,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1912,
+     "line": 1955,
      "symbol": "_beside_game"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1919,
+     "line": 1962,
      "symbol": "client_rect"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1926,
+     "line": 1969,
      "symbol": "monitors"
     }
    ]
@@ -1237,22 +1237,22 @@
    "evidence": [
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 161,
+                 "line": 163,
                  "symbol": "mapdata.load"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1050,
+                 "line": 1070,
                  "symbol": "_minimap_picture"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1043,
+                 "line": 1063,
                  "symbol": "detector_for"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2479,
+                 "line": 2522,
                  "symbol": "_heading_eyes"
                 }
                ]
@@ -1272,32 +1272,32 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2265,
+                 "line": 2308,
                  "symbol": "client_rect"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 853,
+                 "line": 858,
                  "symbol": "full_screen"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2109,
+                 "line": 2152,
                  "symbol": "foreground_title"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2479,
+                 "line": 2522,
                  "symbol": "_heading_eyes"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 878,
+                 "line": 883,
                  "symbol": "bring_to_front"
                 },
                 {
                  "path": "gamelab/window.py",
-                 "line": 452,
+                 "line": 472,
                  "symbol": "bring_to_front"
                 }
                ]

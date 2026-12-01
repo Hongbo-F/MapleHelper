@@ -135,6 +135,10 @@ class Alerts:
     park: tuple[str, ...] = ("phone",)
     vitals: tuple[str, ...] = ("phone",)
     backpack: tuple[str, ...] = ("phone",)
+    # the game's client at the wrong resolution, windowed at 1920x1080 or at another size than its native 1366x768
+    # that Alt+Enter twice comes back to (agent.care's window fix: the owner's answer of 2026-12-01), paged once a size
+    # seen
+    resolution: tuple[str, ...] = ("pc", "phone")
 
     def to(self, kind: str) -> tuple[str, ...]:
         """The channels alert `kind` goes to."""
@@ -154,9 +158,11 @@ class Checks:
     """[checks]: what a hunt does beside hunting, each on or off (all on: as today), read as the hunt is asked for into
     its policy (agent.host.policy_of) and built into her hunter (agent.build: off, that one off for the hunt); and
     `window_size_fix`, the agent's own Alt+Enter twice outside a hunt's segments (agent.care: its window fix while her
-    idle hunter can't be built at the client's size, or while it waits on a Lie Detector's pass dialog not known with
-    the game in front at another size, between hunts or in a hunt's resume's wait; her pet's try; a lab/settings.toml
-    that can't be taken counts as off for it): a hunt's own fix reads no switch. None of them turns off or weakens the
+    idle hunter can't be built at the client's size, full screen or windowed at another size than 1366x768, or while
+    it waits on a Lie Detector's pass dialog not known with the game in front at such a size, between hunts or in a
+    hunt's resume's wait, never at the wrong resolution, windowed at 1920x1080 or at a size Alt+Enter twice comes back
+    to; her pet's try; a lab/settings.toml that can't be taken counts as off for it): a hunt's own fix reads no
+    switch. None of them turns off or weakens the
     safety stop, the Lie Detector's handling and its recording, the guard, a park, the hard stop, the takeover or the
     quiet rule."""
     loot: bool = True             # picking up her drops
@@ -164,7 +170,7 @@ class Checks:
     chat_box: bool = True         # her chat box collapsed at a hunt's start
     key_check: bool = True        # her regular attack's key doubted, and the key bindings read
     out_of_darts: bool = True     # the out-of-darts and out-of-MP stops
-    window_size_fix: bool = True  # the agent's Alt+Enter twice, outside a hunt's segments, for a client of a wrong size
+    window_size_fix: bool = True  # the agent's Alt+Enter twice, outside a hunt's segments, for a client of another size
 
 
 @dataclass(frozen=True)
@@ -625,6 +631,10 @@ _LAYOUT = (
          "her not parked, a Lie Detector's pass dialog still up, or not known, 90 s after",
          "its clear, or not known once the agent's own looks at it are spent"),
         ("park",), ("vitals",), ("backpack",),
+        ("resolution", "the game's client windowed at 1920x1080, or at another size than its",
+         "native 1366x768 that Alt+Enter twice comes back to: the wrong resolution, set in",
+         "the game's options. Paged once a size seen, and again once it's set right and",
+         "goes wrong again"),
     )),
     ("recording", None, (
         ("rolling", "the perception service's rolling recording; off (perceive --no-record),",
@@ -638,8 +648,10 @@ _LAYOUT = (
         ("key_check", "her regular attack's key doubted, and the key bindings read"),
         ("out_of_darts", "the out-of-darts and out-of-MP stops"),
         ("window_size_fix", "the agent's Alt+Enter twice between hunts (and in a Lie Detector's pass dialog's",
-         "wait) for a client of the wrong size (its window fix, her pet's try); a hunt's",
-         "own fix isn't switched"),
+         "wait) for a client full screen or windowed at another size (its window fix; her",
+         "pet's try, for the game drawn off its client too; none at the wrong resolution,",
+         "windowed at 1920x1080 or at a size it comes back to); a hunt's own fix isn't",
+         "switched"),
     )),
     ("agent", "what `run` starts beside perceive and the player (read at its start)", (
         ("viewer", "web | minimap | off: the mini-map's page, its window too, or none"),

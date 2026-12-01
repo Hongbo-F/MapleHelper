@@ -146,9 +146,9 @@ is; once `run --restart` is, none the loop takes either). Its own decisions over
   refuses it for as long as that halt lasts (`_idle_never`: a takeover's front held, no word of the foreground's
   changes, the desktop locked till it's unlocked; `idle_yours`, `dialog_page_yours`: the review of 370c3621 found them
   promising it there, and the review of bfba7362 through a lock), or where the
-  client is at a size the dialog isn't looked at and the window fix leaves or won't set right (1920x1080 windowed, a
-  full screen client with the fix off or given up: no try made there, `_kept_size`, the review of a4df5fc1 and its
-  fixes); still not seen gone PASS_DIALOG_S after the clear
+  client is at a size the dialog isn't looked at and nothing of the agent's own sets right (the wrong resolution, a
+  full screen client or one windowed at another size with the fix off or given up: no try made there, `_kept_size`,
+  the review of a4df5fc1 and its fixes); still not seen gone PASS_DIALOG_S after the clear
   (the watcher's last look over), paged once (DIALOG_TITLE), the wait going on with nothing sent. The Lie Detector is
   over for her moves only then. The agent's wait holds nothing of the key player's: the watcher's late OK click is
   played through it, the alarm gone (the owner's answer 1 B of 2026-11-22). Its look not known with the game in
@@ -183,12 +183,18 @@ is; once `run --restart` is, none the loop takes either). Its own decisions over
   at once all through it, `_fronting`: Windows telling the foreground's changes, where it is known, a key player up;
   never with the alarm up, after a hard stop or with lab/STOP there, with a takeover's front held, with the desktop
   locked or that not known, by a plan's focus, QUIT_HOLDS), and she parks at once, a look at the pass dialog since
-  having it not up (`_dialog_after_front`, `_brought`), then the agent ends; but not at a client size the dialog isn't
-  looked at and the window fix won't set right (`_kept_size`: 1920x1080 windowed, say), where no look follows that
-  bring-forward: nothing of the agent's own brought forward there (QUIT_SIZE: brought there by someone, she parks by
-  the quiet rule below, no look made, so they're asked to close the dialog first if it's up, SIZE_CLOSE; waiting on her
-  idle build failing at that very size, once that's over, QUIT_SIZE_WAITS: the audit of S1J and the review of
-  8b5753a1), a minimized game whose size isn't known yet restored once, its size read then, none after, and her park
+  having it not up (`_dialog_after_front`, `_brought`), then the agent ends; but at the wrong resolution (the client
+  windowed at 1920x1080, or at another size than the game's native 1366x768 that Alt+Enter twice came back to, set in
+  the game's options: `_wrong_resolution`, the owner's answer of 2026-12-01) answered at once, not parked, in its
+  words, nothing of the agent's own setting it right and nothing that needs her eyes running there (`_quit_wrong`; in
+  a hunt, her hunt's stop at its first look there, `_quit_hunt`), the park kept for the next start or passed on, but
+  never with the Lie Detector's alarm or a hard stop come in that tick (waited out first, or the hard stop's: the
+  review of f4c8b0b8 found the agent ended with the alarm up there); and not at a client size the dialog isn't looked
+  at and the window fix won't set right (`_kept_size`: full screen or windowed at another size with it off or given
+  up), where no look follows that bring-forward: nothing of the agent's own brought forward
+  there (set back and brought there by someone, she parks by the quiet rule below, QUIT_SIZE; waiting on her idle
+  build failing at that very size, once that's over, QUIT_SIZE_WAITS: the audit of S1J and the review of 8b5753a1),
+  a minimized game whose size isn't known yet restored once, its size read then, none after, and her park
   after that waits for a look that can't come there (FRONT_UNSEEN, `_park_held`: the review of 994b93f8); and at a
   start after a park the agent before kept with that dialog not seen gone (at a quit's or a restart's bound, or as it
   ended halted on a Lie Detector whose cycle wasn't over: `_kept_unseen`, the review of 8b5753a1), every park of hers
@@ -496,31 +502,24 @@ FRONT_NOT_KNOWN = "where the game was as it began isn't known"
 INPUT_IN_IT = "someone's keyboard or mouse input came as it did"
 INPUT_UNTOLD_IN_IT = "whether the keyboard or mouse was used as it did can't be told"
 # (`_quit_front`, a quit's own wait: not her hunt's stop's, whose park waits on no look) why the agent doesn't bring the
-# game to the front itself for her park, in words: at a client size the pass dialog isn't looked at and the window fix
-# won't set right (`_kept_size`, `size` IDLE_SIZE's words) no look follows its own bring-forward, which her park after
-# it waits for (`_dialog_after_front`), so none is made, as the agent's own look after an idle Lie Detector makes none
-# there; brought to the front by the person, she parks by the quiet rule, with no look at that dialog, as with the game
-# in front already, so they're asked to close it first if it's up (SIZE_CLOSE: the review of 8b5753a1 found her park
-# made there into a dialog that may be up, the agent's own pet held for it); waiting on what the game in front doesn't
-# mend (`_waiting_not_on_the_game`: her idle hunter's build failing at that very size, full screen or one with no
-# calibration with the fix off or given up, among it), she parks once that's over too (QUIT_SIZE_WAITS, `waiting` its
-# words: the review of 8b5753a1 found QUIT_SIZE's "brought there, she parks" said where her idle hunter can't be
-# built); and, so, its why at its wait's end (QUIT_SIZE_END; the game seen in front at that size only while the keyboard
-# or mouse was in use, then sent behind, QUIT_SIZE_USED: the review of 8b5753a1 found QUIT_SIZE_END's "the game wasn't
-# brought to the front" said of a game the person had brought there and played) (the audit of S1J found the game pulled
-# over the person's window again and again at 1920x1080 for nothing, her park never coming, and the reply blaming the
-# keyboard and mouse)
-SIZE_CLOSE = "close the Lie Detector's pass dialog first if it's up: no look sees it at that size"
-QUIT_SIZE = (f"the agent doesn't bring the game to the front itself ({{size}}): brought there, {QUIT_QUIET} "
-             f"({SIZE_CLOSE})")
+# game to the front itself for her park, in words: at a client size the pass dialog isn't looked at and nothing of the
+# agent's own sets right (`_kept_size`, `size` its words: full screen or windowed at another size with the window fix
+# off or given up; the wrong resolution has a quit answered at once, `_wrong_resolution`) no look follows its own
+# bring-forward, which her park
+# after it waits for (`_dialog_after_front`), so none is made, as the agent's own look after an idle Lie Detector makes
+# none there; set back and brought to the front by the person, she parks by the quiet rule (the game minimized there:
+# QUIT_SIZE); waiting on what the game in front doesn't mend (`_waiting_not_on_the_game`: her idle hunter's build
+# failing at that very size among it), she parks once that's over too (QUIT_SIZE_WAITS, `waiting` its words: the
+# review of 8b5753a1 found QUIT_SIZE's "brought there, she parks" said where her idle hunter can't be built); and, so,
+# its why at its wait's end, the game behind (QUIT_SIZE_END: not set back and brought there; the review of 8b5753a1
+# found "the game wasn't brought to the front" said of a game the person had brought there and played) (the audit of
+# S1J found the game pulled over the person's window again and again at a size the dialog isn't looked at, her park
+# never coming, and the reply blaming the keyboard and mouse)
+QUIT_SIZE = f"the agent doesn't bring the game to the front itself ({{size}}): set back and brought there, {QUIT_QUIET}"
 QUIT_SIZE_WAITS = (f"the agent doesn't bring the game to the front itself ({{size}}): brought there, she parks once "
-                   f"that's over and nobody has used the keyboard or mouse for {FRONT_QUIET_S:g} s ({{waiting}}; "
-                   f"{SIZE_CLOSE})")
-QUIT_SIZE_END = (f"the game wasn't brought to the front in its {QUIT_WAIT_S:g} s, and the agent doesn't bring it there "
-                 "itself ({size})")
-QUIT_SIZE_USED = (f"the game was in front in its {QUIT_WAIT_S:g} s only while the keyboard or mouse was in use (she "
-                  f"parks only {FRONT_QUIET_S:g} s after its last use), then sent behind, and the agent doesn't bring "
-                  "it there itself ({size})")
+                   f"that's over and nobody has used the keyboard or mouse for {FRONT_QUIET_S:g} s ({{waiting}})")
+QUIT_SIZE_END = (f"the game wasn't set back and brought to the front in its {QUIT_WAIT_S:g} s, and the agent doesn't "
+                 "bring it there itself ({size})")
 # ... but where the agent has brought the game to the front itself already (a minimized game whose size it didn't know,
 # restored once: its size read then, none brought forward after it), her park after that waits for a look since that
 # has the pass dialog not up (`_dialog_after_front`), which can't come there whoever brings the game forward: why she
@@ -591,10 +590,12 @@ WITH_QUIT = "waits with it, and the quit's own reply says how she came out"
 # words promising one always), from the dialog's close by the quiet rule whoever brought the game forward (the owner's
 # option B of that answer: the agent's own Lie Detector clicks aside, `_Quiet`), the agent bringing the game to the
 # front itself at once to see the dialog closed where it's behind (the owner's answer 3 of 2026-11-25), but at a client
-# size the dialog isn't looked at, where no look can follow (`_kept_size`: the audit of S1J); `run --restart`'s, the
-# park wanted after it passed to the new agent, none made, its look by the quiet rule ...
-NOT_AT_SIZE = ("not with its client at a size that dialog isn't looked at, 1920x1080 windowed say: set it back to "
-               "1366x768 then")
+# size the dialog isn't looked at, where no look can follow (`_kept_size`: the audit of S1J; NOT_AT_SIZE names those
+# sizes alone, the wrong resolution, and another size with the window fix off or given up: with it on, the game is
+# brought forward and the fix sets it right before the look, which the review of f4c8b0b8 found these words denying);
+# `run --restart`'s, the park wanted after it passed to the new agent, none made, its look by the quiet rule ...
+NOT_AT_SIZE = ("but not at the wrong resolution, windowed at 1920x1080 or at another size Alt+Enter twice comes back "
+               "to, nor at another size with the window fix off or given up: set it to 1366x768 then")
 QUIT_WAITS_OUT = ("`ctl stop --quit` waits it out: answer the test at the game, close its pass dialog or leave it for "
                   "the agent's click (with the game behind, the agent brings it to the front itself at once to see "
                   f"the dialog closed, {NOT_AT_SIZE}), then keep your hands off the keyboard and mouse for "
@@ -725,7 +726,7 @@ LOOK_FRONT = "the game brought to the front by the agent to look at the Lie Dete
 # where its gate refuses it for as long as the reason lasts, none of it coming by itself in that halt (`_idle_never`: a
 # takeover's front held, Windows telling nothing of the foreground's changes, no bring-forward, the keyboard's and
 # mouse's use not told, the desktop locked till someone unlocks it; or the client at a size the dialog isn't looked at
-# and the window fix leaves or won't set right, IDLE_SIZE), what
+# and nothing of the agent's own sets right, `_kept_size`'s words), what
 # they say instead, why with it (IDLE_NEVER: `idle_yours`, `dialog_page_yours`: the review of 370c3621 found them
 # promising a look that never came, the agent halted for as long as the game stayed behind); its tries all made, none
 # more that clear, what HALTED's why adds from the last on (IDLE_SPENT: `_idle_tried`, whatever the game's view since,
@@ -744,14 +745,6 @@ IDLE_TRIED = (f"the agent has brought the game to the front to look, or tried to
               "for this Lie Detector")
 IDLE_SPENT = f"{IDLE_TRIED}: with the game behind or minimized, bring it to the front yourself"
 IDLE_NEVER = "the agent doesn't bring the game to the front itself to look"
-# (the review of a4df5fc1: `_kept_size`) why it can't come with the game's client at a size the pass dialog isn't
-# looked at (the perception service looks at the game's own 1366x768 alone) and the window fix leaves (windowed at a
-# size her eyes are calibrated for: 1920x1080) or won't set right (full screen or a size with no calibration, the fix
-# given up or switched off), `size` the window fix's words (agent.care.WindowFeature.kept_size: the size, why, and how
-# to set it back at the game, `python -m gamelab window` being refused while the agent runs: the audit of S1J found
-# that command named): brought to the front, the dialog's look stays not known, and the watcher's OK click can't come
-# there either
-IDLE_SIZE = "its client is {size}"
 DIALOG_PAGE_IDLE = f"{DIALOG_PAGE_UNKNOWN} ({IDLE_LOOK})"
 DIALOG_PAGE_SPENT = (f"whether the pass's dialog is still up isn't known ({NOT_SEEN_IN_FRONT}): {IDLE_RAN_OUT}, its "
                      "client at 1366x768, and close the dialog at the game if it's up; nothing moves her till it's "
@@ -806,7 +799,8 @@ STOP_THERE = "lab/STOP is there: the key player stops"
 NOT_KNOWN = ("whether someone's playing her isn't known (her input not looked at all along lately, or hidden among the "
              "agent's own plans lately, or not told)")
 WITHDRAWN = "the hunt asked for while the game was away withdrawn"  # (by a `ctl stop` or `ctl park` since) its reply's
-# (owner question 63) IDLE with no map to watch between hunts: why, in words (the status's, the snapshot's)
+# (owner question 63) IDLE with no map to watch between hunts: why, in words (the status's, the snapshot's; the wrong
+# resolution's words after it while the client is so: `_ready_tick`)
 NO_MAP = ("no map: no idle hunter, so the guard is blind (set [hunt] map and restart the agent, or hunt with "
           "--map)")
 # (a hunt that names no map with none between hunts) its refusal: [hunt] map is read at the agent's start alone (owner
@@ -834,7 +828,8 @@ HELD_BY = "`tour --loop`'s end"
 HELD_GONE = "the command that asked it (`tour --loop`) has ended: the hunt not started"
 HELD_KEPT = 32
 # A look with nothing to act on for the game away, by its fault's kind (perception.framecheck.Problem.kind), in words:
-# her hunt stands still in its segment meanwhile (Senses.regain), its status "waiting for the game (<these>)"
+# her hunt stands still in its segment meanwhile (Senses.regain), its status "waiting for the game (<these>)"; "size"
+# at the wrong resolution in its own words (`_hunt_wrong`)
 GAME_AWAY = {"gone": "no game window", "minimized": "the game is minimized", "offscreen": "the game is partly off the "
              "screen", "size": "the game's client is another size", "window": "the game isn't in front"}
 READ_AT_START = object()  # (Supervisor's `previous` by default) the crash marker before read from its file at the start
@@ -1402,11 +1397,8 @@ class Supervisor:
         self._quit_in_use = self._quit_in_front = False
         # ... and the client's size in words where it's one the pass dialog isn't looked at, as its own wait read it
         # last (QUIT_SIZE: no bring-forward of the agent's own there, `_kept_size`, its rule then, `_size_rule`, the
-        # game in front with nothing in the way too; QUIT_SIZE_END at its end, the game behind), and whether the game
-        # was seen in front at that size while the keyboard or mouse was in use, in that wait (QUIT_SIZE_USED at its
-        # end, sent behind since: the review of 8b5753a1) ...
+        # game in front with nothing in the way too; QUIT_SIZE_END at its end, the game behind) ...
         self._quit_size: str | None = None
-        self._quit_size_used = False
         self._quit_fronts = 0  # ... and how often the agent brought the game forward for it (SENT_BEHIND) ...
         self._own_keys_at: float | None = None  # ... and when the window fix's last Alt+Enter in it was answered ...
         self._quiet: _Quiet | None = None  # ... and someone's last keyboard or mouse input in it (its own excepted)
@@ -1506,8 +1498,10 @@ class Supervisor:
         self._locked_told = False           # the desktop locked, paged (once a lock)
         self._lock_look_at = float("-inf")  # (a hunt) when the desktop may be looked at again (monotonic)
         # (a hunt) what her hunt stands still for, while it does (`_hunt_waits`: the desktop locked, the game away, in
-        # GAME_AWAY's words; None once a look passes): what a stop asked of it waits on (`_stop_waited_on`)
+        # GAME_AWAY's words, the wrong resolution in its own; None once a look passes): what a stop asked of it waits on
+        # (`_stop_waited_on`) ...
         self._stood_for: str | None = None
+        self._stood_wrong = False  # ... and whether it stood still at the wrong resolution since (`_hunt_wrong`)
         self._recording: str | None = None  # the telemetry file the loop started last (its name)
         self._kept_awake = False            # the PC kept awake (a session running: _awake)
         self._said: set = set()             # (failures said once a kind)
@@ -2016,8 +2010,8 @@ class Supervisor:
         Detector raises no alarm then: `_player_read`; `_dialog_sure`, `_dialog_now`), so it may be up (left by the
         agent before this one, or come with a Lie Detector in a halt whose clear the agent doesn't follow through its
         dialog: an error's, a hard stop's, its alarm cleared by `clear-alarm`), and a tend's keys (a food's, a fullness
-        read's double-click and Esc) would go into it, the tend bringing the game forward for its plan (at a size the
-        dialog is never looked at, 1920x1080 windowed, till the client is set back to 1366x768); None: one has (seen up
+        read's double-click and Esc) would go into it, the tend bringing the game forward for its plan (at another size
+        than 1366x768 the dialog is never looked at, till the client is set to it); None: one has (seen up
         is `pass_dialog_up`'s). The review of S1Z-ld-dialog found a tend made at a start with the dialog left up behind
         the game, and after an error's halt a Lie Detector came and went in; the review of cf1c4bfc, one after a hard
         stop's, a Lie Detector come in it with no key player up to raise its alarm."""
@@ -2049,7 +2043,7 @@ class Supervisor:
         (the dialog's, not that park's: the review of 994b93f8 found it dropped with the park it was kept on, by a `ctl
         park`'s outcome, the guard's note done for someone playing her or another park wanted, and the guard's parks
         made into the dialog after it). None: no such dialog, or a look has. The audit of S1J found that park made at
-        the next start blind to the dialog, its look not known (1920x1080 windowed), keys into a dialog maybe up; the
+        the next start blind to the dialog, its look not known (another client size), keys into a dialog maybe up; the
         review of 994b93f8, a quit's, a `ctl park`'s and a `ctl stop`'s made so, the guard's alone held."""
         if not self._park_unseen:
             return None
@@ -2639,9 +2633,9 @@ class Supervisor:
         agent brings the game to the front itself to look once that rule lets it (`_resume_front`, not a move of hers:
         held to it all through its bring-forward, and none with the desktop locked), the resume waiting for a look since
         that has it gone for DIALOG_GONE_S (seen up, for its close, as above; sent behind again, the same again); but
-        with the client at a size the dialog isn't looked at and the window fix won't set right (`_kept_size`:
-        1920x1080 windowed, say), none, the game in front or not, as no look comes there: HALTED's why saying so with
-        the size and how to set it back (`idle_yours`; the review of 8b5753a1 found the game pulled over the person's
+        with the client at a size the dialog isn't looked at and nothing of the agent's own sets right (`_kept_size`:
+        the wrong resolution, say), none, the game in front or not, as no look comes there: HALTED's why saying so with
+        the size and how to set it right (`idle_yours`; the review of 8b5753a1 found the game pulled over the person's
         window after every 10 s of quiet for the hunt's whole time, the resume never coming). Its
         pass dialog's look is followed at every read, its alarm up too (`_dialog_now`: when it was last seen up, for an
         unmoved quit's count from that last sighting, `_unmoved_since`). A
@@ -2787,10 +2781,11 @@ class Supervisor:
         typing in another window had the game switched in front of them); none tried with the desktop locked or that
         not known (`_lock_why`: its frames unfit, the bring-forward mends nothing there and each try waited
         ports.FRONT_WAIT_S, the session's looks at the alarm and a stop held up as long), nor with the client at a size
-        the dialog isn't looked at and the window fix won't set right (`_kept_size`: 1920x1080 windowed, say, where no
-        look follows it, as a quit's and the agent's own look make none there; a minimized game whose size isn't known
-        yet restored once, its size read then: the review of 8b5753a1 found the game pulled over the person's window
-        after each 10 s of quiet for the hunt's whole time, the resume never coming, no loss counted in that wait).
+        the dialog isn't looked at and nothing of the agent's own sets right (`_kept_size`: the wrong resolution, say,
+        where no look follows it, as a quit's and the agent's own look make none there; a minimized game whose size
+        isn't known yet restored once, its size read then: the review of 8b5753a1 found the game pulled over the
+        person's window after each 10 s of quiet for the hunt's whole time, the resume never coming, no loss counted in
+        that wait).
         Whether it came. The review of S1Z-ld-dialog found the resume never coming with the game behind, the dialog's
         look not known, nothing bringing it forward to look; the review of its fixes, the two above."""
         forward = getattr(self.ports.window, "bring_forward", None)
@@ -3144,7 +3139,7 @@ class Supervisor:
                 or any(getattr(t.cmd, "quit", False) for t, _ in self._end_tickets)):
             return
         self._quit_at = self._quit_since = self._quiet = self._first = self._quit_size = None
-        self._restarting = self._first_after = self._quit_size_used = False
+        self._restarting = self._first_after = False
         self._quit_why, self._quit_in_use, self._quit_in_front, self._quit_fronts = None, False, False, 0
 
     def _stop_posted(self, ticket: Ticket, by: str, park: bool = True) -> bool:
@@ -3631,11 +3626,14 @@ class Supervisor:
     def _said_hunt_restart(self) -> Reply:
         """`run --restart`'s stop of her hunt answered at its end (its tickets: `_quit_after`, then `_quit_answer`): how
         her retreat came out where one was made at its end (a safety stop's, her retreat from the Lie Detector: let run
-        to their end), else no park of the agent's own (RESTARTS: the park wanted passes to the new agent)."""
+        to their end), else no park of the agent's own (RESTARTS: the park wanted passes to the new agent), and at the
+        wrong resolution its words after it, as between hunts (`_wrong_resolution`, `_restart_ends`: the review of
+        87ef7301 found them left out there, the restart's words at once promising them)."""
         out = self.last_outcome
         if out is not None and out.retreat is not None:
             return self._said_outcome()
-        return Reply(False, f"not parked: her hunt stopped: {RESTARTS}")
+        wrong = self._wrong_resolution()
+        return Reply(False, f"not parked: her hunt stopped: {RESTARTS}" + ("" if wrong is None else f"; {wrong}"))
 
     def _said_retreat_quit(self) -> Reply:
         """A `ctl stop --quit` asked as she retreated from the Lie Detector, its reply at her retreat's end where the
@@ -4044,9 +4042,10 @@ class Supervisor:
         each clear; where it can't come in this halt at all (`_idle_never`: a takeover's front held, no word of the
         foreground's changes, no bring-forward, the keyboard's and mouse's use not told, the desktop locked till it's
         unlocked; or the client at a size the
-        dialog isn't looked at and the window fix leaves or won't set right, `_kept_size`, no try made there: the review
-        of a4df5fc1 found each bring-forward over someone's window mending nothing at 1920x1080, and its fixes' review
-        so at full screen with the fix off or given up), HALTED's why and the dialog's page say
+        dialog isn't looked at and nothing of the agent's own sets right, the wrong resolution or another size with the
+        fix off or given up, `_kept_size`, no try made there: the review of a4df5fc1 found each bring-forward over
+        someone's window mending nothing at 1920x1080, and its fixes' review so at full screen with the fix off or given
+        up), HALTED's why and the dialog's page say
         that and why in place of IDLE_LOOK, the wait the person's from the start (the review of 370c3621 found them
         promising the look all through such a halt). Run I's audit found the agent halted for as long as the game was
         behind after a Lie Detector answered with no quit, restart or hunt waiting on it: no guard's pass, no park after
@@ -4129,8 +4128,8 @@ class Supervisor:
         person unlocking it lifts that: the review of bfba7362 found IDLE_LOOK in `ctl status` and DIALOG_PAGE_IDLE
         paged to the phone all through a lock, nothing brought forward, the lock paged nowhere in that halt; unlocked,
         HALTED's why is worded again, `_cleared`, and the look may come); or the client at a size the dialog isn't
-        looked at and the window fix leaves or won't set right (`_kept_size`: no try made there, a bring-forward
-        mending nothing; the person sets the size back, or the fix's switch on); None: it may come (what else holds
+        looked at and nothing of the agent's own sets right (`_kept_size`: no try made there, a bring-forward mending
+        nothing; the person sets the size right, or the fix's switch on); None: it may come (what else holds
         it passes by itself: someone's input, no key player up while one starts again, lab/STOP, the alarm, the last
         try under FRONT_QUIET_S ago). The review of
         370c3621 found IDLE_LOOK in `ctl status` and DIALOG_PAGE_IDLE paged all through such a halt, none ever made: the
@@ -4151,29 +4150,68 @@ class Supervisor:
         with nothing else waiting on it, `_idle_front`, and its words, `_idle_never`; a `ctl stop --quit`'s or `run
         --restart`'s park or look, `_quit_front`, and their words, `_lie_why`, `_quit_lie_over`; a hunt's resume's look,
         `_resume_front`, and its words, `_halted`: the review of 8b5753a1; the guard's hold of a park kept with that
-        dialog not seen gone, `park_unseen`) Why bringing the game to the front mends nothing, in
-        words (IDLE_SIZE): its client at a size the dialog isn't looked at (the perception service looks at the game's
-        own 1366x768 alone, as the Violetta watcher does) and the window fix won't set right (a feature's `kept_size`,
-        agent.care.WindowFeature's: read off the window alone, no capture; windowed at a size her eyes are calibrated
-        for, 1920x1080, which it never sets right, or full screen or a size with no calibration with it given up or
-        switched off, where else it does, by its own gate, once the game is in front: a look useful there; with how the
-        person sets it back at the game while the agent runs). The review of a4df5fc1 found each of a clear's tries
-        bringing a 1920x1080 game over the person's window, the look not known in view after it; the audit of S1J, a
-        quit's, again and again, her park never coming. None: not so, not known (the game minimized with no size read
-        yet, no game window), no such feature, or one that fails (said once: the bring-forward made as before)."""
+        dialog not seen gone, `park_unseen`) Why bringing the game to the front mends nothing, in words: its client at
+        a size the dialog isn't looked at (the perception service looks at the game's own 1366x768 alone, as the
+        Violetta watcher does) and nothing of the agent's own sets right (a feature's `kept_size`,
+        agent.care.WindowFeature's: read off the window alone, no capture; the wrong resolution, windowed at 1920x1080
+        or at a size Alt+Enter twice came back to, window.wrong_resolution's words, or full screen or windowed at
+        another size with the window fix given up or switched off, where else it sets it right by its own gate once the
+        game is in front: a look useful there; with how the person sets it right at the game while the agent runs).
+        The review of a4df5fc1 found each of a clear's tries bringing the
+        game over the person's window at such a size, the look not known in view after it; the audit of S1J, a quit's,
+        again and again, her park never coming. None: not so, not known (the game minimized with no size read yet, no
+        game window), no such feature, or one that fails (said once: the bring-forward made as before)."""
+        return self._feature_words("kept_size", "the game's client size not read for the Lie Detector's pass dialog")
+
+    def _wrong_resolution(self) -> str | None:
+        """(a `ctl stop --quit` or `run --restart`, its wait: `_quit_tick`, `_restart_ends`; IDLE with no map between
+        hunts, its why: `_ready_tick`; a look of her hunt's with nothing to act on for the client's size: `_hunt_wrong`)
+        The wrong resolution's words while the game's client is windowed at it (a feature's `resolution`,
+        agent.care.WindowFeature's: control.window_size.wrong_resolution, at 1920x1080 or at another size than its
+        native 1366x768 that Alt+Enter twice came back to, read off the window alone, a minimized game's last read of
+        that same window): set in the game's options, nothing of the agent's own sets it right (the owner's answer of
+        2026-12-01). None: not so (windowed at another size the window fix sets right among it), not known, no such
+        feature, or one that fails (said once)."""
+        return self._feature_words("resolution", "the game's resolution not read")
+
+    def _feature_words(self, name: str, unread: str) -> str | None:
+        """The first feature's words its `name` method gives (`_kept_size`, `_wrong_resolution`); None: none gives any,
+        or one fails (said once, `unread` its words)."""
         for feature in self.features:
-            kept = getattr(feature, "kept_size", None)
-            if kept is None:
+            ask = getattr(feature, name, None)
+            if ask is None:
                 continue
             try:
-                size = kept()
+                words = ask()
             except Exception as e:
-                self._say_once(("kept size", type(e)), f"agent: the game's client size not read for the Lie Detector's "
-                                                       f"pass dialog ({type(e).__name__}: {e})")
+                self._say_once((name, type(e)), f"agent: {unread} ({type(e).__name__}: {e})")
                 return None
-            if isinstance(size, str):
-                return IDLE_SIZE.format(size=size)
+            if isinstance(words, str):
+                return words
         return None
+
+    def _refit(self) -> None:
+        """(IDLE or WAITING, each tick: `_ready_tick`, a `ctl stop --quit`'s wait among it) Her idle hunter dropped
+        (`rebuild`) once its eyes are made for another size than the game's client now (a feature's `misfit`,
+        agent.care.WindowFeature's, read off the window alone: full screen, or windowed at another size; the owner's
+        answer of 2026-12-01 and the call stated with it (i), "drop her idle hunter when the client leaves 1366x768"),
+        so her build fails at that size and the agent waits on it: the window fix sets it right by its own gate, in a
+        quit's wait too (`_quit_fix`), then she's built, and the look at the Lie Detector's pass dialog and her park
+        follow; at the wrong resolution, said and paged by it. The audit of S1J found the agent IDLE at full screen with
+        her idle hunter built for 1366x768, the window fix never ticking, a quit bringing the game forward again and
+        again and never parking her. Waiting on her failed idle build, the client looked at for a fit again (a feature's
+        `fit_again`: it has her built at once, `build_soon`, so in this tick, before the guard's pass asks a park
+        wanted, which her not built would block; so too back at her eyes' size before the window fix opened an episode:
+        the review of 87ef7301). One that fails is said once."""
+        if self.state not in (State.IDLE, State.WAITING):
+            return
+        if self.hunter is None:
+            if self.idle_build_failed() is not None:
+                self._feature_words("fit_again", "whether the game's client is fit again not read")
+            return
+        why = self._feature_words("misfit", "whether her idle hunter's eyes fit the game's client not read")
+        if why is not None:
+            self.rebuild(why)
 
     def _alarm_came(self, info: dict, parked: bool = False) -> None:
         """The Lie Detector's alarm come with no hunt running (IDLE or WAITING): her retreat within her window
@@ -4236,21 +4274,27 @@ class Supervisor:
 
     def _ready_tick(self) -> None:
         """WAITING or IDLE, by the game window (there, not minimized) and the desktop (not locked), her idle hunter
-        built once they are (`_idle_hunter`); IDLE with no map to build it on, said (NO_MAP); IDLE after a hunt taken
+        built once they are (`_idle_hunter`); IDLE with no map to build it on, said (NO_MAP, with the wrong resolution's
+        words while the client is so, `_wrong_resolution`: no hunt starts there, the review of f4c8b0b8 having found
+        `ctl status` silent on it with no map); IDLE after a hunt taken
         over, the front held till `ctl hunt` (its words: FRONT_HELD); IDLE, a hunt asked for while the game wasn't there
         starts, asked (the snapshot's `hunt_asked`) until its session is known as running (`_start_hunt`: in the same
         hold of the lock) or it's refused (the front's hold its queueing lifted put back: `_put_back`): `ctl hunt
         --wait` never looks between the two; none once a `ctl stop --quit` or `run --restart` is posted (`_quit_at`),
         which withdraws it as the loop takes it (`_on_quit`: said in its reply; the review of dae952ff found one
         started as the game came back with a restart posted, its stop parking her, the old agent's own park). A park
-        wanted on a game started again since is dropped first (`_drop_relaunched`)."""
+        wanted on a game started again since is dropped first (`_drop_relaunched`), and her idle hunter whose eyes don't
+        fit the client now (`_refit`: built again at the client's size, its build failing there)."""
         self._drop_relaunched()
+        self._refit()
         why = self._why_waiting()
         if why is None and self.hunter is None:
             why = self._idle_hunter()
         state = State.IDLE if why is None else State.WAITING
         if why is None and self.hunter is None and self.build is not None and not self.map_id:
-            why = NO_MAP  # (nothing to wait for: IDLE all the same, the status saying so)
+            why = NO_MAP  # (nothing to wait for: IDLE all the same, the status saying so, and the wrong resolution)
+            if (wrong := self._wrong_resolution()) is not None:
+                why = f"{NO_MAP}; {wrong}"
         if why is None and state is State.IDLE and (held := self.front.held) is not None:
             why = f"{held}: {FRONT_HELD}"  # (IDLE all the same: a hunt taken over, until `ctl hunt`)
         if (state, None, why) != (self.state, self.halt, self.why):
@@ -4316,9 +4360,10 @@ class Supervisor:
     def _hunt_waits(self, problem) -> None:
         """(a session's hunter's Senses.waits: a look with nothing to act on, her hunt about to stand still in its
         segment) the desktop looked at, LOCK_LOOK_S apart: locked, paged once; the status "waiting for the game" (owner
-        question 44) while the desktop is locked or the game is away (GAME_AWAY: a fault of the window's own), till a
-        look passes (`_hunt_saw`); which, kept (`_stood_for`: what a stop asked of her hunt waits on). Then a `ctl stop
-        --quit`'s or `run --restart`'s stop of her hunt (`_quit_hunt`)."""
+        question 44) while the desktop is locked or the game is away (GAME_AWAY: a fault of the window's own; the
+        client windowed at the wrong resolution in its own words, `_hunt_wrong`), till a look passes (`_hunt_saw`);
+        which, kept (`_stood_for`: what a stop asked of her hunt waits on). Then a `ctl stop --quit`'s or `run
+        --restart`'s stop of her hunt (`_quit_hunt`)."""
         now = self.ports.clock.monotonic()
         if now >= self._lock_look_at:
             self._lock_look_at = now + LOCK_LOOK_S
@@ -4326,20 +4371,52 @@ class Supervisor:
                 self._stood_for = LOCKED
                 self._standing(f"waiting for the game ({LOCKED})")
                 return self._quit_hunt(problem)
-        away = GAME_AWAY.get(getattr(problem, "kind", None))
+        kind = getattr(problem, "kind", None)
+        away = GAME_AWAY.get(kind)
+        wrong = self._hunt_wrong() if kind == "size" else None
+        if wrong is not None:
+            away = wrong
         if away is not None:
             self._stood_for = away
             self._standing(f"waiting for the game ({away})")
-        self._quit_hunt(problem)
+        self._quit_hunt(problem, wrong=wrong is not None)
 
-    def _quit_hunt(self, problem) -> None:
+    def _hunt_wrong(self) -> str | None:
+        """(`_hunt_waits`: a look of her hunt's with nothing to act on for the client's size) The wrong resolution's
+        words while the game's client is windowed at it (`_wrong_resolution`, read off the window alone: at 1920x1080,
+        or at a size her hunt's own fix's try came back to, its fixer the agent's, control.window_size.FIXER), where
+        her hunt stands still and nothing of the agent's own sets it right (the owner's
+        answer of 2026-12-01: it's set in the game's options): said and paged as between hunts (a feature's `hunting`,
+        agent.care.WindowFeature's: once a size, again once a look of hers has passed since, `_hunt_saw`), HUNTING's why
+        and what a stop asked of her hunt waits on in its words, and her hunt's own window fix held at each such look
+        (its hunter's Senses.window_fix, control.window_size.SizeFix: `restart_steady`, so its STEADY_S never runs out
+        and no Alt+Enter of its tries goes, as none of the window fix's goes there between hunts; the fix itself makes
+        none there either, control.window_size.SizeFix: this hold is its second line). The review of f4c8b0b8 found
+        her hunt standing still there as at any other size, its fix's two tries made and nothing paged till the hunt
+        ended. None: not so (full screen or windowed at another size, say: its fix goes on as for any other fault)."""
+        wrong = self._wrong_resolution()
+        if wrong is None:
+            return None
+        senses = getattr(getattr(self._hunting, "hunter", None), "senses", None)
+        hold = getattr(getattr(senses, "window_fix", None), "restart_steady", None)
+        if hold is not None:
+            hold()
+        self._stood_wrong = True
+        self._hook("hunting", wrong)
+        return wrong
+
+    def _quit_hunt(self, problem, wrong: bool = False) -> None:
         """(a look of her hunt's with nothing to act on: `_hunt_waits`, on the loop's thread) Her hunt's stop asked by a
         `ctl stop --quit` (`_quit_at`; the session's stop asked, her hunter stoppable and not retreating, as her own
         stop's wait goes: behavior.hunter.Hunter._stop_waiting): `run --restart`'s (`_restarting`) ends it at once with
         no retreat (StopAsked for later: no wait for the game, the park wanted passed to the new agent), and so does
         any whose session's stop asks no park of the agent's own (agent.session.Stop.parks: the restart's, taken as a
-        quit since, `_as_quit`, she parking first once the hunt is over, `_quit_after`; a held stop's); a quit's, once
-        QUIT_WAIT_S from its taking is over, so too (`_said_hunt_quit` says what it waited on: `_stop_waited_on`); till
+        quit since, `_as_quit`, she parking first once the hunt is over, `_quit_after`; a held stop's); a quit's at a
+        look at the wrong resolution (`wrong`: `_hunt_wrong`, where no look of hers passes and nothing of the agent's
+        own sets it right, so no park can come in its wait), so too at once, its words what it waited on (the owner's
+        answer of 2026-12-01, as between hunts, `_quit_wrong`: the review of 87ef7301 found it answered 30 s on, its
+        words at once promising it), and once QUIT_WAIT_S from its taking is over, so too (`_said_hunt_quit` says what
+        it waited on: `_stop_waited_on`); till
         then, with the game behind or minimized, the agent brings it to the front itself at once, as soon as its gate
         lets it (`_quit_front`: the segment's rule but for its quiet, the owner's answer 3 of 2026-11-25; Windows
         telling the foreground's changes, and that the game left the front, its loss counted first, `_front_quiet`; a
@@ -4350,15 +4427,21 @@ class Supervisor:
         if (self._quit_at is None or session is None or not session.stop.asked()
                 or getattr(hunter, "retreating", False) or not getattr(hunter, "stoppable", False)):
             return
-        if (self._restarting or not session.stop.parks  # (nothing of the agent's own for it: no wait for the game)
+        if (self._restarting or not session.stop.parks  # (nothing of the agent's own for it: no wait for the game;
+                or wrong                                 # nor at the wrong resolution, which nothing of its own mends)
                 or self.ports.clock.monotonic() >= self._quit_at + QUIT_WAIT_S):
             raise StopAsked(later=True)
         if getattr(problem, "kind", None) in ("window", "minimized"):
             self._quit_front()
 
     def _hunt_saw(self, scene) -> None:
-        """(a session's hunter's Senses.listeners: a look that passed) her hunt standing still no more."""
+        """(a session's hunter's Senses.listeners: a look that passed) her hunt standing still no more; after it stood
+        still at the wrong resolution (`_hunt_wrong`), the client set right (a feature's `hunting_right`: a wrong
+        resolution after it said and paged again)."""
         self._stood_for = None
+        if self._stood_wrong:
+            self._stood_wrong = False
+            self._hook("hunting_right")
         if self.why is not None:
             self._standing(None)
 
@@ -4486,10 +4569,11 @@ class Supervisor:
         return None
 
     def rebuild(self, why: str) -> None:
-        """Her idle hunter dropped (IDLE or WAITING: a care feature's, on the loop's thread), built again at the next
-        tick that finds the game there, its eyes made for the client's size then; said (`why`: agent.care.PetFeature's,
-        her eyes for another size than the client's now, where `pet --every` ended for its babysitter to start it
-        again)."""
+        """Her idle hunter dropped (IDLE or WAITING: `_refit`, on the loop's thread), built again at the next tick that
+        finds the game there, at the client's size then: her eyes are made at the game's native 1366x768 alone
+        (gamelab.__main__._eyes), so at any other size that build fails and the agent waits on it till the client is
+        set right (agent.care.WindowFeature: by its fix, or by the person at the wrong resolution); said (`why`: a
+        feature's `misfit`, agent.care.WindowFeature's, her eyes made for another size than the client's now)."""
         if self.hunter is None or self.state not in (State.IDLE, State.WAITING):
             return
         self.log(f"agent: her idle hunter to be built again: {why}")
@@ -4569,8 +4653,8 @@ class Supervisor:
                                                                f"({type(e).__name__}: {e}); it goes on")
 
     def _hook(self, name: str, *args) -> None:
-        """Each feature's hook `name` (on_start, hunt_began, on_stood_down, adopt, parked) where it has one; one that
-        fails is said and stops nothing."""
+        """Each feature's hook `name` (on_start, hunt_began, on_stood_down, adopt, parked, hunting, hunting_right)
+        where it has one; one that fails is said and stops nothing."""
         for feature in self.features:
             fn = getattr(feature, name, None)
             if fn is None:
@@ -4736,9 +4820,13 @@ class Supervisor:
         at once, a minimized one restored (the owner's answer 3 of 2026-11-25: `_quit_front`, through its gate with no
         quiet rule), said in the log, and she parks at once, at the next tick, a look at the pass dialog since having
         it not up, while nobody has used the keyboard or mouse since (`_brought`: else, or with that bring-forward not
-        taken for its own, by the quiet rule); but not at a client size the pass dialog isn't looked at and the window
-        fix won't set right, where no look follows it (`_kept_size`, QUIT_SIZE: 1920x1080 windowed, say; brought to the
-        front by the person, she parks by the quiet rule; the audit of S1J), unless her park waits on a look there all
+        taken for its own, by the quiet rule); at the wrong resolution (the client windowed at 1920x1080, or at another
+        size than the game's native 1366x768 that Alt+Enter twice came back to: `_wrong_resolution`, the owner's answer
+        of 2026-12-01), answered at once, not parked, its words the why, the park kept (`_quit_wrong`); not at a client
+        size the pass dialog isn't looked at and the window fix won't set right, where no look follows it
+        (`_kept_size`, QUIT_SIZE: full screen or windowed at another size with it off or given up; set back and brought
+        to the front by the person, she parks by the quiet rule; the audit of S1J), unless her
+        park waits on a look there all
         the same (`_park_held`, said so: after the agent's own bring-forward, a minimized game whose size it didn't know
         restored once, or a park the agent before kept with that dialog not seen gone; the review of 994b93f8); every
         park of hers held on such a park's dialog till a look since the agent's start has it not up (`park_unseen`);
@@ -4847,7 +4935,12 @@ class Supervisor:
         (`_quit_halted`). A Lie Detector to wait out with the agent not halted on it (`lie`: its alarm gone between the
         read that had the quit wait it out and the agent's settle after it): as at a clear of the agent's own
         (`_lie_gone`). `run --restart`'s: the agent's end at once, no park of its own (`_restart_ends`; one whose new
-        agent won't take her park over is a quit's, `_first_park`). Then her park
+        agent won't take her park over is a quit's, `_first_park`). The game at the wrong resolution
+        (`_wrong_resolution`: windowed at 1920x1080, or at a size Alt+Enter twice came back to): answered at once, not
+        parked, in its
+        words (`_quit_wrong`: the owner's answer of 2026-12-01), but not with the Lie Detector's alarm or a hard stop
+        come within the tick, after its first read of the alarm (as below: the review of f4c8b0b8 found it answered
+        with the alarm raised in her idle build, the agent ended with it). Then her park
         once she can be parked: IDLE, her idle hunter built, the game in front, by the agent's own bring-forward in
         this wait with nobody's input since (`_brought`: at once, the owner's answer 3 of 2026-11-25) or with nobody at
         the keyboard or mouse for FRONT_QUIET_S (`_quit_quiet`; the owner's answer (b) of 2026-11-24's third round, kept
@@ -4892,6 +4985,10 @@ class Supervisor:
             return self._lie_gone(wait)
         if wait.restart:
             return self._restart_ends(wait)
+        if (wrong := self._wrong_resolution()) is not None:  # (nothing of the agent's own sets it right: at once, but
+            if self._hard is not None or self._alarm_up(fail=True):  # not with the alarm or a hard stop come in this
+                return  # tick, in her idle build say: the next tick's, halted on it and waited out, or answered by it)
+            return self._quit_wrong(wait, wrong)
         if self.state is State.IDLE and self.hunter is None:
             why = "no idle hunter to drive her with"
         elif self.state is State.WAITING and self.why == NO_WINDOW:
@@ -5021,9 +5118,11 @@ class Supervisor:
         for its end's words (`_quit_not_front`). Nothing with no game window, nor with the desktop locked or that not
         known (by the desktop port itself, `_lock_why`, kept as why: bringing the game forward mends nothing there, and
         a minimized game's why or her hunt's names no lock), nor, in its own wait (its park's, its look's: not her
-        hunt's stop's, whose park waits on no look), with the client at a size the pass dialog isn't looked at and the
-        window fix won't set right (`_kept_size`: 1920x1080 windowed, say; no look follows the bring-forward there, so
-        it mends nothing, as the agent's own look after an idle Lie Detector has it; kept as why, QUIT_SIZE, or what
+        hunt's stop's, whose park waits on no look), with the client at a size the pass dialog isn't looked at and
+        nothing of the agent's own sets right (`_kept_size`: the wrong resolution in a Lie Detector's wait, full screen
+        or windowed at another size with the window fix off or given up; no look follows the bring-forward there, so it
+        mends nothing, as the
+        agent's own look after an idle Lie Detector has it; kept as why, QUIT_SIZE, or what
         holds her park there all the same, `_park_held`, the size's words for a look: the audit of S1J; a minimized
         game, its size not known till it's restored, restored once, its size read then, its park's, its look's or a
         restart's look's alike, so none is restored again: the review of 994b93f8), nor, `bring` False (its wait over:
@@ -5154,9 +5253,7 @@ class Supervisor:
         size in words where it's one the pass dialog isn't looked at, as its own wait read it last, the game in front or
         not, nothing in the way too (`_quit_size`, `size`: no bring-forward of the agent's own there, `_kept_size`; its
         rule then, `_size_rule`, as `ctl status` says it: the review of 8b5753a1 found the at-once rule said there once
-        nothing stood in the way, the agent waiting on her idle build), and whether the game was in front at that size
-        with the keyboard or mouse in use, in this wait (`_quit_size_used`: QUIT_SIZE_USED at its end, the game sent
-        behind since), said in lab/agent.log once a change. False."""
+        nothing stood in the way, the agent waiting on her idle build), said in lab/agent.log once a change. False."""
         if why is not None and why != self._quit_why:
             who = self._who()
             self.log(f"agent: `{who}`: she doesn't park yet: {why}" if not self._restarting else
@@ -5164,7 +5261,6 @@ class Supervisor:
         self._quit_why, self._quit_in_use = why, why is not None and why.startswith(IN_USE)
         self._quit_in_front = front and why is not None
         self._quit_size = size
-        self._quit_size_used = self._quit_size_used or (front and size is not None and self._quit_in_use)
         return False
 
     def _quit_not_front(self) -> str:
@@ -5180,12 +5276,11 @@ class Supervisor:
         size where no look comes (`_for_good`: FRONT_UNSEEN, the agent having brought the game there itself, a
         minimized game restored once, say, and KEPT_UNSEEN; the review of 994b93f8 found "the game wasn't brought to
         the front" said of a game the agent had restored, and the dialog's words with no Lie Detector come); the game
-        not brought to the front by anyone, the agent bringing it there itself at no client size the pass dialog isn't
-        looked at (QUIT_SIZE_END, the size's words: `_quit_size`, the game behind; the audit of S1J found KEPT_IN_USE
-        said there, "she parks only 10 s after its last use", the keyboard's and mouse's use holding nothing; in use
-        with the game in front at that size, KEPT_IN_USE all the same, true there), or brought there by someone and
-        played, then sent behind (QUIT_SIZE_USED, `_quit_size_used`: the review of 8b5753a1 found QUIT_SIZE_END's "the
-        game wasn't brought to the front" said of it)."""
+        not set back and brought to the front by anyone, the agent bringing it there itself at no client size the pass
+        dialog isn't looked at (QUIT_SIZE_END, the size's words: `_quit_size`, the game behind; the audit of S1J found
+        KEPT_IN_USE said there, "she parks only 10 s after its last use", the keyboard's and mouse's use holding
+        nothing; in use with the game in front at that size, KEPT_IN_USE all the same; the review of 8b5753a1 found
+        "the game wasn't brought to the front" said of a game the person had brought there and played)."""
         why = self._quit_why
         if why is None:
             return SENT_BEHIND if self._quit_fronts else f"the game wasn't brought to the front in {QUIT_WAIT_S:g} s"
@@ -5195,8 +5290,8 @@ class Supervisor:
             return KEPT_IN_USE
         if self._quit_in_front:
             return UNTOLD_IN_FRONT
-        if self._quit_size is not None:  # (behind at that size: never brought there, or played there and sent behind)
-            return (QUIT_SIZE_USED if self._quit_size_used else QUIT_SIZE_END).format(size=self._quit_size)
+        if self._quit_size is not None:  # (behind at that size: never set back and brought there)
+            return QUIT_SIZE_END.format(size=self._quit_size)
         return f"the game couldn't be brought to the front in {QUIT_WAIT_S:g} s ({why})"
 
     def _size_rule(self, why: str | None, size: str) -> tuple[str, str | None]:
@@ -5204,11 +5299,12 @@ class Supervisor:
         right, `_quit_size`: `ctl status`'s `_quit_status` and a command's refusal, `_quitting_words`) Its rule there in
         words, and why she isn't parked yet beside it (None: the rule says it): what holds her park for good there,
         whoever brings the game forward (`_for_good`: FRONT_UNSEEN, KEPT_UNSEEN), or, nothing of the agent's own
-        brought forward there, she parks once someone has and nobody has used the keyboard or mouse for FRONT_QUIET_S
-        (QUIT_SIZE, the person asked to close the pass dialog first if it's up: SIZE_CLOSE), the keyboard's or mouse's
-        use with the game in front beside it; waiting on what the game in front doesn't mend
-        (`_waiting_not_on_the_game`: her idle hunter's build failing at that very size, full screen or one with no
-        calibration with the window fix off or given up, among it), once that's over too (QUIT_SIZE_WAITS). The review
+        brought forward there, she parks once someone has set it back and brought it there and nobody has used the
+        keyboard or mouse for FRONT_QUIET_S (QUIT_SIZE), the keyboard's or mouse's use with the game in front beside
+        it; waiting on what the game in front doesn't mend (`_waiting_not_on_the_game`: her idle hunter's build failing
+        at that very size, full screen or windowed at another size with the window fix off or given up, among it), once
+        that's over too
+        (QUIT_SIZE_WAITS). The review
         of 994b93f8 found the rule of the game brought forward at once said there, and QUIT_SIZE's of a park that
         couldn't come; the review of 8b5753a1, its "brought there, she parks" said where her idle hunter can't be
         built."""
@@ -5241,7 +5337,27 @@ class Supervisor:
             by = next((t.cmd.by for t in wait.tickets if getattr(t.cmd, "restart", False)), RUN_RESTART)
             self.wanted_park = WantedPark(f"`{RUN_RESTART}` with no hunt running ({self._state_text()})", False,
                                           self.ports.clock.time(), by)
-        self._quit_over(wait, Reply(False, f"not parked: {RESTARTS}"))
+        wrong = self._wrong_resolution()  # (the game at the wrong resolution: said, the new agent finding it so too)
+        self._quit_over(wait, Reply(False, f"not parked: {RESTARTS}" + ("" if wrong is None else f"; {wrong}")))
+
+    def _quit_wrong(self, wait: _QuitWait, wrong: str) -> None:
+        """(a `ctl stop --quit`'s wait, IDLE or WAITING, `run --restart`'s taken as one among it: `_quit_tick`) The
+        game's client at the wrong resolution (`_wrong_resolution`, `wrong` its words: windowed at 1920x1080, or at
+        another size than its native 1366x768 that Alt+Enter twice came back to, set in the game's options), where
+        nothing that needs her eyes runs and nothing of the agent's
+        own sets it right, so no park of hers comes in its wait (the owner's answer of 2026-12-01): answered at once,
+        not parked, its why those words, the park a quit would have made wanted unless one is already (none with no
+        game window: nothing to park), kept for the next start or for the new agent as any quit's not parked
+        (`_quit_answer`: where she is said, and paged), said in lab/agent.log; then the agent's end. Never with the Lie
+        Detector's alarm up or a hard stop asked since the tick's first read of the alarm (`_quit_tick` leaves those to
+        the next tick: the alarm waited out, `_quit_waits_out`, the hard stop's own answer, `_halt_stopped`), so the
+        agent never ends with the alarm up, its key player's recording cut."""
+        if self.wanted_park is None and not self._no_game():
+            by = next((t.cmd.by for t in wait.tickets if getattr(t.cmd, "quit", False)), CTL_STOP)
+            self.wanted_park = WantedPark(f"`{self._who()}` with no hunt running ({wrong})", False,
+                                          self.ports.clock.time(), by)
+        self.log(f"agent: `{self._who()}`: {wrong}: nothing of the agent's own sets it right, so no park comes")
+        self._quit_over(wait, Reply(False, f"not parked: {wrong}"))
 
     def _quit_status(self) -> str | None:
         """(`ctl status`'s snapshot) What a `ctl stop --quit` or `run --restart` taken and not answered yet waits on, in
@@ -5433,7 +5549,7 @@ class Supervisor:
             wait.lie = wait.told = False
             wait.until, wait.after = now + QUIT_WAIT_S, True
             self._quit_why, self._quit_in_use, self._quit_in_front, self._quit_fronts = None, False, False, 0
-            self._quit_size, self._quit_size_used = None, False
+            self._quit_size = None
         self.log(f"agent: `{self._who()}`: the Lie Detector is over, its pass dialog seen gone: {QUIT_PARKS_AFTER}, "
                  f"within {QUIT_WAIT_S:g} s, then the agent ends")
         return False
@@ -5585,7 +5701,7 @@ class Supervisor:
         if self._quit_at is None:
             self._quit_at, self._quit_since = self.ports.clock.monotonic(), self.last_outcome
             self._quit_why, self._quit_in_use, self._quit_in_front, self._quit_fronts = None, False, False, 0
-            self._quit_size, self._quit_size_used = None, False
+            self._quit_size = None
             self._quiet = _Quiet(self.ports.clock.time())
         if restart:
             self._restarting = True

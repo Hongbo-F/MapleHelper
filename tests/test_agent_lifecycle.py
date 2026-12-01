@@ -1685,7 +1685,7 @@ def test_a_settings_file_gone_bad_while_the_agent_runs_is_paged_on_the_pc_at_onc
         for name in names:
             monkeypatch.setattr(module, name, lambda *a, _name=name, **k: sent.append(_name))
     quiet = settings.Alerts(lie_detector=("phone", "text"), safety_stop=("phone",), hunt_stop=(), key_check=(),
-                            stat_window=(), pet_food=())
+                            stat_window=(), pet_food=(), resolution=("phone",))
     good = settings.template(dataclasses.replace(settings.DEFAULT, alerts=quiet))
     _version(good, 1)
     last_good = settings.load()

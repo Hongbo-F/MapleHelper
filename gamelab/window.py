@@ -126,11 +126,25 @@ kernel32.OpenProcess.restype = wintypes.HANDLE
 kernel32.QueryFullProcessImageNameW.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
                                                 ctypes.POINTER(wintypes.DWORD))
 kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
-# The game's client sizes the player may set (resize_client): the game lays out a 1366x768 view and stretches it to
-# its window (screen.Geometry.stretch), so a 1366x768 client shows it pixel for pixel; 1920x1080 is how it was set until
-# 2026-10-23. A normal program can't resize the game's window (it runs as administrator: "access denied", tried
-# 2026-10-23), so only the elevated player does it.
-CLIENT_SIZES = ((1366, 768), (1920, 1080))
+# The game's client size, the one the player may set (resize_client) and the one anything that reads the game works at:
+# its native resolution, 1366x768 (screen.GAME_VIEW), its view shown pixel for pixel (screen.Geometry.stretch); no eyes
+# are made for any other (gamelab.__main__._eyes). 1920x1080, how it was set until 2026-10-23 (screen.STRETCHED), is the
+# simulator's and the offline tools' alone (the saved screenshots and their calibrations). A normal program can't
+# resize the game's window (it runs as administrator: "access denied", tried 2026-10-23), so only the elevated player
+# does it.
+CLIENT_SIZES = ((1366, 768),)
+# The wrong resolution, set in the game's options (the owner's answer of 2026-12-01: "the 1920x1080 window size should
+# never happen, should throw a warning complaining about the wrong resolution, since the game's native resolution is
+# 1366x768"), said in WRONG_RESOLUTION's words (`wrong_resolution`: the agent's warning and replies, agent.care): the
+# client windowed at one of WRONG_RESOLUTIONS, a resolution the game's options have been set to (1920x1080), at once,
+# which Alt+Enter twice comes back to (full screen, then windowed at the game's own resolution), so none is sent there;
+# or at another size than 1366x768 that a try's Alt+Enter twice came back to (control.window_size.WindowFixer.
+# resolution: the game's own resolution too). Windowed at any other size, its window resized by something else
+# (Chrome Remote Desktop's desktop once, 1396x1952; 2026-10-24's, cause unknown), Alt+Enter twice sets it right, as
+# for full screen (the owner's rule of 2026-11-19: control.window_size.SizeFix, the agent's window fix).
+WRONG_RESOLUTIONS = ((1920, 1080),)
+WRONG_RESOLUTION = ("the game's resolution is {width}x{height}, not its native 1366x768: set it to 1366x768 in the "
+                    "game's options")
 
 
 def move_cursor(x: int, y: int, wait=None, played: list | None = None):
@@ -373,10 +387,16 @@ def on_screen(area: dict) -> bool:
                for x, y in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)))
 
 
+def wrong_resolution(size: tuple[int, int]) -> str:
+    """The wrong resolution's words (WRONG_RESOLUTION) for a client windowed at `size`, the game's own resolution and
+    another than CLIENT_SIZES' (control.window_size.wrong_resolution says where a client is so)."""
+    return WRONG_RESOLUTION.format(width=size[0], height=size[1])
+
+
 def resize_client(hwnd: int, width: int, height: int) -> tuple[int, int]:
-    """Resize the game window so its client area is `width` x `height` (one of CLIENT_SIZES), keeping its top-left
-    corner where it is; returns the client size it then has. Raises ValueError for any other size, OSError if
-    Windows refuses."""
+    """Resize the game window so its client area is `width` x `height` (CLIENT_SIZES': the game's native 1366x768),
+    keeping its top-left corner where it is; returns the client size it then has. Raises ValueError for any other
+    size, OSError if Windows refuses."""
     if (width, height) not in CLIENT_SIZES:
         raise ValueError(f"client size {width}x{height} isn't one of {CLIENT_SIZES}")
     style, ex = user32.GetWindowLongW(hwnd, -16) & 0xFFFFFFFF, user32.GetWindowLongW(hwnd, -20) & 0xFFFFFFFF

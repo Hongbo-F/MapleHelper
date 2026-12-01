@@ -1268,91 +1268,91 @@
    "tagline": "Keeps her potion-drinking pet fed: reads fullness once, then follows it in time.",
    "summary": "Her pet drinks her potions for her, and a hungry pet stops. `PetCare` reads the pet's fullness off her Character Info (a double-click on her, then OCR of the FULLNESS field) and, if it's under 70, feeds Pet Food until it's at least 80. After that it follows fullness in time (1 point every 55 s while the game window is there) and feeds when the followed value is under 60. It runs in hunts and between hunts in the agent (agent.care.PetFeature: the one PetCare, by lab/settings.toml's [pet] at each tend), sends nothing with the Lie Detector alarm up (decision 1), and doubts its own key when two foods in a row don't raise fullness. `PetWait` holds her pet's care (sending nothing) while the client is the wrong size, with one bounded Alt+Enter try by the agent's FixGate when the pet is due food, never bringing the game forward, but for a game sent behind just before one of its pictures (her idle hunter's acting client's), which that read brings forward once, with no key.",
    "details_md": "**A check** (`check`, at most every `CHECK_EVERY_S` = 20 min; `pet --read` went with the pet host in S1):\n\n1. **Open her window.** A look for her name tag, then a double-click `BODY_ABOVE_TAG` (42 px) above it, clicks `CLICK_GAP_MS` (90 ms) apart (`_open`).\n2. **Read it.** `read_panel` OCRs the middle of the screen with maplehelper's OCR engine. It needs the FULLNESS label's number, LEVEL, the names in the portrait column, and the SHOW PET INFO button.\n3. **Make sure it's hers.** Her name (read once off the bottom bar, `NAME_BOX`) must be under the portrait; failing a name read, the level must match. Another player standing on her once took the double-click.\n4. **Open the pet panel** if it's collapsed (a click on SHOW PET INFO).\n5. **Feed.** Under `FEED_BELOW` (70), she feeds up to `FEED_TO` (80), at most `MAX_FEEDS` (3) foods, reading again `SETTLE_S` (0.6 s) after each.\n6. **Close it.** Esc, then read again to confirm, with one more Esc if needed. Esc is never pressed without a Character Info window seen open: with nothing open, Esc opens the game menu.\n\nIf the panel can't be read, she feeds once anyway when `FALLBACK_S` (2 h) have passed since the last food. A capture that isn't the game (`BadLook`) means no action, and a retry after `RETRY_S` (90 s).\n\n**Following** (`tend`, called by the hunter and by the agent between hunts):\n\n- **Hunger.** `follow` lowers the kept level by `HUNGRY` (1) per `TICK_S` (55 s), counting only time the game window is there.\n- **Long gaps.** A gap of `UNWATCHED_S` (30 min) with nothing following means the level isn't known, and it's read before any food.\n- **[pet].** The agent's one PetCare goes by [pet] as it is at each tend (`switches`, set by agent.care.PetFeature, read through `_switched`): `care` off, nothing (not followed, not fed, not read); `read_fullness` off, no read. Every hunter the agent builds shares it, so that's between hunts and at a hunt's looks (`Hunter.feed_pet_if_due`), not on her parks' or retreats' trips (their navigator has no health). A dev command's has none: its care as ever.\n- **Under the Lie Detector alarm.** Nothing is sent (decision 1, 2026-11-16: no pet food under the alarm): the followed level kept, no food and no read, said once.\n- **Feeding.** Under `FOLLOW_FEED_BELOW` (60), it gives one food (+`FOOD` 30) if the key is trusted (`config.toml`'s, or one read off the game's key bindings this run) or a check saw a food take within `VERIFIED_S` (2 h). Otherwise it runs a full check, or waits for a moment to read while the level is still `BLIND_BELOW` (20) or more. A key doubted in the last `FOOD_DOUBT_WAIT_S` isn't tapped at all.\n\n**Doubting the food key** (`_food_doubt`). `FOOD_DOUBT` (2) taps in a row with no rise in fullness are said in capitals, sent as a telemetry 'pet_doubt' event, paged (`page`, its alert `PET_FOOD_ALERT`: the agent's notifier by [alerts] pet_food for its one PetCare, at once at the PC for a dev command's), and passed to `on_doubt` (the hunter turns it into a key check). That key isn't tapped for `FOOD_DOUBT_WAIT_S` (30 min).\n\n**The hunger rate.** How often hunger ticks isn't in the client, and Classic sources don't know. Two v95 server emulators give 60-90 s per point. Measured live on 2026-10-29: 89 to 54 in 1,930 s, 55.1 s per point. So `TICK_S` is 55: a food about every 27.5 minutes. `PACKED_AT` (5) records the disputed point where the pet may be sent home.\n\n**`PetWait`** (the agent's PetFeature, while the client is unfit: another size, not calibrated, or drawing off it). It says so once, sends nothing, and keeps following fullness. It makes one Alt+Enter-twice try (`control.window_size.refit`) only when all of these hold:\n\n- the fault is one Alt+Enter fixes (`framecheck.FIX_KINDS`);\n- it has stood `STEADY_S`;\n- the pet is due a food (`due_to_feed`);\n- no alarm is up;\n- none in the last `TRY_EVERY_S` (30 min), and fewer than `HOURLY` (4) in the last hour in the process's one window fixer (control.window_size.FIXER, in memory);\n- the agent's gate allows it (`may_try`: agent.care.FixGate: the game in front already, nobody playing her, [checks] window_size_fix on...), refit never bringing the game forward (`in_front_only`; its pictures and its Lie Detector look come through her idle hunter's client, which acts: a game sent behind just before one while it draws off its client is brought forward once by that read, with no key), each Alt+Enter asking `stopped` first;\n- the game is seen in play (HUD match at least `framecheck.HUD_SEEN`).\n\n**Keys it sends:** the pet food key, Esc, left clicks on her and on SHOW PET INFO, and (in PetWait) Alt+Enter twice. Nothing else.",
-   "lines": 637,
+   "lines": 657,
    "key_items": [
                  {
                   "name": "PetCare",
                   "kind": "class",
-                  "line": 209,
+                  "line": 212,
                   "signature": "class PetCare",
                   "summary": "Checks and feeds her pet through `actions` (keys, plays) and `eyes` (looks, captures). `trusted()` and `on_doubt` are set by the hunter."
                  },
                  {
                   "name": "PetCare.tend",
                   "kind": "method",
-                  "line": 250,
+                  "line": 253,
                   "signature": "def tend(self, present: bool = True, read_ok: bool = True) -> float | None",
                   "summary": "Follows fullness in time and feeds below FOLLOW_FEED_BELOW: blind on a trusted key, or by a check. Returns the followed fullness."
                  },
                  {
                   "name": "PetCare.check",
                   "kind": "method",
-                  "line": 322,
+                  "line": 325,
                   "signature": "def check(self) -> int | None",
                   "summary": "Opens her Character Info, reads fullness, feeds while low (reading after each food), closes the window. Not done with the alarm up."
                  },
                  {
                   "name": "PetCare._open",
                   "kind": "method",
-                  "line": 440,
+                  "line": 443,
                   "signature": "def _open(self) -> int | None",
                   "summary": "Double-clicks her body above her name tag, makes sure the window is hers, opens the pet panel, and returns fullness."
                  },
                  {
                   "name": "PetCare._close",
                   "kind": "method",
-                  "line": 484,
+                  "line": 487,
                   "signature": "def _close(self) -> None",
                   "summary": "Esc only with a Character Info window seen open, and one more if it's still there."
                  },
                  {
                   "name": "PetCare._food_doubt",
                   "kind": "method",
-                  "line": 416,
+                  "line": 419,
                   "signature": "def _food_doubt(self, state: dict, reads: list) -> None",
                   "summary": "FOOD_DOUBT taps without a rise: said, telemetry, paged (`page`, alert pet_food), and that key held for 30 min."
                  },
                  {
                   "name": "PetCare._may_go_blind",
                   "kind": "method",
-                  "line": 391,
+                  "line": 394,
                   "signature": "def _may_go_blind(self, now: float) -> bool",
                   "summary": "A food due may go without a read: on a trusted key, or one a check saw take within VERIFIED_S."
                  },
                  {
                   "name": "follow",
                   "kind": "function",
-                  "line": 188,
+                  "line": 191,
                   "signature": "def follow(state: dict, now: float, present: bool = True) -> None",
                   "summary": "Lowers the followed level by HUNGRY per TICK_S while the game is there."
                  },
                  {
                   "name": "read_panel",
                   "kind": "function",
-                  "line": 158,
+                  "line": 161,
                   "signature": "def read_panel(full: np.ndarray, ocr) -> dict",
                   "summary": "OCR of a Character Info window: open, fullness, level, names, and the SHOW PET INFO button's place."
                  },
                  {
                   "name": "due_to_feed",
                   "kind": "function",
-                  "line": 495,
+                  "line": 498,
                   "signature": "def due_to_feed(now: float) -> tuple[bool, float | None]",
                   "summary": "Whether the followed fullness says a food is due now, without saving anything (for PetWait's try)."
                  },
                  {
                   "name": "PetWait",
                   "kind": "class",
-                  "line": 506,
+                  "line": 509,
                   "signature": "class PetWait",
                   "summary": "Her pet's wait while the client is unfit (the agent's PetFeature): `may_try` (the FixGate), `stopped`, `in_front_only`; called before each follow, returns whether to wait."
                  },
                  {
                   "name": "PetWait._try",
                   "kind": "method",
-                  "line": 560,
+                  "line": 563,
                   "signature": "def _try(self, problem: Problem, now: float) -> None",
-                  "summary": "The single bounded Alt+Enter-twice try, made only when every condition holds."
+                  "summary": "The single bounded Alt+Enter-twice try, made only when every condition holds; none at the wrong resolution (`_wrong`: window_size.wrong_resolution, its words said once), and what its way back found kept in its fixer (WindowFixer.found)."
                  }
                 ],
    "inputs": [

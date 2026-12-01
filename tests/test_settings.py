@@ -63,6 +63,10 @@ def test_the_template_holds_every_setting_once_with_todays_defaults(tmp_path):
     assert all(getattr(DEFAULT.checks, f.name) is True for f in fields(settings.Checks))
     assert DEFAULT.alerts.to("lie_detector") == ("pc", "phone", "text") and DEFAULT.alerts.truth_booth == ("phone", "text")
     assert DEFAULT.alerts.lie_detector_gone == ("phone",) and DEFAULT.alerts.safety_stop == ("pc", "phone")
+    # ... and the wrong resolution (the owner's answer of 2026-12-01: the client windowed at 1920x1080, or at another
+    # size than the game's native 1366x768 that Alt+Enter twice comes back to) a kind of its own, on: the PC's beeps
+    # and toast, and the phone
+    assert DEFAULT.alerts.resolution == ("pc", "phone")
     # The agent's viewer: the mini-map's page on this computer alone, as the user runs it by hand (owner questions
     # 67, 71)
     assert DEFAULT.agent == settings.AgentSettings("web", "127.0.0.1", 8765)
@@ -71,6 +75,8 @@ def test_the_template_holds_every_setting_once_with_todays_defaults(tmp_path):
            'magician, an id.' in lines
     assert "resume_after_lie_detector = true   # decision 2: on once it's answered (alarm cleared, no Truth Booth)" in lines
     assert '[alerts]                           # channels: "pc" (beeps and a toast), "phone" (Bark), "text" (SMTP)' in lines
+    assert ("resolution = [\"pc\", \"phone\"]       # the game's client windowed at 1920x1080, or at another size "
+            "than its") in lines
 
 
 def test_the_templates_shortest_segment_says_what_a_resume_short_of_it_does():

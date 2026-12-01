@@ -275,7 +275,7 @@
     },
     {
       "term": "Client size (1366x768, Alt+Enter)",
-      "meaning": "The game draws a 1366x768 view and stretches it to its window's client area. gamelab looks at the client at 1366x768 full size, or at 1920x1080 half size. `window_size.py` sets the size back with Alt+Enter twice, at most 4 tries an hour in the process: a hunt's tries, and between hunts the agent's window fix and her pet's wait, those only with the game in front already and nobody at it.",
+      "meaning": "The game draws a 1366x768 view and stretches it to its window's client area. gamelab looks at the client at 1366x768 full size, the game's native resolution and the one size it reads live: windowed at another, the wrong resolution, the agent says so and pages it, the person's to set in the game's options (1920x1080, at half size, is the simulator's and the offline tools' alone). `window_size.py` sets the size back with Alt+Enter twice (from full screen, once), at most 4 tries an hour in the process: a hunt's tries, and between hunts the agent's window fix (a client full screen or windowed at another size; none at the wrong resolution, windowed at 1920x1080 or at a size it comes back to) and her pet's wait, those only with the game in front already and nobody at it.",
       "see": [
                "gamelab/screen.py",
                "gamelab/control/window_size.py",

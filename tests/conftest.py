@@ -211,8 +211,9 @@ def offline(monkeypatch, tmp_path):
     from gamelab.localization import service
     monkeypatch.setattr(service, "_start_detached", refuse("gamelab.localization.service._start_detached (the "
                                                            "perception service started)"))
-    # The size fix's tries an hour and her pet's last try are the test's own (control.window_size.FIXER, the process's
-    # count in memory: a test's tries would count against a later test's in the same worker).
+    # The size fix's tries an hour, her pet's last try and the resolution a try found are the test's own
+    # (control.window_size.FIXER, the process's count in memory: a test's tries would count against a later test's in
+    # the same worker).
     from gamelab.control import window_size
     monkeypatch.setattr(window_size, "FIXER", window_size.WindowFixer())
     # Who plays as a test resolves her is its own: the process's is the thief's, her physics loaded as hers first.

@@ -568,6 +568,7 @@ def test_a_pet_wait_given_may_try_makes_no_try_says_why_once_and_counts_steady_s
     from gamelab.perception.framecheck import Problem
     now, tries, said, blocked = [10_000.0], [], [], ["someone's playing her"]
     state.write_text(json.dumps({"level": 50.0, "at": now[0]}))  # (due: under FOLLOW_FEED_BELOW)
+    _Window().install(monkeypatch).full()  # (the window its try reads for the wrong resolution: full screen, none)
 
     def refit(title, want, log, spot, on_try=None, **kw):
         tries.append((now[0], kw))
@@ -590,6 +591,45 @@ def test_a_pet_wait_given_may_try_makes_no_try_says_why_once_and_counts_steady_s
     now[0] = opened + window_size.STEADY_S
     assert wait() and [kw for _, kw in tries] == [{"in_front_only": True}]
     assert window_size.FIXER.pet_try_at == now[0]
+
+
+def test_a_pet_wait_makes_no_try_at_the_wrong_resolution(waiting, monkeypatch):
+    """The review of 87ef7301: her pet's one bounded try (PetWait._try) went at the wrong resolution as at any other
+    windowed size, Alt+Enter twice coming back to it (1920x1080, set in the game's options: the owner's answer of
+    2026-12-01), where a SizeFix's goes nowhere now. Now none there, its words said once a try would otherwise come; a
+    try of its own whose way back is windowed at another size than 1366x768 finds that size the game's own (the
+    process's window_size.FIXER, as SizeFix's: `resolution`), so none is made at it after either."""
+    from gamelab.control import window_size
+    from gamelab.perception.framecheck import Problem
+    w = waiting
+    w.state.write_text(json.dumps({"level": 50.0, "at": w.now[0]}))  # (due: under FOLLOW_FEED_BELOW)
+    w.win.area = {"left": 100, "top": 50, "width": 1920, "height": 1080}
+    w.wait.unfit = lambda: (None if w.win.area["width"] == 1366 else Problem(
+        "size", f"the game's client is {w.win.area['width']}x{w.win.area['height']}, not 1366x768"))
+    for _ in range(8):  # (35 s, the fault standing all along and the pet due: STEADY_S over long since)
+        assert w.wait()
+        w.now[0] += pet.WAIT_POLL_S
+    words = window_size.window.wrong_resolution((1920, 1080))
+    assert w.tries == [] and w.said.count(f"pet: no Alt+Enter: {words}") == 1, w.said
+    odd = {"left": 100, "top": 50, "width": 1600, "height": 900}
+
+    def refit(title, want, log, spot, on_try=None, **kw):  # (full screen, its way back windowed at 1600x900)
+        w.tries.append(w.now[0])
+        on_try()
+        w.win.area = dict(odd)
+        return window_size.Refit(before=(3840, 2160), after=(1600, 900), pressed=1, counted=True, back=True)
+    monkeypatch.setattr(window_size, "refit", refit)
+    w.win.full()
+    w.now[0] += pet.WAIT_POLL_S
+    assert w.wait()
+    w.now[0] += window_size.STEADY_S
+    assert w.wait() and len(w.tries) == 1 and window_size.FIXER.resolution == (1600, 900)
+    w.now[0] = w.tries[0] + pet.TRY_EVERY_S  # (its next may come: none at 1600x900, the game's own)
+    for _ in range(3):
+        assert w.wait()
+        w.now[0] += pet.WAIT_POLL_S
+    words = window_size.window.wrong_resolution((1600, 900))
+    assert len(w.tries) == 1 and w.said.count(f"pet: no Alt+Enter: {words}") == 1, w.said
 
 
 # --- her pet food doubted (the review of 2026-10-28: a remembered pet food key the game no longer had) ---------------

@@ -706,7 +706,8 @@ def test_a_senses_look_with_hands_off_waits_for_no_first_try_of_the_window_fix(m
     so a look with nothing to act on for a fault it mends, in a command that stops on LookLost, no longer waits past
     LOST_S for its first try (Senses._fixing): LookLost comes at LOST_S of failing looks, nothing brought forward nor
     handed to the fix. The fault seen with hands on first, its first try due STEADY_S on (SizeFix.pending), the look had
-    been held till STEADY_S + HOLD_S."""
+    been held till STEADY_S + HOLD_S. (A client windowed at 1350x700, a size the fix tries: at 1920x1080, the wrong
+    resolution since the owner's answer of 2026-12-01, none is pending at all: control.window_size.wrong_resolution.)"""
     from gamelab import window
     from gamelab.control import window_size
     from gamelab.localization import senses as senses_mod
@@ -716,10 +717,10 @@ def test_a_senses_look_with_hands_off_waits_for_no_first_try_of_the_window_fix(m
     monkeypatch.setattr(window_size, "STEADY_S", 1.5)
     monkeypatch.setattr(window_size, "HOLD_S", 1.5)
     for name, fake in (("find_game", lambda title: 1), ("minimized", lambda hwnd: False),
-                       ("client_rect", lambda hwnd: {"left": 0, "top": 0, "width": 1920, "height": 1080}),
+                       ("client_rect", lambda hwnd: {"left": 0, "top": 0, "width": 1350, "height": 700}),
                        ("full_screen", lambda hwnd, area=None: False)):
         monkeypatch.setattr(window, name, fake)
-    size = Problem("size", "the client is 1920x1080, not 1366x768")
+    size = Problem("size", "the client is 1350x700, not 1366x768")
     brought, tried = [], []
     s = Senses.__new__(Senses)
     s._feed = SimpleNamespace(look=lambda *a: None, problem=lambda: size, bring_forward=brought.append)

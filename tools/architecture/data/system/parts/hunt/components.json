@@ -19,37 +19,37 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1783,
+                 "line": 1826,
                  "symbol": "cmd_tour"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1531,
+                 "line": 1574,
                  "symbol": "cmd_hunt"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1710,
+                 "line": 1753,
                  "symbol": "cmd_nav"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 2786,
+                 "line": 2829,
                  "symbol": "cmd_patrol"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3513,
+                 "line": 3561,
                  "symbol": "main"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 3014,
+                 "line": 3058,
                  "symbol": "_agent_refusal"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1805,
+                 "line": 1848,
                  "symbol": "_tour_loop"
                 },
                 {
@@ -69,7 +69,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1551,
+                 "line": 1545,
                  "symbol": "Supervisor.run_once"
                 }
                ],
@@ -112,22 +112,22 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3014,
+                   "line": 3058,
                    "symbol": "_agent_refusal"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1505,
+                   "line": 1548,
                    "symbol": "_record"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1184,
+                   "line": 1204,
                    "symbol": "_hunter"
                   },
                   {
                    "path": "gamelab/agent/build.py",
-                   "line": 221,
+                   "line": 223,
                    "symbol": "keymap.publish"
                   },
                   {
@@ -137,27 +137,27 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1486,
+                   "line": 1529,
                    "symbol": "_to_game"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1564,
+                   "line": 1607,
                    "symbol": "run_once"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3561,
+                   "line": 3609,
                    "symbol": "client.PlayerError"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1473,
+                   "line": 1516,
                    "symbol": "_close_perception"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1519,
+                   "line": 1562,
                    "symbol": "_freeze"
                   }
                  ]
@@ -190,17 +190,17 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1558,
+                   "line": 1601,
                    "symbol": "hunter.clear"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1732,
+                   "line": 1775,
                    "symbol": "nav.go"
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1743,
+                   "line": 1786,
                    "symbol": "_nav_walk"
                   },
                   {
@@ -298,7 +298,7 @@
                   },
                   {
                    "path": "gamelab/agent/build.py",
-                   "line": 212,
+                   "line": 214,
                    "symbol": "Vitals"
                   }
                  ]
@@ -530,7 +530,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1098,
+       "line": 1118,
        "symbol": "ServiceClient"
       }
      ]
@@ -591,12 +591,12 @@
      "evidence": [
                   {
                    "path": "gamelab/agent/supervisor.py",
-                   "line": 1551,
+                   "line": 1545,
                    "symbol": "Supervisor.run_once"
                   },
                   {
                    "path": "gamelab/agent/supervisor.py",
-                   "line": 1568,
+                   "line": 1562,
                    "symbol": "Supervisor._after"
                   },
                   {
@@ -622,7 +622,7 @@
      "runs_as": "library code on the caller's thread",
      "started_by": "`_fit_start` at start-up, and Senses when looks keep failing for a wrong window size",
      "lives": "the whole run; acts only on a wrong size",
-     "does": "If the game's client area is not a size the eyes are calibrated for (1366x768 or 1920x1080), or the game draws off it, it sends Alt+Enter twice as a plan through the player. Before each try it looks for the Lie Detector on the service's picture; if it is there, it raises the alarm itself (writes `gamelab/lab/ALARM.json` and pages the PC) and presses nothing. At start-up it waits up to 180 s for a right size, then the command ends. Its tries are counted in the process's one window fixer (FIXER: the window-fix mutex and lab/window_tries.json went in S1).",
+     "does": "If the game's client area is not a size the eyes are calibrated for (the game's native 1366x768 alone), or the game draws off it, it sends Alt+Enter twice as a plan through the player. Before each try it looks for the Lie Detector on the service's picture; if it is there, it raises the alarm itself (writes `gamelab/lab/ALARM.json` and pages the PC) and presses nothing. At start-up it waits up to 180 s for a right size, then the command ends. Its tries are counted in the process's one window fixer (FIXER: the window-fix mutex and lab/window_tries.json went in S1).",
      "rate": "rare: only when the window is wrong",
      "talks_to": [
       {
@@ -634,27 +634,27 @@
      "evidence": [
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 1232,
+                   "line": 1253,
                    "symbol": "_fit_start"
                   },
                   {
                    "path": "gamelab/control/window_size.py",
-                   "line": 514,
+                   "line": 565,
                    "symbol": "SizeFix"
                   },
                   {
                    "path": "gamelab/control/window_size.py",
-                   "line": 188,
+                   "line": 199,
                    "symbol": "raise_alarm"
                   },
                   {
                    "path": "gamelab/control/window_size.py",
-                   "line": 510,
+                   "line": 546,
                    "symbol": "FIXER"
                   },
                   {
                    "path": "gamelab/control/window_size.py",
-                   "line": 319,
+                   "line": 334,
                    "symbol": "_press"
                   }
                  ]
@@ -702,7 +702,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1512,
+       "line": 1555,
        "symbol": "telemetry.record_to"
       }
      ]
@@ -768,7 +768,7 @@
       },
       {
        "path": "gamelab/agent/build.py",
-       "line": 200,
+       "line": 202,
        "symbol": "warm"
       }
      ]
@@ -882,7 +882,7 @@
       },
       {
        "path": "gamelab/agent/build.py",
-       "line": 215,
+       "line": 217,
        "symbol": "BackpackPush"
       }
      ]
@@ -915,7 +915,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1591,
+       "line": 1585,
        "symbol": "notifier.page"
       },
       {
@@ -925,7 +925,7 @@
       },
       {
        "path": "gamelab/behavior/pet.py",
-       "line": 429,
+       "line": 432,
        "symbol": "self.page"
       },
       {

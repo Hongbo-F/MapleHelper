@@ -409,6 +409,42 @@ def test_the_hunting_commands_eyes_are_made_for_the_restored_window(monkeypatch)
     assert made.geo == NATIVE and made.detector == ("detector", NATIVE)
 
 
+@pytest.mark.parametrize("size, full, found", [((1920, 1080), False, False), ((1600, 900), False, False),
+                                               ((1600, 900), False, True), ((3840, 2160), True, False)])
+def test_no_eyes_are_made_for_another_client_size_than_the_games_native_one(monkeypatch, size, full, found):
+    """The owner's answer of 2026-12-01 ("the 1920x1080 window size should never happen, should throw a warning
+    complaining about the wrong resolution, since the game's native resolution is 1366x768"): her eyes are made for a
+    1366x768 client alone (window.CLIENT_SIZES), whatever calibration the lab holds, 1920x1080's from before
+    2026-10-23 among them. Windowed at 1920x1080, or at another size a try's Alt+Enter twice came back to (`found`:
+    control.window_size.FIXER's `resolution`), it's the wrong resolution, in its words (window.wrong_resolution: the
+    agent's idle build fails so, and it waits on that); full screen, or windowed at another size not known so (resized
+    by something else: Alt+Enter twice sets it right, the owner's rule of 2026-11-19), in words of their own (the
+    window fix sets those right; the review of 87ef7301 found such a size told to be set in the game's options).
+    Before, a 1920x1080 client had eyes made at once (its calibration there)."""
+    from types import SimpleNamespace
+
+    from gamelab.control import window_size
+    from gamelab.perception import eyes, sprites
+    if found:
+        window_size.FIXER.resolution = size
+    cli = _game_window(monkeypatch, {"iconic": False})
+    area = {"left": 0, "top": 0, "width": size[0], "height": size[1]}
+    monkeypatch.setattr(cli.window, "client_rect", lambda hwnd: area)
+    monkeypatch.setattr(cli.window, "full_screen", lambda hwnd, a: full and a == area)
+    monkeypatch.setattr(cli, "_calibration", lambda geo: SimpleNamespace(template=np.zeros((15, 55), np.uint8)))
+    monkeypatch.setattr(sprites, "detector_for", lambda model, geo: ("detector", geo))
+    monkeypatch.setattr(eyes, "Eyes", lambda *a, **k: pytest.fail("eyes made for another size than 1366x768"))
+    shown = f"{size[0]}x{size[1]}"
+    words = (f"the game is full screen ({shown}): her eyes read it windowed at its native 1366x768 alone" if full else
+             f"the game's resolution is {shown}, not its native 1366x768: set it to 1366x768 in the game's options"
+             if found or size == (1920, 1080) else
+             f"the game's client is {shown}: her eyes read it windowed at its native 1366x768 alone")
+    with pytest.raises(RuntimeError) as refused:
+        cli._eyes(SimpleNamespace(id=10002073), "MapleStory")
+    assert str(refused.value) == words
+    assert not cli._calibrated(size) and cli.window.CLIENT_SIZES == ((1366, 768),)
+
+
 def test_watch_waits_for_a_minimized_game_and_never_restores_it(monkeypatch, capsys):
     game = {"iconic": True}
     cli = _game_window(monkeypatch, game)

@@ -135,7 +135,7 @@
                 },
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 221,
+                 "line": 223,
                  "symbol": "keymap.publish"
                 },
                 {
@@ -173,22 +173,22 @@
    "evidence": [
     {
      "path": "gamelab/window.py",
-     "line": 136,
+     "line": 150,
      "symbol": "move_cursor"
     },
     {
      "path": "gamelab/window.py",
-     "line": 149,
+     "line": 163,
      "symbol": "generate_trail"
     },
     {
      "path": "gamelab/window.py",
-     "line": 160,
+     "line": 174,
      "symbol": "wait"
     },
     {
      "path": "gamelab/window.py",
-     "line": 163,
+     "line": 177,
      "symbol": "send_mouse_move"
     },
     {
@@ -241,12 +241,12 @@
    "evidence": [
     {
      "path": "gamelab/window.py",
-     "line": 166,
+     "line": 180,
      "symbol": "SetCursorPos"
     },
     {
      "path": "gamelab/window.py",
-     "line": 141,
+     "line": 155,
      "symbol": "SetCursorPos"
     },
     {
@@ -314,12 +314,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 901,
+     "line": 906,
      "symbol": "rbutton"
     },
     {
      "path": "gamelab/behavior/pet.py",
-     "line": 452,
+     "line": 455,
      "symbol": "lbutton"
     },
     {
@@ -357,32 +357,32 @@
                 },
                 {
                  "path": "gamelab/window.py",
-                 "line": 452,
+                 "line": 472,
                  "symbol": "bring_to_front"
                 },
                 {
                  "path": "gamelab/window.py",
-                 "line": 469,
+                 "line": 489,
                  "symbol": "ShowWindow"
                 },
                 {
                  "path": "gamelab/window.py",
-                 "line": 472,
+                 "line": 492,
                  "symbol": "AttachThreadInput"
                 },
                 {
                  "path": "gamelab/window.py",
-                 "line": 474,
+                 "line": 494,
                  "symbol": "BringWindowToTop"
                 },
                 {
                  "path": "gamelab/window.py",
-                 "line": 475,
+                 "line": 495,
                  "symbol": "SetForegroundWindow"
                 },
                 {
                  "path": "gamelab/window.py",
-                 "line": 497,
+                 "line": 517,
                  "symbol": "wait"
                 },
                 {
@@ -410,22 +410,22 @@
   {
    "process": "player",
    "api": "Window resize: SetWindowPos(SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE), with the window size from AdjustWindowRectEx",
-   "what": "A plan's window_client [w, h] resizes the game window so its client area is 1366x768 or 1920x1080 (window.resize_client), before anything else in the plan, then waits 0.5 s for the game's layout. The resize comes before the foreground check, so it happens even with another window in front; the plan then goes on to the focus step (its focus is true) and is refused if the game still isn't in front. A normal program gets 'access denied' on the administrator game, so only the player does this. The only plan that asks is `python -m gamelab window WxH` (tools). The automatic size fix uses Alt+Enter key plans instead (window_size).",
-   "conditions": "validate: window_client must be one of CLIENT_SIZES, and resize_client raises for any other. Refused with the alarm up ('no window resize or recording with the alarm up'), in any splice, and in the lie kinds.",
+   "what": "A plan's window_client [w, h] resizes the game window so its client area is 1366x768, the game's native resolution (window.resize_client: CLIENT_SIZES' one size since the owner's answer of 2026-12-01), before anything else in the plan, then waits 0.5 s for the game's layout. The resize comes before the foreground check, so it happens even with another window in front; the plan then goes on to the focus step (its focus is true) and is refused if the game still isn't in front. A normal program gets 'access denied' on the administrator game, so only the player does this. The only plan that asks is `python -m gamelab window WxH` (tools). The automatic size fix uses Alt+Enter key plans instead (window_size).",
+   "conditions": "validate: window_client must be one of CLIENT_SIZES (1366x768 alone), and resize_client raises for any other. Refused with the alarm up ('no window resize or recording with the alarm up'), in any splice, and in the lie kinds.",
    "evidence": [
     {
      "path": "gamelab/window.py",
-     "line": 133,
+     "line": 135,
      "symbol": "CLIENT_SIZES"
     },
     {
      "path": "gamelab/window.py",
-     "line": 376,
+     "line": 396,
      "symbol": "resize_client"
     },
     {
      "path": "gamelab/window.py",
-     "line": 387,
+     "line": 407,
      "symbol": "SetWindowPos"
     },
     {
@@ -468,22 +468,22 @@
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1486,
+                 "line": 1529,
                  "symbol": "_to_game"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1490,
+                 "line": 1533,
                  "symbol": "bring_to_front"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1543,
+                 "line": 1586,
                  "symbol": "_to_game"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1723,
+                 "line": 1766,
                  "symbol": "_to_game"
                 },
                 {
@@ -523,12 +523,12 @@
                 },
                 {
                  "path": "gamelab/control/window_size.py",
-                 "line": 413,
+                 "line": 428,
                  "symbol": "_brought"
                 },
                 {
                  "path": "gamelab/control/window_size.py",
-                 "line": 319,
+                 "line": 334,
                  "symbol": "_press"
                 },
                 {
@@ -538,17 +538,17 @@
                 },
                 {
                  "path": "gamelab/window.py",
-                 "line": 481,
+                 "line": 501,
                  "symbol": "come_to_front"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1028,
+                 "line": 1033,
                  "symbol": "_eyes"
                 },
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 327,
+                 "line": 329,
                  "symbol": "stoppable_start"
                 },
                 {
@@ -561,27 +561,27 @@
   {
    "process": "agent",
    "api": "Focus from the agent's process: window.bring_to_front through its own gate (Supervisor.front_refused), and plans with focus true that make the player bring the game forward",
-   "what": "A hunt's start in the agent brings a minimized game back (`_game_geometry`: its gate check and focus change one step, `client.while_open`, so the hard stop waits for one under way and none begins after it; its 3 s wait after it, window.come_to_front) and sets a wrong-sized client right (`_fit_start`; built again after a Lie Detector at its start, all of it by the gate's quiet rule: `Supervisor._start_again`), and her segment's looks bring the game back by the gate's quiet rule (a minimized game too: `restores`); a full frame's retry through a client that acts (her idle hunter's: her pet's panel reads, its PetWait's pictures) brings it forward once, with no key. Her pet's tend between hunts (its food tap, the double-click on her, the panel's click, Esc) goes out with focus true unless [pet] only_when_in_front (PetCare._feed, Actions.feed_pet, Actions.play), through the gate, whoever is at the keyboard. A `ctl stop --quit` brings the game forward itself (`Supervisor._quit_front`: LivePorts' window `bring_forward`, its gate check and focus change one step through `client.while_open`, a minimized game restored), at once (the owner's answer 3 of 2026-11-25), to park her, or, `look`, to see a Lie Detector's pass dialog it waits out not known for the game behind, and so does a `run --restart` taken as a quit, its new agent not taking her park over (`_first_park`: the owner's answer 2 of 2026-11-25), at once, to park her; the look of a `run --restart` whose new agent takes it over and a hunt's resume's (`_resume_front`) once nobody has used the keyboard or mouse for 10 s (a restart's by its watch on them, the agent's own Lie Detector clicks and Alt+Enter aside), and with none of those waiting on a Lie Detector the agent's own look at its pass dialog the same (`_idle_front`: the owner's answer 1 of 2026-11-25, a minimized game restored, 3 tries a clear at most, 10 s apart at the soonest and only with the game behind or minimized again, then paged and left to the person, as it is from the start where its gate refuses it for as long as the reason lasts or it would mend nothing, its client at 1920x1080 where the dialog isn't looked at and the window fix leaves it, or full screen with the fix off or given up, `ctl status` and the page saying so and why: `_idle_never`, `_kept_size`; a quit's or a restart's own bring-forward, its park's or its look's, and a hunt's resume's look, none at such a size either, said: the audit of S1J and the review of 8b5753a1); never with the desktop locked or that not known (the desktop port's own word, `_lock_why`). Between hunts the window fix's and her pet's PetWait's Alt+Enter tries never bring the game forward (`in_front_only`): they go only with it in front already, but for a game sent behind just before one of the PetWait's pictures, which that read brings forward once, with no key.",
+   "what": "A hunt's start in the agent brings a minimized game back (`_game_geometry`: its gate check and focus change one step, `client.while_open`, so the hard stop waits for one under way and none begins after it; its 3 s wait after it, window.come_to_front) and sets a client full screen or windowed at another size right (`_fit_start`, ending at once at the wrong resolution with no Alt+Enter more; built again after a Lie Detector at its start, all of it by the gate's quiet rule: `Supervisor._start_again`), and her segment's looks bring the game back by the gate's quiet rule (a minimized game too: `restores`); a full frame's retry through a client that acts (her idle hunter's: her pet's panel reads, its PetWait's pictures) brings it forward once, with no key. Her pet's tend between hunts (its food tap, the double-click on her, the panel's click, Esc) goes out with focus true unless [pet] only_when_in_front (PetCare._feed, Actions.feed_pet, Actions.play), through the gate, whoever is at the keyboard. A `ctl stop --quit` brings the game forward itself (`Supervisor._quit_front`: LivePorts' window `bring_forward`, its gate check and focus change one step through `client.while_open`, a minimized game restored), at once (the owner's answer 3 of 2026-11-25; never at the wrong resolution, where it's answered at once, not parked: `_quit_wrong`), to park her, or, `look`, to see a Lie Detector's pass dialog it waits out not known for the game behind, and so does a `run --restart` taken as a quit, its new agent not taking her park over (`_first_park`: the owner's answer 2 of 2026-11-25), at once, to park her; the look of a `run --restart` whose new agent takes it over and a hunt's resume's (`_resume_front`) once nobody has used the keyboard or mouse for 10 s (a restart's by its watch on them, the agent's own Lie Detector clicks and Alt+Enter aside), and with none of those waiting on a Lie Detector the agent's own look at its pass dialog the same (`_idle_front`: the owner's answer 1 of 2026-11-25, a minimized game restored, 3 tries a clear at most, 10 s apart at the soonest and only with the game behind or minimized again, then paged and left to the person, as it is from the start where its gate refuses it for as long as the reason lasts or it would mend nothing, its client at the wrong resolution (windowed at 1920x1080 or at another size than the game's native 1366x768 that Alt+Enter twice comes back to) where the dialog isn't looked at and nothing of the agent's own sets it right, or another size with the fix off or given up, `ctl status` and the page saying so and why: `_idle_never`, `_kept_size`; a quit's or a restart's own bring-forward, its park's or its look's, and a hunt's resume's look, none at such a size either, said: the audit of S1J and the review of 8b5753a1); never with the desktop locked or that not known (the desktop port's own word, `_lock_why`). Between hunts the window fix's and her pet's PetWait's Alt+Enter tries never bring the game forward (`in_front_only`): they go only with it in front already, but for a game sent behind just before one of the PetWait's pictures, which that read brings forward once, with no key.",
    "conditions": "The gate refuses, in turn: the front held after a hunt taken over (until `ctl hunt`), the hard stop, the agent's end asked (Supervisor.stopping, whatever the state), lab/STOP there, or that not told (fail closed), but for a plan's focus (STOP_THERE: one by hand is the controller's hard stop only as the key player ends), the running session's stop that has nothing more of the agent's own sent for it (a held or a hard stop, the agent's end), a hunt's segment (never a plan's focus; her looks only with Windows telling the foreground, where it's known, and nobody's keyboard or mouse input for 10 s), a `ctl stop --quit`'s wait (QUIT_HOLDS for a plan's focus; its own bring-forward at once, `_fronting`, her hunt's stop's only once Windows has told the game left the front since the agent's own last bring-forward came, UNTOLD_LEFT till then (FrontWatch.came), its word counting that loss, and none once a takeover is counted (FrontWatch.word); anything else by the same quiet rule, someone's last input by its watch, `_quiet_why`), `run --restart`'s (RESTART_HOLDS: nothing of the old agent's, but its look at a Lie Detector's pass dialog by that quiet rule, `_looking`), the agent's own looks at that dialog (`_looking`: a hunt's resume's too, the quiet rule all through its bring-forward), and no key player up. The alarm's file refuses all of it first. The FixGate's tries need the game in front, the player up, nobody playing her and [checks] window_size_fix on.",
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 4988,
+     "line": 5085,
      "symbol": "Supervisor._quit_front"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2776,
+     "line": 2770,
      "symbol": "Supervisor._resume_front"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 4018,
+     "line": 4016,
      "symbol": "Supervisor._idle_front"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1743,
+     "line": 1737,
      "symbol": "Supervisor.front_refused"
     },
     {
@@ -591,7 +591,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1232,
+     "line": 1253,
      "symbol": "_fit_start"
     },
     {
@@ -601,7 +601,7 @@
     },
     {
      "path": "gamelab/behavior/pet.py",
-     "line": 433,
+     "line": 436,
      "symbol": "PetCare._feed"
     },
     {
@@ -611,17 +611,17 @@
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 1022,
+     "line": 1042,
      "symbol": "FixGate.why_not"
     },
     {
      "path": "gamelab/control/window_size.py",
-     "line": 235,
+     "line": 249,
      "symbol": "in_front_only"
     },
     {
      "path": "gamelab/behavior/pet.py",
-     "line": 506,
+     "line": 509,
      "symbol": "PetWait"
     }
    ]
@@ -639,27 +639,27 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 878,
+     "line": 883,
      "symbol": "bring_to_front"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 943,
+     "line": 948,
      "symbol": "bring_to_front"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 979,
+     "line": 984,
      "symbol": "bring_to_front"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1969,
+     "line": 2012,
      "symbol": "bring_to_front"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1984,
+     "line": 2027,
      "symbol": "bring_to_front"
     },
     {
@@ -669,12 +669,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1320,
+     "line": 1363,
      "symbol": "_to_game"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 867,
+     "line": 872,
      "symbol": "refit"
     },
     {
@@ -684,7 +684,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3549,
+     "line": 3597,
      "symbol": "check_alarm"
     },
     {
@@ -694,7 +694,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1315,
+     "line": 1358,
      "symbol": "alarm_up"
     },
     {
@@ -860,7 +860,7 @@
                 },
                 {
                  "path": "gamelab/behavior/pet.py",
-                 "line": 434,
+                 "line": 437,
                  "symbol": "feed_pet"
                 },
                 {
@@ -879,27 +879,27 @@
    "evidence": [
     {
      "path": "gamelab/behavior/pet.py",
-     "line": 250,
+     "line": 253,
      "symbol": "PetCare.tend"
     },
     {
      "path": "gamelab/behavior/pet.py",
-     "line": 434,
+     "line": 437,
      "symbol": "feed_pet"
     },
     {
      "path": "gamelab/behavior/pet.py",
-     "line": 440,
+     "line": 443,
      "symbol": "PetCare._open"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 847,
+     "line": 870,
      "symbol": "PetFeature.tick"
     },
     {
      "path": "gamelab/agent/care.py",
-     "line": 944,
+     "line": 953,
      "symbol": "PetFeature._gate"
     }
    ]
@@ -1044,7 +1044,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1568,
+     "line": 1562,
      "symbol": "Supervisor._after"
     },
     {
@@ -1088,12 +1088,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1247,
+     "line": 1242,
      "symbol": "ParkActivity"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 6051,
+     "line": 6167,
      "symbol": "Supervisor._park_now"
     },
     {
@@ -1137,7 +1137,7 @@
                 },
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 226,
+                 "line": 228,
                  "symbol": "read_stats"
                 },
                 {
@@ -1181,7 +1181,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1327,
+     "line": 1370,
      "symbol": "_window"
     }
    ]
@@ -1205,7 +1205,7 @@
                 },
                 {
                  "path": "gamelab/agent/build.py",
-                 "line": 227,
+                 "line": 229,
                  "symbol": "collapse_chat"
                 },
                 {
@@ -1220,41 +1220,41 @@
    "module": "gamelab/control/window_size.py",
    "symbol": "_press (refit, SizeFix)",
    "kind": "",
-   "what": "Alt+Enter as one plan (alt down, enter tapped, alt up; client.submit with focus true and a 10 s timeout): from windowed, one to full screen and, 8 s on, one back (pressed again up to 3 times while one changes nothing), to set a wrong-size or offset client right. Sent by a hunt's SizeFix (at its start, _fit_start, and later from Senses), by the agent's window fix between hunts (WindowFeature, with no focus; and in a Lie Detector's pass dialog's wait whose look the client's size keeps from being made, halted or waiting on it, Supervisor.dialog_unseen: the one input the agent sends halted) and her pet's PetWait (both by the FixGate, the game in front already), and by `window --recover` (tools). Before each one: the alarm, client.busy, a minimized game, the process's gate (window.front_refused), the game in front after the bring-forward (none between hunts), the hour's tries in the process's one window fixer (FIXER: the window-fix mutex went in S1), and a look for the Lie Detector on the service's picture.",
+   "what": "Alt+Enter as one plan (alt down, enter tapped, alt up; client.submit with focus true and a 10 s timeout): from windowed, one to full screen and, 8 s on, one back (pressed again up to 3 times while one changes nothing), to set a wrong-size or offset client right. Sent by a hunt's SizeFix (at its start, _fit_start, and later from Senses; none at the wrong resolution, windowed at 1920x1080 or at a size a try came back to: SizeFix makes none there, _fit_start ends there at once, and the agent's hunt's looks hold its fix, Supervisor._hunt_wrong), by the agent's window fix between hunts (WindowFeature, with no focus; and in a Lie Detector's pass dialog's wait whose look the client's size keeps from being made, halted or waiting on it, Supervisor.dialog_unseen: the one input the agent sends halted) and her pet's PetWait (both by the FixGate, the game in front already), and by `window --recover` (tools). Before each one: the alarm, client.busy, a minimized game, the process's gate (window.front_refused), the game in front after the bring-forward (none between hunts), the hour's tries in the process's one window fixer (FIXER: the window-fix mutex went in S1), and a look for the Lie Detector on the service's picture.",
    "evidence": [
                 {
                  "path": "gamelab/control/window_size.py",
-                 "line": 319,
+                 "line": 334,
                  "symbol": "_press"
                 },
                 {
                  "path": "gamelab/control/window_size.py",
-                 "line": 350,
+                 "line": 365,
                  "symbol": "alarm_up"
                 },
                 {
                  "path": "gamelab/control/window_size.py",
-                 "line": 354,
+                 "line": 369,
                  "symbol": "busy"
                 },
                 {
                  "path": "gamelab/control/window_size.py",
-                 "line": 439,
+                 "line": 454,
                  "symbol": "_look"
                 },
                 {
                  "path": "gamelab/control/window_size.py",
-                 "line": 233,
+                 "line": 247,
                  "symbol": "refit"
                 },
                 {
                  "path": "gamelab/control/window_size.py",
-                 "line": 510,
+                 "line": 546,
                  "symbol": "FIXER"
                 },
                 {
                  "path": "gamelab/agent/care.py",
-                 "line": 1133,
+                 "line": 1153,
                  "symbol": "WindowFeature"
                 },
                 {
@@ -1269,12 +1269,12 @@
                 },
                 {
                  "path": "gamelab/control/window_size.py",
-                 "line": 94,
+                 "line": 105,
                  "symbol": "ALT_ENTER"
                 },
                 {
                  "path": "gamelab/control/window_size.py",
-                 "line": 116,
+                 "line": 127,
                  "symbol": "BACK_PRESSES"
                 }
                ]
@@ -1308,7 +1308,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2557,
+     "line": 2600,
      "symbol": "LieTracking"
     }
    ]
@@ -1390,22 +1390,22 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 886,
+     "line": 891,
      "symbol": "parse_steps"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 940,
+     "line": 945,
      "symbol": "cmd_act"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 948,
+     "line": 953,
      "symbol": "record"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 955,
+     "line": 960,
      "symbol": "submit"
     }
    ]
@@ -1439,22 +1439,22 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 974,
+     "line": 979,
      "symbol": "action_events"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 981,
+     "line": 986,
      "symbol": "record"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1991,
+     "line": 2034,
      "symbol": "chain"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1996,
+     "line": 2039,
      "symbol": "record"
     }
    ]
@@ -1468,17 +1468,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 1962,
+     "line": 2005,
      "symbol": "cmd_lock"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1972,
+     "line": 2015,
      "symbol": "_tap"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1973,
+     "line": 2016,
      "symbol": "record"
     }
    ]
@@ -1531,7 +1531,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 926,
+     "line": 931,
      "symbol": "submit"
     },
     {
@@ -1555,12 +1555,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1417,
+     "line": 1460,
      "symbol": "submit"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1448,
+     "line": 1491,
      "symbol": "submit"
     },
     {
@@ -1575,7 +1575,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1389,
+     "line": 1432,
      "symbol": "_keys_recorded"
     }
    ]
@@ -1589,12 +1589,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3150,
+     "line": 3145,
      "symbol": "Supervisor._stop_posted"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3555,
+     "line": 3550,
      "symbol": "Supervisor._cut"
     },
     {
@@ -1604,7 +1604,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3105,
+     "line": 3100,
      "symbol": "Supervisor._hard_posted"
     },
     {

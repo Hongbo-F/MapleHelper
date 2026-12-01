@@ -65,15 +65,24 @@ def test_bad_plans_are_rejected(bad, message):
         validate(bad, ALLOWED)
 
 
-def test_a_plan_may_resize_the_game_to_its_own_size_or_back():
-    for size in ([1366, 768], [1920, 1080]):
-        validate({**plan(), "window_client": size}, ALLOWED)
+def test_a_plan_may_resize_the_game_to_its_native_size_alone():
+    """window.CLIENT_SIZES is the game's native 1366x768 alone (the owner's answer of 2026-12-01: "the 1920x1080 window
+    size should never happen ... since the game's native resolution is 1366x768"): a plan may resize the client to it,
+    and to 1920x1080 (how it was set until 2026-10-23) no more, nor does `window` offer it."""
+    from gamelab.__main__ import build_parser
+    validate({**plan(), "window_client": [1366, 768]}, ALLOWED)
+    with pytest.raises(ValueError, match="window_client must be one of"):
+        validate({**plan(), "window_client": [1920, 1080]}, ALLOWED)
+    assert build_parser().parse_args(["window", "1366x768"]).size == "1366x768"
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["window", "1920x1080"])
 
 
 def test_resizing_the_window_refuses_other_sizes_before_touching_it():
     from gamelab import window
-    with pytest.raises(ValueError, match="isn't one of"):
-        window.resize_client(0, 1280, 720)
+    for size in ((1280, 720), (1920, 1080)):
+        with pytest.raises(ValueError, match="isn't one of"):
+            window.resize_client(0, *size)
 
 
 def test_explore_steps_become_plan_events():

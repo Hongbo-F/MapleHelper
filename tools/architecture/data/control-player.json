@@ -107,7 +107,7 @@
      "line": 131,
      "signature": "def validate(plan: dict, allowed: dict[str, Key]) -> None",
      "summary": "Raises ValueError unless a plan is well-formed data that only uses allowed keys.",
-     "details_md": "Events are `[ms, key, \"down\"|\"up\"]` (a key in `allowed` or `lbutton`/`rbutton`) or `[ms, \"mouse\", x, y]` (non-negative client px); at most `MAX_EVENTS` (400), times sorted and within `MAX_PLAN_MS` (20 s). `end_ms` after the last event and within 20 s. `window_client` one of `window.CLIENT_SIZES` (1366x768, 1920x1080). `capture`: fps 0-60, duration 0-20 s, at most `MAX_FRAMES` (900) frames including the lead, scale 1-4, crop `[x, y, w, h]` of non-negative ints."
+     "details_md": "Events are `[ms, key, \"down\"|\"up\"]` (a key in `allowed` or `lbutton`/`rbutton`) or `[ms, \"mouse\", x, y]` (non-negative client px); at most `MAX_EVENTS` (400), times sorted and within `MAX_PLAN_MS` (20 s). `end_ms` after the last event and within 20 s. `window_client` one of `window.CLIENT_SIZES` (1366x768 alone, the game's native resolution). `capture`: fps 0-60, duration 0-20 s, at most `MAX_FRAMES` (900) frames including the lead, scale 1-4, crop `[x, y, w, h]` of non-negative ints."
     },
     {
      "name": "lie_cursor_refusal",
@@ -2130,54 +2130,54 @@
    "tagline": "Sets the game's client back to 1366x768 with Alt+Enter twice, guarded against the Lie Detector",
    "summary": "The eyes only work on a 1366x768 client drawn where its window is. When the client is another size or the game draws its picture off the client (framecheck's fault kinds `size` and `drawn`), `SizeFix` makes a `refit` try: Alt+Enter through the key player to go full screen, then Alt+Enter again to come back windowed at the game's own size, the way the user fixes it by hand. Every press is guarded: no alarm, no Lie Detector on the picture, no plan running, the agent's gate open (`window.front_refused`), the game in front (for the agent's own tries between hunts, in front already: nothing brings it forward).",
    "details_md": "### One try: `refit`\n- Not tried (`held`) with the game minimized, the alarm up, `client.busy()` (a plan waiting for the player or being played), or the agent's gate refusing (`window.front_refused`: a hunt taken over until `ctl hunt`, the hard stop, the agent's end asked, lab/STOP there, a held stop, no key player up, someone at the keyboard or mouse in the last `FRONT_QUIET_S` while a hunt's segment runs or a start the Lie Detector stopped is built again; in a `ctl stop --quit`'s wait, its own gate's). No lock: in the agent every try comes from its controller thread, one after another (a hunt's SizeFix, the window fix between hunts, her pet's PetWait), and `window --recover` is refused while it runs; the named mutex `Local\\gamelab-window-fix` went in S1.\n- From windowed: one Alt+Enter (`ALT_ENTER`: Alt down, Enter down at 50 ms, Enter up at 90 ms, Alt up at 140 ms; each Alt+Enter is a plan of its own through `client.submit`), then `_settle` waits for the client area to change within 8 s (`CHANGE_S`) and stay the same 1.5 s (`SETTLE_S`), polled every 0.1 s, 20 s at most. If it is now full screen, it waits until 8 s (`FULL_HOLD_S`) after the player answered that press, then sends Alt+Enter back, pressing again up to 3 times (`BACK_PRESSES`) while a press changes nothing.\n- No second press after a first that set the size right or didn't reach full screen: a second would leave the game full screen.\n- Before *every* press (`_press`): the agent's hard stop (`client.stopped`) and the caller's `stopped` (asked again right before the keys); the game not minimized, the alarm not up, any busy plan waited for (10 s, on the way back); the agent's gate (with `own`, the s since this try's last press, so its own keys aren't someone's input); the game brought to the front (3 s; the hard stop's check and the focus change one step: `_brought`, `client.while_open`), or with `in_front_only` (the agent's tries between hunts) only found in front (`NOT_IN_FRONT`) and its plan sent with no focus; and the Lie Detector looked for on the perception service's picture of the client at whatever size (`spot`, usually `lie_detector_sighting`: the picture brought to 1920x1080, the spotter's templates' size). Seen: `_alarm` raises the alarm as the player's watchdog would (it may not see it at this size). No picture: no Alt+Enter; after a first press the look is asked again every 0.5 s for 8 s (`LOOK_FOR_S`), then the try stops, the game left full screen.\n- The outcome is a `Refit` and a log line (also a telemetry `event` of kind `window`).\n\n### When to try: `SizeFix`\nA hunting command's Senses hand it every look's `Problem` that left nothing to act on. Only `FIX_KINDS` faults count. It tries once the same fault, the window where it was, has stood 5 s (`STEADY_S`: never in the middle of the user's own drag), once more 30 s later (`AGAIN_S`), and after `TRIES` (2) gives up and waits for the user, until a look passes. `HOURLY` (4) tries an hour at most, counted in the process's memory on time.monotonic (`WindowFixer`, `FIXER`: in the agent its hunts', its window fix's and her pet's tries together; `lab/window_tries.json` counted every process's before S1). `stopped` (a hunt session's stop, the agent's FixGate) and the agent's gate are asked before the in-play look; `in_front_only` is handed to each try (the agent's WindowFeature); `restart_steady()` counts the fault's `STEADY_S` afresh (the agent's between hunts: the game behind, someone playing her, the game just come to the front). Before a try it checks the game is in play: the HUD's buttons match at least 0.7 (`HUD_SEEN`), so Enter never goes into a login or character-select field. A try is counted as its first Alt+Enter goes to the player (`on_try`), so one killed in the hold still counts; tries that sent nothing are counted apart (`UNPRESSED`, 4). `pending()` lets a command's looks wait for the first try (up to `STEADY_S` + `HOLD_S` = 15 s) before giving up.\n\nAlt is her jump key too: she jumps where she stands at each Alt+Enter. Only `FULL_HOLD_S` is measured; the other waits are guesses that `window --recover`'s settle times are meant to check.",
-   "lines": 663,
+   "lines": 723,
    "key_items": [
     {
      "name": "refit",
      "kind": "function",
-     "line": 233,
+     "line": 247,
      "signature": "def refit(title: str, want: tuple[int, int] = GAME_VIEW, log: Callable[[str], None] = print, spot: Callable[[], object] | None = None, on_try: Callable[[], None] | None = None, stopped: Callable[[], str | None] | None = None, in_front_only: bool = False) -> Refit",
      "summary": "One try at setting the client to `want` (1366x768) with Alt+Enter twice (from full screen only the way back); what came of it is said and returned."
     },
     {
      "name": "SizeFix",
      "kind": "class",
-     "line": 514,
+     "line": 565,
      "signature": "class SizeFix",
      "summary": "What a command's Senses hand each look with nothing to act on: decides when to make a refit try, and when to give up and wait for the user."
     },
     {
      "name": "SizeFix.__call__",
      "kind": "method",
-     "line": 577,
+     "line": 633,
      "signature": "def __call__(self, problem: Problem, wait: bool = True) -> bool",
-     "summary": "After a failed look: whether a try set the client right now. Applies STEADY_S, AGAIN_S, TRIES, UNPRESSED, the alarm, HOURLY and the in-play check before calling refit."
+     "summary": "After a failed look: whether a try set the client right now. Applies STEADY_S, AGAIN_S, TRIES, UNPRESSED, the alarm, HOURLY and the in-play check before calling refit; none at the wrong resolution (`wrong_resolution`: its words said once, none pending), and what a try's way back found kept in its fixer (WindowFixer.found)."
     },
     {
      "name": "_press",
      "kind": "function",
-     "line": 319,
+     "line": 334,
      "signature": "def _press(title: str, area: dict, out: Refit, spot: Callable[[], object] | None, on_try: Callable[[], None] | None, log: Callable[[str], None], stopped: Callable[[], str | None] | None = None, in_front_only: bool = False) -> tuple[dict, bool]",
      "summary": "One Alt+Enter once nothing stands in its way (minimized, alarm, busy plan, not in front, Lie Detector look), then the wait for the window to change and settle."
     },
     {
      "name": "_presses",
      "kind": "function",
-     "line": 284,
+     "line": 298,
      "signature": "def _presses(title: str, area: dict, full: bool, want: tuple[int, int], out: Refit, spot: Callable[[], object] | None, on_try: Callable[[], None] | None, log: Callable[[str], None], stopped: Callable[[], str | None] | None = None, in_front_only: bool = False) -> None",
      "summary": "The Alt+Enters of one try: to full screen if windowed, the hold to FULL_HOLD_S, then back, pressed again while one changes nothing."
     },
     {
      "name": "ALT_ENTER",
      "kind": "constant",
-     "line": 94,
+     "line": 105,
      "signature": "ALT_ENTER = ((0, \"alt\", \"down\"), (ALT_LEAD_MS, \"enter\", \"down\"), (ALT_LEAD_MS + ENTER_MS, \"enter\", \"up\"), (2 * ALT_LEAD_MS + ENTER_MS, \"alt\", \"up\"))",
      "summary": "The plan, as the user's manual fix `alt+ 50 enter 50 alt-`: Alt down, Enter tapped 50 ms later, Alt up 50 ms after it."
     },
     {
      "name": "lie_detector_sighting",
      "kind": "function",
-     "line": 167,
+     "line": 178,
      "signature": "def lie_detector_sighting(frame: np.ndarray) -> Sighting | None",
      "summary": "The Lie Detector on a picture of the client at any size (brought to 1920x1080), or None.",
      "details_md": "On saved screens stretched to clients of 3840x2160 down to 1280x720 and brought to 1920x1080, every form is seen at every size (1.08-1.43 of the threshold) but the countdown, missed at 2560x1440, 1350x700 and 1280x720 (0.76-0.86: its thin yellow letters resampled); brought to 1366x768 instead, the countdown was seen at none."
@@ -2185,56 +2185,70 @@
     {
      "name": "_alarm",
      "kind": "function",
-     "line": 186,
+     "line": 197,
      "signature": "def _alarm(seen, log: Callable[[str], None]) -> str",
      "summary": "The Lie Detector seen by a try's look: raises the alarm as the player's watchdog does (file, screenshot, page), unless it's up already."
     },
     {
      "name": "Refit",
      "kind": "dataclass",
-     "line": 206,
+     "line": 217,
      "signature": "@dataclass class Refit",
-     "summary": "What one try came to: sizes before and after, full screen or not, ok, presses, settle times, why it stopped, held, counted."
+     "summary": "What one try came to: sizes before and after, full screen or not, ok, presses, settle times, why it stopped, held, counted, and whether its way back from full screen was taken (`back`: windowed after it, `after` the game's own resolution)."
     },
     {
      "name": "SizeFix.pending",
      "kind": "method",
-     "line": 570,
+     "line": 626,
      "signature": "def pending(self) -> bool",
      "summary": "Whether its first try at the fault is still to come (wrong less than STEADY_S + HOLD_S, none tried): a command that stops on failed looks waits for it."
     },
     {
      "name": "WindowFixer",
      "kind": "class",
-     "line": 484,
+     "line": 499,
      "signature": "class WindowFixer",
-     "summary": "The Alt+Enter-twice tries of one process, counted in memory on time.monotonic: `recent(now)` those within the hour, `book(now)` one more, and `pet_try_at` (her pet's wait's last try)."
+     "summary": "The Alt+Enter-twice tries of one process, counted in memory on time.monotonic: `recent(now)` those within the hour, `book(now)` one more, `pet_try_at` (her pet's wait's last try), and `resolution`, the game's own resolution a try's way back found (`found`; let go of by `passed`)."
+    },
+    {
+     "name": "WindowFixer.found",
+     "kind": "method",
+     "line": 528,
+     "signature": "def found(self, out: Refit, want: tuple[int, int]) -> None",
+     "summary": "What a try tells of the game's own resolution: set right, none; its way back from full screen windowed at another size than `want` (Refit.back), that size, the wrong resolution (the review of 87ef7301: a window resized by something else, which Alt+Enter twice sets right, told from the game's own resolution, which it comes back to)."
+    },
+    {
+     "name": "wrong_resolution",
+     "kind": "function",
+     "line": 550,
+     "signature": "def wrong_resolution(size: tuple[int, int] | None, full: bool, fixer: WindowFixer | None = None) -> str | None",
+     "summary": "The wrong resolution's words (window.wrong_resolution) for a client windowed at 1920x1080 (window.WRONG_RESOLUTIONS) or at the size a try's way back found (`fixer`'s `resolution`, the process's FIXER by default), where no Alt+Enter mends it: SizeFix, PetWait, the agent's window fix and `_fit_start` make no try there; None otherwise (full screen, or windowed at another size: tried, the owner's rule of 2026-11-19)."
     },
     {
      "name": "FIXER",
      "kind": "constant",
-     "line": 510,
+     "line": 546,
      "signature": "FIXER = WindowFixer()",
      "summary": "The process's WindowFixer: in the agent its hunts', its window fix's and her pet's tries together; a dev command's its own."
     },
     {
      "name": "SizeFix.restart_steady",
      "kind": "method",
-     "line": 563,
+     "line": 619,
      "signature": "def restart_steady(self) -> None",
      "summary": "No try may be made now for its caller's reasons (the agent's between hunts): the fault's STEADY_S counted afresh from its next call; its tries, AGAIN_S and give-up kept."
     },
     {
      "name": "_brought",
      "kind": "function",
-     "line": 413,
+     "line": 428,
      "signature": "def _brought(title: str) -> bool | None",
      "summary": "The game brought to the front for a press: the hard stop's check and the focus change one step (client.while_open), the wait outside it; None when the hard stop's gate shut since."
     },
     {
      "name": "NOT_IN_FRONT",
      "kind": "constant",
-     "line": 124,
+     "line": 135,
      "signature": "NOT_IN_FRONT = \"the game isn't in front: nothing brings it forward for this try\"",
      "summary": "Why a try between hunts (`in_front_only`) makes no Alt+Enter: the game isn't in front, and nothing brings it forward for it."
     }
@@ -2842,7 +2856,7 @@
   {
    "name": "Refit",
    "module": "gamelab/control/window_size.py",
-   "line": 206,
+   "line": 217,
    "summary": "What one Alt+Enter try came to: returned by refit to SizeFix (a hunt's, the agent's window fix's), her pet's PetWait or `window --recover`.",
    "fields": [
     {
@@ -2874,6 +2888,11 @@
      "name": "pressed_at, settled",
      "type": "float | None",
      "meaning": "monotonic times of the last answer and the last settle"
+    },
+    {
+     "name": "back",
+     "type": "bool",
+     "meaning": "its way back from full screen taken and settled: windowed after it, `after` is the game's own resolution (WindowFixer.found)"
     }
    ]
   },

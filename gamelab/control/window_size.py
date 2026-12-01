@@ -31,6 +31,17 @@ on for a fault Alt+Enter mends (framecheck.FIX_KINDS): it tries once the same fa
 AGAIN_S later, and then waits for the user, as before; HOURLY tries an hour at most, the process's (FIXER). A hunt
 standing still (Senses.regain) makes its tries there; any other command's looks wait for its first try (`pending`).
 
+None at the wrong resolution (`wrong_resolution`: the owner's answer of 2026-12-01, "the 1920x1080 window size should
+never happen, should throw a warning complaining about the wrong resolution"): the client windowed at a resolution the
+game's options set, which Alt+Enter twice comes back to (full screen, then windowed at the game's own resolution), so
+it mends nothing there: 1920x1080 (window.WRONG_RESOLUTIONS, how the game was set until 2026-10-23), and any other size
+than 1366x768 a try's way back from full screen left it windowed at (`Refit.back`: the game's own resolution, kept in
+the process's FIXER, `WindowFixer.resolution`, till a look has the client right). SizeFix and her pet's try
+(behavior.pet.PetWait) make none there, its words said once (window.wrong_resolution); the agent says and pages it
+(agent.care.WindowFeature), and a command's start there ends at once (gamelab.__main__._fit_start). A client windowed at
+another size than 1366x768 that's not known so (resized by something else: Chrome Remote Desktop's desktop, say) is
+tried as before (the owner's rule of 2026-11-19: the agent sets a wrong window size right itself).
+
 No Alt+Enter goes out while the Lie Detector alarm is up (said, and the command goes on as the alarm has it: a hunt's
 next plan or look raises it and she retreats, and nothing feeds her pet: decision 1, PetCare.tend sends nothing until
 it's cleared) or the Lie Detector is on the game's screen: it's looked for before each Alt+Enter on the perception
@@ -218,6 +229,9 @@ class Refit:
     counted: bool = False                   # an Alt+Enter went to the player: one of the tries (`on_try` as it went)
     pressed_at: float | None = None         # when the player answered the last Alt+Enter it played (time.monotonic)
     settled: float | None = None            # when the window last settled (time.monotonic): no frame before it counts
+    back: bool = False                      # its way back from full screen taken (an Alt+Enter from full screen
+                                            # changed the window, and it settled): windowed after it, `after` is the
+                                            # game's own resolution (WindowFixer.found)
 
     def text(self, want: tuple[int, int]) -> str:
         times = ", ".join(f"{t:.1f}" for t in self.took)
@@ -306,6 +320,7 @@ def _presses(title: str, area: dict, full: bool, want: tuple[int, int], out: Ref
             _hold(wait, stopped)  # (at 23:41 one 3.5 s after the first wasn't taken)
     for k in range(BACK_PRESSES):
         area, changed = press(area)
+        out.back = out.back or changed  # (the way back taken, settled: the game's own size after it)
         if changed or not out.why.startswith(UNCHANGED):
             return
         hwnd = window.find_game(title)
@@ -489,11 +504,15 @@ class WindowFixer:
     one forward aged them out at once, HOURLY more going out in the same real hour: the review of C32), `recent(now)`
     those within the hour before `now` (HOURLY at most), `book(now)` one more, and `pet_try_at` when her pet's wait
     last tried (its TRY_EVERY_S, by the PetWait's clock, paths.PET's wall time; never: -1e18). An agent started again
-    starts its hour afresh."""
+    starts its hour afresh. `resolution`: the game's own resolution, another than 1366x768, as a try's way back from
+    full screen left the client windowed at it (`found`: the wrong resolution, no try more made at it,
+    `wrong_resolution`; the agent's hunts', its window fix's and her pet's tries alike), till a look has the client
+    right (`passed`: by SizeFix.passed) or a try sets it right; None: none found."""
 
     def __init__(self) -> None:
         self.tries: deque[float] = deque()
         self.pet_try_at: float = -1e18
+        self.resolution: tuple[int, int] | None = None
         self._lock = threading.Lock()  # (`recent` asked for a status from another thread)
 
     def recent(self, now: float) -> list[float]:
@@ -506,9 +525,41 @@ class WindowFixer:
         with self._lock:
             self.tries = deque([t for t in self.tries if now - HOUR_S < t <= now] + [now])
 
+    def found(self, out: Refit, want: tuple[int, int]) -> None:
+        """What a try (`out`: refit's) tells of the game's own resolution: set right (`want`, windowed), none; its way
+        back from full screen taken and the client windowed after it at another size than `want` (`Refit.back`), that
+        size (`resolution`: the game's own, set in its options, the wrong resolution); else nothing new (a try held off,
+        cut short, or left full screen tells nothing of it)."""
+        with self._lock:
+            if out.ok:
+                self.resolution = None
+            elif out.back and not out.full and out.after is not None and out.after != want:
+                self.resolution = out.after
+
+    def passed(self) -> None:
+        """A look had the client right (SizeFix.passed): the resolution found let go of (a size it comes to again is
+        tried afresh)."""
+        with self._lock:
+            self.resolution = None
+
 
 FIXER = WindowFixer()  # the process's count, every SizeFix's and PetWait's not given another (the agent's: its hunts',
                        # its window fix's and her pet's tries together; a dev command's: its own)
+
+
+def wrong_resolution(size: tuple[int, int] | None, full: bool, fixer: WindowFixer | None = None) -> str | None:
+    """The wrong resolution's words (window.wrong_resolution) for a client of `size` (`full`: full screen) windowed at
+    a resolution the game's options set, which Alt+Enter twice comes back to, so no try mends it (the owner's answer of
+    2026-12-01): one of window.WRONG_RESOLUTIONS (1920x1080), or another size than 1366x768 a try's way back left it
+    windowed at (`fixer`'s `resolution`; None: the process's FIXER). None: 1366x768, full screen (a try's), not known,
+    or windowed at another size not known so (resized by something else: a try's, as the owner's rule of 2026-11-19 has
+    it)."""
+    if full or size is None or size in window.CLIENT_SIZES:
+        return None
+    found = (fixer if fixer is not None else FIXER).resolution
+    if size in window.WRONG_RESOLUTIONS or size == found:
+        return window.wrong_resolution(size)
+    return None
 
 
 class SizeFix:
@@ -533,7 +584,11 @@ class SizeFix:
     (window.front_refused: asked before that look, which isn't made then; its why said once). `in_front_only` (the
     agent's window fix between hunts: agent.care.WindowFeature): refit's, handed to each try, so it never brings the
     game forward; False, the default: refit asked as a hunt's try has it. `restart_steady()`: no try may be made now
-    for its caller's own reasons, the fault's STEADY_S counted afresh from its next call."""
+    for its caller's own reasons, the fault's STEADY_S counted afresh from its next call. None at the wrong resolution
+    (`wrong_resolution`: the client windowed at 1920x1080, or at a size a try's way back left it windowed at, kept in
+    its `fixer`, WindowFixer.found), its words said once: Alt+Enter twice comes back to it, and a command run by hand
+    whose client goes so mid-run had its two tries sent into a game set so in its options (the review of 87ef7301: the
+    agent's own hunts held theirs, agent.supervisor's `_hunt_wrong`, which is a second line now)."""
 
     def __init__(self, title: str, want: tuple[int, int] = GAME_VIEW, log: Callable[[str], None] = print,
                  spot: Callable[[], object] | None = None, in_play: Callable[[], float] | None = None,
@@ -556,9 +611,10 @@ class SizeFix:
 
     def passed(self) -> None:
         """A look passed (the client is right again): its going wrong again starts afresh (AGAIN_S still between two
-        tries)."""
+        tries), the resolution its `fixer` found let go of (WindowFixer.passed)."""
         self._since, self._wrong, self.tries, self.unpressed = None, None, 0, 0
         self.gave_up, self._said = None, set()
+        self.fixer.passed()
 
     def restart_steady(self) -> None:
         """No try may be made now, for its caller's reasons (the agent's between hunts: the game behind, someone
@@ -586,8 +642,11 @@ class SizeFix:
             area = window.client_rect(hwnd)
         except RuntimeError as e:  # no game window
             return self._not_now(str(e))
-        if problem.kind == "size" and size_of(area) == self.want and not window.full_screen(hwnd, area):
+        full = window.full_screen(hwnd, area)
+        if problem.kind == "size" and size_of(area) == self.want and not full:
             return False  # (set right meanwhile: the next look tells)
+        if problem.kind == "size" and (words := wrong_resolution(size_of(area), full, self.fixer)) is not None:
+            return self._not_now(words)  # (the wrong resolution: Alt+Enter twice comes back to it; no try pending)
         now = time.monotonic()
         self._wrong = now if self._wrong is None else self._wrong
         fault = (problem.kind, tuple(sorted(area.items())))
@@ -618,6 +677,7 @@ class SizeFix:
             out = refit(self.title, self.want, self.log, self.spot, on_try=self._tried, **stops)
         except RuntimeError as e:  # the game window gone meanwhile
             return self._not_now(str(e))
+        self.fixer.found(out, self.want)  # (its way back windowed at another size: the game's own resolution)
         if out.pressed_at is not None:  # (its keys: the agent's own input, `pressed_at`)
             self.pressed_at = out.pressed_at
         if out.held:

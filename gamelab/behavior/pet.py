@@ -83,7 +83,10 @@ fault's STEADY_S counted afresh while it says no, and again from the first poll 
 and refit never brings the game forward for it (`in_front_only`: its plans with no focus). Its pictures (`picture`,
 `spot`) are her idle hunter's client's, which acts: the game sent behind just before one of them while it draws off
 its client is brought forward once by that client's read (localization.service.ServiceClient.full_frame, by the
-agent's gate), with no key.
+agent's gate), with no key. None at the wrong resolution (window_size.wrong_resolution: the client windowed at
+1920x1080, or at a size a try's way back left it windowed at), which Alt+Enter twice comes back to: its words said once
+(`_wrong`; in the agent her idle hunter is dropped there first, agent.care.WindowFeature.misfit, so no PetWait meets
+it).
 """
 
 import json
@@ -92,7 +95,7 @@ from collections.abc import Callable
 
 import numpy as np
 
-from .. import paths, telemetry
+from .. import paths, telemetry, window
 from ..control import client, window_size
 from ..perception import framecheck
 from ..perception.framecheck import BadLook, Problem
@@ -584,6 +587,8 @@ class PetWait:
             return
         if blocked is not None:  # (said once a try would otherwise come)
             return self._not_now(blocked)
+        if problem.kind == "size" and (wrong := self._wrong()) is not None:  # (the wrong resolution: Alt+Enter twice
+            return self._not_now(wrong)                                       # comes back to it, so none is tried)
         if len(fixer.recent(time.monotonic())) >= window_size.HOURLY:  # (the hour's on the clock no change steps)
             return self._not_now(f"Alt+Enter was tried {window_size.HOURLY} times in the last hour")
         try:
@@ -612,12 +617,27 @@ class PetWait:
             out = window_size.refit(self.title, self.want, self.log, self.spot, on_try=counted, **stops)
         except RuntimeError as e:  # the game window gone meanwhile
             return self._not_now(str(e))
+        fixer.found(out, self.want)  # (its way back windowed at another size: the game's own, the wrong resolution)
         if out.held:
             return self._not_now(out.why)
         if not out.counted:  # (brought forward, no Alt+Enter sent: no picture, say)
             self._again = now
             return self._not_now(out.why)
         telemetry.emit("event", kind="pet", text=f"Alt+Enter twice tried: {out.text(self.want)}")
+
+    def _wrong(self) -> str | None:
+        """The wrong resolution's words while the game's client is windowed at it (window_size.wrong_resolution: at
+        1920x1080, or at a size a try's way back left it windowed at, kept in its `fixer`), read off the window alone;
+        None: not so, not known, or no game window (the review of 87ef7301: its try had been made there, as a command's
+        SizeFix's, Alt+Enter twice coming back to it)."""
+        try:
+            hwnd = window.find_game(self.title)
+            if window.minimized(hwnd):
+                return None
+            area = window.client_rect(hwnd)
+        except RuntimeError:
+            return None
+        return window_size.wrong_resolution(window_size.size_of(area), window.full_screen(hwnd, area), self.fixer)
 
     def _not_now(self, why: str) -> None:
         if why not in self._said:

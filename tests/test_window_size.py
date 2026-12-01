@@ -197,7 +197,7 @@ def test_an_alt_enter_that_changes_nothing_gets_no_second(monkeypatch, lab):
     game.deaf = True
     said = []
     out = refit("MapleStory", log=said.append, spot=NO_LD)
-    assert not out.ok and out.pressed == 1 and len(game.plans) == 1 and out.after == (1350, 700)
+    assert not out.ok and out.pressed == 1 and len(game.plans) == 1 and out.after == (1350, 700) and not out.back
     assert clock.now - game.plans[0]["t"] == pytest.approx(window_size.CHANGE_S, abs=0.11)
     assert said[-1] == ("  the client is 1350x700, not 1366x768 (Alt+Enter 1 time): the window didn't change within "
                         "8 s of Alt+Enter")
@@ -210,15 +210,16 @@ def test_a_first_alt_enter_that_leaves_it_windowed_at_another_size_gets_no_secon
     said = []
     out = refit("MapleStory", log=said.append, spot=NO_LD)
     assert not out.ok and out.pressed == 1 and len(game.plans) == 1 and out.after == (1300, 650) and not out.full
-    assert said[-1].endswith(": the first Alt+Enter didn't put it full screen (a second would)")
+    assert said[-1].endswith(": the first Alt+Enter didn't put it full screen (a second would)") and not out.back
 
 
 def test_a_window_back_at_another_size_is_said(monkeypatch, lab):
+    """... and its way back taken (`back`: the game's own size after it, WindowFixer.found's)."""
     game = Game(Clock()).install(monkeypatch)
     game.then = [dict(MONITOR), dict(BACK, width=1350, height=700)]
     said = []
     out = refit("MapleStory", log=said.append, spot=NO_LD)
-    assert not out.ok and out.pressed == 2 and out.after == (1350, 700)
+    assert not out.ok and out.pressed == 2 and out.after == (1350, 700) and out.back and not out.full
     assert said[-1].startswith("  the client is 1350x700, not 1366x768 (Alt+Enter 2 times; the window settled")
 
 
@@ -877,6 +878,70 @@ def test_a_game_minimized_gone_or_the_size_already_right_isnt_tried(monkeypatch,
     assert not fix(WRONG, wait=False) and tries.at == []
 
 
+def test_no_try_is_made_at_the_wrong_resolution_its_words_said_once(monkeypatch, lab):
+    """The review of 87ef7301: SizeFix (a command's Senses' window fix: `hunt`, `tour`, `nav` run by hand, and a hunt's
+    in the agent) tried a client windowed at any size not its `want` once the fault had stood STEADY_S, twice AGAIN_S
+    apart, though at the wrong resolution (1920x1080, set in the game's options: the owner's answer of 2026-12-01)
+    Alt+Enter twice comes back to it, and a command run by hand has no gate of hands or quiet: its Alt+Enters went into
+    a game the person had just set so (the agent alone held its hunts' fix there: agent.supervisor's `_hunt_wrong`).
+    Now it makes none there, at any time, its words said once (window.wrong_resolution), none pending (a command that
+    stops on looks failing doesn't wait for a try that can't come: Senses._fixing); full screen it tries as before."""
+    clock = Clock()
+    game = Game(clock, size=(1920, 1080)).install(monkeypatch)
+    tries = Tries(game)
+    monkeypatch.setattr(window_size, "refit", tries)
+    said = []
+    fix = SizeFix("MapleStory", log=said.append, spot=NO_LD)
+    wrong = size_problem((1920, 1080), NATIVE)
+    for t in (1000.0, 1005.0, 1040.0, 1100.0, 2000.0):
+        clock.now = t
+        assert not fix(wrong) and not fix.pending()
+    assert not fix(wrong, wait=False)
+    assert tries.at == [] and said == [f"  no Alt+Enter: {window.wrong_resolution((1920, 1080))}"]
+    game.area = dict(MONITOR)  # (full screen: tried as before)
+    full = size_problem((3840, 2160), NATIVE)
+    clock.now = 3000.0
+    assert not fix(full) and fix.pending()
+    clock.now = 3005.0
+    assert not fix(full) and tries.at == [3005.0]
+
+
+def test_a_try_whose_way_back_is_windowed_at_another_size_finds_the_games_own_resolution(monkeypatch, lab):
+    """The review of 87ef7301: a client windowed at another size than 1366x768, not 1920x1080, may be the game's window
+    resized by something else (Chrome Remote Desktop's desktop; 2026-10-24's, cause unknown), which Alt+Enter twice
+    sets right (the owner's rule of 2026-11-19), or the game's own resolution set in its options, which Alt+Enter twice
+    comes back to. A try's way back from full screen (`Refit.back`) leaving it windowed at another size than `want`
+    tells: that size is the game's own (WindowFixer.found: the process's FIXER, the agent's hunts', window fix's and
+    pet's tries alike), the wrong resolution, so no try more at it, AGAIN_S on or later, its words said once; a look
+    that has the client right lets it go (SizeFix.passed), and at that size again it's tried afresh (resized this time:
+    set right)."""
+    clock = Clock()
+    game = Game(clock, size=(1600, 900)).install(monkeypatch)
+    odd = dict(game.area)
+    said = []
+    fix = SizeFix("MapleStory", log=said.append, spot=NO_LD)
+    wrong = size_problem((1600, 900), NATIVE)
+    words = window.wrong_resolution((1600, 900))
+    assert window_size.wrong_resolution((1600, 900), False) is None  # (not known so before a try)
+    game.then = [dict(MONITOR), dict(odd)]  # (its way back windowed at 1600x900 again)
+    assert not fix(wrong, wait=False)
+    assert game.taken == 2 and game.area == odd and window_size.FIXER.resolution == (1600, 900), said
+    assert window_size.wrong_resolution((1600, 900), False) == words
+    assert window_size.wrong_resolution((1600, 900), True) is None  # (full screen: never the wrong resolution)
+    plans = len(game.plans)
+    for dt in (window_size.AGAIN_S, window_size.AGAIN_S, window_size.HOUR_S):
+        clock.now += dt
+        assert not fix(wrong)
+    assert len(game.plans) == plans and said.count(f"  no Alt+Enter: {words}") == 1, said
+    fix.passed()  # (a look had the client right: let go of)
+    assert window_size.FIXER.resolution is None
+    game.then = None  # (windowed at 1600x900 again, resized by something else this time: full screen, then 1366x768)
+    clock.now += window_size.AGAIN_S
+    assert not fix(wrong)
+    clock.now += window_size.STEADY_S
+    assert fix(wrong) and game.area == BACK and window_size.FIXER.resolution is None
+
+
 def test_a_try_that_sent_no_alt_enter_isnt_one_of_the_tries_nor_of_the_hours(monkeypatch, lab):
     """With no picture to look for the Lie Detector on (the service with no run dropped full asks: 23:01-23:22 on
     2026-10-25), a try from full screen sent nothing, yet was counted and booked, and the fix gave up after two as if
@@ -1042,6 +1107,29 @@ def test_a_resized_window_is_set_right_with_alt_enter_once_it_has_stood_and_a_hu
     assert len(tried) == 1 and tried[0] - 1000.0 >= window_size.STEADY_S and clock.now - tried[0] < 1.0
     assert desk.shots == 1 and game.fix.tries == 0  # (a passed look: afresh)
     assert senses.settled == tried[0] and game.said[-1].startswith("  the game looks as expected again")
+
+
+def test_a_command_whose_client_goes_to_the_wrong_resolution_sends_no_alt_enter(monkeypatch):
+    """The review of 87ef7301: a command that acts, run by hand (`hunt`, `tour`, `nav`: no agent, so no gate of hands
+    or quiet), whose client went windowed at 1920x1080 mid-run (its resolution set so in the game's options) had its
+    SizeFix make its two tries there, Alt+Enter twice each, into the game just set so, though Alt+Enter twice comes
+    back to it. Now the hunt loop stands still there with no try (the wrong resolution said once in its log), and a
+    command that stops on looks failing stops at LOST_S, waiting for no try (none pending)."""
+    game = Resized(monkeypatch)
+    game.eyes.client = (1920, 1080)
+    clock, senses, tried = game.clock, game.senses, game.tried
+    senses.regains = True
+    with pytest.raises(LookLost) as e:
+        senses.look(mobs=False)
+    assert senses.regain(e.value, until=clock.now + 60) is None and tried == []
+    assert game.eyes.said.count(f"  no Alt+Enter: {window.wrong_resolution((1920, 1080))}") == 1, game.eyes.said
+    other = Resized(monkeypatch)
+    other.eyes.client = (1920, 1080)
+    start = other.clock.now
+    with pytest.raises(LookLost):
+        while True:
+            other.senses.look(mobs=False)
+    assert other.tried == [] and other.clock.now - start < window_size.STEADY_S
 
 
 def test_a_command_that_stops_on_looks_failing_waits_for_the_fix_and_goes_on(monkeypatch):
@@ -1299,7 +1387,11 @@ def test_window_recover_says_the_size_before_and_after(monkeypatch, lab, capsys)
         assert cli.main(["window", "--recover", "--force"]) == 1
         assert "refused: the agent runs and alone sends plans" in capsys.readouterr().out
         assert cli._window_recover(True) == 1
-        assert "refused: the agent runs and sets her client right itself" in capsys.readouterr().out
+        assert ("refused: the agent runs and sets her client right itself (its Alt+Enter tries counted; at the wrong "
+                "resolution, windowed at 1920x1080 or at another size Alt+Enter twice comes back to, set it to "
+                "1366x768 in the game's options): `ctl stop --quit` first to try it by hand"
+                ) in capsys.readouterr().out  # (the review of f4c8b0b8: it promised the agent's own fix at the
+        # wrong resolution, where it sends nothing; the review of 87ef7301, none at another size windowed, where it does)
     finally:
         winsec.close_handle(held)
     assert len(game.plans) == 7
@@ -1351,6 +1443,65 @@ def test_a_command_that_acts_started_on_a_full_screen_client_sets_it_right_and_g
         cli._fit_start("MapleStory", fix)
 
 
+@pytest.mark.parametrize("case", ["1920x1080", "1600x900, resized", "1600x900, its resolution"])
+def test_a_command_that_acts_started_windowed_at_the_wrong_resolution_ends_with_no_alt_enter_more(monkeypatch, lab,
+                                                                                                    case):
+    """The review of f4c8b0b8: the game's native 1366x768 is the one size her eyes work at (window.CLIENT_SIZES, the
+    owner's answer of 2026-12-01), and a client windowed at 1920x1080 (calibrated till then) is the wrong resolution,
+    set in the game's options, which Alt+Enter twice comes back to. A command that acts started there (`hunt`, `tour`,
+    `nav`, and a hunt the agent starts: agent.build.hunter_for) took it for a size Alt+Enter sets right: its two tries
+    made, then its end 180 s on, "a size the eyes aren't calibrated for". Now it ends at once in the wrong resolution's
+    words (window.wrong_resolution), nothing sent. Windowed at another size (1600x900 here) it's tried at once, as full
+    screen is (the review of 87ef7301 found every windowed size ended at once, told to be set in the game's options,
+    where Alt+Enter twice sets a window resized by something else right: the owner's rule of 2026-11-19): "resized",
+    Alt+Enter twice sets it right and it goes on; "its resolution" (the try's way back windowed at it again: the game's
+    own, control.window_size.FIXER's `resolution`), it ends then in its words, no try more, and at its next start at
+    once. Full screen it's set right as before, one try at once; windowed after it at the wrong resolution (the game's
+    kept), it ends then, in those words, no try more. The Lie Detector's alarm still stops it first."""
+    from gamelab.screen import geometry
+    clock = Clock()
+    size = (1920, 1080) if case == "1920x1080" else (1600, 900)
+    windowed = {"left": 100, "top": 50, "width": size[0], "height": size[1]}
+    game = Game(clock, size=size).install(monkeypatch)
+    monkeypatch.setattr(cli, "time", clock)
+    monkeypatch.setattr(cli, "_game_geometry", lambda title, restore=False, **kw: geometry(*window_size.size_of(
+        game.client_rect(1))))
+    monkeypatch.setattr(cli, "_calibrated", lambda client_size: client_size in window.CLIENT_SIZES)
+    fix = SizeFix("MapleStory", log=cli._log, spot=NO_LD)
+    words = window.wrong_resolution(size)
+    assert words == (f"the game's resolution is {size[0]}x{size[1]}, not its native 1366x768: set it to 1366x768 in "
+                     "the game's options")
+    if case == "1600x900, resized":  # (Alt+Enter twice: full screen, then back at the game's own 1366x768)
+        cli._fit_start("MapleStory", fix)
+        assert game.taken == 2 and game.area == BACK and window_size.FIXER.resolution is None, game.plans
+        return
+    if case == "1600x900, its resolution":
+        game.then = [dict(MONITOR), dict(windowed)]  # (the try's way back windowed at it again)
+    with pytest.raises(RuntimeError) as ended:
+        cli._fit_start("MapleStory", fix)
+    assert str(ended.value) == words, ended.value
+    if case == "1920x1080":
+        assert clock.now == 1000.0 and game.plans == [] and window_size.FIXER.resolution is None
+    else:  # (one try, its way back at it: the wrong resolution, no second try AGAIN_S on, no 180 s wait)
+        assert game.taken == 2 and game.area == windowed and window_size.FIXER.resolution == size, game.plans
+        assert clock.now - 1000.0 < window_size.AGAIN_S
+        plans = len(game.plans)
+        with pytest.raises(RuntimeError) as ended:  # (its next start: at once, nothing sent)
+            cli._fit_start("MapleStory", SizeFix("MapleStory", log=cli._log, spot=NO_LD))
+        assert str(ended.value) == words and len(game.plans) == plans
+    fix, start, taken = SizeFix("MapleStory", log=cli._log, spot=NO_LD), clock.now, game.taken
+    game.area, game.then = dict(MONITOR), [dict(windowed)]  # (full screen: tried at once, windowed at it after)
+    with pytest.raises(RuntimeError) as ended:
+        cli._fit_start("MapleStory", fix)
+    assert str(ended.value) == words and game.taken == taken + 1 and game.area == windowed, game.plans
+    assert clock.now - start < window_size.AGAIN_S  # (at once once it's windowed: no second try, no 180 s wait)
+    tried = len(game.plans)
+    client.ALARM.write_text('{"time": "23:59:00"}', encoding="utf-8")
+    with pytest.raises(client.LieDetectorAlarm) as alarmed:  # (the alarm first, as at any such command's start)
+        cli._fit_start("MapleStory", fix)
+    assert alarmed.value.sizing is None and len(game.plans) == tried
+
+
 def test_the_lie_detector_that_stops_a_starts_wait_for_its_client_says_what_size_it_had_found(monkeypatch, lab):
     """The review of S1X-start-ld: `_fit_start` looks at the alarm first at each of its passes, before it reads the
     client's size, and its alarm was taken for one come in its wait for a client set right whatever it had found
@@ -1363,6 +1514,9 @@ def test_the_lie_detector_that_stops_a_starts_wait_for_its_client_says_what_size
     monkeypatch.setattr(cli, "time", clock)
     monkeypatch.setattr(cli, "_game_geometry", lambda title, restore=False: geometry(*window_size.size_of(area["now"])))
     monkeypatch.setattr(cli, "_calibrated", lambda size: size in ((1366, 768), (1920, 1080)))
+    monkeypatch.setattr(window, "find_game", lambda title: 1)  # (the window read for full screen: MONITOR is)
+    monkeypatch.setattr(window, "client_rect", lambda hwnd: dict(area["now"]))
+    monkeypatch.setattr(window, "full_screen", lambda hwnd, rect: rect == MONITOR)
     tries = []
 
     def fix(problem, wait=True):  # (a fix that sets nothing right: the game deaf to it; then one that does)

@@ -4151,9 +4151,11 @@ def test_a_lie_detector_in_the_quits_wait_is_waited_out_then_she_parks_and_the_a
     that cycle got her there)."""
     assert QUIT_WAITS_OUT == ("`ctl stop --quit` waits it out: answer the test at the game, close its pass dialog or "
                               "leave it for the agent's click (with the game behind, the agent brings it to the front "
-                              "itself at once to see the dialog closed, not with its client at a size that dialog "
-                              "isn't looked at, 1920x1080 windowed say: set it back to 1366x768 then), then keep your "
-                              "hands off the keyboard and mouse for 10 s: where a park is wanted after it, she parks "
+                              "itself at once to see the dialog closed, but not at the wrong resolution, windowed at "
+                              "1920x1080 or at another size Alt+Enter twice comes back to, nor at another size with "
+                              "the window fix off or given up: set it to 1366x768 then), "
+                              "then keep your hands off the keyboard and mouse for 10 s: where a park is wanted after "
+                              "it, she parks "
                               "then, within 30 s of the dialog's close, then the agent ends")
     for told in (True, False):
         _grinds(monkeypatch, world := World())

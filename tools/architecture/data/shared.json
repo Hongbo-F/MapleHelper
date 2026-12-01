@@ -856,42 +856,42 @@
    "path": "gamelab/window.py",
    "title": "The game window",
    "tagline": "Find the game window, its client area, what covers it; focus it; move the pointer",
-   "summary": "Win32 calls through ctypes: the game window's handle and client rectangle (the capture area), whether it is minimized, full screen, on screen or covered by another program's window, resizing its client to an allowed size, bringing it to the front without sending keys (through the process's gate: the agent's, `front_refused`), and moving the mouse along a human-like trail. The elevated key player imports it, so it loads only the standard library, paths and maplehelper's input helpers.",
-   "details_md": "**Where the game is.** `find_game(title)` is `FindWindowW`; `client_rect` returns the client area in screen px as an mss-style dict `{left, top, width, height}`: the box every capture takes. `window_rect` is the outer box (on 2026-10-25 23:40 the game drew its picture at that box's corner, which `perception.framecheck` checks for). `full_screen` compares the client area with its monitor's rectangle; `on_screen` checks each corner is on some monitor (after Chrome Remote Desktop resizes the desktop a window can hang off it, where `WindowFromPoint` finds nothing and `shows` would call it covered).\n\n**Is anything over it?** Captures see whatever is on top, so frames of a covered game must not be used or recorded. `shows(hwnd, area)` asks `WindowFromPoint` at the middle and four inset corners (or a grid). That misses windows between the points and click-through layered overlays, so `over` / `overs` walk the z-order upward from the game (`GetWindow(GW_HWNDPREV)`, at most `OVER_MAX` = 2000 steps) and report any visible, non-minimized, non-cloaked (`DWMWA_CLOAKED`) window of another process whose drawn box (`DWMWA_EXTENDED_FRAME_BOUNDS`) meets the client area: 0.1 ms with 39 windows above the game (2026-10-24). Windows of processes in `GAME_FAMILY` (`nexon_client.exe`) count as the game's own: on 2026-10-29 the Nexon launcher's invisible, topmost, click-through overlay made every frame of a night \"covered\". `describe` names a window by class and box, never its title (which can say what's in it). `overs` lists every covering window with its box, and `client_boxes` cuts those boxes to the client area, which the rolling recording notes with a frame instead of dropping it. `pointer_on(hwnd)` says whether the window under the mouse pointer is the game's (a click there would be its).\n\n**Focus.** `bring_to_front(title, wait)` restores a minimized game, attaches to the foreground window's input thread (Windows lets only the foreground's owner hand focus away), calls `BringWindowToTop` + `SetForegroundWindow`, then polls every `FRONT_POLL_S` = 50 ms. `SetForegroundWindow` can fail silently under the foreground lock (2026-10-21 01:01:30: the player refused a plan, \"game not in front (foreground: 'Claude')\"), so with `SWITCH_FALLBACK` it calls `SwitchToThisWindow` once half the wait has passed. It sends no keys and clicks nothing. Nothing is done while `front_refused` says why not: the Lie Detector alarm's file up (`paths.ALARM`), then this process's gate (`set_front_gate`: the agent's loop sets `Supervisor.front_refused`, None in every other process, the key player's included): a hunt taken over, the hard stop, the agent's end asked, lab/STOP there, a held stop, no key player up, a hunt's segment with someone at the keyboard or mouse within 10 s (the owner's answer 2 of 2026-11-19). It's asked again at every look of the wait, so one that comes meanwhile ends the wait. `come_to_front(title, wait, through)` is that wait after a focus change made with none (the perception client's and the size fix's bring-forward and a hunt's start's restore of a minimized game, outside the hard stop's lock), its switch made through `through` (control.client.while_open).\n\n**Size.** `resize_client` sets the client to one of `CLIENT_SIZES` (1366x768 or 1920x1080) with `AdjustWindowRectEx` + `SetWindowPos`, keeping the top-left corner. The game runs as administrator, so only the elevated player can (\"access denied\" otherwise, tried 2026-10-23).\n\n**Pointer.** `move_cursor(x, y, wait, played)` follows `maplehelper.mouse_trail.generate_trail` with one whole-pixel `send_mouse_move` per sample, sleeping until each is due, or using the player's plan-aware `wait(due)` which can return a stop or a splice; a final `SetCursorPos` removes `SendInput`'s sub-pixel rounding. `played` collects `[time, x, y]` for the review overlay of the Lie Detector's cursor (2026-11-03). `last_input_age` (GetLastInputInfo) tells behavior.guard and the agent's gate how long the session has been idle; `desktop_locked` whether the input desktop isn't the user's (locked, Ctrl+Alt+Del, a UAC prompt); `keep_awake` keeps the PC and display awake while she hunts (SetThreadExecutionState, the calling thread's).",
-   "lines": 508,
+   "summary": "Win32 calls through ctypes: the game window's handle and client rectangle (the capture area), whether it is minimized, full screen, on screen or covered by another program's window, resizing its client to the game's native 1366x768 (another size windowed is the wrong resolution, in `wrong_resolution`'s words), bringing it to the front without sending keys (through the process's gate: the agent's, `front_refused`), and moving the mouse along a human-like trail. The elevated key player imports it, so it loads only the standard library, paths and maplehelper's input helpers.",
+   "details_md": "**Where the game is.** `find_game(title)` is `FindWindowW`; `client_rect` returns the client area in screen px as an mss-style dict `{left, top, width, height}`: the box every capture takes. `window_rect` is the outer box (on 2026-10-25 23:40 the game drew its picture at that box's corner, which `perception.framecheck` checks for). `full_screen` compares the client area with its monitor's rectangle; `on_screen` checks each corner is on some monitor (after Chrome Remote Desktop resizes the desktop a window can hang off it, where `WindowFromPoint` finds nothing and `shows` would call it covered).\n\n**Is anything over it?** Captures see whatever is on top, so frames of a covered game must not be used or recorded. `shows(hwnd, area)` asks `WindowFromPoint` at the middle and four inset corners (or a grid). That misses windows between the points and click-through layered overlays, so `over` / `overs` walk the z-order upward from the game (`GetWindow(GW_HWNDPREV)`, at most `OVER_MAX` = 2000 steps) and report any visible, non-minimized, non-cloaked (`DWMWA_CLOAKED`) window of another process whose drawn box (`DWMWA_EXTENDED_FRAME_BOUNDS`) meets the client area: 0.1 ms with 39 windows above the game (2026-10-24). Windows of processes in `GAME_FAMILY` (`nexon_client.exe`) count as the game's own: on 2026-10-29 the Nexon launcher's invisible, topmost, click-through overlay made every frame of a night \"covered\". `describe` names a window by class and box, never its title (which can say what's in it). `overs` lists every covering window with its box, and `client_boxes` cuts those boxes to the client area, which the rolling recording notes with a frame instead of dropping it. `pointer_on(hwnd)` says whether the window under the mouse pointer is the game's (a click there would be its).\n\n**Focus.** `bring_to_front(title, wait)` restores a minimized game, attaches to the foreground window's input thread (Windows lets only the foreground's owner hand focus away), calls `BringWindowToTop` + `SetForegroundWindow`, then polls every `FRONT_POLL_S` = 50 ms. `SetForegroundWindow` can fail silently under the foreground lock (2026-10-21 01:01:30: the player refused a plan, \"game not in front (foreground: 'Claude')\"), so with `SWITCH_FALLBACK` it calls `SwitchToThisWindow` once half the wait has passed. It sends no keys and clicks nothing. Nothing is done while `front_refused` says why not: the Lie Detector alarm's file up (`paths.ALARM`), then this process's gate (`set_front_gate`: the agent's loop sets `Supervisor.front_refused`, None in every other process, the key player's included): a hunt taken over, the hard stop, the agent's end asked, lab/STOP there, a held stop, no key player up, a hunt's segment with someone at the keyboard or mouse within 10 s (the owner's answer 2 of 2026-11-19). It's asked again at every look of the wait, so one that comes meanwhile ends the wait. `come_to_front(title, wait, through)` is that wait after a focus change made with none (the perception client's and the size fix's bring-forward and a hunt's start's restore of a minimized game, outside the hard stop's lock), its switch made through `through` (control.client.while_open).\n\n**Size.** `resize_client` sets the client to `CLIENT_SIZES`' one size, the game's native 1366x768 (its view pixel for pixel; 1920x1080, how it was set until 2026-10-23, is the simulator's and the offline tools' alone), with `AdjustWindowRectEx` + `SetWindowPos`, keeping the top-left corner. The game runs as administrator, so only the elevated player can (\"access denied\" otherwise, tried 2026-10-23). Any other size windowed is the wrong resolution, set in the game's options (the owner's answer of 2026-12-01): `wrong_resolution` gives its words (`WRONG_RESOLUTION`), which the agent says and pages (agent.care.WindowFeature) and her idle build fails with (gamelab.__main__._eyes).\n\n**Pointer.** `move_cursor(x, y, wait, played)` follows `maplehelper.mouse_trail.generate_trail` with one whole-pixel `send_mouse_move` per sample, sleeping until each is due, or using the player's plan-aware `wait(due)` which can return a stop or a splice; a final `SetCursorPos` removes `SendInput`'s sub-pixel rounding. `played` collects `[time, x, y]` for the review overlay of the Lie Detector's cursor (2026-11-03). `last_input_age` (GetLastInputInfo) tells behavior.guard and the agent's gate how long the session has been idle; `desktop_locked` whether the input desktop isn't the user's (locked, Ctrl+Alt+Del, a UAC prompt); `keep_awake` keeps the PC and display awake while she hunts (SetThreadExecutionState, the calling thread's).",
+   "lines": 528,
    "key_items": [
     {
      "name": "bring_to_front",
      "kind": "function",
-     "line": 452,
+     "line": 472,
      "signature": "def bring_to_front(title: str, wait: float = 0.0) -> bool",
      "summary": "Makes the game the foreground window without keys, waiting up to `wait` s (SwitchToThisWindow from half way)."
     },
     {
      "name": "client_rect",
      "kind": "function",
-     "line": 181,
+     "line": 195,
      "signature": "def client_rect(hwnd: int) -> dict",
      "summary": "The client area in screen px as {left, top, width, height}: what captures grab."
     },
     {
      "name": "find_game",
      "kind": "function",
-     "line": 173,
+     "line": 187,
      "signature": "def find_game(title: str) -> int",
      "summary": "The game window's handle by exact title; raises if there's none."
     },
     {
      "name": "over",
      "kind": "function",
-     "line": 261,
+     "line": 275,
      "signature": "def over(hwnd: int, area: dict) -> int | None",
      "summary": "The first window of another program shown over the client area, found by walking the z-order."
     },
     {
      "name": "shows",
      "kind": "function",
-     "line": 239,
+     "line": 253,
      "signature": "def shows(hwnd, area, inset=8, grid=None) -> bool",
      "summary": "WindowFromPoint at the middle and corners (or a grid): is the game what's on screen there?"
     },
@@ -905,28 +905,35 @@
     {
      "name": "full_screen",
      "kind": "function",
-     "line": 220,
+     "line": 234,
      "signature": "def full_screen(hwnd: int, area: dict) -> bool",
      "summary": "Whether the client area is exactly its monitor's rectangle."
     },
     {
      "name": "resize_client",
      "kind": "function",
-     "line": 376,
+     "line": 396,
      "signature": "def resize_client(hwnd: int, width: int, height: int) -> tuple[int, int]",
-     "summary": "Sets the client size to one of CLIENT_SIZES (elevated only)."
+     "summary": "Sets the client size to CLIENT_SIZES' one, the game's native 1366x768 (elevated only)."
+    },
+    {
+     "name": "wrong_resolution",
+     "kind": "function",
+     "line": 390,
+     "signature": "def wrong_resolution(size: tuple[int, int]) -> str",
+     "summary": "The wrong resolution's words for a client windowed at the game's own resolution, another than its native 1366x768 (1920x1080, WRONG_RESOLUTIONS, or a size Alt+Enter twice comes back to: control.window_size.wrong_resolution): \"the game's resolution is WxH, not its native 1366x768: set it to 1366x768 in the game's options\" (WRONG_RESOLUTION; the agent's warning and replies, agent.care.WindowFeature, and her idle build's failure, gamelab.__main__._eyes)."
     },
     {
      "name": "move_cursor",
      "kind": "function",
-     "line": 136,
+     "line": 150,
      "signature": "def move_cursor(x: int, y: int, wait=None, played: list | None = None)",
      "summary": "Moves the pointer along a generated human-like trail, no click; can be cut short by the player's wait."
     },
     {
      "name": "last_input_age",
      "kind": "function",
-     "line": 395,
+     "line": 415,
      "signature": "def last_input_age() -> float | None",
      "summary": "Seconds since the last keyboard or mouse input in the session (GetLastInputInfo)."
     },
@@ -945,19 +952,19 @@
     {
      "name": "come_to_front",
      "kind": "function",
-     "line": 481,
+     "line": 501,
      "summary": "bring_to_front's wait after a focus change made with none, the gate asked at every look, its switch through `through`."
     },
     {
      "name": "desktop_locked",
      "kind": "function",
-     "line": 435,
+     "line": 455,
      "summary": "Whether the input desktop isn't the user's: locked, Ctrl+Alt+Del or a UAC prompt."
     },
     {
      "name": "keep_awake",
      "kind": "function",
-     "line": 427,
+     "line": 447,
      "summary": "The PC and display kept awake while she hunts (SetThreadExecutionState)."
     }
    ],
@@ -1001,8 +1008,13 @@
     },
     {
      "name": "CLIENT_SIZES",
-     "value": "((1366, 768), (1920, 1080))",
-     "meaning": "client sizes resize_client accepts"
+     "value": "((1366, 768),)",
+     "meaning": "the client size resize_client accepts and the agent's eyes are made for, the game's native resolution"
+    },
+    {
+     "name": "WRONG_RESOLUTIONS",
+     "value": "((1920, 1080),)",
+     "meaning": "resolutions the game's options have been set to, which Alt+Enter twice comes back to: windowed at one, the wrong resolution at once, no Alt+Enter (at another size, the one a try's way back came to too: control.window_size.wrong_resolution; else Alt+Enter twice sets it right)"
     }
    ],
    "decisions": [
@@ -1025,6 +1037,11 @@
      "date": "2026-11-03",
      "what": "move_cursor records where the pointer went (`played`)",
      "why": "The review pages overlay the Lie Detector's cursor (the user's request)."
+    },
+    {
+     "date": "2026-12-01",
+     "what": "The game's client is 1366x768 alone (CLIENT_SIZES): another size windowed is the wrong resolution, said in `wrong_resolution`'s words, set in the game's options, never by `resize_client`",
+     "why": "the owner's answer of 2026-12-01 (\"the 1920x1080 window size should never happen, should throw a warning complaining about the wrong resolution, since the game's native resolution is 1366x768\")"
     }
    ],
    "gotchas": [
@@ -2694,82 +2711,82 @@
    "tagline": "gamelab's switches: one TOML file, one frozen Features, written back a value at a time.",
    "summary": "lab/settings.toml read into one frozen `Features` and written back a value at a time, the file's own lines, comments and order kept (S1's settings). What goes in: the hunt policy ([hunt]), her pet's care ([pet]), the guard's mode ([guard]), each alert's channels ([alerts]), the rolling recording ([recording]), the hunt's checks ([checks]) and the viewer the agent starts ([agent]). It imports paths alone, so every layer may read it.",
    "details_md": "**Reading.** `load` reads a file (none: `DEFAULT`) and `validate` checks it: unknown tables and keys, wrong types and values out of their sets are refused (`SettingsError`, naming the table and key), a whole number past a float's range too (`_held`); whatever reading a file raises is a `SettingsError` and nothing else (`_parsed`: tomllib's own errors and what it lets out, a whole number past Python's 4,300 digits, a value nested too deep or a key of too many parts; a whole number past what Python writes said by its size, `_shown`; neither of these with a line or a key of its own, tomllib giving none), each character of its words that isn't printable escaped as TOML writes it (`_printable`: run G found a key of [imported] holding a NUL repeated as it was, the agent's PC page of it showing no toast), `save`'s reads as `load`'s, so no reader fails on a hand edit (the review of S1X-audit found three raising past `load`: no last good values kept, the guard set off parking her, nothing paged). `current` is the readers': a file's last good Features, read again whenever its size or modification time changes; a file gone bad is said once and its last good Features kept (none taken before: `DEFAULT`), that version's `Trouble` (what's wrong, what's kept) held with it. `Watch` is the agent's look at it (agent.main's main loop, every KEEP_S, whatever the controller does): each version that can't be taken told once, whichever reader read it first, `MENDED` once it's taken again; the agent pages it on the PC at once, whatever [alerts] says (the owner's answer 4 of 2026-11-23). Nothing is read at import. Each reader reads it when it needs it: [hunt] and [checks] as a hunt is asked for, into its policy (agent.host.policy_of; each [checks] switch off is off for that hunt, agent.build), [hunt] map (and its fallbacks) once for the agent's map, at its start, unless `run --map` gives one (owner question 56: Supervisor._start, `_resolve_map`), and again for perceive's --map (and a minimap viewer's) at each of their starts while the agent has none (agent.host.SupervisorController.map_id); [pet] at each tend of the agent's one PetCare (behavior.pet.PetCare.switches); [guard] mode at each guard pass (`run --guard`'s over it for that run until `ctl guard MODE`: agent.host.GuardOver); who plays ([hunt] character) as each process starts (gamelab.character.active_id: the agent's for its run); [checks] window_size_fix at each check of the agent's FixGate; [alerts] at each page of the agent's notifier, at each stop page of a dev command's hunt (its own LivePorts notifier: agent.ports.routed) and, in the key player, at each Lie Detector cycle's end (control.notify.gone_channels); [recording] rolling and [agent] at the agent's start (agent.children.specs). No [checks] switch turns off or weakens the safety stop, the Lie Detector's handling and its recording, the guard, a park, the hard stop, the takeover or the quiet rule.\n\n**Writing.** `save(changes)` patches the file's own lines (no TOML writer is installed): each value changed where it is, its line's indent and comment kept, a missing key or table added; nothing is written unless the file and the change validate and what it would write reads back as asked, and the file is put in place whole (os.replace). `ctl guard X` and `gamelab character use` write through it.\n\n**The first start.** `ensure` (at `python -m gamelab run`'s start and before a first `save`): the file as it is, or with none the template written once (its head says when each part is read: again whenever the file changes, the guard's mode not while `run --guard` holds over it, until `ctl guard MODE`; [hunt] character and map, [recording] and [agent] at the agent's start, restart it after changing them, as those keys' comments say too, perceive's --map and a minimap viewer's reading [hunt] map again at their starts while the agent has none; that a hand edit that breaks the file is paged on the PC while the agent runs, the values read before kept ([checks] window_size_fix taken as off meanwhile), the agent not starting on it and `run --restart` keeping the one running; and [hunt] low_hp's row that a value other than 0 replaces her reserve, turns the too-strong refusal off and as a share skips the wait for her max HP, as `--low-hp` does) with what the lab's old switch files say (lab/guard_mode.txt: off is off, alert is on and said; lab/character.json's choice is [hunt] character), and in [imported] where those came from. [hunt] map stays 0: `resolve_map` finds the map at each start ([hunt] map, else the newest live hunt's, else perceive.json's when its map was named).\n\n**What stays out.** config.toml (her keys, timing, stats, [characters]), the secrets (lab/bark.json, smtp.json), the lab's learned state, and the GAMELAB_* switches; GAMELAB_CHARACTER still names who plays ahead of [hunt] character.",
-   "lines": 952,
+   "lines": 964,
    "key_items": [
     {
      "name": "Features",
      "kind": "dataclass",
-     "line": 181,
+     "line": 187,
      "signature": "class Features",
      "summary": "The file as the code takes it: version, then a frozen dataclass a table."
     },
     {
      "name": "current",
      "kind": "function",
-     "line": 455,
+     "line": 461,
      "signature": "def current(path=None, log=None) -> Features",
      "summary": "The settings as readers take them: the last good file's, read again whenever it changes."
     },
     {
      "name": "Trouble",
      "kind": "dataclass",
-     "line": 421,
+     "line": 427,
      "signature": "class Trouble",
      "summary": "A version of the file that can't be taken, as `current` read it: what's wrong (the line and column where TOML gives them, the table and key of a value it can't hold), what its readers keep, which version."
     },
     {
      "name": "Watch",
      "kind": "class",
-     "line": 486,
+     "line": 492,
      "signature": "class Watch",
      "summary": "The agent's look at the file (its main loop, every KEEP_S): each version that can't be taken told once, whichever reader read it first; MENDED once it's taken again."
     },
     {
      "name": "load",
      "kind": "function",
-     "line": 402,
+     "line": 408,
      "signature": "def load(path=None) -> Features",
      "summary": "A file's settings as it is now: DEFAULT with none, SettingsError for a bad one (its words printable: `_printable`), and nothing else whatever it holds."
     },
     {
      "name": "validate",
      "kind": "function",
-     "line": 330,
+     "line": 336,
      "signature": "def validate(data) -> Features",
      "summary": "What a file holds as Features: unknown tables, keys, types and values refused."
     },
     {
      "name": "save",
      "kind": "function",
-     "line": 831,
+     "line": 843,
      "signature": "def save(changes: dict, path=None, log=None) -> Features",
      "summary": "Changes written into the file's own lines, comments and order kept; written whole or not at all."
     },
     {
      "name": "ensure",
      "kind": "function",
-     "line": 930,
+     "line": 942,
      "signature": "def ensure(path=None, lab=None, log=None) -> Features",
      "summary": "At the agent's first start: the template written once with the lab's old switch files imported."
     },
     {
      "name": "imports",
      "kind": "function",
-     "line": 891,
+     "line": 903,
      "signature": "def imports(lab=None, log=None) -> tuple[Features, dict]",
      "summary": "What the first start takes from the lab: guard_mode.txt and character.json, and the last hunt's map and character."
     },
     {
      "name": "map_source",
      "kind": "function",
-     "line": 538,
+     "line": 544,
      "signature": "def map_source(features: Features, lab=None) -> tuple[int | None, str]",
      "summary": "The map a hunt takes when none is named, and where it came from."
     },
     {
      "name": "resolve_map",
      "kind": "function",
-     "line": 560,
+     "line": 566,
      "signature": "def resolve_map(features: Features, lab=None) -> int | None",
      "summary": "The map a hunt takes when none is named (no DEFAULT_MAP fallback)."
     },
@@ -2785,19 +2802,19 @@
      "kind": "dataclass",
      "line": 121,
      "signature": "class Alerts",
-     "summary": "[alerts]: each kind of alert's channels (pc, phone, text), read at each page: the agent's notifier's, a dev command's hunt's stop pages (its own LivePorts notifier) and the key player's Lie Detector gone push; the Lie Detector's and the Truth Booth's never none."
+     "summary": "[alerts]: each kind of alert's channels (pc, phone, text; `resolution`, the game's wrong resolution, the PC and the phone by default), read at each page: the agent's notifier's, a dev command's hunt's stop pages (its own LivePorts notifier) and the key player's Lie Detector gone push; the Lie Detector's and the Truth Booth's never none."
     },
     {
      "name": "Checks",
      "kind": "dataclass",
-     "line": 153,
+     "line": 157,
      "signature": "class Checks",
-     "summary": "[checks]: loot, the stat window, the chat box, the key check, out of darts (read as a hunt is asked for, each off for it), and the agent's window_size_fix (read at each FixGate check)."
+     "summary": "[checks]: loot, the stat window, the chat box, the key check, out of darts (read as a hunt is asked for, each off for it), and the agent's window_size_fix (read at each FixGate check: its Alt+Enter for a client full screen or windowed at another size, none at the wrong resolution)."
     },
     {
      "name": "AgentSettings",
      "kind": "dataclass",
-     "line": 171,
+     "line": 177,
      "signature": "class AgentSettings",
      "summary": "[agent]: the viewer (web, minimap or off), its host and port."
     },
