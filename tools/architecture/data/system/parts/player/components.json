@@ -123,7 +123,7 @@
                   },
                   {
                    "path": "gamelab/__main__.py",
-                   "line": 3058,
+                   "line": 3069,
                    "symbol": "_agent_refusal"
                   },
                   {
@@ -503,17 +503,17 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 884,
+       "line": 896,
        "symbol": "recordings.screenshot"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 960,
+       "line": 972,
        "symbol": "client.submit"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 953,
+       "line": 965,
        "symbol": "recordings.record"
       },
       {
@@ -533,7 +533,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1460,
+       "line": 1472,
        "symbol": "client.submit"
       }
      ]

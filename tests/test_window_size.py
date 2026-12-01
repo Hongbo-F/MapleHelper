@@ -1397,6 +1397,41 @@ def test_window_recover_says_the_size_before_and_after(monkeypatch, lab, capsys)
     assert len(game.plans) == 7
 
 
+@pytest.mark.parametrize("case", ["the wrong resolution", "--force", "--force, resized", "1600x900"])
+def test_window_recover_at_the_wrong_resolution_says_so_and_sends_no_alt_enter(monkeypatch, lab, capsys, case):
+    """The audit of run K: `window --recover` with the game windowed at 1920x1080 (the wrong resolution, set in the
+    game's options: the owner's answer of 2026-12-01) sent Alt+Enter twice, the game going full screen and back to
+    1920x1080, and said only the sizes, exit 1: nothing of the game's options, where the commands that act, which its
+    help named, end at once there with no Alt+Enter (`_fit_start`). Now none either, the wrong resolution's words said,
+    exit 1; "--force" tries it all the same (a window resized to that size by something else, "--force, resized", is set
+    right by it, exit 0), the words said after a way back that comes back windowed at it; "1600x900" (a size not known
+    so: tried, as the owner's rule of 2026-11-19 has it), its way back windowed at 1600x900 again, the words said of
+    it (the game's own resolution)."""
+    from gamelab.localization import service
+    size = (1600, 900) if case == "1600x900" else (1920, 1080)
+    game = Game(Clock(), size=size).install(monkeypatch)
+    windowed = {"left": 100, "top": 50, "width": size[0], "height": size[1]}
+    game.then = [dict(MONITOR), dict(BACK) if case.endswith("resized") else dict(windowed)]
+    monkeypatch.setattr(service, "ServiceClient", Viewer)
+    monkeypatch.setattr(cli, "_game_title", lambda: "MapleStory")
+    argv = ["window", "--recover", "--force"] if case.startswith("--force") else ["window", "--recover"]
+    code = cli.main(argv)
+    out = capsys.readouterr().out
+    words = window.wrong_resolution(size)
+    if case == "the wrong resolution":
+        assert code == 1 and game.plans == [], out
+        assert (f"no Alt+Enter: {words} (Alt+Enter twice comes back to it; --force tries it all the same, for a window "
+                "resized to it by something else)") in out, out
+        return
+    assert len(game.plans) == 2, out  # (full screen and back)
+    if case.endswith("resized"):
+        assert code == 0 and "the game's client now: 1366x768 at (2454, 107)" in out and words not in out, out
+        return
+    lines = out.splitlines()
+    now = lines.index(f"the game's client now: {size[0]}x{size[1]} at (100, 50)")
+    assert code == 1 and lines[now + 1] == words, out  # (its way back windowed at it: the game's own resolution)
+
+
 def test_a_command_that_acts_started_on_a_full_screen_client_sets_it_right_and_goes_on(monkeypatch, lab, capsys):
     """23:21 on 2026-10-25: full screen at 3840x2160, and a command that acts stopped with "not calibrated at
     3840x2160 yet". Now it tries at once, and waits (said once) while that doesn't do it, START_WAIT_S at most; it goes

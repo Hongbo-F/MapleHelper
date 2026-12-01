@@ -22,40 +22,40 @@
    "tagline": "`python -m gamelab`: 46 subcommands, the safety gates before them, and process glue",
    "summary": "The single entry point of gamelab: every process, from the agent and the elevated key player to the perception service, the dev commands and the mini-map, is started as `python -m gamelab <command>`. It checks who plays, whether the Lie Detector alarm is up and whether the agent runs before anything touches the game, wires a command's Hunter to the perception service and the key player (through agent.build), and turns how a command ended into an exit code.",
    "details_md": "`gamelab/__main__.py` is the top of the stack: the only module allowed to import every layer. It imports what many commands share at the top; each command imports the other layers inside its own function, which keeps the elevated `python -m gamelab player` light.\n\n**`main(argv)`** is the same for all 46 subcommands:\n\n1. `build_parser()` parses the line. Every subcommand but `character` also takes `--character` after its own name (kept until the grind loops retire and S7a: owner question 49).\n2. `_agent_refusal` first: while the agent runs a command that drives the game (`_drives_game`: GAME_COMMANDS but `hunt look`, `hunt shots` and `tour --loop`, and `keys`/`stats --read`) is refused (exit 1: \"use `python -m gamelab ctl`\"), unless it's one of the agent's own children.\n3. **Who plays.** `_play_as` sets `GAMELAB_CHARACTER` for this process and its children, and refuses if her physics is already loaded as someone else. `_unnamed` makes an unnamed in-game command play the thief when only lab/settings.toml's [hunt] character or config.toml chose another (her bottom bar isn't read yet), except `perceive` and `run` (`FOLLOW_CHOICE`) and the attacking commands. `_refused_as` refuses a non-thief's `lock` and `combo` (exit 2, as `_play_as` does a character it can't set).\n4. DPI awareness on, then `client.check_alarm()` for `GAME_COMMANDS` (not for `tour --loop`: the agent answers it with the alarm up).\n5. The command's function runs. Its exceptions become exit codes: `LieDetectorAlarm` 3, `PlayerError` or `RuntimeError` 1, a `HuntStop` its own `exit_code`; `_close_perception` always runs.\n\n**The agent and its client.** `cmd_run` hands `run` to `gamelab.agent.main` with `_MainParts`, the helpers below looked up at call time (the agent layer may not import this module: conflict 40). `cmd_ctl` hands `ctl` to `gamelab.agent.ctl`. `stop` and `guard` are `ctl stop`'s and `ctl guard`'s two-line aliases (owner question 50). `stop-player` is the hard stop while the agent runs (`ctl stop --now`, its answer waited for STOP_PLAYER_ASK_S, else done here), lab/STOP with none. `tour --loop` (`_tour_loop`) is `ctl hunt --wait` holding its hunt: exit 2 with no agent.\n\n**Wiring a command that acts.** `_hunter(args, ...)` builds her hunter through `agent.build.hunter_for` with `_MainParts`: her keys, the map, `_perception` (a `ServiceClient` named for the command, waiting up to `PERCEPTION_WAIT_S`), `_size_fix` and `_fit_start` (a client full screen or windowed at another size set right with Alt+Enter twice, `START_WAIT_S` at most; at the wrong resolution, windowed at 1920x1080 or at a size its try came back to, it ends at once in its words, no Alt+Enter more: `_resolution_wrong`), `_eyes` (on the service's frames, never capturing; made for the game's native 1366x768 alone, `window.CLIENT_SIZES`: another size refused, at the wrong resolution in its words, `window.wrong_resolution`, which the agent's idle build fails with), the OCR warmed, her keys published for the player's Lie Detector allowance, and for a command that hunts her max HP waited for, her chat box and stat window checked and a map too strong refused. The agent builds its own hunters with the same parts.\n\n`_record(command, map)` starts a dev command's telemetry and writes its `session` record (lab/hunt.json's claim went in S1). `_freeze(what, hunter)` moves what `tour` and `nav` built into the permanent generation once warm. `_to_game` brings the game forward and waits `FRONT_WAIT_S` (3 s): the dev commands' alone (`hunt`, `nav`, `tour`, `keys --read`, `stats --read`), once their hunter is built (the agent's hunts never call it: their start restores a minimized game, `_fit_start`, its gate check and focus change one step, `client.while_open`, with its 3 s wait after it, and their looks bring a game behind forward through the agent's gate). A dev command's hunt runs as the Supervisor's activity (`Supervisor(LivePorts).run_once`, in place of `retreat.on_alarm`): on the Lie Detector or a stop she goes to a safe place before the exception reaches `main`.\n\n**The long-lived processes are started here too.** `cmd_player --elevate` relaunches `python -X utf8 -m gamelab player` through `ShellExecuteW(\"runas\")` with no agent running; the elevated copy runs `control.player.serve`. `cmd_perceive` takes the service's mutex, sets its priority and timers, hands `service.Service` its telemetry, the rolling `Recording` and the Lie Detector trackers, and with the agent's stop event (GAMELAB_STOP_EVENT) stops on it. `cmd_minimap` runs the web server and the tkinter window in one process.",
-   "lines": 3623,
+   "lines": 3638,
    "key_items": [
                  {
                   "name": "main",
                   "kind": "function",
-                  "line": 3561,
+                  "line": 3576,
                   "signature": "def main(argv=None) -> int",
                   "summary": "Parses the line, applies who plays, the Lie Detector gate and the agent's refusal, runs the command and maps its exceptions to exit codes; always detaches from the perception service."
                  },
                  {
                   "name": "build_parser",
                   "kind": "function",
-                  "line": 3069,
+                  "line": 3080,
                   "signature": "def build_parser() -> argparse.ArgumentParser",
                   "summary": "Declares all 46 subcommands (`ctl`'s verbs through `_ctl_parser`), their options and defaults, and adds `--character` after every command's name."
                  },
                  {
                   "name": "_MainParts",
                   "kind": "class",
-                  "line": 1161,
+                  "line": 1173,
                   "signature": "class _MainParts",
                   "summary": "The live parts agent.build builds hunters with (her_setup, _log, _perception, _size_fix, _fit_start, _eyes), looked up at call time; handed to the agent by `cmd_run`."
                  },
                  {
                   "name": "_hunter",
                   "kind": "function",
-                  "line": 1204,
+                  "line": 1216,
                   "signature": "def _hunter(args, viewer: bool = False, throws: bool = True, perception: dict | None = None, **kw)",
                   "summary": "Her hunter for a dev command, through agent.build.hunter_for with _MainParts."
                  },
                  {
                   "name": "_perception",
                   "kind": "function",
-                  "line": 1104,
+                  "line": 1116,
                   "signature": "def _perception(model, title: str, name: str, acts: bool, throws: bool = False, *, ensure=_ENSURE, server_pid=None)",
                   "summary": "Attaches this command to the perception service as a named client (the agent's with `ensure` None and `server_pid`) and waits for its welcome."
                  },
@@ -90,21 +90,21 @@
                  {
                   "name": "_tour_loop",
                   "kind": "function",
-                  "line": 1848,
+                  "line": 1860,
                   "signature": "def _tour_loop(args) -> int",
                   "summary": "`tour --loop`: `ctl hunt --wait` holding its hunt (agent.ctl.hunt_held); exit 2 with no agent."
                  },
                  {
                   "name": "_agent_refusal",
                   "kind": "function",
-                  "line": 3058,
+                  "line": 3069,
                   "signature": "def _agent_refusal(args) -> str | None",
                   "summary": "Why a command that drives the game is refused while the agent runs (owner question 46)."
                  },
                  {
                   "name": "_drives_game",
                   "kind": "function",
-                  "line": 3030,
+                  "line": 3041,
                   "signature": "def _drives_game(args) -> bool",
                   "summary": "Whether a parsed command sends input or brings the game forward."
                  },
@@ -118,7 +118,7 @@
                  {
                   "name": "cmd_perceive",
                   "kind": "function",
-                  "line": 2537,
+                  "line": 2549,
                   "signature": "def cmd_perceive(args) -> int",
                   "summary": "`perceive`: the perception service's process, stopped on the agent's event when it's the agent's child."
                  },
@@ -131,7 +131,7 @@
                  {
                   "name": "_fit_start",
                   "kind": "function",
-                  "line": 1253,
+                  "line": 1265,
                   "signature": "def _fit_start(title: str, fix, stopped=None) -> None",
                   "summary": "At a hunt's start, sets a client full screen or windowed at another size right with Alt+Enter twice and waits for it, START_WAIT_S at most; at the wrong resolution, windowed at 1920x1080 or at a size its try came back to (`_resolution_wrong`), it ends at once in its words with no Alt+Enter more (`window.wrong_resolution`: the reviews of f4c8b0b8 and 87ef7301); `stopped` asked through it in a session."
                  }
@@ -536,7 +536,7 @@
                "While `lab/ALARM.json` is up even `hunt look`, `snap` and `calibrate` are refused (they are in `GAME_COMMANDS`), but `perceive` keeps running.",
                "`--character` must come before her physics is loaded (`_play_as`).",
                "A hunting command is refused at its start if another hunting command holds the service on another map.",
-               "`window 1366x768` (the one size it takes, the game's native resolution) resizes through the player (a normal program can't resize the admin window); `window --recover` instead switches full screen and back with Alt+Enter twice.",
+               "`window 1366x768` (the one size it takes, the game's native resolution) resizes through the player (a normal program can't resize the admin window); `window --recover` instead switches full screen and back with Alt+Enter twice (none at the wrong resolution, windowed at 1920x1080, saying so, unless `--force`).",
                "`minimap` falls back to the window alone if port 8765 is taken; `web` then exits 1.",
                "`watch --hz` does nothing now: the service's rate is its own (15 a second).",
                "`spot` takes its own screenshot with mss (not the service's frame); `watch --lie-detector` uses the service's full frame.",
@@ -662,7 +662,7 @@
                 {
                  "name": "Hello",
                  "module": "gamelab/localization/service.py",
-                 "line": 408,
+                 "line": 414,
                  "summary": "What a command says of itself when it attaches to the perception service; decides whether it holds the map and how it is served.",
                  "fields": [
                   {
@@ -700,7 +700,7 @@
                 {
                  "name": "welcome",
                  "module": "gamelab/localization/service.py",
-                 "line": 627,
+                 "line": 633,
                  "summary": "The service's answer to a hello (`c.send(\"welcome\", self._welcome())`; `Service._welcome` builds it, and the same dict goes to every client as an `epoch` message at a new run): how to read this run's frames from shared memory.",
                  "fields": [
                   {
@@ -733,7 +733,7 @@
                 {
                  "name": "perceive.json",
                  "module": "gamelab/localization/service.py",
-                 "line": 1021,
+                 "line": 1027,
                  "summary": "`lab/perceive.json`, written whole (`write_info`: a `.tmp` then a rename) by the running service as it starts listening (`Service.listen`): how a client reaches it, and which map it looks at (gamelab.settings.map_source takes that map only when it was named).",
                  "fields": [
                   {
@@ -804,7 +804,7 @@
                 {
                  "name": "session",
                  "module": "gamelab/__main__.py",
-                 "line": 1555,
+                 "line": 1567,
                  "summary": "A run's first telemetry record (`_record`), which the mini-map and the offline analyses use to know the map, the command and her physics.",
                  "fields": [
                   {
@@ -1854,19 +1854,19 @@
          },
          {
           "command": "window",
-          "summary": "Resizes the game's client to 1366x768, the game's native resolution (the one size it takes), through the player; `--recover` sets it back with Alt+Enter twice.",
+          "summary": "Resizes the game's client to 1366x768, the game's native resolution (the one size it takes), through the player; `--recover` sets it back with Alt+Enter twice, none at the wrong resolution (windowed at 1920x1080: set in the game's options, its words said, exit 1) unless `--force`.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_window",
           "line": 817,
           "sends_keys": true,
-          "details_md": "The resize sends no keys; `--recover` sends Alt+Enter twice (full screen and back), checking for the Lie Detector before each."
+          "details_md": "The resize sends no keys; `--recover` sends Alt+Enter twice (full screen and back), checking for the Lie Detector before each; at the wrong resolution (`control.window_size.wrong_resolution`: windowed at 1920x1080, which Alt+Enter twice comes back to) none, the owner's warning said (`window.wrong_resolution`), exit 1, unless `--force` (a window resized to that size by something else); a try whose way back is windowed at another size says that's the game's resolution, in those words (the audit of run K found two Alt+Enters sent at 1920x1080, nothing said of the game's options)."
          },
          {
           "command": "snap",
           "summary": "Saves a screenshot of the game to `lab/shots/snap.png` (a capture through the player).",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_snap",
-          "line": 882,
+          "line": 894,
           "sends_keys": false,
           "details_md": "Brings the game to the front (no keys) and asks the player for a short capture with no events; refused while the alarm is up."
          },
@@ -1875,7 +1875,7 @@
           "summary": "Runs explore steps (`KEY`, `KEY*MS`, `KEY+`/`KEY-`, `MS`, `@X,Y`, `click@X,Y`), then a screenshot; `--record` records her at 30 fps.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_act",
-          "line": 945,
+          "line": 957,
           "sends_keys": true
          },
          {
@@ -1883,7 +1883,7 @@
           "summary": "Runs one `maplehelper.actions` move in the game (walk, climb_rope, pick_up, stand_up...), recorded.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_do",
-          "line": 968,
+          "line": 980,
           "sends_keys": true
          },
          {
@@ -1891,7 +1891,7 @@
           "summary": "What she sees now: her place, HP/MP, EXP, other players, monsters and whether a star reaches them, drops; `--every S` a look every S seconds.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_hunt",
-          "line": 1574,
+          "line": 1586,
           "sends_keys": false,
           "details_md": "A viewer of the perception service. Refused while the alarm is up, as `hunt` is in `GAME_COMMANDS`."
          },
@@ -1900,7 +1900,7 @@
           "summary": "Kills one monster (the one nearest `--near` map units from her) and loots.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_hunt",
-          "line": 1574,
+          "line": 1586,
           "sends_keys": true
          },
          {
@@ -1908,7 +1908,7 @@
           "summary": "Shoots every monster in reach, nearest first (`--ground`, `--kills` 6, `--seconds` 120), then mops up the drops.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_hunt",
-          "line": 1574,
+          "line": 1586,
           "sends_keys": true
          },
          {
@@ -1916,7 +1916,7 @@
           "summary": "Hits and misses of every throw logged, by the target's height (bands of 30 map units).",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_hunt",
-          "line": 1574,
+          "line": 1586,
           "sends_keys": false
          },
          {
@@ -1924,7 +1924,7 @@
           "summary": "The map's platforms and her place on them (from the perception service; `--offline` just draws the map).",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_map",
-          "line": 1719,
+          "line": 1731,
           "sends_keys": false
          },
          {
@@ -1932,7 +1932,7 @@
           "summary": "Goes to a platform (`--x`): plans a route of ropes, jumps and drops and follows it; `--fight` shoots on the way, `--avoid KIND`, `--ways N`.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_nav",
-          "line": 1753,
+          "line": 1765,
           "sends_keys": true
          },
          {
@@ -1940,7 +1940,7 @@
           "summary": "Movement only: random trips for MINUTES in one navigator (the QA walk), the rolling recording saved along the way, then she parks.",
           "entry": "gamelab/__main__.py",
           "symbol": "_nav_walk",
-          "line": 1786,
+          "line": 1798,
           "sends_keys": true
          },
          {
@@ -1948,7 +1948,7 @@
           "summary": "Hunts the map: sweeps the platforms worth hunting (`--stops`, `--kills` 5, `--seconds` 90 each), collects drops, then stands by on a safe platform.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_tour",
-          "line": 1826,
+          "line": 1838,
           "sends_keys": true
          },
          {
@@ -1956,7 +1956,7 @@
           "summary": "The agent's hunt: `ctl hunt --wait` holding its hunt (its flags over lab/settings.toml's [hunt]), followed to its end, exiting as the hunt ended; its Ctrl+C or console's close ends that hunt where she is. Exit 2 with no agent.",
           "entry": "gamelab/__main__.py",
           "symbol": "_tour_loop",
-          "line": 1848,
+          "line": 1860,
           "sends_keys": false
          },
          {
@@ -1964,7 +1964,7 @@
           "summary": "The game's KEY BINDINGS window read: `--frame` off saved frames, `--read` live (backslash, read, Esc), `--forget` drops the remembered bindings.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_keys",
-          "line": 1323,
+          "line": 1335,
           "sends_keys": true,
           "details_md": "Keys only with `--read`: a mouse move off the window, the backslash, and Esc only once the window is seen open."
          },
@@ -1973,7 +1973,7 @@
           "summary": "The perception service: the game looked at every frame for every command and the mini-map; one per PC; `--frames DIR` on saved frames.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_perceive",
-          "line": 2537,
+          "line": 2549,
           "sends_keys": false,
           "details_md": "Sends no keys; during a Lie Detector its trackers send the cursor's moves, the Violetta answers and the pass's OK to the player, which refuses them while the alarm is up once the countdown has run out or a test shows (the person answers by hand); once the alarm has cleared by itself (`Watchdog._resume`) with the pass's dialog still up, an OK try is played: the pointer moved onto its OK and one click, the first about 61 s after the dialog appeared (the owner's answer 1 of 2026-11-22). Every 0.5 s, whatever the alarm, it also looks for that dialog on its own frames at the game's own size (perception.violetta.OkDialog) and every state it sends says what the last look saw (WorldState.pass_dialog), which the agent holds her moves back by; it never clicks it itself. The agent's child since S1."
          },
@@ -1982,7 +1982,7 @@
           "summary": "What the perception service sees, on the console every 10 s; `--lie-detector` raises the alarm and pages; `--heading` says her facing.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_watch",
-          "line": 2430,
+          "line": 2442,
           "sends_keys": false
          },
          {
@@ -1990,7 +1990,7 @@
           "summary": "The live mini-map: a window beside the game and a web page on port 8765; `--replay FILE`, `--plan SRC DST`.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_minimap",
-          "line": 1916,
+          "line": 1928,
           "sends_keys": false
          },
          {
@@ -1998,7 +1998,7 @@
           "summary": "The mini-map's web page alone (`minimap --web-only`).",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_minimap",
-          "line": 1916,
+          "line": 1928,
           "sends_keys": false
          },
          {
@@ -2006,7 +2006,7 @@
           "summary": "Runs a scenario offline on the simulator, recorded for the mini-map; `sim list` names them.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_sim",
-          "line": 1982,
+          "line": 1994,
           "sends_keys": false
          },
          {
@@ -2014,7 +2014,7 @@
           "summary": "Measures how long an attack blocks the next jump: an attack, then a jump `d` ms later, recorded. The thief's only.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_lock",
-          "line": 2005,
+          "line": 2017,
           "sends_keys": true
          },
          {
@@ -2022,7 +2022,7 @@
           "summary": "Plays a combo as MapleHelper would (`--runs`, `--chain`) and checks every jump and throw in the recording. The thief's only.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_combo",
-          "line": 2024,
+          "line": 2036,
           "sends_keys": true
          },
          {
@@ -2030,7 +2030,7 @@
           "summary": "A contact sheet of a recording or a folder of saved frames; `--video` makes an mp4; `--around-her` zooms in.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_sheet",
-          "line": 2067,
+          "line": 2079,
           "sends_keys": false
          },
          {
@@ -2038,7 +2038,7 @@
           "summary": "Her path through a recording: screen position, height, world x and jumps.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_track",
-          "line": 2104,
+          "line": 2116,
           "sends_keys": false
          },
          {
@@ -2046,7 +2046,7 @@
           "summary": "A recording's key send lag and the game's frame pacing.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_check",
-          "line": 2121,
+          "line": 2133,
           "sends_keys": false
          },
          {
@@ -2054,7 +2054,7 @@
           "summary": "Lists saved recordings.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_list",
-          "line": 2132,
+          "line": 2144,
           "sends_keys": false
          },
          {
@@ -2062,7 +2062,7 @@
           "summary": "Times each stage of a look on saved frames, or `--live` on the game if it is in front (it never brings it forward).",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_bench_look",
-          "line": 2140,
+          "line": 2152,
           "sends_keys": false
          },
          {
@@ -2070,7 +2070,7 @@
           "summary": "Times a capture through DXGI and mss on the game's window as it is.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_bench_capture",
-          "line": 2301,
+          "line": 2313,
           "sends_keys": false
          },
          {
@@ -2078,7 +2078,7 @@
           "summary": "Draws a map's monsters and drops onto 1366x768 frames and measures how well they are found, at that size and stretched to 1920x1080.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_bench_paste",
-          "line": 2219,
+          "line": 2231,
           "sends_keys": false
          },
          {
@@ -2086,7 +2086,7 @@
           "summary": "Learns a map's background colours from saved frames, for the colour gates of monsters without a hand-made one.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_learn_colours",
-          "line": 2267,
+          "line": 2279,
           "sends_keys": false
          },
          {
@@ -2094,7 +2094,7 @@
           "summary": "Where the monster detector puts monsters' feet on saved frames, and their x from frame to frame on recordings; `--tracks` on `watch` telemetry.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_bodies",
-          "line": 2381,
+          "line": 2393,
           "sends_keys": false
          },
          {
@@ -2102,7 +2102,7 @@
           "summary": "Asks the perception service's recording to save its last `--seconds` (300) to `lab/recent/`; `--status` prints how it's doing (its status file) and saves nothing.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_save_recent",
-          "line": 2622,
+          "line": 2634,
           "sends_keys": false
          },
          {
@@ -2110,7 +2110,7 @@
           "summary": "Which way she faces on saved frames; `--learn left|right` teaches her pictures.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_heading",
-          "line": 2330,
+          "line": 2342,
           "sends_keys": false
          },
          {
@@ -2118,7 +2118,7 @@
           "summary": "What gamelab keeps under gamelab/lab, by kind; `--prune-telemetry` deletes what a new run would (past 2 GB).",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_lab_usage",
-          "line": 2649,
+          "line": 2661,
           "sends_keys": false
          },
          {
@@ -2126,7 +2126,7 @@
           "summary": "How often each route move was planned, taken and missed, from harness runs and live telemetry, with a picture of the map.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_coverage",
-          "line": 2661,
+          "line": 2673,
           "sends_keys": false
          },
          {
@@ -2134,7 +2134,7 @@
           "summary": "Her jump attacks' jitter against what came of them, from telemetry.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_jitter",
-          "line": 2714,
+          "line": 2726,
           "sends_keys": false
          },
          {
@@ -2142,7 +2142,7 @@
           "summary": "Respawn times, drop life and how full the platforms are, from telemetry.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_respawn",
-          "line": 2731,
+          "line": 2743,
           "sends_keys": false
          },
          {
@@ -2150,7 +2150,7 @@
           "summary": "Her memory of the monsters run again on a recorded run; `--out` writes a copy with 'memory' records for `minimap --replay`.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_memory",
-          "line": 2762,
+          "line": 2774,
           "sends_keys": false
          },
          {
@@ -2158,7 +2158,7 @@
           "summary": "Grinding's view of a map (its stops, the loop, camping's best); with a recorded run, the stop it would have chosen every `--every` s.",
           "entry": "gamelab/__main__.py",
           "symbol": "cmd_patrol",
-          "line": 2829,
+          "line": 2841,
           "sends_keys": false
          }
         ]

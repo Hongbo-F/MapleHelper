@@ -71,7 +71,7 @@
       },
       {
        "path": "gamelab/settings.py",
-       "line": 946,
+       "line": 948,
        "symbol": "ensure"
       },
       {
@@ -81,7 +81,7 @@
       },
       {
        "path": "gamelab/agent/marker.py",
-       "line": 61,
+       "line": 62,
        "symbol": "update"
       }
      ]
@@ -122,7 +122,7 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 1021,
+       "line": 1027,
        "symbol": "write_info"
       },
       {
@@ -204,22 +204,22 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3045,
+       "line": 3069,
        "symbol": "Supervisor.loop"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3944,
+       "line": 3986,
        "symbol": "Supervisor._start"
       },
       {
        "path": "gamelab/agent/marker.py",
-       "line": 102,
+       "line": 103,
        "symbol": "left_behind"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 4456,
+       "line": 4498,
        "symbol": "Supervisor._ready_tick"
       }
      ]
@@ -232,17 +232,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 4642,
+       "line": 4689,
        "symbol": "Supervisor._idle_hunter"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3944,
+       "line": 3986,
        "symbol": "Supervisor._start"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 6299,
+       "line": 6352,
        "symbol": "Supervisor._on_resume"
       },
       {
@@ -252,7 +252,7 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1444,
+       "line": 1450,
        "symbol": "ServiceClient._not_its_server"
       }
      ]
@@ -265,7 +265,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 4829,
+       "line": 4876,
        "symbol": "Supervisor._features_tick"
       },
       {
@@ -288,17 +288,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 546,
+       "line": 542,
        "symbol": "cmd_ctl"
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 601,
+       "line": 597,
        "symbol": "_hunt"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1848,
+       "line": 1860,
        "symbol": "_tour_loop"
       }
      ]
@@ -311,7 +311,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 306,
+       "line": 302,
        "symbol": "request"
       },
       {
@@ -344,12 +344,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 6509,
+       "line": 6562,
        "symbol": "Supervisor._start_hunt"
       },
       {
        "path": "gamelab/agent/session.py",
-       "line": 647,
+       "line": 657,
        "symbol": "HuntSession.start"
       },
       {
@@ -359,12 +359,12 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2306,
+       "line": 2323,
        "symbol": "Supervisor.run_session"
       },
       {
        "path": "gamelab/agent/session.py",
-       "line": 758,
+       "line": 768,
        "symbol": "Segment.run"
       }
      ]
@@ -476,12 +476,12 @@
               "evidence": [
                {
                 "path": "gamelab/localization/service.py",
-                "line": 910,
+                "line": 916,
                 "symbol": "_emit"
                },
                {
                 "path": "gamelab/localization/service.py",
-                "line": 914,
+                "line": 920,
                 "symbol": "put"
                }
               ]
@@ -494,27 +494,27 @@
               "evidence": [
                {
                 "path": "gamelab/localization/service.py",
-                "line": 964,
+                "line": 970,
                 "symbol": "dumps"
                },
                {
                 "path": "gamelab/localization/service.py",
-                "line": 968,
+                "line": 974,
                 "symbol": "put"
                },
                {
                 "path": "gamelab/localization/service.py",
-                "line": 454,
+                "line": 460,
                 "symbol": "_run"
                },
                {
                 "path": "gamelab/localization/service.py",
-                "line": 1458,
+                "line": 1464,
                 "symbol": "_take"
                },
                {
                 "path": "gamelab/localization/service.py",
-                "line": 1467,
+                "line": 1473,
                 "symbol": "append"
                }
               ]
@@ -542,12 +542,12 @@
                },
                {
                 "path": "gamelab/localization/service.py",
-                "line": 1567,
+                "line": 1573,
                 "symbol": "_send"
                },
                {
                 "path": "gamelab/localization/service.py",
-                "line": 1629,
+                "line": 1635,
                 "symbol": "get"
                }
               ]
@@ -598,12 +598,12 @@
                },
                {
                 "path": "gamelab/localization/service.py",
-                "line": 1703,
+                "line": 1709,
                 "symbol": "throw"
                },
                {
                 "path": "gamelab/localization/service.py",
-                "line": 870,
+                "line": 876,
                 "symbol": "throw"
                }
               ]
@@ -832,7 +832,7 @@
                },
                {
                 "path": "gamelab/localization/service.py",
-                "line": 968,
+                "line": 974,
                 "symbol": "put"
                }
               ]
@@ -1200,12 +1200,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/session.py",
-       "line": 780,
+       "line": 790,
        "symbol": "Segment.end_of"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1612,
+       "line": 1623,
        "symbol": "Supervisor._after"
       },
       {
@@ -1220,7 +1220,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2453,
+       "line": 2470,
        "symbol": "Supervisor._start_alarmed"
       }
      ]
@@ -1261,7 +1261,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2723,
+       "line": 2747,
        "symbol": "Supervisor._halted"
       },
       {
@@ -1279,7 +1279,7 @@
      "evidence": [
       {
        "path": "gamelab/__main__.py",
-       "line": 2597,
+       "line": 2609,
        "symbol": "LieTracking"
       },
       {
@@ -1348,17 +1348,17 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 7106,
+       "line": 7163,
        "symbol": "_unseen_until"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2723,
+       "line": 2747,
        "symbol": "Supervisor._halted"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2902,
+       "line": 2926,
        "symbol": "Supervisor._resume_waits"
       }
      ]
@@ -1371,12 +1371,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2988,
+       "line": 3012,
        "symbol": "Supervisor._resume"
       },
       {
        "path": "gamelab/agent/session.py",
-       "line": 682,
+       "line": 692,
        "symbol": "HuntSession.rebuild"
       },
       {
@@ -1406,7 +1406,7 @@
       },
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 546,
+       "line": 542,
        "symbol": "cmd_ctl"
       }
      ]
@@ -1419,7 +1419,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 306,
+       "line": 302,
        "symbol": "request"
       },
       {
@@ -1442,17 +1442,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3151,
+       "line": 3175,
        "symbol": "Supervisor.submit"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3321,
+       "line": 3345,
        "symbol": "Supervisor._stop_posted"
       },
       {
        "path": "gamelab/agent/session.py",
-       "line": 526,
+       "line": 536,
        "symbol": "Stop.ask"
       }
      ]
@@ -1465,7 +1465,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3726,
+       "line": 3750,
        "symbol": "Supervisor._cut"
       },
       {
@@ -1506,12 +1506,12 @@
       },
       {
        "path": "gamelab/agent/session.py",
-       "line": 780,
+       "line": 790,
        "symbol": "Segment.end_of"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1612,
+       "line": 1623,
        "symbol": "Supervisor._after"
       },
       {
@@ -1547,12 +1547,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3760,
+       "line": 3784,
        "symbol": "Supervisor._said_hunt_stopped"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3833,
+       "line": 3866,
        "symbol": "Supervisor._wanted"
       }
      ]
@@ -1677,17 +1677,17 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3232,
+       "line": 3256,
        "symbol": "Supervisor.request_park"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 4855,
+       "line": 4902,
        "symbol": "Supervisor._park_asked"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1284,
+       "line": 1295,
        "symbol": "ParkActivity"
       }
      ]
@@ -1807,7 +1807,7 @@
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1636,
+       "line": 1642,
        "symbol": "ServiceClient.full_frame"
       }
      ]
@@ -1876,12 +1876,12 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1916,
+       "line": 1928,
        "symbol": "cmd_minimap"
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1928,
+       "line": 1940,
        "symbol": "web.start"
       },
       {
@@ -1904,7 +1904,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1345,
+       "line": 1356,
        "symbol": "telemetry_activity"
       },
       {
@@ -1932,17 +1932,17 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 971,
+       "line": 977,
        "symbol": "state"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1231,
+       "line": 1237,
        "symbol": "scene"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1234,
+       "line": 1240,
        "symbol": "tracks"
       }
      ]
@@ -2103,7 +2103,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 353,
+       "line": 349,
        "symbol": "hard_stop"
       },
       {
@@ -2131,7 +2131,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3276,
+       "line": 3300,
        "symbol": "Supervisor._hard_posted"
       },
       {
@@ -2149,7 +2149,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3726,
+       "line": 3750,
        "symbol": "Supervisor._cut"
       },
       {
@@ -2203,12 +2203,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 6798,
+       "line": 6855,
        "symbol": "Supervisor._halt_stopped"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 821,
+       "line": 822,
        "symbol": "BY_HAND"
       }
      ]
@@ -2221,7 +2221,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/ctl.py",
-       "line": 367,
+       "line": 363,
        "symbol": "stop_here"
       },
       {
@@ -2249,7 +2249,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 6299,
+       "line": 6352,
        "symbol": "Supervisor._on_resume"
       },
       {
@@ -2269,7 +2269,7 @@
   {
    "id": "agent-window-fix",
    "title": "The agent's start with the client full screen",
-   "summary": "At the agent's start the client is full screen (her eyes are made for the game's native 1366x768 alone): her idle build fails and the agent waits on it; the window fix's gate opens once the game is in front and nobody plays her, its Alt+Enter sets the client back to windowed at its own size, and her idle hunter is built at once: IDLE (the owner's answer 4 of 2026-11-19). The same once she's dropped as the client goes full screen later (Supervisor._refit). Windowed at another size, the wrong resolution, no Alt+Enter: said and paged, the person's to set in the game's options (the owner's answer of 2026-12-01).",
+   "summary": "At the agent's start the client is full screen (her eyes are made for the game's native 1366x768 alone): her idle build fails and the agent waits on it; the window fix's gate opens once the game is in front and nobody plays her, its Alt+Enter sets the client back to windowed at its own size, and her idle hunter is built at once: IDLE (the owner's answer 4 of 2026-11-19). The same once she's dropped as the client goes full screen later (Supervisor._refit). Windowed at another size not known as the game's own, Alt+Enter twice as for full screen (the owner's rule of 2026-11-19); at the wrong resolution (windowed at 1920x1080, or at a size a try's way back came to (window_size.WindowFixer.resolution)), no Alt+Enter: said and paged, the person's to set in the game's options (the owner's answer of 2026-12-01).",
    "steps": [
     {
      "from": "agent",
@@ -2279,12 +2279,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 4642,
+       "line": 4689,
        "symbol": "Supervisor._idle_hunter"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 4699,
+       "line": 4746,
        "symbol": "Supervisor.idle_build_failed"
       }
      ]
@@ -2369,7 +2369,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 4711,
+       "line": 4758,
        "symbol": "Supervisor.build_soon"
       },
       {

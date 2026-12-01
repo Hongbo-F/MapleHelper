@@ -314,7 +314,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 906,
+     "line": 918,
      "symbol": "rbutton"
     },
     {
@@ -468,22 +468,22 @@
    "evidence": [
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1529,
+                 "line": 1541,
                  "symbol": "_to_game"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1533,
+                 "line": 1545,
                  "symbol": "bring_to_front"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1586,
+                 "line": 1598,
                  "symbol": "_to_game"
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1766,
+                 "line": 1778,
                  "symbol": "_to_game"
                 },
                 {
@@ -493,17 +493,17 @@
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 1586,
+                 "line": 1592,
                  "symbol": "ServiceClient.bring_forward"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 1590,
+                 "line": 1596,
                  "symbol": "restores"
                 },
                 {
                  "path": "gamelab/localization/service.py",
-                 "line": 1614,
+                 "line": 1620,
                  "symbol": "_while_open"
                 },
                 {
@@ -543,7 +543,7 @@
                 },
                 {
                  "path": "gamelab/__main__.py",
-                 "line": 1033,
+                 "line": 1045,
                  "symbol": "_eyes"
                 },
                 {
@@ -561,27 +561,27 @@
   {
    "process": "agent",
    "api": "Focus from the agent's process: window.bring_to_front through its own gate (Supervisor.front_refused), and plans with focus true that make the player bring the game forward",
-   "what": "A hunt's start in the agent brings a minimized game back (`_game_geometry`: its gate check and focus change one step, `client.while_open`, so the hard stop waits for one under way and none begins after it; its 3 s wait after it, window.come_to_front) and sets a client full screen or windowed at another size right (`_fit_start`, ending at once at the wrong resolution with no Alt+Enter more; built again after a Lie Detector at its start, all of it by the gate's quiet rule: `Supervisor._start_again`), and her segment's looks bring the game back by the gate's quiet rule (a minimized game too: `restores`); a full frame's retry through a client that acts (her idle hunter's: her pet's panel reads, its PetWait's pictures) brings it forward once, with no key. Her pet's tend between hunts (its food tap, the double-click on her, the panel's click, Esc) goes out with focus true unless [pet] only_when_in_front (PetCare._feed, Actions.feed_pet, Actions.play), through the gate, whoever is at the keyboard. A `ctl stop --quit` brings the game forward itself (`Supervisor._quit_front`: LivePorts' window `bring_forward`, its gate check and focus change one step through `client.while_open`, a minimized game restored), at once (the owner's answer 3 of 2026-11-25; never at the wrong resolution, where it's answered at once, not parked: `_quit_wrong`), to park her, or, `look`, to see a Lie Detector's pass dialog it waits out not known for the game behind, and so does a `run --restart` taken as a quit, its new agent not taking her park over (`_first_park`: the owner's answer 2 of 2026-11-25), at once, to park her; the look of a `run --restart` whose new agent takes it over and a hunt's resume's (`_resume_front`) once nobody has used the keyboard or mouse for 10 s (a restart's by its watch on them, the agent's own Lie Detector clicks and Alt+Enter aside; a resume's bounded by the takeover rule, each send-behind of the game from its first on a loss, 3 within 60 s ending the hunt as taken over: FrontWatch.count, `_taken_waiting`), and with none of those waiting on a Lie Detector the agent's own look at its pass dialog the same (`_idle_front`: the owner's answer 1 of 2026-11-25, a minimized game restored, 3 tries a clear at most, 10 s apart at the soonest and only with the game behind or minimized again, then paged and left to the person, as it is from the start where its gate refuses it for as long as the reason lasts or it would mend nothing, its client at the wrong resolution (windowed at 1920x1080 or at another size than the game's native 1366x768 that Alt+Enter twice comes back to) where the dialog isn't looked at and nothing of the agent's own sets it right, or another size with the fix off or given up, `ctl status` and the page saying so and why: `_idle_never`, `_kept_size`; a quit's or a restart's own bring-forward, its park's or its look's, and a hunt's resume's look, none at such a size either, said: the audit of S1J and the review of 8b5753a1); never with the desktop locked or that not known (the desktop port's own word, `_lock_why`). Between hunts the window fix's and her pet's PetWait's Alt+Enter tries never bring the game forward (`in_front_only`): they go only with it in front already, but for a game sent behind just before one of the PetWait's pictures, which that read brings forward once, with no key.",
-   "conditions": "The gate refuses, in turn: the front held after a hunt taken over (until `ctl hunt`), the hard stop, the agent's end asked (Supervisor.stopping, whatever the state), lab/STOP there, or that not told (fail closed), but for a plan's focus (STOP_THERE: one by hand is the controller's hard stop only as the key player ends), the running session's stop that has nothing more of the agent's own sent for it (a held or a hard stop, the agent's end), a hunt's segment (never a plan's focus; her looks only with Windows telling the foreground, where it's known, and nobody's keyboard or mouse input for 10 s), a `ctl stop --quit`'s wait (QUIT_HOLDS for a plan's focus; its own bring-forward at once, `_fronting`, her hunt's stop's only once Windows has told the game left the front since the agent's own last bring-forward came, UNTOLD_LEFT till then (FrontWatch.came), its word counting that loss, and none once a takeover is counted (FrontWatch.word); anything else by the same quiet rule, someone's last input by its watch, `_quiet_why`), `run --restart`'s (RESTART_HOLDS: nothing of the old agent's, but its look at a Lie Detector's pass dialog by that quiet rule, `_looking`), the agent's own looks at that dialog (`_looking`: a hunt's resume's too, the quiet rule all through its bring-forward, none once a takeover is counted in its wait, FrontWatch.counting), and no key player up. The alarm's file refuses all of it first. The FixGate's tries need the game in front, the player up, nobody playing her and [checks] window_size_fix on.",
+   "what": "A hunt's start in the agent brings a minimized game back (`_game_geometry`: its gate check and focus change one step, `client.while_open`, so the hard stop waits for one under way and none begins after it; its 3 s wait after it, window.come_to_front) and sets a client full screen or windowed at another size right (`_fit_start`, ending at once at the wrong resolution with no Alt+Enter more; built again after a Lie Detector at its start, all of it by the gate's quiet rule: `Supervisor._start_again`), and her segment's looks bring the game back by the gate's quiet rule (a minimized game too: `restores`; none while her hunt stands still at the wrong resolution, the game's window read so: `Supervisor._hunt_wrong`, HUNT_WRONG_HELD, the audit of run K); a full frame's retry through a client that acts (her idle hunter's: her pet's panel reads, its PetWait's pictures) brings it forward once, with no key. Her pet's tend between hunts (its food tap, the double-click on her, the panel's click, Esc) goes out with focus true unless [pet] only_when_in_front (PetCare._feed, Actions.feed_pet, Actions.play), through the gate, whoever is at the keyboard. A `ctl stop --quit` brings the game forward itself (`Supervisor._quit_front`: LivePorts' window `bring_forward`, its gate check and focus change one step through `client.while_open`, a minimized game restored), at once (the owner's answer 3 of 2026-11-25; never at the wrong resolution, where it's answered at once, not parked: `_quit_wrong`), to park her, or, `look`, to see a Lie Detector's pass dialog it waits out not known for the game behind, and so does a `run --restart` taken as a quit, its new agent not taking her park over (`_first_park`: the owner's answer 2 of 2026-11-25), at once, to park her; the look of a `run --restart` whose new agent takes it over and a hunt's resume's (`_resume_front`) once nobody has used the keyboard or mouse for 10 s (a restart's by its watch on them, the agent's own Lie Detector clicks and Alt+Enter aside; a resume's bounded by the takeover rule, each send-behind of the game from its first on a loss, 3 within 60 s ending the hunt as taken over: FrontWatch.count, `_taken_waiting`), and with none of those waiting on a Lie Detector the agent's own look at its pass dialog the same (`_idle_front`: the owner's answer 1 of 2026-11-25, a minimized game restored, 3 tries a clear at most, 10 s apart at the soonest and only with the game behind or minimized again, then paged and left to the person, as it is from the start where its gate refuses it for as long as the reason lasts or it would mend nothing, its client at the wrong resolution (windowed at 1920x1080 or at another size than the game's native 1366x768 that Alt+Enter twice comes back to) where the dialog isn't looked at and nothing of the agent's own sets it right, or another size with the fix off or given up, `ctl status` and the page saying so and why: `_idle_never`, `_kept_size`; a quit's or a restart's own bring-forward, its park's or its look's, and a hunt's resume's look, none at such a size either, said: the audit of S1J and the review of 8b5753a1); never with the desktop locked or that not known (the desktop port's own word, `_lock_why`). Between hunts the window fix's and her pet's PetWait's Alt+Enter tries never bring the game forward (`in_front_only`): they go only with it in front already, but for a game sent behind just before one of the PetWait's pictures, which that read brings forward once, with no key.",
+   "conditions": "The gate refuses, in turn: the front held after a hunt taken over (until `ctl hunt`), the hard stop, the agent's end asked (Supervisor.stopping, whatever the state), lab/STOP there, or that not told (fail closed), but for a plan's focus (STOP_THERE: one by hand is the controller's hard stop only as the key player ends), the running session's stop that has nothing more of the agent's own sent for it (a held or a hard stop, the agent's end), a hunt's segment (never a plan's focus; her looks only with Windows telling the foreground, where it's known, and nobody's keyboard or mouse input for 10 s, and none while her hunt stands still at the wrong resolution: `_stood_wrong`), a `ctl stop --quit`'s wait (QUIT_HOLDS for a plan's focus; its own bring-forward at once, `_fronting`, her hunt's stop's only once Windows has told the game left the front since the agent's own last bring-forward came, UNTOLD_LEFT till then (FrontWatch.came), its word counting that loss, and none once a takeover is counted (FrontWatch.word); anything else by the same quiet rule, someone's last input by its watch, `_quiet_why`), `run --restart`'s (RESTART_HOLDS: nothing of the old agent's, but its look at a Lie Detector's pass dialog by that quiet rule, `_looking`), the agent's own looks at that dialog (`_looking`: a hunt's resume's too, the quiet rule all through its bring-forward, none once a takeover is counted in its wait, FrontWatch.counting), and no key player up. The alarm's file refuses all of it first. The FixGate's tries need the game in front, the player up, nobody playing her and [checks] window_size_fix on.",
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 5273,
+     "line": 5320,
      "symbol": "Supervisor._quit_front"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2932,
+     "line": 2956,
      "symbol": "Supervisor._resume_front"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 4196,
+     "line": 4238,
      "symbol": "Supervisor._idle_front"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1789,
+     "line": 1800,
      "symbol": "Supervisor.front_refused"
     },
     {
@@ -591,12 +591,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1253,
+     "line": 1265,
      "symbol": "_fit_start"
     },
     {
      "path": "gamelab/localization/service.py",
-     "line": 1590,
+     "line": 1596,
      "symbol": "restores"
     },
     {
@@ -639,27 +639,27 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 883,
+     "line": 895,
      "symbol": "bring_to_front"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 948,
+     "line": 960,
      "symbol": "bring_to_front"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 984,
+     "line": 996,
      "symbol": "bring_to_front"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2012,
+     "line": 2024,
      "symbol": "bring_to_front"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2027,
+     "line": 2039,
      "symbol": "bring_to_front"
     },
     {
@@ -669,12 +669,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1363,
+     "line": 1375,
      "symbol": "_to_game"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 872,
+     "line": 882,
      "symbol": "refit"
     },
     {
@@ -684,7 +684,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 3597,
+     "line": 3612,
      "symbol": "check_alarm"
     },
     {
@@ -694,7 +694,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1358,
+     "line": 1370,
      "symbol": "alarm_up"
     },
     {
@@ -1044,7 +1044,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1612,
+     "line": 1623,
      "symbol": "Supervisor._after"
     },
     {
@@ -1088,12 +1088,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1284,
+     "line": 1295,
      "symbol": "ParkActivity"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 6376,
+     "line": 6429,
      "symbol": "Supervisor._park_now"
     },
     {
@@ -1181,7 +1181,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1370,
+     "line": 1382,
      "symbol": "_window"
     }
    ]
@@ -1220,7 +1220,7 @@
    "module": "gamelab/control/window_size.py",
    "symbol": "_press (refit, SizeFix)",
    "kind": "",
-   "what": "Alt+Enter as one plan (alt down, enter tapped, alt up; client.submit with focus true and a 10 s timeout): from windowed, one to full screen and, 8 s on, one back (pressed again up to 3 times while one changes nothing), to set a wrong-size or offset client right. Sent by a hunt's SizeFix (at its start, _fit_start, and later from Senses; none at the wrong resolution, windowed at 1920x1080 or at a size a try came back to: SizeFix makes none there, _fit_start ends there at once, and the agent's hunt's looks hold its fix, Supervisor._hunt_wrong), by the agent's window fix between hunts (WindowFeature, with no focus; and in a Lie Detector's pass dialog's wait whose look the client's size keeps from being made, halted or waiting on it, Supervisor.dialog_unseen: the one input the agent sends halted) and her pet's PetWait (both by the FixGate, the game in front already), and by `window --recover` (tools). Before each one: the alarm, client.busy, a minimized game, the process's gate (window.front_refused), the game in front after the bring-forward (none between hunts), the hour's tries in the process's one window fixer (FIXER: the window-fix mutex went in S1), and a look for the Lie Detector on the service's picture.",
+   "what": "Alt+Enter as one plan (alt down, enter tapped, alt up; client.submit with focus true and a 10 s timeout): from windowed, one to full screen and, 8 s on, one back (pressed again up to 3 times while one changes nothing), to set a wrong-size or offset client right. Sent by a hunt's SizeFix (at its start, _fit_start, and later from Senses; none at the wrong resolution, windowed at 1920x1080 or at a size a try came back to: SizeFix makes none there, _fit_start ends there at once, and the agent's hunt's looks hold its fix, Supervisor._hunt_wrong), by the agent's window fix between hunts (WindowFeature, with no focus; and in a Lie Detector's pass dialog's wait whose look the client's size keeps from being made, halted or waiting on it, Supervisor.dialog_unseen: the one input the agent sends halted) and her pet's PetWait (both by the FixGate, the game in front already), and by `window --recover` (tools; none at the wrong resolution, windowed at 1920x1080, unless --force). Before each one: the alarm, client.busy, a minimized game, the process's gate (window.front_refused), the game in front after the bring-forward (none between hunts), the hour's tries in the process's one window fixer (FIXER: the window-fix mutex went in S1), and a look for the Lie Detector on the service's picture.",
    "evidence": [
                 {
                  "path": "gamelab/control/window_size.py",
@@ -1308,7 +1308,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2600,
+     "line": 2612,
      "symbol": "LieTracking"
     }
    ]
@@ -1390,22 +1390,22 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 891,
+     "line": 903,
      "symbol": "parse_steps"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 945,
+     "line": 957,
      "symbol": "cmd_act"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 953,
+     "line": 965,
      "symbol": "record"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 960,
+     "line": 972,
      "symbol": "submit"
     }
    ]
@@ -1439,22 +1439,22 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 979,
+     "line": 991,
      "symbol": "action_events"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 986,
+     "line": 998,
      "symbol": "record"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2034,
+     "line": 2046,
      "symbol": "chain"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2039,
+     "line": 2051,
      "symbol": "record"
     }
    ]
@@ -1468,17 +1468,17 @@
    "evidence": [
     {
      "path": "gamelab/__main__.py",
-     "line": 2005,
+     "line": 2017,
      "symbol": "cmd_lock"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2015,
+     "line": 2027,
      "symbol": "_tap"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 2016,
+     "line": 2028,
      "symbol": "record"
     }
    ]
@@ -1531,7 +1531,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 931,
+     "line": 943,
      "symbol": "submit"
     },
     {
@@ -1555,12 +1555,12 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1460,
+     "line": 1472,
      "symbol": "submit"
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1491,
+     "line": 1503,
      "symbol": "submit"
     },
     {
@@ -1575,7 +1575,7 @@
     },
     {
      "path": "gamelab/__main__.py",
-     "line": 1432,
+     "line": 1444,
      "symbol": "_keys_recorded"
     }
    ]
@@ -1589,12 +1589,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3321,
+     "line": 3345,
      "symbol": "Supervisor._stop_posted"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3726,
+     "line": 3750,
      "symbol": "Supervisor._cut"
     },
     {
@@ -1604,7 +1604,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3276,
+     "line": 3300,
      "symbol": "Supervisor._hard_posted"
     },
     {

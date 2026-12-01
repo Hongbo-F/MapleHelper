@@ -836,7 +836,13 @@ def _window_recover(force: bool) -> int:
     (control.window_size.refit, as a hunt does when its looks have nothing to act on for it; not counted in its tries
     an hour), saying the client's size and place before and after, and how long the window took to settle after each
     Alt+Enter. A client that's 1366x768 already, windowed and drawn where it is (by the perception service's newest
-    state), is left as it is, unless `force` (to try it). The Lie Detector is looked for before each Alt+Enter on the
+    state), is left as it is, unless `force` (to try it). At the wrong resolution (control.window_size.wrong_resolution:
+    windowed at 1920x1080, set in the game's options, which Alt+Enter twice comes back to) none either, its words said
+    (window.wrong_resolution: the owner's answer of 2026-12-01), exit 1, as a command's start has it (`_fit_start`),
+    unless `force` (a window resized to that size by something else is set right by it; the audit of run K found two
+    Alt+Enters sent there and nothing said of the game's options); a try whose way back leaves the client windowed at
+    another size says those words of it (the game's own resolution). The Lie Detector is looked for before each
+    Alt+Enter on the
     service's picture, as a viewer of it (started if none runs). Refused while the agent runs (owner question 55): it
     sets her client right itself, full screen or windowed at another size, its hunts' Alt+Enter tries counted
     (control.window_size.FIXER); at the wrong resolution (windowed at 1920x1080, or at a size Alt+Enter twice comes back
@@ -858,6 +864,10 @@ def _window_recover(force: bool) -> int:
     full = window.full_screen(hwnd, area)
     print(f"the game's client: {area['width']}x{area['height']} at ({area['left']}, {area['top']}) (desktop px)"
           f"{', full screen' if full else ''}; DPI awareness {window.dpi_awareness()}", flush=True)
+    if (wrong := window_size.wrong_resolution(window_size.size_of(area), full)) is not None and not force:
+        print(f"no Alt+Enter: {wrong} (Alt+Enter twice comes back to it; --force tries it all the same, for a window "
+              "resized to it by something else)")
+        return 1
     perception = service.ServiceClient("window", title=title, log=_log)
     _PERCEPTION.append(perception)
     perception.ready(PERCEPTION_WAIT_S)
@@ -876,6 +886,8 @@ def _window_recover(force: bool) -> int:
         area = window.client_rect(window.find_game(title))
         print(f"the game's client now: {area['width']}x{area['height']} at ({area['left']}, {area['top']})"
               f"{', full screen' if out.full else ''}")
+        if out.back and not out.full and not out.ok:  # (its way back windowed at another size: the game's own)
+            print(window.wrong_resolution(out.after))
     return 0 if out.ok else 1
 
 
@@ -2982,12 +2994,11 @@ def _ctl_parser(sub) -> None:
                                                        "resolution, the client windowed at 1920x1080 or at another "
                                                        "size Alt+Enter twice comes back to, it ends at once, hunting "
                                                        "too, not parked, saying so: set it to 1366x768 in the game's "
-                                                       "options; full screen "
+                                                       "options; full screen or windowed at another size "
                                                        "with the window fix off or given up, it doesn't bring the "
                                                        "game forward: set it back to 1366x768 at the game and bring "
-                                                       "it to the front yourself, not where her park waits on a look "
-                                                       "at the Lie Detector's pass dialog all the same, `ctl status` "
-                                                       "saying so); hunting, her "
+                                                       "it to the front yourself, `ctl status` saying what her park "
+                                                       "waits on); hunting, her "
                                                        "hunt's stop parks her at its next look with the game in "
                                                        "front; a hunt's start under way brings the game forward at "
                                                        "once, and she parks at its first look); where the "
@@ -3101,8 +3112,9 @@ def build_parser() -> argparse.ArgumentParser:
                                                           "agent to see that once nobody has used the keyboard or "
                                                           "mouse for 10 s, but not at the wrong resolution, "
                                                           "windowed at 1920x1080 or at another size Alt+Enter "
-                                                          "twice comes back to, nor full screen with the window fix "
-                                                          "off or given up): the park it wants passes to the new "
+                                                          "twice comes back to, nor full screen or windowed at "
+                                                          "another size with the window fix off or given up): the "
+                                                          "park it wants passes to the new "
                                                           "agent, whose guard parks her once the game is in front "
                                                           "and nobody plays her, nobody paged (at the wrong "
                                                           "resolution, its reply says so); where the new agent "
@@ -3113,9 +3125,9 @@ def build_parser() -> argparse.ArgumentParser:
                                                           "running parks her first as `ctl stop --quit` does (the "
                                                           "game brought to the front at once: hands off; at the "
                                                           "wrong resolution answered at once, not parked; full "
-                                                          "screen with the window fix off or given up, set it back "
-                                                          "to 1366x768 at the game and bring it to the front "
-                                                          "yourself; hunting, "
+                                                          "screen or windowed at another size with the window fix "
+                                                          "off or given up, set it back to 1366x768 at the game and "
+                                                          "bring it to the front yourself; hunting, "
                                                           "her hunt's stop's at its next look; not parked in 30 s, "
                                                           "said and paged), then ends (none where the "
                                                           "guard knows she's parked already, by its last park and "
@@ -3201,13 +3213,16 @@ def build_parser() -> argparse.ArgumentParser:
                                       "pixel for pixel; no other size is used live), through the player; sends no "
                                       "keys. --recover: set a client of another size (or the game drawing off it) back "
                                       "to 1366x768 with Alt+Enter twice (full screen and back), as the commands that "
-                                      "act do")
+                                      "act do; none at the wrong resolution (windowed at 1920x1080: set it to 1366x768 "
+                                      "in the game's options), as none of theirs goes there")
     s.add_argument("size", nargs="?", choices=["1366x768"])
     s.add_argument("--recover", action="store_true", help="Alt+Enter twice, through the player, if the client isn't "
                    "1366x768 or the game draws off it; says the size before and after (the game switches to full "
-                   "screen and back: only with someone at the PC)")
+                   "screen and back: only with someone at the PC); none at the wrong resolution, windowed at "
+                   "1920x1080, which it says (set it in the game's options), and a try that comes back windowed at "
+                   "another size says that's the game's resolution")
     s.add_argument("--force", action="store_true", help="with --recover: switch even if the client is right "
-                   "already, to try it")
+                   "already, or at the wrong resolution, to try it")
     s.set_defaults(func=cmd_window)
 
     s = sub.add_parser("snap", help="save a screenshot of the game to gamelab/lab/shots/snap.png")

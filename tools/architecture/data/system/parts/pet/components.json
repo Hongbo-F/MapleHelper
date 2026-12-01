@@ -292,12 +292,12 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3045,
+       "line": 3069,
        "symbol": "Supervisor.loop"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 4026,
+       "line": 4068,
        "symbol": "Supervisor._tick"
       },
       {
@@ -307,17 +307,17 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3151,
+       "line": 3175,
        "symbol": "Supervisor.submit"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 6891,
+       "line": 6948,
        "symbol": "Supervisor._to"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3054,
+       "line": 3078,
        "symbol": "set_front_gate"
       }
      ]
@@ -350,22 +350,22 @@
      "evidence": [
       {
        "path": "gamelab/agent/session.py",
-       "line": 608,
+       "line": 618,
        "symbol": "HuntSession"
       },
       {
        "path": "gamelab/agent/session.py",
-       "line": 741,
+       "line": 751,
        "symbol": "Segment"
       },
       {
        "path": "gamelab/agent/session.py",
-       "line": 682,
+       "line": 692,
        "symbol": "HuntSession.rebuild"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2306,
+       "line": 2323,
        "symbol": "Supervisor.run_session"
       },
       {
@@ -403,7 +403,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 4642,
+       "line": 4689,
        "symbol": "Supervisor._idle_hunter"
       },
       {
@@ -423,17 +423,17 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 835,
+       "line": 836,
        "symbol": "NO_MAP"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3944,
+       "line": 3986,
        "symbol": "Supervisor._start"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 6299,
+       "line": 6352,
        "symbol": "Supervisor._on_resume"
       },
       {
@@ -608,7 +608,7 @@
      "runs_as": "library code on the caller's thread (the controller thread)",
      "started_by": "agent.care.install",
      "lives": "as long as the process; an episode while her idle build fails at another size than the game's native 1366x768, or while the agent waits on a Lie Detector's pass dialog whose look isn't known with the game in front at another size",
-     "does": "Her idle hunter dropped as the client leaves the size her eyes are made for (`misfit`, the controller's `_refit`). While the agent waits on her idle hunter that can't be built at the client's size (full screen), or on a Lie Detector's pass dialog whose look isn't known with the game in front full screen (HALTED on its clear, a hunt's resume's wait among it, or WAITING on it seen up: `dialog_unseen`, ticked through the controller's `_quit_fix`, the one thing of the agent's that sends input while it's halted), the client set right with Alt+Enter (control.window_size.SizeFix, counted in the process's one window fixer, FIXER), the HUD and the Lie Detector looked for on the picture of a perception client of its own that sends no keys (`agent-fit`), only by the FixGate: the front not held after a takeover, no stop or command waiting (a hunt's stop asked in its resume's wait among it), [checks] window_size_fix on, the game in front already, the player up, nobody playing her. Set right, her idle hunter is built at once (`fit_again`: in the very tick it's set right by the person); given up, paged once and the person waited for. Windowed at another size than the game's native 1366x768, the wrong resolution, set in the game's options: no Alt+Enter, its words said and paged once a size seen (`_wrong`: [alerts] resolution, the PC and the phone), a `ctl stop --quit` or `run --restart` answered at once, not parked (`resolution`). It tells the controller the client's size where the Lie Detector's pass dialog isn't looked at and nothing of the agent's own sets it right (`kept_size`: the wrong resolution, or full screen or windowed at another size with it off or given up, read off the window alone), and how to set it right at the game, so no bring-forward of the agent's own that a look at that dialog must follow is made there (its look after a Lie Detector, a quit's or a restart's park or look).",
+     "does": "Her idle hunter dropped as the client leaves the size her eyes are made for (`misfit`, the controller's `_refit`). While the agent waits on her idle hunter that can't be built at the client's size (full screen), or on a Lie Detector's pass dialog whose look isn't known with the game in front full screen (HALTED on its clear, a hunt's resume's wait among it, or WAITING on it seen up: `dialog_unseen`, ticked through the controller's `_quit_fix`, the one thing of the agent's that sends input while it's halted), the client set right with Alt+Enter (control.window_size.SizeFix, counted in the process's one window fixer, FIXER), the HUD and the Lie Detector looked for on the picture of a perception client of its own that sends no keys (`agent-fit`), only by the FixGate: the front not held after a takeover, no stop or command waiting (a hunt's stop asked in its resume's wait among it), [checks] window_size_fix on, the game in front already, the player up, nobody playing her. Set right, her idle hunter is built at once (`fit_again`: in the very tick it's set right by the person); given up, paged once and the person waited for. At the wrong resolution, set in the game's options (windowed at 1920x1080, or at a size a try's way back came to (window_size.WindowFixer.resolution)): no Alt+Enter, its words said and paged once a size seen (`_wrong`: [alerts] resolution, the PC and the phone), a `ctl stop --quit` or `run --restart` answered at once, not parked (`resolution`); windowed at another size than 1366x768 not known so (a window resized by something else), Alt+Enter twice as for full screen (the owner's rule of 2026-11-19), neither paged nor answered at once. It tells the controller the client's size where the Lie Detector's pass dialog isn't looked at and nothing of the agent's own sets it right (`kept_size`: the wrong resolution, or full screen or windowed at another size with it off or given up, read off the window alone), and how to set it right at the game, so no bring-forward of the agent's own that a look at that dialog must follow is made there (its look after a Lie Detector, a quit's or a restart's park or look).",
      "rate": "looked at every WAIT_POLL_S while the episode lasts",
      "talks_to": [
       {
@@ -761,7 +761,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1750,
+       "line": 1761,
        "symbol": "Supervisor.foreground"
       }
      ]
@@ -789,12 +789,12 @@
      "evidence": [
       {
        "path": "gamelab/localization/service.py",
-       "line": 1307,
+       "line": 1313,
        "symbol": "ServiceClient"
       },
       {
        "path": "gamelab/localization/service.py",
-       "line": 1444,
+       "line": 1450,
        "symbol": "ServiceClient._not_its_server"
       },
       {
@@ -804,7 +804,7 @@
       },
       {
        "path": "gamelab/__main__.py",
-       "line": 1104,
+       "line": 1116,
        "symbol": "_perception"
       }
      ]
@@ -865,22 +865,22 @@
      "evidence": [
       {
        "path": "gamelab/agent/marker.py",
-       "line": 61,
+       "line": 62,
        "symbol": "update"
       },
       {
        "path": "gamelab/agent/marker.py",
-       "line": 102,
+       "line": 103,
        "symbol": "left_behind"
       },
       {
        "path": "gamelab/agent/marker.py",
-       "line": 95,
+       "line": 96,
        "symbol": "died"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 6985,
+       "line": 7042,
        "symbol": "Supervisor._mark"
       }
      ]
@@ -924,12 +924,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1345,
+       "line": 1356,
        "symbol": "telemetry_activity"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3983,
+       "line": 4025,
        "symbol": "gcstats.report_every"
       },
       {

@@ -147,9 +147,9 @@ HELD_ASKED = ("`ctl stop` asked: the hunt ends with `tour --loop`, where she is 
 # `_kept_size`, QUIT_SIZE; the audit of S1J found the game pulled over the person's window again and again there, her
 # park never coming), the game the person's to set back and bring forward, she parking once it's set back (her idle
 # hunter isn't built till then: QUIT_SIZE_WAITS; the review of 8b5753a1 found "bring it to the front yourself" said
-# there) but where her park waits on such a look all the same (`_park_held`: a minimized game the agent restored to
-# read its size, or the agent before having ended with that dialog not seen gone; the review of 994b93f8 found "bring
-# it to the front yourself" said of a park that couldn't come) ...
+# there), a look at the pass dialog coming at 1366x768 where her park waits on one (`_park_held`, `ctl status` saying
+# so: the review of a5cf61a7 found these words saying it wouldn't, left from the case of her idle hunter built at
+# 1920x1080, gone with it) ...
 QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends. The agent brings the game to the front now and parks "
               "her: keep your hands off the keyboard and mouse till then (touched before she parks, or with the game "
               f"in front already, she parks once nobody has used either for {FRONT_QUIET_S:g} s; with the game at the "
@@ -157,9 +157,7 @@ QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends. The agent brin
               "once, while she hunts too, not parked, saying so: set it to 1366x768 in the game's options; at another "
               "size with the window fix off or given up, the agent doesn't bring it forward: set it back to 1366x768 "
               "at the game and bring it to the front "
-              "yourself, she parking then but where her park waits on a look at the Lie Detector's pass dialog all "
-              "the same, which doesn't come at that size (the agent having restored a minimized game to read its "
-              "size, or the agent before having ended with that dialog not seen gone: `ctl status` says so); while "
+              "yourself, she parking then (`ctl status` says what her park waits on); while "
               "the keyboard or mouse is in use it waits, "
               f"{control.QUIT_WAIT_S:g} s at most; past that, or with no park to be made, the agent ends "
               "with her where she is, and says so; while she hunts, her hunt's stop parks her at its next look with "
@@ -208,10 +206,8 @@ RESTART_ASKED = ("`run --restart`: the agent running ends at once, with no park 
                  "and mouse till then (with the game in front already, or touched before she parks, she parks once "
                  f"nobody has used either for {FRONT_QUIET_S:g} s; at the wrong resolution it ends at once, not "
                  "parked, saying so; at another size with the window fix off or given up it doesn't bring it forward: "
-                 "set it back to 1366x768 at the game and bring it to the front yourself, she parking then but where "
-                 "her "
-                 "park waits on a look at that dialog all the same, `ctl status` saying so; while she hunts, her "
-                 "hunt's stop parks her at its next "
+                 "set it back to 1366x768 at the game and bring it to the front yourself, she parking then (`ctl "
+                 "status` says what her park waits on); while she hunts, her hunt's stop parks her at its next "
                  f"look with the game in front, whoever is at it; {control.QUIT_WAIT_S:g} s at most, then it ends with "
                  "her where she is, says so and pages). None "
                  "passes, and none is made, if the guard knows she's parked already (this agent's last park got her "

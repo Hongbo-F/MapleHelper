@@ -360,7 +360,13 @@ def serve_saved(files: list[str], map_id: int, template: np.ndarray, band: tuple
 
 def window_geometry(title: str) -> tuple[Geometry | None, Problem | None]:
     """The game window's geometry now (screen.Geometry, from its client size), or why there's none to read: gone,
-    minimized (its client area isn't the game's then), a size no templates are for."""
+    minimized (its client area isn't the game's then), another size than the game's native 1366x768
+    (window.CLIENT_SIZES: the one live, the owner's answer of 2026-12-01; 1920x1080 the saved screenshots' alone,
+    `serve_saved` and `perceive --frames` reading theirs). A run is made at the geometry its first build reads and kept
+    for the service's life (Service._build), so one built at 1920x1080 had every frame unfit once the client was set to
+    1366x768, as the agent's warning asks and its window fix does (the audit of run K: the pass dialog never looked at,
+    the guard blind, a hunt standing still, till the agent was started again); none is built now till the client is
+    1366x768 (the rolling recording takes its own moments meanwhile, at any size: control.recording)."""
     from ..perception import framecheck
     try:
         hwnd = window.find_game(title)
@@ -370,8 +376,8 @@ def window_geometry(title: str) -> tuple[Geometry | None, Problem | None]:
     except RuntimeError as e:
         return None, Problem("gone", f"the game isn't running ({e})")
     size = (area["width"], area["height"])
-    if size not in ((1366, 768), (1920, 1080)):
-        return None, framecheck.size_problem(size, geometry(1366, 768))
+    if size not in window.CLIENT_SIZES:
+        return None, framecheck.size_problem(size, geometry(*window.CLIENT_SIZES[0]))
     return geometry(*size), None
 
 

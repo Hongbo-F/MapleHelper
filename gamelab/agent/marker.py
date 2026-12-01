@@ -28,7 +28,8 @@ console it was typed in; a game started again since has her at login or in town)
 have her elsewhere); none after a hard stop, nor halted on the Truth Booth (she may be on another map), whose
 Supervisor keeps none (owner question 73); the game's process with it is the one the park was first wanted on (the
 Supervisor's `wanted_park`), not the one at the write. Whatever its end and its map, its next start holds every park of
-hers for a look at a pass dialog it ended with not seen gone, on the game's same process (`unseen`)."""
+hers for a look at a pass dialog it ended with not seen gone, on the game's same process, or where that process isn't
+told as it starts (`unseen`)."""
 
 import dataclasses
 import json
@@ -144,13 +145,16 @@ def unseen(record: dict | None, game) -> bool:
     `park_unseen`; the audit of S1J found that park made blind to the dialog, its look not known; the review of
     994b93f8, the guard's alone held; the audit of run J, the hold kept inside a kept park alone, so lost with none
     wanted, another map watched or a quit answered parked at its bound). Its game's process not read (a record written
-    otherwise): held all the same, fail closed; no game window now: none (a game started again has her at login)."""
+    otherwise): held all the same, fail closed; and so with the game's process not told now (no game window as the
+    agent starts, or Windows not telling whose it is: the review of 45c46985 found a window not found at the loop's
+    start, there half a second on on the same process, drop the hold for the whole run), the hold lifting at the
+    first look that has the dialog not up (a game started again since has her at login, no dialog up)."""
     kept = record.get("dialog") if isinstance(record, dict) else None
     if not isinstance(kept, dict) or kept.get("seen") != UNSEEN:
         return False
     now = game()
     if not now:
-        return False
+        return True
     try:
         pid, created = kept["game"]
     except (KeyError, TypeError, ValueError):

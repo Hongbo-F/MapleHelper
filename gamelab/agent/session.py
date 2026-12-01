@@ -210,14 +210,18 @@ class FrontWatch:
     whose window couldn't be read), it counts one loss each time the game goes from in front to behind while a segment
     runs (`arm`), a minimize too, and so in a hunt's resume's wait after a Lie Detector from the agent's own first
     bring-forward to look at its pass dialog on till that wait is over (`count`: Supervisor._resume_front, `_halted`,
-    none while the client is at a size that dialog isn't looked at, where no look of the agent's brings the game back,
+    none while the client is at a size that dialog isn't looked at and nothing of the agent's own sets right, the wrong
+    resolution say (Supervisor._kept_size: full screen with the window fix on is looked at once it has set it right,
+    its look bringing the game back meanwhile, so counted there), where no look of the agent's brings the game back,
     nor while its alarm is read up again, the person answering it at the game, till the agent's next bring-forward
     after its clear; over before its resume is decided, so one told after that is no loss, as between segments;
     the call stated to the owner with run J's hand-off, (ii), its words RESUME_WAIT, the game brought back by that
     look, RESUME_BACK: run J's probe had the game pulled forward 26 times in 5 minutes there, no loss counted); the key
     player's BEHIND, its "game not in front" and the looks that fail for it come of that one change and count nothing
     more. `losses` of them within `window_s` s (a session's: `start`, its policy's focus_losses and
-    focus_loss_window_s; 0 losses: never), in a segment and that wait together: taken over (`taken`, in words), told
+    focus_loss_window_s; 0 losses: never), in a segment and that wait together: taken over (`taken`, in words: where
+    they came, or, some while she hunted and some in that wait, where the last came, the review of 43363950 having
+    found the last one's place said of them all), told
     once (`on_taken(why)`, on the telling thread), and `check` (a Senses checks, glance_checks and waits entry of the
     segment's hunter) raises FrontTaken from then on (in that wait the Supervisor ends the session itself at its next
     look at the alarm: `_taken_waiting`). Until then it says where the game is for the agent's gate
@@ -253,6 +257,7 @@ class FrontWatch:
         self.armed = False
         self.counting = False  # (`count`: a hunt's resume's wait, from the agent's own bring-forward in it on)
         self.lost: deque[float] = deque()  # when each loss came, within `window_s` of the newest
+        self._waits: deque[bool] = deque()  # ... and whether each came in a resume's wait (`count`), not a segment
         self.taken: str | None = None
         self.held: str | None = None
         self._told = 0  # changes told so far (`told`): one told while `arm` asks where the foreground is wins over it
@@ -270,6 +275,7 @@ class FrontWatch:
         with self._lock:
             self.losses, self.window_s = losses, window_s
             self.lost.clear()
+            self._waits.clear()
             self.taken = None
 
     def arm(self, on: bool) -> None:
@@ -318,14 +324,18 @@ class FrontWatch:
             if not ((self.armed or self.counting) and was is True and front is False) or self.taken is not None:
                 return
             now = self.now()
+            wait = not self.armed  # (a hunt's resume's wait: `count`)
             self.lost.append(now)
+            self._waits.append(wait)
             while now - self.lost[0] > self.window_s:
                 self.lost.popleft()
+                self._waits.popleft()
             n = len(self.lost)
-            wait = not self.armed  # (a hunt's resume's wait: `count`)
             if self.losses and n >= self.losses:
                 times = "once" if n == 1 else f"{n} times in {now - self.lost[0]:.0f} s"
-                self.taken = taken = f"the game sent behind {times} " + (RESUME_WAIT if wait else "while she hunted")
+                where = RESUME_WAIT if wait else "while she hunted"
+                both = len(set(self._waits)) > 1  # (some while she hunted, some in its wait: the last one's place)
+                self.taken = taken = f"the game sent behind {times}" + (f", the last {where}" if both else f" {where}")
             else:
                 ends = f"{self.losses} end the hunt" if self.losses else "[hunt] focus_losses 0: never ended for it"
                 where = RESUME_WAIT if wait else "while she hunts"

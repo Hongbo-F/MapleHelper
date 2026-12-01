@@ -1539,3 +1539,38 @@ def test_a_command_lets_go_of_the_perception_clients_closed_before_each_new_one(
         assert cli._PERCEPTION == [second, third, fifth] and [c.closes for c in made] == [1, 0, 0, 1, 0]
     finally:
         cli._PERCEPTION.clear()
+
+
+def test_live_perceive_builds_its_run_at_the_games_native_size_alone(monkeypatch):
+    """The owner's answer of 2026-12-01: the game's one live client size is its native 1366x768 (window.CLIENT_SIZES),
+    1920x1080 the wrong resolution. A run is made at the geometry its first build reads and kept for the service's life
+    (Service._build), and live perceive took 1920x1080 too (service.window_geometry): started with the client windowed
+    there (or full screen on a 1920x1080 desktop), its run was built at that size, and once the client was set to
+    1366x768 (as the agent's warning asks, or its window fix's Alt+Enter does) every frame was unfit, "the game's
+    client is 1366x768, not 1920x1080", till the agent was started again (the audit of run K: the pass dialog never
+    looked at, the guard blind, a hunt standing still). Now none is built at another size: the states say why ("size"),
+    and the run is built at 1366x768 once the client is set to it."""
+    from gamelab import window
+    area = {"left": 100, "top": 50, "width": 1920, "height": 1080}
+    monkeypatch.setattr(window, "find_game", lambda title: 1)
+    monkeypatch.setattr(window, "minimized", lambda hwnd: False)
+    monkeypatch.setattr(window, "client_rect", lambda hwnd: dict(area))
+    geo, problem = service.window_geometry("MapleStory")
+    assert geo is None and problem.kind == "size", problem
+    assert problem.why == ("the game's client is 1920x1080, not 1366x768: waiting for it to be set back (it isn't "
+                           "resized here)")
+    monkeypatch.setattr(service.gcstats, "freeze", lambda: (0, 0.0))  # (the test's process left as it is)
+    made = []
+
+    def make(map_id, g):
+        made.append((map_id, g.client))
+        return drawn_runner()
+    svc = Service(make, 1, lambda: service.window_geometry("MapleStory"), address="unused", log=lambda m: None)
+    try:
+        assert not svc._build() and svc.geo is None and made == [] and svc._why.kind == "size"
+        area.update(width=1366, height=768)  # (set right: in the game's options, or by the agent's Alt+Enter twice)
+        assert svc._build() and svc.geo.client == (1366, 768) and made == [(1, (1366, 768))]
+        assert svc.ring is not None and svc.epoch == 1
+    finally:
+        svc.close()
+    assert service.window_geometry("MapleStory")[0].client == (1366, 768)

@@ -1686,6 +1686,40 @@ def test_the_losses_within_the_window_take_it_over_once_and_zero_never_does():
     assert isinstance(Segment.end_of(client.GameBehind("game not in front (foreground: 'x')")), Failed)
 
 
+@pytest.mark.parametrize("last", ["in the wait", "while she hunted"])
+def test_a_takeover_of_losses_while_she_hunted_and_in_a_resumes_wait_says_where_the_last_came(last):
+    """The review of 43363950: losses while she hunts and in a hunt's resume's wait after a Lie Detector count together
+    (FrontWatch: `arm`, `count`), and a takeover's words named where its last loss came alone: two while she hunted and
+    one in the wait read "3 times in 54 s in the hunt's wait to resume after the Lie Detector" (its page, agent.log,
+    the front's hold in `ctl status`, a quit's reply). Losses of both now say where the last came ("the last in ...");
+    those of one place say it as before."""
+    from gamelab.agent.session import RESUME_WAIT
+    clock, taken = Clock(0.0), []
+    watch = FrontWatch(clock.monotonic, in_front=lambda: True, on_taken=taken.append, say=lambda text: None)
+    watch.start(3, 60.0)
+
+    def lose(at, wait):
+        clock.t = at
+        if wait:
+            watch.arm(False)
+            watch.count(True)
+        else:
+            watch.count(False)
+            watch.arm(True)
+        watch.told(True)
+        watch.told(False)
+    order = ((20.0, False), (25.0, False), (74.0, True)) if last == "in the wait" else (
+        (20.0, True), (25.0, True), (74.0, False))
+    for at, wait in order:
+        lose(at, wait)
+    where = RESUME_WAIT if last == "in the wait" else "while she hunted"
+    assert taken == [f"the game sent behind 3 times in 54 s, the last {where}"] == [watch.taken], taken
+    watch.start(3, 60.0)  # (a session's start: afresh, of one place as before)
+    for at in (100.0, 101.0, 102.0):
+        lose(at, True)
+    assert watch.taken == f"the game sent behind 3 times in 2 s {RESUME_WAIT}"
+
+
 def _gate_ports(clock: Clock, age: dict, up: dict, front: dict) -> Ports:
     """test_session's Ports with a desktop whose last input is `age["s"]` s old, a player `up["now"]` (PLAYER_INFO's
     pid alive), the game in front as `front["now"]` says."""

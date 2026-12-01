@@ -40,6 +40,7 @@ from gamelab.behavior.retreat import Place, Retreat
 from gamelab.behavior.safety import SafetyStop
 from gamelab.behavior.vitals import DEAD_S, Vitals
 from gamelab.control import client, player, window_size
+from gamelab.localization.service import ServiceClient
 from gamelab.localization.worldstate import WorldState
 from gamelab.perception.framecheck import Problem
 
@@ -3011,6 +3012,157 @@ def test_a_quit_or_restart_in_a_hunt_at_the_wrong_resolution_is_answered_at_its_
     assert [p[1] for p in world.pages if p[4] == "guard"] == [QUIT_TITLE], world.pages
 
 
+class _LookFeed(Feed):
+    """Her hunt's perception client as Senses.look reads it: no state to act on while the game is minimized or its
+    client isn't 1366x768 (perception.framecheck.window_problem's order: minimized before the size), and the real
+    ServiceClient.bring_forward (a minimized game restored with `restores`, which the agent's segment sets:
+    Supervisor._segment), through window.bring_to_front."""
+    bring_forward = ServiceClient.bring_forward
+
+    def __init__(self, world: World, game: Game):
+        super().__init__(world)
+        self.game, self.hello, self.restores, self.title = game, SimpleNamespace(acts=True), False, TITLE
+        self._fronted, self._while_open = -1e18, None
+
+    def look(self, senses, mobs, wide, loot, mesos_only, at):
+        return None
+
+    def problem(self):
+        if self.world.minimized:
+            return Problem("minimized", "the game is minimized: waiting for it to be restored")
+        area = self.game.client_rect(1)
+        return Problem("size", f"the game's client is {area['width']}x{area['height']}, not 1366x768: waiting for it "
+                               "to be set back (it isn't resized here)")
+
+
+def _real_senses(feed: _LookFeed, said: list, h):
+    """A real Senses (its look, `_failed`, `_mend`, `_fixing`: what a look with nothing to act on runs, as test_retreat
+    makes one), made without a map: `feed` its feed, her hunt's own window fix (a SizeFix, as agent.build.hunter_for
+    gives a hunt's), standing still as her hunt loop does (`regains`), her hands off as behavior.hunter.Hunter has
+    them."""
+    from gamelab.control.window_size import SizeFix
+    from gamelab.localization.senses import Senses
+    s = object.__new__(Senses)
+    s._feed = feed
+    s.waits, s.listeners, s.checks, s.glance_checks, s.touch_listeners = [], [], [], [], []
+    s.window_fix = SizeFix(TITLE, log=said.append, spot=lambda: None)
+    s.settled = s._set_right = s._looked = s._usable = -1e18
+    s.regains, s._hp, s.log = True, 1.0, said.append
+    s.failed, s._failing = {"looks": 0, "lost": 0}, None
+    s.keyed = s.shows = (lambda: -1e18)
+    s.shape = SimpleNamespace(shows_wait_s=0.45)
+    s.counts = {"looks": 0, "glances": 0, "glances without a state": 0}
+    s.eyes = SimpleNamespace(geo=SimpleNamespace(client=(1366, 768)))
+    s.hands_off = lambda: (getattr(h, "retreating", False) or (getattr(h, "stoppable", False) and h.stop_asked())
+                           or client.stopped() is not None)
+    return s
+
+
+@pytest.mark.parametrize("size", ["the wrong resolution", "1366x768"])
+def test_her_hunts_looks_dont_restore_a_game_minimized_at_the_wrong_resolution(monkeypatch, desk, states, size):
+    """The audit of run K: a hunt standing still at the wrong resolution (the client windowed at 1920x1080 from 1030:
+    said and paged, Supervisor._hunt_wrong), the person then minimizing the game (1040) and leaving the PC (no input
+    after 1041). Her looks have it minimized from then (perception.framecheck says a minimized game before its size),
+    and the wrong resolution was looked for at a look of the size alone, so the real Senses.look went on to its feed's
+    bring_forward (localization.service.ServiceClient: a minimized game restored, `restores` set by the segment), whose
+    gate (window.front_refused, then Supervisor.front_refused) asked the quiet rule alone: the game restored over the
+    person's window 10 s after their last input (1051), for nothing (nothing of the agent's own sets the resolution
+    right, and her hunt can't go on there), and again each time they minimized it, the takeover's bound never reached
+    with 25 s or more between. Now a look of the game minimized where its window was last read at the wrong resolution
+    stands still in its words (`_hunt_waits`, HUNTING's why), and the gate holds her looks' bring-back there
+    (HUNT_WRONG_HELD): nothing restored, nothing more paged. "1366x768": the same minimize at the game's own size is
+    restored at 1051, the owner's rule of 2026-11-19, and the hunt goes on."""
+    from gamelab import window as win
+    from gamelab.agent.supervisor import HUNT_WRONG_HELD
+    from gamelab.behavior import grind
+    from gamelab.behavior.safety import StopAsked
+    from gamelab.localization import senses as senses_module
+    from gamelab.localization import service as service_module
+    from gamelab.localization.senses import LookLost
+    world = desk.world = World()
+    game = _game(monkeypatch, world, size=(1366, 768))
+    game.area = dict(BACK)
+    _trips(monkeypatch, world)
+    monkeypatch.setattr(window_size, "lie_detector_sighting", lambda frame: None)
+    clock = _WorldClock(world)
+    monkeypatch.setattr(senses_module, "time", clock)
+    monkeypatch.setattr(service_module, "time", clock)
+    said, sessions = [], []
+
+    def session_for(policy):
+        def stack(policy):
+            feed = _LookFeed(world, game)
+            h = _hunter(world, said, feed)
+            h.senses = _real_senses(feed, said, h)
+            return h, SimpleNamespace(), SimpleNamespace(h=h)
+        sessions.append(HuntSession(policy, stack, clock=world, log=said.append, freeze=False,
+                                    again=lambda policy, before: stack(policy)))
+        return sessions[-1]
+    sup = _heard(world, _fit_agent(monkeypatch, world, game, session_for=session_for), desk, game)
+    monkeypatch.setattr(care.window, "minimized", lambda hwnd: world.minimized)
+    restored, refused = [], []
+
+    def bring_to_front(title, wait=0.0):  # (window.bring_to_front: its gate first, the real one; its switch faked)
+        if (why := win.front_refused()) is not None:
+            refused.append(why)
+            return False
+        restored.append(round(world.t, 2))
+        world.minimized, world.front, game.front, desk.front = False, True, True, TITLE
+        for tell in world.told:
+            tell(True)
+        return True
+    monkeypatch.setattr(win, "bring_to_front", bring_to_front)
+
+    class Runner:  # (Grind, as agent.session.Segment makes it: a look every 0.5 s, one with nothing to act on taken by
+        # the real Senses.look, her hunt standing still while it raises LookLost, as Hunt.run and Senses.regain have it)
+        def __init__(self, tour, log=print, rng=None, patrol=None):
+            self.tour, self.patrol = tour, patrol if patrol is not None else SimpleNamespace(belief=object())
+
+        def run(self, minutes):
+            h, end = self.tour.h, world.t + 60.0 * minutes
+            while world.t < end - 1e-9:
+                area = game.client_rect(1)
+                if not world.minimized and (area["width"], area["height"]) == (1366, 768):
+                    for passed in list(h.senses.listeners):
+                        passed(SimpleNamespace(t=world.t))
+                    if h.stop_asked():
+                        raise StopAsked(later=False)
+                    world.send("hunt")
+                    world.sleep(0.5)
+                    continue
+                try:
+                    h.senses.look(mobs=False)
+                except LookLost:
+                    world.sleep(0.5)
+            return "report"
+    monkeypatch.setattr(grind, "Grind", Runner)
+    wrong = size == "the wrong resolution"
+    if wrong:
+        world.at(1030.0, lambda: setattr(game, "area", {"left": 100, "top": 50, "width": 1920, "height": 1080}))
+
+    def away():  # (the person minimizes the game, then leaves the PC)
+        world.minimized, world.front, game.front = True, False, False
+        desk.front, desk.input_at = CONSOLE, world.time()
+        sup.foreground(False)
+    world.at(1040.0, away)
+    world.at(1041.0, lambda: setattr(desk, "input_at", world.time()))
+    whys = []
+    world.at(1060.0, lambda: whys.append(sup.snapshot().why))
+    _run(sup, world, 1160.0, [(1001.0, Hunt(HuntPolicy(0, 2.0)))])
+    assert sessions[0].over is Over.TIME_UP and sup.front.taken is None, (sessions[0].over, sup.front.taken)
+    assert len(sup.front.lost) == 1, sup.front.lost  # (the one minimize)
+    if not wrong:
+        assert restored == [1051.0] and world.pages == [], (restored, world.pages)
+        assert [s for s in world.sent if s[1] == "hunt" and s[0] > 1051.0], world.sent  # (the hunt went on)
+        return
+    assert restored == [], restored  # (nothing restored over the person's window)
+    assert refused and set(refused) == {f"{WRONG_1920}: {HUNT_WRONG_HELD}"}, set(refused)
+    assert whys == [f"waiting for the game ({WRONG_1920})"], whys
+    page = (care.RESOLUTION_TITLE, care.RESOLUTION_PAGE.format(words=WRONG_1920), False, "resolution")
+    assert [(round(p[0]), p[1:]) for p in world.pages if p[4] == "resolution"] == [(1030, page)], world.pages  # (once)
+    assert not [s for s in world.sent if s[1] == "hunt" and s[0] > 1030.0] and game.plans == [], world.sent
+
+
 def test_her_idle_hunter_dropped_for_a_moment_of_full_screen_is_built_again_as_soon_as_its_back(monkeypatch, desk,
                                                                                                   states):
     """The review of 87ef7301: her idle hunter is dropped the moment the client leaves 1366x768
@@ -3686,6 +3838,33 @@ def test_her_idle_hunter_not_built_windowed_at_another_size_is_built_once_alt_en
     assert sup.window.status()["why_not"] == words and _seq(states) == ["waiting"] and world.sent == []
 
 
+def test_the_wrong_resolution_found_by_the_window_fixs_last_try_is_said_and_paged_in_its_tick_and_no_give_up(
+        monkeypatch, desk, states):
+    """The review of a5cf61a7: a try of the window fix's that finds the game's own resolution (its way back windowed at
+    another size than 1366x768 again: window_size.FIXER's `resolution`) is said and paged as the wrong resolution in
+    that very tick (WindowFeature.tick's look after its try), where it's the fix's last try too: no give-up page ("The
+    game's window is the wrong size ... set the client back to 1366x768", a false lead where it's set in the game's
+    options), as no test had shown. The agent started with the client windowed at 1350x700, the game in front and
+    nobody at the PC: its first try (1010) not taken (the game deaf till 1030: one Alt+Enter, nothing changed), its
+    second AGAIN_S on, full screen and back windowed at 1350x700: said and paged then, once, no try more."""
+    world = desk.world = World()
+    game = _game(monkeypatch, world)  # (test_window_size's Game: windowed at 1350x700)
+    game.deaf = True
+    world.at(1030.0, lambda: setattr(game, "deaf", False))
+    game.then = [dict(MONITOR), {"left": 100, "top": 50, "width": 1350, "height": 700}]
+    sup = _fit_agent(monkeypatch, world, game)
+    _run(sup, world, 1100.0)
+    words = care.window.wrong_resolution((1350, 700))
+    assert [p["events"] for p in game.plans] == ALT * 3, _windows(sup)  # (one not taken, then full screen and back)
+    assert window_size.FIXER.resolution == (1350, 700) and sup.window.fix.gave_up is not None, _windows(sup)
+    assert [(p[1], p[4]) for p in world.pages] == [(care.RESOLUTION_TITLE, "resolution")], world.pages
+    settled = game.plans[-1]["t"] + game.lag + window_size.SETTLE_S  # (its try over: the page in that tick)
+    assert world.pages[0][0] <= settled + 0.5, (world.pages, game.plans[-1]["t"])
+    assert sup.said.count(f"window: {words}: her idle hunter isn't built at it, and no Alt+Enter of the agent's own "
+                          "sets it right") == 1, _windows(sup)
+    assert sup.window.status()["why_not"] == words and _seq(states) == ["waiting"] and world.sent == []
+
+
 @pytest.mark.parametrize("person", ["nobody at it", "sent behind and left alone",
                                     "touched right after it", "touched 40 ms after it",
                                     "touched 10 ms after it, read a step early",
@@ -4180,7 +4359,7 @@ def _clicked_in(world: World, game: Game, desk, sup, at: float) -> None:
 
 
 QUIT_CASES = ("behind", "in front", "minimized", "minimized before a read", "windowed at 1600x900, found so",
-              "run --restart", "run --restart --guard off", "at 1366x768")
+              "run --restart", "run --restart --guard off", "at 1366x768", "with no map")
 
 
 @pytest.mark.parametrize("case", QUIT_CASES)
@@ -4204,7 +4383,10 @@ def test_a_quit_or_restart_at_the_wrong_resolution_is_answered_at_once_not_parke
     - "run --restart" (its new agent taking her park over: answered at once anyway, `_restart_ends`): its reply says the
       wrong resolution too, the park passed on, nobody paged;
     - "run --restart --guard off" (taken as a quit: its new agent won't take her park over): as behind, in its words;
-    - "at 1366x768": brought to the front at once, she parks at the next tick (the rule as it is)."""
+    - "at 1366x768": brought to the front at once, she parks at the next tick (the rule as it is);
+    - "with no map" (none between hunts: no idle hunter, the guard blind): answered so too, but with no park kept, as a
+      quit makes none there (the review of a5cf61a7 found one kept with map None, its reply and page promising the
+      next start a park it couldn't make)."""
     size = {"at 1366x768": (1366, 768), "windowed at 1600x900, found so": (1600, 900)}.get(case, (1920, 1080))
     world, game, sup, went = _sized_quit(monkeypatch, desk, size)
     if size == (1600, 900):
@@ -4223,6 +4405,8 @@ def test_a_quit_or_restart_at_the_wrong_resolution_is_answered_at_once_not_parke
         world.at(1000.6, away)
     elif case == "minimized before a read":
         world.minimized = True
+    elif case == "with no map":
+        sup.map_id = None
     world.at(1001.5, lambda: setattr(desk, "input_at", world.time()))  # (the command typed: Enter)
     restart = case.startswith("run --restart")
     cmd = (Stop(quit=True, restart=True, by="run --restart", next_map=MAP,
@@ -4237,7 +4421,7 @@ def test_a_quit_or_restart_at_the_wrong_resolution_is_answered_at_once_not_parke
     unread = case == "minimized before a read"
     assert answered == [(1002.25 if unread else 1002.0, False)], answered  # (at once: its first tick, or the next)
     assert world.fronted == ([1002.0] if unread else []) and went == [] and world.sent == [], (case, world.fronted)
-    assert game.plans == [] and _seq(states)[-1] == "waiting", _seq(states)
+    assert game.plans == [] and _seq(states)[-1] == ("idle" if case == "with no map" else "waiting"), _seq(states)
     kept = marker.read()["wanted"]
     if case == "run --restart":  # (answered at once, as ever: the park passed to the new agent, nobody paged)
         assert t[0].reply == Reply(False, "not parked: `run --restart` ends the agent at once, with no park of its "
@@ -4247,12 +4431,17 @@ def test_a_quit_or_restart_at_the_wrong_resolution_is_answered_at_once_not_parke
         assert [p for p in world.pages if p[4] != "resolution"] == [] and kept is not None, world.pages
         return
     who = "run --restart" if restart else "ctl stop --quit"
+    nomap = case == "with no map"
     left = ("she's where she was, and the new agent won't park her (its guard will be off)" if restart else
-            "she's where she was, and nothing watches her until the agent starts again (its next start wants her "
-            "parked, on this game and map: its guard's once the game is in front)")
+            "she's where she was, and nothing watches her until the agent starts again" + ("" if nomap else
+                                                                                           " (its next start wants "
+            "her parked, on this game and map: its guard's once the game is in front)"))
     assert t[0].reply == Reply(False, f"not parked: {wrong}; {left}"), t[0].reply
     assert f"agent: `{who}`: {wrong}: nothing of the agent's own sets it right, so no park comes" in sup.said
     assert [p[1] for p in world.pages if p[4] == "guard"] == [QUIT_TITLE], world.pages
+    if nomap:  # (none a quit would make there: none kept)
+        assert kept is None and sup.wanted_park is None, kept
+        return
     why = "the game brought to the front by the agent" if unread else wrong  # (wanted as it was restored, then)
     assert kept["why"] == f"`{who}` with no hunt running ({why})" and kept["by"] == cmd.by, kept
 

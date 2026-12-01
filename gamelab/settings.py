@@ -97,10 +97,11 @@ class HuntPolicy:
     low_hp: float = 0                      # the safety stop: 0 her reserve; 1 or under a share of her max HP; over 1 HP
     focus_losses: int = 3                  # the game sent behind this many times within focus_loss_window_s while she
     focus_loss_window_s: float = 60        # hunts ends the hunt (someone is using the PC); till then it's brought back
-                                           # once nobody uses the keyboard or mouse. 0 losses: never (the owner's
-                                           # answer 2 of 2026-11-19). So too in a hunt's wait to resume after a Lie
-                                           # Detector, from the agent's own bring-forward to look at its pass dialog
-                                           # on (agent.session.FrontWatch.count)
+                                           # once nobody uses the keyboard or mouse (not at the wrong resolution,
+                                           # where her hunt stands still: agent.supervisor's `_hunt_wrong`). 0 losses:
+                                           # never (the owner's answer 2 of 2026-11-19). So too in a hunt's wait to
+                                           # resume after a Lie Detector, from the agent's own bring-forward to look
+                                           # at its pass dialog on (agent.session.FrontWatch.count)
 
 
 @dataclass(frozen=True)
@@ -607,7 +608,8 @@ _LAYOUT = (
         ("focus_losses", "the game sent behind (another window brought to the front, the game",
          "minimized) this many times within focus_loss_window_s while she hunts ends",
          "the hunt: someone is using the PC. Till then it's brought back once nobody",
-         "is using the keyboard or mouse. So too in a hunt's wait to resume after a",
+         "is using the keyboard or mouse (not at the wrong resolution, where her",
+         "hunt stands still). So too in a hunt's wait to resume after a",
          "Lie Detector, once the agent has brought the game to the front to look at",
          "its pass dialog. 0: never ended for it"),
         ("focus_loss_window_s", "s those times count within (over 0)"),
