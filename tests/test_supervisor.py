@@ -3884,14 +3884,16 @@ def test_a_quits_hunt_stop_brings_the_game_back_only_once_windows_has_told_it_le
     assert f"agent: `ctl stop --quit`: she doesn't park yet: {UNTOLD_LEFT}" in sup.said
 
 
-@pytest.mark.parametrize("at_once", [True, False])
-def test_a_takeover_counted_holds_every_bring_forward_before_the_front_is_held(monkeypatch, states, at_once):
+@pytest.mark.parametrize("who", ["her hunt's stop", "her looks", "a hunt's resume's look"])
+def test_a_takeover_counted_holds_every_bring_forward_before_the_front_is_held(monkeypatch, states, who):
     """The review of S1J-restart-park: FrontWatch.told counts the loss that takes the hunt over and takes its word (the
     game behind) in one hold of its lock, and tells the Supervisor (on_taken, `_front_taken`, which holds the front)
     only once it has let go of it. Asked in between, with a segment armed, her hunt's stop's own bring-forward for a
-    `ctl stop --quit` (`at_once`, `_fronting`) had been let through, the game behind by that word and the hold not set
-    yet; so had her looks' bring-back, nobody at the keyboard or mouse. The gate reads that word and the takeover in one
-    (FrontWatch.word) and refuses from the count on, in the hold's words."""
+    `ctl stop --quit` (`_fronting`) had been let through, the game behind by that word and the hold not set yet; so had
+    her looks' bring-back, nobody at the keyboard or mouse. The gate reads that word and the takeover in one
+    (FrontWatch.word) and refuses from the count on, in the hold's words; and so for the agent's own look at the pass
+    dialog in a hunt's resume's wait after a Lie Detector (`_looking`), whose losses count from its first bring-forward
+    on (FrontWatch.count, no segment armed: the call stated to the owner with run J's hand-off, (ii))."""
     from gamelab.agent.session import TAKEN_BY
     from gamelab.agent.supervisor import FRONT_HELD
     _grinds(monkeypatch, world := World())
@@ -3899,24 +3901,32 @@ def test_a_takeover_counted_holds_every_bring_forward_before_the_front_is_held(m
     world.input_at = 900.0  # (nobody at the keyboard or mouse: her looks' quiet rule lets them through)
     front = sup.front
     front.start(3, 60.0)
-    front.arm(True)
+    wait = who == "a hunt's resume's look"
+    if wait:
+        front.count(True)
+    else:
+        front.arm(True)
     seen, real = [], front.on_taken
 
     def on_taken(why):  # (asked as the desktop thread tells the Supervisor: the front not held yet)
-        sup._fronting = at_once
+        sup._fronting, sup._looking = who == "her hunt's stop", wait
         try:
             seen.append((front.held, sup.front_refused()))
         finally:
-            sup._fronting = False
+            sup._fronting = sup._looking = False
         real(why)
     front.on_taken = on_taken
     for _ in range(3):
         sup.foreground(True)
         assert sup.front_refused() is None  # (before the takeover: nothing stands in the way)
         sup.foreground(False)
-    taken = "the game sent behind 3 times in 0 s while she hunted"
+    taken = ("the game sent behind 3 times in 0 s "
+             + ("in the hunt's wait to resume after the Lie Detector" if wait else "while she hunted"))
     assert seen == [(None, f"{TAKEN_BY} ({taken}): {FRONT_HELD}")] and front.held == f"{TAKEN_BY} ({taken})"
-    front.arm(False)
+    if wait:
+        front.count(False)
+    else:
+        front.arm(False)
 
 
 def test_a_quit_during_a_resumed_hunt_taken_over_says_so_whatever_her_retreat_before_came_out(monkeypatch, states):
@@ -9971,6 +9981,370 @@ def test_a_resume_waits_for_the_game_in_front_or_ten_quiet_seconds_and_sends_not
         return
     assert world.fronted == [pytest.approx(quiet_at, abs=TICK_S)] and f"session: {LOOK_FRONT}" in sup.said
     assert len(sup.front.lost) == 0  # (sent behind while halted: no loss; brought back: none either)
+
+
+RESUME_LOSS = ("agent: the game sent behind in the hunt's wait to resume after the Lie Detector ({n} within 60 s; 3 end "
+               "the hunt): brought back by the agent to look at the Lie Detector's pass dialog once nobody has used the "
+               "keyboard or mouse for 10 s")
+RESUME_BOUNDS = ["taken over", "taken over, her retreat short", "two, then a quiet minute",
+                 "the agent's own bring-forward"]
+
+
+@pytest.mark.parametrize("case", RESUME_BOUNDS)
+def test_the_game_sent_behind_after_a_resumes_own_bring_forward_is_a_loss_three_in_a_minute_taking_the_hunt_over(
+        monkeypatch, states, case):
+    """The call stated to the owner with run J's hand-off, (ii): a hunt's resume after a Lie Detector waits for its pass
+    dialog seen gone, and with the game behind the agent brings it to the front itself to look once nobody has used
+    the keyboard or mouse for 10 s (Supervisor._resume_front). That wait had no bound: run J's probe had the game
+    pulled forward 26 times in 5 minutes, the person sending it behind each time, the dialog left up, no loss counted.
+    Now each time the game is sent behind from the agent's own first bring-forward in that wait on is a loss, as while
+    she hunts (FrontWatch.count), and 3 within 60 s end the hunt taken over, as in a segment. A hunt from 1001, the Lie
+    Detector 1031 to 1050 answered at the game, its pass dialog up from 1045 and left up, the person back at their own
+    window at 1061 (no bring-forward of the agent's own yet: no loss), the agent's look bringing the game forward 10 s
+    after their last input each time (1071, 1084, 1097):
+    - "taken over": the person sends it behind 3 s after each (1074, 1087, 1100): the third ends the hunt
+      (Over.TAKEN_OVER, `ctl hunt --wait`'s 9) with its plans cut, no park of the agent's own and none wanted, paged,
+      the front held, nothing brought forward after it (the person quiet from then), `ctl status` having said the rule
+      from the first bring-forward on (RESUME_LOSSES) and WAITING on the dialog after it, its last look having had it
+      up, every park of hers held till a look has that dialog not up (TAKEN_UNSEEN: the agent isn't halted on it);
+    - "taken over, her retreat short": the same with her retreat from the Lie Detector stopping short of a safe place,
+      a park wanted after it ("not parked: too late"): dropped at the takeover, none made or kept for the next start
+      (the review of ac3c5f24 found no test failing without that drop, her retreat having got her there);
+    - "two, then a quiet minute": sent behind after the first two (1074, 1087), then left in front past a minute with
+      the dialog up, then sent behind once more (1150): one loss within 60 s, no takeover; brought forward again
+      (1160), the dialog closed by the Violetta watcher's click (1170): the hunt resumes;
+    - "the agent's own bring-forward": sent behind after the first two, three departures within 26 s with the one
+      before the agent's first bring-forward, then left in front after the third (1097), the dialog closed by the
+      Violetta watcher's click (1105): two losses, no takeover (neither that first departure nor a bring-forward of the
+      agent's own is one), the hunt resumes once the dialog is seen gone (1107), to its time (1181: 3 minutes); sent
+      behind three times between hunts after it (1190, 1195, 1200): no loss, its wait's count over with it."""
+    from gamelab.agent.session import TAKEN_BY
+    from gamelab.agent.supervisor import RESUME_LOSSES, TAKEN_PAGE, TAKEN_UNSEEN
+    _grinds(monkeypatch, world := World())
+    short = case == "taken over, her retreat short"
+    went = _moves(monkeypatch, world, there=not short)
+    sup = _told(monkeypatch, world, _agent(world))
+    world.lie_detector(1031.0, 1050.0)
+    _typed(world, 1027.0, 1043.0)  # (the test answered at the game)
+    world.pass_dialog(1045.0, True)
+    taken_over = case.startswith("taken over")
+    sent_behind, again = [], 3 if taken_over else 2
+
+    def away():  # (the person back at their own window: Alt+Tab, their input, Windows telling it)
+        if not world.front:
+            return
+        world.front, world.input_at = False, world.t
+        sent_behind.append(round(world.t, 2))
+        sup.foreground(False)
+    world.at(1061.0, away)
+    world.told.append(lambda front: world.at(world.t + 3.0, away) if front and len(world.fronted) <= again else None)
+    if case == "two, then a quiet minute":
+        world.at(1150.0, away)
+        _ok_clicked(world, 1170.0)
+    elif case == "the agent's own bring-forward":
+        _ok_clicked(world, 1105.0)
+        for at in (1190.0, 1195.0, 1200.0):  # (between hunts)
+            _sent_behind(world, sup, at, at + 2.0)
+    whys, wanted = {}, {}
+    for at in (1060.0, 1080.0, 1200.0):
+        world.at(at, lambda at=at: whys.update({at: (sup.snapshot().state, sup.snapshot().why)}))
+    world.at(1099.0, lambda: wanted.update(before=sup.wanted_park))  # (before the third)
+    minutes = 3.0 if case == "the agent's own bring-forward" else 10.0
+    _run(sup, world, 1300.0, [(1001.0, Hunt(HuntPolicy(0, minutes)))])
+    session = sup.sessions[0]
+    near = [pytest.approx(t, abs=TICK_S + 0.01) for t in (1071.0, 1084.0, 1097.0)]
+    rule = RESUME_LOSSES.format(losses=3, window=60.0)
+    assert [w for w in went if w[0] > 1040.0 and w[2] != "lie_detector" and w[0] < 1100.5] == []  # (no park of hers)
+    assert whys[1060.0] == (State.HALTED, f"{RESUME_WAITS}: {DIALOG_UP}"), whys  # (before its first bring-forward)
+    assert whys[1080.0] == (State.HALTED, f"{RESUME_WAITS}: the game isn't in front and the keyboard or mouse is in "
+                                          "use: the hunt resumes once it's in front, or 10 s after the last input, "
+                                          f"brought back then; {rule}"), whys
+    assert sup.said.count(RESUME_LOSS.format(n=1)) == (2 if case == "two, then a quiet minute" else 1), sup.said
+    assert RESUME_LOSS.format(n=2) in sup.said and RESUME_LOSS.format(n=3) not in sup.said
+    if taken_over:
+        assert sent_behind == [1061.0, *(pytest.approx(t + 3.0, abs=TICK_S + 0.01) for t in (1071.0, 1084.0, 1097.0))]
+        assert world.fronted == near, world.fronted  # (nothing brought forward after the third)
+        taken = (f"the game sent behind 3 times in {sent_behind[3] - sent_behind[1]:.0f} s in the hunt's wait to "
+                 "resume after the Lie Detector")
+        assert [w[1:] for w in went] == [("LIE DETECTOR", "lie_detector", "not there" if short else "there")]
+        before = wanted["before"]  # (the park her retreat left wanted, before the takeover)
+        assert (before is None if not short else (before.why, before.by) == ("not parked: too late", "lie detector"))
+        assert session.over is Over.TAKEN_OVER and session.resumes == 0 and sup.wanted_park is None, sup.wanted_park
+        assert sup.last_hunt == {"n": 1, "over": "taken over", "exit": 9} and world.cuts == [sent_behind[3]]
+        assert [p[1:] for p in world.pages] == [(TAKEN_TITLE, TAKEN_PAGE.format(why=taken), False, "hunt_stop")]
+        assert sup.front_held() == f"{TAKEN_BY} ({taken})" and f"session: taken over ({taken}): no retreat, no park, " \
+                                                               "no resume" in sup.said
+        assert whys[1200.0] == (State.WAITING, DIALOG_LEFT) and went == [w for w in went if w[0] < 1040.0], whys
+        assert not [s for s in world.sent if s[0] > 1050.0] and sup.front_refused() is not None
+        assert marker.read()["wanted"] is None  # (no park of hers kept for the next start either)
+        assert sup.park_unseen() == TAKEN_UNSEEN  # (every park of hers held till a look has the dialog not up)
+        return
+    assert session.over is not Over.TAKEN_OVER and sup.front.taken is None and session.resumes == 1
+    assert [p for p in world.pages if p[1] == TAKEN_TITLE] == [] and sup.front_held() is None
+    resumed = _spans(states, "hunting", 1300.0)[1][0]
+    if case == "two, then a quiet minute":
+        assert sent_behind == [1061.0, pytest.approx(1074.0, abs=TICK_S + 0.01),
+                               pytest.approx(1087.0, abs=TICK_S + 0.01), 1150.0], sent_behind
+        assert world.fronted == [*near, pytest.approx(1160.0, abs=TICK_S + 0.01)], world.fronted
+        assert list(sup.front.lost) == [1150.0] and resumed == pytest.approx(1172.0, abs=TICK_S + 0.01)
+        return
+    assert sent_behind == [1061.0, pytest.approx(1074.0, abs=TICK_S + 0.01), pytest.approx(1087.0, abs=TICK_S + 0.01)]
+    assert world.fronted == near and list(sup.front.lost) == sent_behind[1:], (world.fronted, sup.front.lost)
+    assert resumed == pytest.approx(1107.0, abs=TICK_S + 0.01) and session.over is Over.TIME_UP, resumed
+
+
+def test_a_resumes_look_that_windows_doesnt_bring_forward_starts_no_loss_count(monkeypatch, states):
+    """The call stated to the owner with run J's hand-off, (ii), counts each send-behind of the game after the agent's
+    own bring-forward in a hunt's resume's wait (FrontWatch.count, set as its look's bring-forward begins). One that
+    doesn't come (Windows' foreground lock: nothing done, `brings` off till 1090) starts none: the person clicking the
+    game to the front themselves (1075) and away again (1078) is no loss; the look that comes (1090) starts the count,
+    and the dialog closed by the Violetta watcher's click with the game in front (1100) has the hunt resume, no loss
+    counted."""
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world))
+    world.lie_detector(1031.0, 1050.0)
+    _typed(world, 1027.0, 1043.0)
+    world.pass_dialog(1045.0, True)
+    world.brings = False
+    world.at(1090.0, lambda: setattr(world, "brings", True))
+    _sent_behind(world, sup, 1061.0, None)  # (back to their own window)
+    _sent_behind(world, sup, 1075.0, 1076.0)  # (the game clicked to the front by them at 1076 ...)
+    world.at(1078.0, lambda: (setattr(world, "front", False), setattr(world, "input_at", 1078.0),
+                              sup.foreground(False)))  # (... and away again)
+    _ok_clicked(world, 1100.0)
+    _run(sup, world, 1200.0, [(1001.0, Hunt(HuntPolicy(0, 10.0)))])
+    session = sup.sessions[0]
+    assert world.fronted == [pytest.approx(1090.0, abs=TICK_S + 0.01)] and session.resumes == 1, world.fronted
+    assert len(sup.front.lost) == 0 and not [line for line in sup.said if "the game sent behind" in line], sup.said
+    assert ("session: the game not brought to the front to look at the Lie Detector's pass dialog (Windows didn't "
+            "bring it there)") in sup.said
+
+
+def _resume_losses(world: World, sup: Supervisor, losses: int, third=None, *, first: float = 1061.0) -> list:
+    """The person back at their own window at `first` (Alt+Tab: their input, Windows telling it), then sending the game
+    behind 3 s after each of the agent's own bring-forwards in a hunt's resume's wait, `losses` times, the last of them
+    by `third` where given (it's handed the send-behind, `away`, to tell when it will) and none after: when each went,
+    in turn."""
+    went = []
+
+    def away():
+        if not world.front:
+            return
+        world.front, world.input_at = False, world.t
+        went.append(round(world.t, 2))
+        sup.foreground(False)
+
+    def told(front):
+        n = len(world.fronted)
+        if not front or n > losses:
+            return
+        if n == losses and third is not None:
+            world.at(world.t + 3.0, lambda: third(away))
+        else:
+            world.at(world.t + 3.0, away)
+    world.at(first, away)
+    world.told.append(told)
+    return went
+
+
+class _Record(dict):
+    """The Lie Detector's record as a hunt's resume's wait keeps it (its `info`, from the last look that had the alarm
+    up), whose `forms` read (the wait's Truth Booth check) runs `fire`'s entries first, once each: a change of the
+    foreground told on the agent's desktop thread as the wait goes from its read of the takeover to its read of a
+    stop."""
+
+    def __init__(self, record: dict, fire: list):
+        super().__init__(record)
+        self.fire = fire
+
+    def get(self, key, default=None):
+        while key == "forms" and self.fire:
+            self.fire.pop(0)()
+        return super().get(key, default)
+
+
+def test_a_takeover_told_as_the_resumes_wait_reads_a_stop_is_the_takeover_all_the_same(monkeypatch, states):
+    """The review of ac3c5f24: a hunt's resume's wait read the takeover (FrontWatch.taken) at each of its looks, then
+    the session's stop; the third loss told on the agent's desktop thread in between (FrontWatch.told sets the takeover,
+    then asks the session's stop, TAKEN_BY: Supervisor._front_taken) was taken for a plain stop: Over.STOPPED
+    ("stopped while halted (the hunt taken over): no resume"), no takeover page, the park her retreat had left wanted
+    kept (short of a safe place here: "not parked: too late"), the cycle handed over and the agent halted on it, `ctl
+    hunt` refused there, the dialog's page its only one. It's the takeover's end now, whatever else that look reads, a
+    hard stop aside, as a segment's takeover is whatever ended the segment. Forced: the third send-behind (after the
+    agent's look at 1097) told inside that look's Truth Booth check, between the two reads."""
+    from gamelab.agent.supervisor import TAKEN_PAGE
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world, there=False)
+    sup = _told(monkeypatch, world, _agent(world))
+    world.lie_detector(1031.0, 1050.0)
+    _typed(world, 1027.0, 1043.0)
+    world.pass_dialog(1045.0, True)
+    fire = []
+    world.at(1049.0, lambda: setattr(world, "alarm", _Record(world.alarm, fire)))  # (the cycle's last record up)
+    sent_behind = _resume_losses(world, sup, 3, third=fire.append)
+    whys = {}
+    world.at(1200.0, lambda: whys.update({1200.0: (sup.snapshot().state, sup.snapshot().why)}))
+    _run(sup, world, 1300.0, [(1001.0, Hunt(HuntPolicy(0, 10.0)))])
+    session = sup.sessions[0]
+    assert len(sent_behind) == 4 and sent_behind[3] == pytest.approx(1100.0, abs=TICK_S + 0.01), sent_behind
+    taken = (f"the game sent behind 3 times in {sent_behind[3] - sent_behind[1]:.0f} s in the hunt's wait to resume "
+             "after the Lie Detector")
+    assert session.over is Over.TAKEN_OVER and sup.last_hunt == {"n": 1, "over": "taken over", "exit": 9}
+    assert [p[1:] for p in world.pages] == [(TAKEN_TITLE, TAKEN_PAGE.format(why=taken), False, "hunt_stop")]
+    assert sup.wanted_park is None and [w[1:] for w in went] == [("LIE DETECTOR", "lie_detector", "not there")]
+    assert f"session: taken over ({taken}): no retreat, no park, no resume" in sup.said
+    assert not [line for line in sup.said if line.startswith("session: stopped while halted")], sup.said
+    assert whys[1200.0] == (State.WAITING, DIALOG_LEFT), whys  # (not halted on its cycle: `ctl hunt` takes the hold)
+
+
+@pytest.mark.parametrize("when", ["as it decides to resume", "as it resumes"])
+def test_a_takeover_counted_as_a_resume_is_decided_builds_nothing_again_and_one_told_after_it_is_no_loss(
+        monkeypatch, states, when):
+    """The review of ac3c5f24: a hunt's resume's wait counted the game's send-behinds till its end, after the resume was
+    decided too (`resumed`, read before HUNTING was told and said, its line, telemetry event and crash marker written:
+    time for the desktop's thread to run). A third told then had the session resume with the takeover counted, its
+    plain stop asked (TAKEN_BY: agent.session.Stop.stopping says nothing of it), and a start the Lie Detector stopped
+    (here at 1002, its start built from 1001) built again from scratch, its HP's wait, chat box and stat window let
+    through. The wait's count is over before a resume is decided now (FrontWatch.count), and it resumes only with none
+    counted. The person answers at the game, its pass dialog up from 1037 and left up, the clear at 1040; back at their
+    own window at 1050, the agent's look brings the game forward at 1060 and 1073, the person sending it behind 3 s
+    after each; its look at 1086, the dialog closed by the Violetta watcher's click at 1088, the resume due at 1090:
+    - "as it decides to resume": the third send-behind told as it reads the game in front for it (Supervisor
+      ._resume_waits), the Supervisor told of the takeover a moment later (FrontWatch.on_taken, after its lock, as on
+      the desktop's thread): taken over then (Over.TAKEN_OVER, paged), her start not built again, nothing sent;
+    - "as it resumes": told as it goes to HUNTING, past its count: no loss (as between segments), no takeover, her
+      start built again, the person bringing the game back at 1100, the hunt to its time."""
+    from gamelab.agent.supervisor import TAKEN_PAGE
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world))
+    starts = _alarmed_starts(world, sup)
+    world.lie_detector(1002.0, 1040.0)
+    _typed(world, 1010.0, 1036.0)  # (the test answered at the game)
+    world.pass_dialog(1037.0, True)
+    _ok_clicked(world, 1088.0)
+    fire = []
+    sent_behind = _resume_losses(world, sup, 3, third=fire.append, first=1050.0)
+    if when == "as it decides to resume":
+        real, told = Supervisor._resume_waits, sup.front.on_taken
+
+        def resume_waits(self):
+            why = real(self)
+            while why is None and fire:  # (it says the hunt may resume: the game in front)
+                fire.pop(0)()
+            return why
+        monkeypatch.setattr(Supervisor, "_resume_waits", resume_waits)
+        sup.front.on_taken = lambda why: world.at(world.t + 0.05, lambda: told(why))  # (after FrontWatch's lock)
+    else:
+        real_to = sup._to
+
+        def to(state, halt=None, why=None, **kw):
+            while state is State.HUNTING and world.t > 1080.0 and fire:  # (the resume's HUNTING, told)
+                fire.pop(0)()
+            return real_to(state, halt, why, **kw)
+        sup._to = to
+        world.at(1100.0, lambda: (setattr(world, "front", True), setattr(world, "input_at", 1100.0),
+                                  sup.foreground(True)))  # (the person clicks the game back)
+    _run(sup, world, 1300.0, [(1001.0, Hunt(HuntPolicy(0, 3.0)))])
+    session = sup.sessions[0]
+    near = [pytest.approx(t, abs=TICK_S + 0.01) for t in (1060.0, 1073.0, 1086.0)]
+    assert world.fronted == near and len(sent_behind) == 4, (world.fronted, sent_behind)
+    assert sent_behind[3] == pytest.approx(1090.0, abs=TICK_S + 0.01), sent_behind  # (the third, as it resumed)
+    if when == "as it decides to resume":
+        taken = (f"the game sent behind 3 times in {sent_behind[3] - sent_behind[1]:.0f} s in the hunt's wait to "
+                 "resume after the Lie Detector")
+        assert session.over is Over.TAKEN_OVER and session.resumes == 0 and [s[1] for s in starts] == ["alarmed"]
+        assert [p[1:] for p in world.pages] == [(TAKEN_TITLE, TAKEN_PAGE.format(why=taken), False, "hunt_stop")]
+        assert not [s for s in world.sent if s[0] > 1040.0] and sup.wanted_park is None, world.sent
+        assert sup.last_hunt == {"n": 1, "over": "taken over", "exit": 9}
+        return
+    assert sup.front.taken is None and list(sup.front.lost) == pytest.approx(sent_behind[1:3]), sup.front.lost
+    assert session.over is Over.TIME_UP and session.resumes == 1 and [s[1] for s in starts] == ["alarmed", "built"]
+    assert [p for p in world.pages if p[1] == TAKEN_TITLE] == [] and sup.front_held() is None
+    assert [s for s in world.sent if s[1] == "hunt" and s[0] >= 1100.0], world.sent  # (the hunt went on)
+
+
+def test_a_lie_detector_seen_again_in_a_resumes_wait_counts_no_loss_till_the_agents_next_look(monkeypatch, states):
+    """The review of ac3c5f24: from the agent's own bring-forward to look at the pass dialog in a hunt's resume's wait
+    (1071 here), the count of the game's send-behinds went on while the Lie Detector's alarm was read up again in that
+    wait (a new sighting, or the cycle seen again after its clear: 1080 to 1120), where the person answers it at the
+    game and nothing of the agent's brings it forward, as none counts through a Lie Detector in a segment: their
+    Alt+Tabs to look something up meanwhile (1090, 1098, 1106, the game clicked back each time) took the hunt over, its
+    alarm up, each said as brought back by the agent's look, and `ctl status` saying only that the hunt waited on it.
+    None counts while its alarm is up now, nor after its clear till the agent's next bring-forward (none here: the
+    person leaves the game in front from 1110), `ctl status` saying no rule meanwhile; the dialog closed by the
+    Violetta watcher's click (1125), the hunt resumes."""
+    from gamelab.agent.supervisor import HALTED_WHY
+    _grinds(monkeypatch, world := World())
+    _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world))
+    world.lie_detector(1031.0, 1050.0)
+    _typed(world, 1027.0, 1043.0)
+    world.pass_dialog(1045.0, True)
+    world.lie_detector(1080.0, 1120.0)  # (seen again: the person answers it at the game)
+    _sent_behind(world, sup, 1061.0, None)  # (back to their own window: the agent's look at 1071)
+    for at, back in ((1090.0, 1094.0), (1098.0, 1102.0), (1106.0, 1110.0)):  # (Alt+Tab, the game clicked back)
+        _sent_behind(world, sup, at, back)
+    _ok_clicked(world, 1125.0)
+    whys = {}
+    for at in (1095.0, 1123.0):
+        world.at(at, lambda at=at: whys.update({at: (sup.snapshot().state, sup.snapshot().why)}))
+    _run(sup, world, 1300.0, [(1001.0, Hunt(HuntPolicy(0, 10.0)))])
+    session = sup.sessions[0]
+    assert world.fronted == [pytest.approx(1071.0, abs=TICK_S + 0.01)], world.fronted
+    assert session.over is not Over.TAKEN_OVER and sup.front.taken is None and session.resumes == 1
+    assert len(sup.front.lost) == 0 and not [line for line in sup.said if "the game sent behind" in line], sup.said
+    assert [p for p in world.pages if p[1] == TAKEN_TITLE] == []
+    assert whys == {1095.0: (State.HALTED, HALTED_WHY), 1123.0: (State.HALTED, f"{RESUME_WAITS}: {DIALOG_UP}")}, whys
+    assert _spans(states, "hunting", 1300.0)[1][0] == pytest.approx(1127.0, abs=TICK_S + 0.01)
+
+
+@pytest.mark.parametrize("then", ["a quit", "the dialog closed at the game"])
+def test_a_hunt_taken_over_in_its_resumes_wait_holds_her_parks_till_a_look_has_its_pass_dialog_not_up(
+        monkeypatch, states, then):
+    """The review of ac3c5f24: a hunt taken over in its resume's wait (Supervisor._taken_waiting) ends the session with
+    its pass dialog not seen gone (the only time its losses count there) and its cycle not handed over, so the agent
+    isn't halted on it after (WAITING on the dialog last seen up, or IDLE), and nothing held a park of hers for a look
+    at it but a look that had seen it up: a `ctl stop --quit` typed at a console after it (1150, the front held, the
+    game behind) kept its park for the next start with nothing said of the dialog (the crash marker's `dialog`), that
+    start's guard holding it for no look, where the same quit asked in that wait kept it held (the cycle waited out,
+    marker.UNSEEN). Every park of hers is held now till a look has the dialog not up (`park_unseen`: TAKEN_UNSEEN in
+    this run, the park kept with marker.UNSEEN for the next start, KEPT_WHEN its reply's words); "the dialog closed at
+    the game": the person brings the game back (1150) and closes it (1155), a look having it not up: the hold dropped,
+    said."""
+    from gamelab.agent.supervisor import TAKEN_UNSEEN
+    _grinds(monkeypatch, world := World())
+    went = _moves(monkeypatch, world)
+    sup = _told(monkeypatch, world, _agent(world))
+    world.lie_detector(1031.0, 1050.0)
+    _typed(world, 1027.0, 1043.0)
+    world.pass_dialog(1045.0, True)
+    sent_behind = _resume_losses(world, sup, 3)
+    held = {}
+    for at in (1140.0, 1160.0):
+        world.at(at, lambda at=at: held.update({at: sup.park_unseen()}))
+    posts = [(1001.0, Hunt(HuntPolicy(0, 10.0)))]
+    if then == "a quit":
+        posts.append((1150.0, Stop(quit=True)))
+    else:
+        world.at(1150.0, lambda: (setattr(world, "front", True), setattr(world, "input_at", 1150.0),
+                                  sup.foreground(True)))
+        world.at(1155.0, lambda: (setattr(world, "dialog", False), setattr(world, "dialog_since", 1155.0),
+                                  setattr(world, "input_at", 1155.0)))  # (their click on its OK)
+    t = _run(sup, world, 1300.0, posts)
+    assert len(sent_behind) == 4 and sup.sessions[0].over is Over.TAKEN_OVER
+    assert held[1140.0] == TAKEN_UNSEEN and went == [w for w in went if w[0] < 1040.0], held
+    lifted = ("agent: a look has had the Lie Detector's pass dialog not up since the agent's start: her parks aren't "
+              "held for it any more")
+    if then == "a quit":
+        kept = marker.read()["wanted"]
+        assert kept["by"] == "ctl stop" and kept["dialog"] == marker.UNSEEN, kept
+        assert not t[1].reply.ok and KEPT_WHEN in t[1].reply.said, t[1].reply
+        assert lifted not in sup.said
+        return
+    assert held[1160.0] is None and lifted in sup.said and sup.park_unseen() is None
+    assert sup.wanted_park is None and marker.read()["wanted"] is None
 
 
 def test_a_loss_in_a_segments_first_settle_stands_her_still_till_ten_quiet_seconds_and_the_hunt_goes_on(monkeypatch,

@@ -32,8 +32,10 @@ runs (Supervisor.front_refused: a read under way as it came too). With the game 
 (Senses.regain; her first look too: behavior.hunt.Hunt.run) until her looks bring it back, once nobody has used the
 keyboard or mouse for FRONT_QUIET_S (the agent's gate: Supervisor.front_refused), and the game sent behind its policy's
 focus_losses times within focus_loss_window_s ends the session (FrontWatch, FrontTaken: taken over, the owner's answer 2
-of 2026-11-19); with no game window at all for GAME_GONE_S the session is over (GameWatch, GameGone: no park, after a
-relaunch she's at login or in town, and a hunt standing still would go on there).
+of 2026-11-19), those of a resume's wait after a Lie Detector counted too, from the agent's own bring-forward to look
+at its pass dialog on (FrontWatch.count: the call stated to the owner with run J's hand-off, (ii)); with no game window
+at all for GAME_GONE_S the session is over (GameWatch, GameGone: no park, after a relaunch she's at login or in town,
+and a hunt standing still would go on there).
 """
 
 import enum
@@ -65,6 +67,13 @@ FOCUS_LOSS_WINDOW_S = 60.0
 # game in front already goes by it too, its own bring-forward at once: the owner's answer 3 of 2026-11-25, her hunt's
 # stop for one bringing it back at once, its losses said so: FrontWatch's `back`)
 TAKEN_BY = "the hunt taken over"  # who asked the session's stop at a takeover (Stop.ask's `by`), and the hold's words
+# (the call stated to the owner with run J's hand-off and not objected to, (ii): the takeover rule held in a hunt's
+# resume's wait after a Lie Detector too, from the agent's own first bring-forward to look at its pass dialog on, each
+# send-behind after it a loss: FrontWatch.count) where a loss counted there comes, in words, and how the game comes back
+# after it (the agent's look at that dialog, by the quiet rule: Supervisor._resume_front)
+RESUME_WAIT = "in the hunt's wait to resume after the Lie Detector"
+RESUME_BACK = (f"brought back by the agent to look at the Lie Detector's pass dialog once nobody has used the keyboard "
+               f"or mouse for {FRONT_QUIET_S:g} s")
 
 
 @dataclass(frozen=True)
@@ -77,10 +86,12 @@ class HuntPolicy:
     have it: what her hunts use today), the safety stop's `low_hp` (None: her reserve), her potion key's `potion_hp`;
     the seed of its navigator's and tour's choices (None: random), the route ways (`--ways`), the grounds' tie
     (`--ground-tie`) and the kinds worth hunting (None: the tour's); the game sent behind `focus_losses` times within
-    `focus_loss_window_s` while a segment runs ends it, taken over (FrontWatch; 0: never). `checks`: lab/settings.toml's
-    [checks] as its start read them (gamelab.settings.Checks; all on by default, as every hunt before them), handed to
-    her hunter's build (agent.build: its loot, her stat window's read and her chat box's collapse at its start, the
-    key check, the out-of-darts and out-of-MP stops, each off for the hunt; `window_size_fix` isn't a hunt's)."""
+    `focus_loss_window_s` while a segment runs ends it, taken over (FrontWatch; 0: never), and in a hunt's resume's
+    wait after a Lie Detector, from the agent's own bring-forward to look at its pass dialog on (FrontWatch.count).
+    `checks`: lab/settings.toml's [checks] as its start read them (gamelab.settings.Checks; all on by default, as every
+    hunt before them), handed to her hunter's build (agent.build: its loot, her stat window's read and her chat box's
+    collapse at its start, the key check, the out-of-darts and out-of-MP stops, each off for the hunt;
+    `window_size_fix` isn't a hunt's)."""
     map_id: int
     minutes: float | None = None
     resume: bool = True
@@ -197,26 +208,36 @@ class FrontWatch:
     indicates a human is trying to send the game to background"). Told of every change of the foreground (`told`:
     Windows' EVENT_SYSTEM_FOREGROUND, on the agent's desktop thread: one a change, whichever window took it; None, one
     whose window couldn't be read), it counts one loss each time the game goes from in front to behind while a segment
-    runs (`arm`), a minimize too; the key player's BEHIND, its "game not in front" and the looks that fail for it come
-    of that one change and count nothing more. `losses` of them within `window_s` s (a session's: `start`, its policy's
-    focus_losses and focus_loss_window_s; 0 losses: never): taken over (`taken`, in words), told once (`on_taken(why)`,
-    on the telling thread), and `check` (a Senses checks, glance_checks and waits entry of the segment's hunter) raises
-    FrontTaken from then on. Until then it says where the game is for the agent's gate (Supervisor.front_refused): her
-    looks bring the game back only while Windows tells the changes (`heard`: nothing told yet, no word of them) and
-    where the foreground is is known (`front` not None), and only once nobody has used the keyboard or mouse for
-    FRONT_QUIET_S, from the segment's start (no "at once": her first look stands still for the game behind as her loop
-    does, behavior.hunt.Hunt.run). `held`: the words of the front held after a takeover (`hold`, until `release`: the
-    next `ctl hunt` the agent's loop takes). Disarmed (her retreats and parks, the Lie Detector's wait, a hunt's start,
-    between hunts) it counts nothing, the foreground followed all the same. `now()` (monotonic), `in_front()` (where the
-    foreground is as a segment starts: the ports' window; None: not known), `say(text)` (each loss said), `back()` (how
-    the game comes back after a loss, in words, where it isn't by that quiet rule: the Supervisor's, at once while her
-    hunt's stop for a `ctl stop --quit` waits for it; None, or none given: by the rule). The agent's own bring-forward
-    that came (`came`): the game in front from then on by its word, unless Windows has told it leave the front since
-    that began (`departures`), so its word of that return, told later, changes nothing, and only a departure it tells
-    after it has the game behind again (the Supervisor's at-once gate for her hunt's stop: the review of
-    S1J-restart-park found the word from before it, still standing till Windows told the return, letting the game be
-    brought forward again over a departure not told yet, the takeover's among them). `word()`: where the game is and
-    the takeover's words, read in one hold of its lock, as `told` sets them."""
+    runs (`arm`), a minimize too, and so in a hunt's resume's wait after a Lie Detector from the agent's own first
+    bring-forward to look at its pass dialog on till that wait is over (`count`: Supervisor._resume_front, `_halted`,
+    none while the client is at a size that dialog isn't looked at, where no look of the agent's brings the game back,
+    nor while its alarm is read up again, the person answering it at the game, till the agent's next bring-forward
+    after its clear; over before its resume is decided, so one told after that is no loss, as between segments;
+    the call stated to the owner with run J's hand-off, (ii), its words RESUME_WAIT, the game brought back by that
+    look, RESUME_BACK: run J's probe had the game pulled forward 26 times in 5 minutes there, no loss counted); the key
+    player's BEHIND, its "game not in front" and the looks that fail for it come of that one change and count nothing
+    more. `losses` of them within `window_s` s (a session's: `start`, its policy's focus_losses and
+    focus_loss_window_s; 0 losses: never), in a segment and that wait together: taken over (`taken`, in words), told
+    once (`on_taken(why)`, on the telling thread), and `check` (a Senses checks, glance_checks and waits entry of the
+    segment's hunter) raises FrontTaken from then on (in that wait the Supervisor ends the session itself at its next
+    look at the alarm: `_taken_waiting`). Until then it says where the game is for the agent's gate
+    (Supervisor.front_refused): her looks bring the game back only while Windows tells the changes (`heard`: nothing
+    told yet, no word of them) and where the foreground is is known (`front` not None), and only once nobody has used
+    the keyboard or mouse for FRONT_QUIET_S, from the segment's start (no "at once": her first look stands still for
+    the game behind as her loop does, behavior.hunt.Hunt.run). `held`: the words of the front held after a takeover
+    (`hold`, until `release`: the next `ctl hunt` the agent's loop takes). Neither armed nor counting (her retreats and
+    parks, the Lie Detector's wait till the agent's own bring-forward in it, a hunt's start, between hunts) it counts
+    nothing, the foreground followed all the same; counting alone (`count`) is no segment for the agent's gate.
+    `now()` (monotonic), `in_front()` (where the foreground is as a segment starts: the ports' window; None: not
+    known), `say(text)` (each loss said), `back()` (how the game comes back after a loss, in words, where it isn't by
+    that quiet rule: the Supervisor's, at once while her hunt's stop for a `ctl stop --quit` waits for it; None, or none
+    given: by the rule, RESUME_BACK's in that wait). The agent's own bring-forward that came (`came`: a quit's): the
+    game in front from then on by its word, unless Windows has told it leave the front since that began
+    (`departures`), so its word of that return, told later, changes nothing, and only a departure it tells after it has
+    the game behind again (the Supervisor's at-once gate for her hunt's stop: the review of S1J-restart-park found the
+    word from before it, still standing till Windows told the return, letting the game be brought forward again over a
+    departure not told yet, the takeover's among them). `word()`: where the game is and the takeover's words, read in
+    one hold of its lock, as `told` sets them."""
 
     def __init__(self, now: Callable[[], float], in_front: Callable[[], bool | None] | None = None,
                  on_taken: Callable[[str], None] | None = None, say: Callable[[str], None] = print,
@@ -226,6 +247,7 @@ class FrontWatch:
         self.front: bool | None = None  # the game the foreground at the last word (None: not known)
         self.heard = False  # Windows has told a change (or the foreground as its hook was set): it tells them
         self.armed = False
+        self.counting = False  # (`count`: a hunt's resume's wait, from the agent's own bring-forward in it on)
         self.lost: deque[float] = deque()  # when each loss came, within `window_s` of the newest
         self.taken: str | None = None
         self.held: str | None = None
@@ -262,6 +284,15 @@ class FrontWatch:
             answer = None
         return answer if isinstance(answer, bool) else None
 
+    def count(self, on: bool) -> None:
+        """(a hunt's resume's wait after a Lie Detector: Supervisor._resume_front as its bring-forward to look at the
+        pass dialog begins, `_halted` as that wait ends, before its resume is decided and while its alarm is read up
+        again) Each loss counted from now (`on`), as while a segment runs, or no more: once this has returned, none is
+        counted by it (`told` counts one under the same lock, its takeover set in the same hold); nothing else of a
+        segment's (`armed`: the gate's rule, `arm`'s ask) with it."""
+        with self._lock:
+            self.counting = on
+
     def told(self, front: bool | None) -> None:
         """(any thread: the desktop's) The foreground now the game's (`front`), another window's, or not known
         (None)."""
@@ -271,34 +302,38 @@ class FrontWatch:
             was, self.front = self.front, front
             if was is True and front is False:
                 self._left += 1
-            if not (self.armed and was is True and front is False) or self.taken is not None:
+            if not ((self.armed or self.counting) and was is True and front is False) or self.taken is not None:
                 return
             now = self.now()
             self.lost.append(now)
             while now - self.lost[0] > self.window_s:
                 self.lost.popleft()
             n = len(self.lost)
+            wait = not self.armed  # (a hunt's resume's wait: `count`)
             if self.losses and n >= self.losses:
                 times = "once" if n == 1 else f"{n} times in {now - self.lost[0]:.0f} s"
-                self.taken = taken = f"the game sent behind {times} while she hunted"
+                self.taken = taken = f"the game sent behind {times} " + (RESUME_WAIT if wait else "while she hunted")
             else:
                 ends = f"{self.losses} end the hunt" if self.losses else "[hunt] focus_losses 0: never ended for it"
-                said = f"the game sent behind while she hunts ({n} within {self.window_s:g} s; {ends}): "
+                where = RESUME_WAIT if wait else "while she hunts"
+                said = f"the game sent behind {where} ({n} within {self.window_s:g} s; {ends}): "
         if said is not None:
-            self.say(said + self._back())
+            self.say(said + self._back(wait))
         if taken is not None and self.on_taken is not None:
             self.on_taken(taken)
 
-    def _back(self) -> str:
+    def _back(self, wait: bool = False) -> str:
         """(`told`, outside its lock) How the game comes back after a loss, in words: `back()`'s where it says (a
         `ctl stop --quit`'s stop: at once; one that fails says nothing), else once nobody has used the keyboard or mouse
-        for FRONT_QUIET_S."""
+        for FRONT_QUIET_S (`wait`, a hunt's resume's wait: by the agent's look at the pass dialog, RESUME_BACK)."""
         try:
             words = None if self.back is None else self.back()
         except Exception:
             words = None
         if isinstance(words, str) and words:
             return words
+        if wait:
+            return RESUME_BACK
         return f"brought back once nobody has used the keyboard or mouse for {FRONT_QUIET_S:g} s"
 
     def departures(self) -> int:

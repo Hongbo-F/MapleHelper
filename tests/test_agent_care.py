@@ -2896,12 +2896,16 @@ def test_a_hunt_meeting_the_wrong_resolution_says_and_pages_it_and_sends_no_alt_
     assert states[2] == (1001.0, "hunting") and _seq(states)[-1] == "waiting", states
 
 
-def _hunt_at(monkeypatch, desk, world: World, game: Game, said: list) -> Supervisor:
+def _hunt_at(monkeypatch, desk, world: World, game: Game, said: list, behind: bool = False) -> Supervisor:
     """The agent with its care features (`_fit_agent`, Windows telling the foreground's changes) whose hunts' hunters
     have their own window fix (a SizeFix, as agent.build.hunter_for gives a hunt's), its lines in `said`, and her hunt
-    a Grind as agent.session.Segment makes it: her looks every 0.5 s, one with nothing to act on for the client's size
-    handed to Senses.waits, then to her window fix, as Senses.look does (her hunt standing still: a stop asked waits
-    there, behavior.hunter.Hunter._stop_waiting, but for what Senses.waits raises), one that passes to
+    a Grind as agent.session.Segment makes it: her looks every 0.5 s, one with nothing to act on for a minimized game
+    (the World's `minimized`: perception.framecheck.window_problem says it before the client's size), with `behind`
+    for the game behind (the World's `front` False: kind "window", before the client's size too, as a frame checked
+    as it went behind says it, its client set to another size before the service's next check, NOT_VISIBLE_S on;
+    window_problem asks the size first) or for the client's size handed to Senses.waits, then to her window fix, as
+    Senses.look does (her hunt standing still: a stop
+    asked waits there, behavior.hunter.Hunter._stop_waiting, but for what Senses.waits raises), one that passes to
     Senses.listeners, then her stop asked taken (Hunter._stop_now: StopAsked, her park after it)."""
     from gamelab.behavior import grind
     from gamelab.behavior.safety import StopAsked
@@ -2925,8 +2929,14 @@ def _hunt_at(monkeypatch, desk, world: World, game: Game, said: list) -> Supervi
             h, end = self.tour.h, world.t + 60.0 * minutes
             while world.t < end - 1e-9:
                 area = game.client_rect(1)
-                if (area["width"], area["height"]) != (1366, 768):
+                problem = None
+                if world.minimized:
+                    problem = Problem("minimized", "the game is minimized: waiting for it to be restored")
+                elif behind and not world.front:
+                    problem = Problem("window", "the game isn't in front")
+                elif (area["width"], area["height"]) != (1366, 768):
                     problem = Problem("size", f"the client is {area['width']}x{area['height']}, not 1366x768")
+                if problem is not None:
                     for wait in list(h.senses.waits):
                         wait(problem)
                     h.senses.window_fix(problem)
@@ -2942,7 +2952,8 @@ def _hunt_at(monkeypatch, desk, world: World, game: Game, said: list) -> Supervi
     return sup
 
 
-@pytest.mark.parametrize("who", ["ctl stop --quit", "run --restart"])
+@pytest.mark.parametrize("who", ["ctl stop --quit", "run --restart", "ctl stop --quit, the game minimized",
+                                 "ctl stop --quit, the game behind"])
 def test_a_quit_or_restart_in_a_hunt_at_the_wrong_resolution_is_answered_at_its_next_look_in_its_words(
         monkeypatch, desk, states, who):
     """The review of 87ef7301: a hunt from 1001 standing still at the wrong resolution (the client windowed at
@@ -2953,20 +2964,40 @@ def test_a_quit_or_restart_in_a_hunt_at_the_wrong_resolution_is_answered_at_its_
     answered then, not parked, the wrong resolution's words what it waited on, the park kept for the next start, paged
     as a quit not parked is, nothing sent. A `run --restart` there was answered at once, but without those words, which
     its own between hunts have (`_restart_ends`) and its words at once promise (agent.ctl.RESTART_ASKED): now they
-    follow its reply (`_said_hunt_restart`), the park passed to the new agent, nobody paged."""
+    follow its reply (`_said_hunt_restart`), the park passed to the new agent, nobody paged. "ctl stop --quit, the game
+    minimized": the person minimizes the game at 1040 (her looks have it minimized from then: perception.framecheck
+    says a minimized game before its size) and types the quit in a console: the review of a5cf61a7 found the game
+    restored and brought over the console at once for it (her hunt's stop brought it forward for a minimized look, the
+    wrong resolution looked for at a look of the size alone), "she parks" said, then answered not parked at the next
+    look. The wrong resolution known (that window's last read before the minimize, as between hunts) ends it at its
+    first look now, in its words, nothing restored. "ctl stop --quit, the game behind": so for a look of the game
+    behind, the person at a console from 1040 (kind "window", `_hunt_at`'s `behind`), the wrong resolution read off
+    its window: nothing brought over the console for it (the review of ac3c5f24 found that look untested)."""
     world = desk.world = World()
     game = _game(monkeypatch, world, size=(1366, 768))
     game.area = dict(BACK)
     _trips(monkeypatch, world)
     said = []
-    sup = _hunt_at(monkeypatch, desk, world, game, said)
+    sup = _hunt_at(monkeypatch, desk, world, game, said, behind=who.endswith("behind"))
     world.at(1030.0, lambda: setattr(game, "area", {"left": 100, "top": 50, "width": 1920, "height": 1080}))
+    if who.endswith(("minimized", "behind")):
+        minimized = who.endswith("minimized")
+        if minimized:
+            monkeypatch.setattr(care.window, "minimized", lambda hwnd: world.minimized)
+
+        def away():  # (the person minimizes the game, or clicks a console, and types there)
+            world.minimized, world.front, game.front = minimized, False, False
+            desk.front, desk.input_at = CONSOLE, world.time()
+            sup.foreground(False)
+        world.at(1040.0, away)
+        world.at(1044.5, lambda: setattr(desk, "input_at", world.time()))  # (the quit typed: Enter)
     restart = who == "run --restart"
     cmd = (Stop(quit=True, restart=True, by="run --restart", next_map=MAP, next_guard="on") if restart else
            Stop(quit=True))
     answered = _quit_answers(monkeypatch, world)
     t = _run(sup, world, 1160.0, [(1001.0, Hunt(HuntPolicy(0, 2.0))), (1045.0, cmd)])
     assert len(answered) == 1 and 1045.0 <= answered[0][0] <= 1046.0, answered  # (at her next look: not 1075)
+    assert world.fronted == [], world.fronted  # (nothing restored or brought forward for it)
     reply = t[1].reply
     assert not reply.ok and WRONG_1920 in reply.said, reply
     kept = marker.read()["wanted"]

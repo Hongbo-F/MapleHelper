@@ -49,7 +49,9 @@ Over.GAME_GONE: no park), raised again as it came, a hard stop (the session's St
 more sent, whatever else ended the segment), and a hunt taken over (the owner's answer 2 of 2026-11-19: the game sent
 behind its policy's focus_losses times within focus_loss_window_s while a segment ran, told by the agent's desktop
 thread, `foreground`: FrontWatch; Over.TAKEN_OVER whatever else ended the segment, the hard stop aside: no retreat, no
-park, none wanted after it, no resume, paged). While a segment runs, and while a start the Lie Detector stopped is
+park, none wanted after it, no resume, paged; and so with those of its resume's wait after a Lie Detector counted, from
+the agent's own bring-forward to look at the pass dialog on, `_taken_waiting`: the call stated to the owner with run
+J's hand-off, (ii)). While a segment runs, and while a start the Lie Detector stopped is
 built again (`_start_again`), no plan asks the player for the game's focus, and her looks bring it back, a minimized
 game too (her start's restore, its whole frames and its size fix's Alt+Enter likewise), only once nobody has used the
 keyboard or mouse for FRONT_QUIET_S (the agent's gate, `front_refused`, which its loop sets for the whole process:
@@ -680,6 +682,12 @@ UNMOVED_INPUT = ("someone's keyboard or mouse input since the Lie Detector's pas
 # guard's parks made after it)
 KEPT_UNSEEN = ("the Lie Detector's pass dialog wasn't seen gone as the agent before ended, and no look has had it not "
                "up since (a look made with the game in front at its own 1366x768 alone)")
+# ... and so in this agent's run after a hunt taken over in its wait to resume after a Lie Detector with that dialog not
+# seen gone (`_taken_waiting`, `_unseen_words`: the session over with no cycle handed to the agent, so not halted on
+# it; the review of ac3c5f24 found a park kept after it with nothing said of the dialog, the next start's parks held
+# only by a look that had seen it up), the park kept for the next start with it (marker.UNSEEN: KEPT_UNSEEN there)
+TAKEN_UNSEEN = ("the Lie Detector's pass dialog wasn't seen gone as the hunt was taken over in its wait to resume, and "
+                "no look has had it not up since (a look made with the game in front at its own 1366x768 alone)")
 # ... and how a park asked meanwhile is wanted (`_on_park`, `_on_stop`: a park wanted, the guard's then)
 KEPT_ONCE = "once a look has had that dialog not up"
 DIALOG_UP = ("the Lie Detector's pass dialog is still up: nothing moves her until it's closed (the agent clicks its OK "
@@ -837,9 +845,15 @@ LIE_DETECTOR_EXIT = 3  # (`ctl hunt --wait`) the exit code after a Lie Detector 
 FAILED_EXIT = 1        # ... after a hunt that failed (its stack not built, the game gone, anything else it raised)
 # (the owner's answer 2 of 2026-11-19) A hunt the game was sent behind too often in (FrontWatch): its page's title, and
 # what the agent's status says while nothing brings the game forward after it (FrontWatch.held: its gate, until `ctl
-# hunt`)
+# hunt`), and its page's words, with why (`_taken_over`, `_taken_waiting`)
 TAKEN_TITLE = "MapleStory: the hunt was taken over"
 FRONT_HELD = "nothing brings the game forward until `ctl hunt`"
+TAKEN_PAGE = "The hunt is over: {why}, so someone is using the PC. She stays where she is, and " + FRONT_HELD + "."
+# (a hunt's resume's wait after a Lie Detector, from the agent's own bring-forward to look at its pass dialog on, its
+# losses counted as while she hunts: FrontWatch.count; the call stated to the owner with run J's hand-off, (ii)) what
+# HALTED's why adds meanwhile (`ctl status`), by the session's policy (none with [hunt] focus_losses 0: never ended so)
+RESUME_LOSSES = ("each send-behind of the game is a loss now (the agent has brought it to the front): {losses} within "
+                 "{window:g} s end the hunt as taken over")
 # Why no park is wanted at the clear of a Lie Detector a session ended in (`_cleared`), by how it ended: left
 # unanswered, or taken over (the person has the PC)
 UNANSWERED_NO_PARK = "she may not be where she was"
@@ -1484,8 +1498,11 @@ class Supervisor:
         # holds every park of hers till a look since this agent's start has the dialog not up
         # (`park_unseen`): the dialog's, not the park's (kept as the park wanted changes, a park's outcome and the
         # guard's note done among it: the review of 994b93f8 found it dropped with the park it was kept on, and the
-        # guard's parks made into the dialog after a `ctl park`'s) ...
+        # guard's parks made into the dialog after a `ctl park`'s); so too after a hunt taken over in its wait to resume
+        # with that dialog not seen gone (`_taken_waiting`), and why, in words (`_unseen_words`: KEPT_UNSEEN, the agent
+        # before's; TAKEN_UNSEEN, that takeover's) ...
         self._park_unseen = False
+        self._unseen_words = KEPT_UNSEEN
         # ... and her retreat from a Lie Detector a quit waited out, its outcome, after which someone's input was seen
         # since its pass dialog's last sighting (`_quit_lie_over`: she may not be where it left her, `_left`)
         self._moved_since: Outcome | None = None
@@ -1726,7 +1743,9 @@ class Supervisor:
         the loop takes (`_start_hunt`, `_on_hunt`); the session's stop asked (TAKEN_BY: the hunter's own gates at once,
         its hands off, no plan of her actions' played, StopAsked at her next look), unless one is already; every plan
         handed over cut (`_cut`, not with the alarm up); said. The segment ends at its hunter's next look, glance or
-        failing look (FrontWatch.check) or that stop, and the session with it (`_taken_over`)."""
+        failing look (FrontWatch.check) or that stop, and the session with it (`_taken_over`); counted in a hunt's
+        resume's wait after a Lie Detector (FrontWatch.count), the session ends at that wait's next look at the alarm
+        (`_taken_waiting`)."""
         self.front.hold(f"{TAKEN_BY} ({why})")
         session = self._hunting
         if session is not None and not session.stop.asked():
@@ -1760,7 +1779,8 @@ class Supervisor:
         (FrontWatch.armed), a hunt's start built again after the Lie Detector at its start, all through its build
         (`_again`: `_start_again`, the review of S1X-start-ld; no loss counted then), or the agent's own look at a Lie
         Detector's pass dialog, all through its bring-forward (`_looking`: a hunt's resume's, `_resume_front`, the
-        review of S1Z-ld-dialog's fixes having found none held it in the session's wait; a quit's or a restart's,
+        review of S1Z-ld-dialog's fixes having found none held it in the session's wait, and none once a takeover is
+        counted in that wait, its losses counted from its first, FrontWatch.counting; a quit's or a restart's,
         `_quit_front`'s `look`; the agent's own with none of those waiting on it, `_idle_front`): never by a plan (her
         looks bring it back), and otherwise only by `_front_quiet`'s rule (Windows telling the foreground's changes,
         where it is known, nobody at the keyboard or mouse for FRONT_QUIET_S; in a quit's wait by someone's last input
@@ -1826,16 +1846,17 @@ class Supervisor:
         may come after her look has read the game behind (the desktop thread's queue: the review of S1J-quit-now found
         the game brought forward over the person who had just taken the hunt over, that third loss never counted, she
         parked and the quit answered parked; the review of S1J-restart-park, the same with Windows' word of the
-        agent's own last return still to come, its word from before it standing). Nothing at all while a segment runs
-        once its takeover is counted (FrontWatch.word: its loss and its word taken in one hold of its lock, the hold of
-        the front, `_front_taken`, set only after it: the review of S1J-restart-park found a bring-forward let through
-        in between)."""
+        agent's own last return still to come, its word from before it standing). Nothing at all while a segment runs,
+        or in a hunt's resume's wait where its losses count (FrontWatch.counting: its look at the pass dialog,
+        `_resume_front`), once its takeover is counted (FrontWatch.word: its loss and its word taken in one hold of its
+        lock, the hold of the front, `_front_taken`, set only after it: the review of S1J-restart-park found a
+        bring-forward let through in between)."""
         front = self.front
         if not front.heard:
             return "Windows tells nothing of the foreground's changes: the game isn't brought back"
         where, taken = front.word()
-        if front.armed and taken is not None:  # (counted, the front not held yet: `_front_taken`'s, after its word)
-            return f"{TAKEN_BY} ({taken}): {FRONT_HELD}"
+        if (front.armed or front.counting) and taken is not None:  # (counted, the front not held yet: `_front_taken`'s,
+            return f"{TAKEN_BY} ({taken}): {FRONT_HELD}"             # after its word)
         if where is None:
             return "where the foreground is isn't known: the game isn't brought back"
         if at_once:  # (a segment's: only on a departure Windows has told since the agent's own last bring-forward)
@@ -2037,9 +2058,11 @@ class Supervisor:
         `_park_asked`) Why it waits on a Lie Detector's pass dialog not seen gone as a park was kept (KEPT_UNSEEN, with
         the client's size where no look can come: `_kept_size`): kept by the agent before at a quit's or a restart's
         bound, or at its end in a hunt's wait on it, with that dialog not seen gone (`_park_unseen`, from the crash
-        marker: marker.unseen, `_start`), till a look since this agent's start has it not up (`dialog_unsure`: one made
-        with the game in front at its own 1366x768 alone), as a quit's park waits for one after its own bring-forward
-        (`_dialog_after_front`), then never again for it (dropped, said); whatever park is wanted meanwhile, or none
+        marker: marker.unseen, `_start`), or, in this agent's run, a hunt taken over in its wait to resume with it not
+        seen gone (`_taken_waiting`: TAKEN_UNSEEN, `_unseen_words`), till a look since this agent's start, and since
+        that Lie Detector's alarm, has it not up (`dialog_unsure`: one made with the game in front at its own 1366x768
+        alone), as a quit's park waits for one after its own bring-forward (`_dialog_after_front`), then never again for
+        it (dropped, said); whatever park is wanted meanwhile, or none
         (the dialog's, not that park's: the review of 994b93f8 found it dropped with the park it was kept on, by a `ctl
         park`'s outcome, the guard's note done for someone playing her or another park wanted, and the guard's parks
         made into the dialog after it). None: no such dialog, or a look has. The audit of S1J found that park made at
@@ -2048,12 +2071,12 @@ class Supervisor:
         if not self._park_unseen:
             return None
         if self.dialog_unsure() is None:
-            self._park_unseen = False
+            self._park_unseen, self._unseen_words = False, KEPT_UNSEEN
             self.log("agent: a look has had the Lie Detector's pass dialog not up since the agent's start: her parks "
                      "aren't held for it any more")
             return None
-        size = self._kept_size()
-        return KEPT_UNSEEN if size is None else f"{KEPT_UNSEEN}: {size}"
+        size, words = self._kept_size(), self._unseen_words
+        return words if size is None else f"{words}: {size}"
 
     def _dialog_after_front(self) -> str | None:
         """(a `ctl stop --quit`'s park: `_quit_tick`) Why her move waits on the pass dialog once the agent has brought
@@ -2265,7 +2288,8 @@ class Supervisor:
         resume's, before its next segment. The game sent behind its policy's focus_losses times within
         focus_loss_window_s while a segment runs ends it, taken over (Over.TAKEN_OVER: `_taken_over`; the agent's
         FrontWatch, its numbers the session's from its start, the session whose stop a takeover asks while it runs:
-        `_hunting`)."""
+        `_hunting`), those of a resume's wait after a Lie Detector counted too, from the agent's own bring-forward to
+        look at its pass dialog on (`_halted`, `_taken_waiting`)."""
         say = session.log
         self._on_build = on_build
         self._handed = None
@@ -2573,7 +2597,7 @@ class Supervisor:
         say(f"session: taken over ({why}): no retreat, no park, no resume{own}")
         stop = end.stop if isinstance(end, HuntStopped) else None
         title, critical, kind = TAKEN_TITLE, False, "hunt_stop"
-        text = f"The hunt is over: {why}, so someone is using the PC. She stays where she is, and {FRONT_HELD}."
+        text = TAKEN_PAGE.format(why=why)
         if stop is not None:
             say(f"{stop.label}: {stop}. The hunt ends: taken over too, she stays where she is")
             telemetry.emit("event", kind=stop.event, text=str(stop))
@@ -2584,6 +2608,30 @@ class Supervisor:
         if stop is not None and stop.keep_s:
             self.done.kept = alarm.keep_recent(stop.keep_s, stop.event.replace("_", "-"))
             say(f"{stop.label}: {self.done.kept}")
+
+    def _taken_waiting(self, session: HuntSession, why: str) -> None:
+        """(`_halted`: a hunt's resume's wait after a Lie Detector) The game sent behind its policy's focus_losses times
+        within focus_loss_window_s, those of that wait counted from the agent's own bring-forward to look at its pass
+        dialog on (FrontWatch.count, `_resume_front`; the call stated to the owner with run J's hand-off, (ii): run J's
+        probe had the game pulled forward 26 times in 5 minutes there, the dialog left up, no loss counted): the session
+        over (Over.TAKEN_OVER) as a segment's takeover has it (`_taken_over`): no retreat and no park of the agent's
+        own (her retreat from the Lie Detector made already, the person has the PC), no resume, no park wanted after it
+        (nor at an alarm's clear: `_session_over`), said, and paged (TAKEN_TITLE, TAKEN_PAGE: [alerts] hunt_stop, not
+        critical); the front held since (`_front_taken`) until the next `ctl hunt`. What came of the session before it
+        (`done`: her retreat from that Lie Detector) is kept; its cycle isn't handed over (`_handed`: a session taken
+        over hands none over, `_own_cycle`), so the agent isn't halted on it after: with its pass dialog not seen gone
+        (`_dialog_not_gone`), every park of hers is held till a look has it not up, this run's (the guard's, a quit's,
+        a `ctl park`'s, a `ctl stop`'s: `park_unseen`, TAKEN_UNSEEN) and the next start's (the park kept for it with
+        marker.UNSEEN: `_kept_unseen`), as the other ends of that wait hold them, the agent halted on its cycle (the
+        review of ac3c5f24 found a quit's park kept after it with nothing said of the dialog, the next start's parks
+        held only by a look that had seen it up)."""
+        session.end(Over.TAKEN_OVER)
+        self.wanted_park = None
+        if self._dialog_not_gone() is not None:
+            self._park_unseen, self._unseen_words = True, TAKEN_UNSEEN
+        say = session.log
+        say(f"session: taken over ({why}): no retreat, no park, no resume")
+        self._page_over(TAKEN_TITLE, TAKEN_PAGE.format(why=why), "hunt_stop", say, critical=False)
 
     def _stopped_before(self, session: HuntSession) -> None:
         """A hard stop asked before a segment started (before its stack was built, none then; while it was built, its gc
@@ -2617,8 +2665,9 @@ class Supervisor:
         TICK_S on the ports' clock, `between()` after each look,
         the cycle's record kept from the last look that had it up. It ends the session: the Truth Booth in the cycle
         (`forms`; paged: the map to confirm, Over.TRUTH_BOOTH), the alarm still up `alarm_wait_s` into the wait (paged,
-        Over.UNANSWERED), neither with a park wanted after it (`_no_park`: she may not be where she was), a stop asked
-        for (Over.STOPPED), or the alarm cleared with the session not resumable (`_no_resume`): each returns False. Or
+        Over.UNANSWERED), neither with a park wanted after it (`_no_park`: she may not be where she was), taken over in
+        its resume's wait (below: Over.TAKEN_OVER, `_taken_waiting`), a stop asked for (Over.STOPPED), or the alarm
+        cleared with the session not resumable (`_no_resume`): each returns False. Or
         it returns True, HUNTING, with the session to resume (its stack built afresh next, once `_segment` has
         returned: `_resume`; its start built again from scratch after one at its start: run_session), RESUME_SETTLE_S
         after the clear and, unless a test was seen in the cycle, not before its warning's lead and UNSEEN_TEST_S more
@@ -2632,7 +2681,19 @@ class Supervisor:
         and the time left looked at as before; and its pass dialog not known for that (its frames unfit to look at), the
         agent brings the game to the front itself to look once that rule lets it (`_resume_front`, not a move of hers:
         held to it all through its bring-forward, and none with the desktop locked), the resume waiting for a look since
-        that has it gone for DIALOG_GONE_S (seen up, for its close, as above; sent behind again, the same again); but
+        that has it gone for DIALOG_GONE_S (seen up, for its close, as above; sent behind again, the same again); from
+        that bring-forward on, till this wait is over, each time the game is sent behind is a loss, as while a segment
+        runs (FrontWatch.count; the call stated to the owner with run J's hand-off, (ii): run J's probe had the game
+        pulled forward 26 times in 5 minutes, the dialog left up, no loss counted), but while its client is at a size
+        the dialog isn't looked at (below: no look of the agent's own brings it back there, so none is counted till its
+        next bring-forward), nor while its alarm is read up again (a new sighting, or the cycle seen again after its
+        clear: the person answers it at the game, nothing of the agent's brings it forward then; none till its next
+        bring-forward after the clear), HALTED's why saying so (RESUME_LOSSES), and its policy's focus_losses within
+        focus_loss_window_s, a segment's before it among them, end the session taken over at its next look at the
+        alarm, a hard stop aside, whatever else it reads (a stop asked, the takeover's own among it; a resume due, its
+        count over before it's decided, so one told after that is no loss, as between segments: Over.TAKEN_OVER,
+        `_taken_waiting`: no retreat, no park, none wanted after it, every park of hers held till a look has the pass
+        dialog not up where it isn't seen gone, paged, the front held till `ctl hunt`, `_front_taken`); but
         with the client at a size the dialog isn't looked at and nothing of the agent's own sets right (`_kept_size`:
         the wrong resolution, say), none, the game in front or not, as no look comes there: HALTED's why saying so with
         the size and how to set it right (`idle_yours`; the review of 8b5753a1 found the game pulled over the person's
@@ -2643,7 +2704,16 @@ class Supervisor:
         (`_handed`: its record, when the wait began, when it cleared; None, up at its last read) for the agent's loop,
         whose HALTED on it waits out what a resume would have before it goes on (the agent's settle after the session
         reading the alarm once and taking it, as cleared then where its wait didn't see it clear, wherever that read has
-        it gone: `_settle`, `_take_cycle`; a hard stop's, kept for its `ctl resume`: `_own_cycle`)."""
+        it gone: `_settle`, `_take_cycle`; a hard stop's, kept for its `ctl resume`: `_own_cycle`; one taken over hands
+        none over)."""
+        try:
+            return self._halted_wait(session, between)
+        finally:  # (its losses, counted from the agent's own bring-forward in it, no more: a resumed segment's own)
+            self.front.count(False)
+
+    def _halted_wait(self, session: HuntSession, between: Callable[[], None] | None) -> bool:
+        """(`_halted`, which stops its losses' count as it ends, and before a resume is decided) The wait itself, its
+        looks at the alarm every TICK_S: whether the session is to resume."""
         clock, policy, say = self.ports.clock, session.policy, session.log
         began, began_wall = clock.monotonic(), clock.time()
         waited_from = began  # (`alarm_wait_s` counted from: the halt, or the cycle seen again after a clear)
@@ -2662,6 +2732,15 @@ class Supervisor:
                     waits_said = None
                     self._to(State.HALTED, Halt.LIE_DETECTOR, why=HALTED_WHY)
                 info, cleared = now_info, None
+                # (its losses counted no more while its alarm is up, a new sighting or the cycle seen again after its
+                # clear: the person answers it at the game, nothing of the agent's brings the game forward then, as
+                # none counts in a segment through a Lie Detector; again from its own next bring-forward after the
+                # clear, `_resume_front`. The review of ac3c5f24 found the person's Alt+Tabs while answering one seen
+                # again taking the hunt over, its alarm up, each said as brought back by the agent's look)
+                self.front.count(False)
+            if (taken := self.front.taken) is not None and not session.stop.now:  # (taken over in its resume's wait:
+                self._taken_waiting(session, taken)  # FrontWatch.count; a hard stop's end is its own, as in a segment)
+                return False
             if info is not None and TRUTH_BOOTH in (info.get("forms") or ()):
                 session.end(Over.TRUTH_BOOTH)
                 self._page_over("MapleStory: Truth Booth", "Truth Booth: the hunt is over; clear the alarm and "
@@ -2669,6 +2748,13 @@ class Supervisor:
                 self._no_park(say, "she may be on another map")
                 return False
             if session.stop.asked():
+                # (the takeover's own stop, TAKEN_BY, its loss told on the desktop's thread since the read above:
+                # the takeover's end all the same, the hard stop aside, as `_segment` takes it whatever ended the
+                # segment; the review of ac3c5f24 found it taken for a plain stop there, no takeover page, the park
+                # her retreat left wanted kept, the cycle handed over and the agent halted on it, `ctl hunt` refused)
+                if (taken := self.front.taken) is not None and not session.stop.now:
+                    self._taken_waiting(session, taken)
+                    return False
                 session.end(Over.STOPPED)
                 say(f"session: stopped while halted ({session.stop.by}): no resume")
                 # (its cycle handed over whatever its alarm's last read: cleared at this one, now; up still, None, the
@@ -2707,6 +2793,8 @@ class Supervisor:
                     # look comes there, the game in front or not, so nothing of the agent's own brings it forward for
                     # one, `_resume_front`, and the words say the size, not the game's rule: the review of 8b5753a1)
                     size = self._kept_size() if waits == DIALOG_UNKNOWN else None
+                    if size is not None:  # (no look of its own there, so none brings the game back: no loss counted,
+                        self.front.count(False)  # its next bring-forward's once the size is set right, `_resume_front`)
                     if waits is not None and self._out_of_view():  # (not known for the game behind or minimized: the
                         game = None if size is not None else self._resume_waits()  # agent brings it to the front
                         if game is None:  # itself to look, by the resume's own rule, its words the game's meanwhile;
@@ -2716,6 +2804,9 @@ class Supervisor:
                     if waits is not None:  # (the game behind: HALTED, nothing sent, its why said once while it holds)
                         shown = (f"{waits}; {idle_yours(size)}" if size is not None and waits == DIALOG_UNKNOWN else
                                  waits)
+                        if self.front.counting and policy.focus_losses:  # (its losses counted: the takeover rule)
+                            shown += "; " + RESUME_LOSSES.format(losses=policy.focus_losses,
+                                                                 window=policy.focus_loss_window_s)
                         if shown != waits_said:
                             waits_said = shown
                             say(f"session: its resume waits: {shown}")
@@ -2723,12 +2814,20 @@ class Supervisor:
                         if waits == DIALOG_UNKNOWN and self._in_view():  # (in front, another size: the window fix)
                             self._quit_fix(RESUME_DIALOG_WAIT)
                     else:
-                        with self._holding():  # (HUNTING with no stop asked, at once: a stop from then on is the
-                            resumed = not session.stop.asked()  # hunt's; said after it)
-                            if resumed:
+                        # (its losses counted no more from here, before the resume is decided: one told before it has
+                        # the takeover set already, in the same hold of FrontWatch's lock as it's counted, so the
+                        # session resumes only with none counted, and one told after it is no loss, as between
+                        # segments, the resumed segment's own count next. The review of ac3c5f24 found the third told
+                        # as the resume's HUNTING was told, its count on till the wait's end: the session resumed with
+                        # the takeover counted, and a start the Lie Detector stopped built again from scratch, the
+                        # takeover's plain stop asked, her start's looks and plans let through)
+                        self.front.count(False)
+                        with self._holding():  # (HUNTING with no stop asked and no takeover, at once: a stop from then
+                            resumed = not session.stop.asked() and self.front.taken is None  # on is the hunt's; said
+                            if resumed:                                                     # after it)
                                 self._to(State.HUNTING, activity=SEGMENT)
-                        if not resumed:  # (a stop asked as it was to resume: it ends it here, as above)
-                            continue
+                        if not resumed:  # (a stop asked, or a takeover counted, as it was to resume: it ends it here,
+                            continue     # as above)
                         session.resumes += 1
                         say(f"session: resumed ({session.resumes}) {now - began:.1f} s after the halt: "
                             f"{session.left_s(now) / 60:.1f} minutes left")
@@ -2784,23 +2883,34 @@ class Supervisor:
         the dialog isn't looked at and nothing of the agent's own sets right (`_kept_size`: the wrong resolution, say,
         where no look follows it, as a quit's and the agent's own look make none there; a minimized game whose size
         isn't known yet restored once, its size read then: the review of 8b5753a1 found the game pulled over the
-        person's window after each 10 s of quiet for the hunt's whole time, the resume never coming, no loss counted in
-        that wait).
-        Whether it came. The review of S1Z-ld-dialog found the resume never coming with the game behind, the dialog's
-        look not known, nothing bringing it forward to look; the review of its fixes, the two above."""
+        person's window after each 10 s of quiet for the hunt's whole time, the resume never coming). From its first
+        bring-forward on, each time the game is sent behind is a loss, as while a segment runs, till the wait is over
+        (FrontWatch.count: set as one begins, so a departure Windows tells after its word of the return counts however
+        soon it comes, and kept where it came; `_halted` stops it as the wait ends, before a resume is decided, while
+        its alarm is read up again, and at such a size, a minimized game's found there by its restore), and once its
+        takeover is counted its gate lets none more through
+        (`_front_quiet`), the session taken over then (`_taken_waiting`: the call stated to the owner with run J's
+        hand-off, (ii); at 1366x768 run J's probe had the game pulled forward 26 times in 5 minutes, the person sending
+        it behind each time, the dialog left up, no loss counted). Whether it came. The review of S1Z-ld-dialog found
+        the resume never coming with the game behind, the dialog's look not known, nothing bringing it forward to look;
+        the review of its fixes, the two above."""
         forward = getattr(self.ports.window, "bring_forward", None)
         why = "the window port can't bring it forward" if forward is None else self._lock_why() or self._kept_size()
         came = False
         if why is None:
             self._looking = True
+            counting = self.front.counting
             try:
                 why = self.front_refused()
                 if why is None:
-                    came = bool(forward())
+                    self.front.count(True)  # (its losses counted from its bring-forward on: a departure Windows
+                    came = bool(forward())  # tells after its word of the return, as it comes, among them)
             except Exception as e:
                 came, why = False, f"Windows didn't bring it there ({type(e).__name__}: {e})"
             finally:
                 self._looking = False
+                if not came and not counting:  # (none of the agent's own has come in this wait: none counted yet)
+                    self.front.count(False)
             if came:
                 self._fronted_at, self._front_clear = self.ports.clock.monotonic(), False
                 self._said = {key for key in self._said if key[:1] != ("resume front",)}  # (said again after it)
@@ -4415,13 +4525,17 @@ class Supervisor:
         look at the wrong resolution (`wrong`: `_hunt_wrong`, where no look of hers passes and nothing of the agent's
         own sets it right, so no park can come in its wait), so too at once, its words what it waited on (the owner's
         answer of 2026-12-01, as between hunts, `_quit_wrong`: the review of 87ef7301 found it answered 30 s on, its
-        words at once promising it), and once QUIT_WAIT_S from its taking is over, so too (`_said_hunt_quit` says what
-        it waited on: `_stop_waited_on`); till
-        then, with the game behind or minimized, the agent brings it to the front itself at once, as soon as its gate
-        lets it (`_quit_front`: the segment's rule but for its quiet, the owner's answer 3 of 2026-11-25; Windows
-        telling the foreground's changes, and that the game left the front, its loss counted first, `_front_quiet`; a
-        key player up), and her stop parks her at her next look (the owner's answer (b) of 2026-11-24's third round: "a
-        quit during a hunt: the hunt's stop, then the same"). A restart taken as a quit (`_first_park`), as a quit."""
+        words at once promising it), and so at a look of the game behind or minimized where the wrong resolution is
+        known (`_wrong_resolution`, a minimized game's off that same window's last read: perception.framecheck says a
+        minimized game before its size, and between hunts that quit restores nothing, `_quit_tick`; the review of
+        a5cf61a7 found the game restored and brought over the console for it, "she parks" said, then answered not parked
+        at its next look), and once QUIT_WAIT_S from its taking is over, so too (`_said_hunt_quit` says what it waited
+        on: `_stop_waited_on`); till then, with the game behind or minimized, the agent brings it to the front itself at
+        once, as soon as its gate lets it (`_quit_front`: the segment's rule but for its quiet, the owner's answer 3 of
+        2026-11-25; Windows telling the foreground's changes, and that the game left the front, its loss counted first,
+        `_front_quiet`; a key player up), and her stop parks her at her next look (the owner's answer (b) of
+        2026-11-24's third round: "a quit during a hunt: the hunt's stop, then the same"). A restart taken as a quit
+        (`_first_park`), as a quit."""
         session = self._hunting
         hunter = getattr(session, "hunter", None)
         if (self._quit_at is None or session is None or not session.stop.asked()
@@ -4432,6 +4546,9 @@ class Supervisor:
                 or self.ports.clock.monotonic() >= self._quit_at + QUIT_WAIT_S):
             raise StopAsked(later=True)
         if getattr(problem, "kind", None) in ("window", "minimized"):
+            if (wrong_now := self._wrong_resolution()) is not None:  # (known so: nothing restored or brought forward
+                self._stood_for = wrong_now                           # for a park that can't come; in its words)
+                raise StopAsked(later=True)
             self._quit_front()
 
     def _hunt_saw(self, scene) -> None:
@@ -5274,8 +5391,9 @@ class Supervisor:
         quit's own bring-forward at once, the keyboard's or mouse's use no longer holds it back, the owner's answer 3 of
         2026-11-25), or not brought there with nothing said; what holds her park on that dialog for good at a client
         size where no look comes (`_for_good`: FRONT_UNSEEN, the agent having brought the game there itself, a
-        minimized game restored once, say, and KEPT_UNSEEN; the review of 994b93f8 found "the game wasn't brought to
-        the front" said of a game the agent had restored, and the dialog's words with no Lie Detector come); the game
+        minimized game restored once, say, and KEPT_UNSEEN, TAKEN_UNSEEN; the review of 994b93f8 found "the game
+        wasn't brought to the front" said of a game the agent had restored, and the dialog's words with no Lie
+        Detector come); the game
         not set back and brought to the front by anyone, the agent bringing it there itself at no client size the pass
         dialog isn't looked at (QUIT_SIZE_END, the size's words: `_quit_size`, the game behind; the audit of S1J found
         KEPT_IN_USE said there, "she parks only 10 s after its last use", the keyboard's and mouse's use holding
@@ -5298,12 +5416,12 @@ class Supervisor:
         """(a `ctl stop --quit`'s own wait at a client size the pass dialog isn't looked at and the window fix won't set
         right, `_quit_size`: `ctl status`'s `_quit_status` and a command's refusal, `_quitting_words`) Its rule there in
         words, and why she isn't parked yet beside it (None: the rule says it): what holds her park for good there,
-        whoever brings the game forward (`_for_good`: FRONT_UNSEEN, KEPT_UNSEEN), or, nothing of the agent's own
-        brought forward there, she parks once someone has set it back and brought it there and nobody has used the
-        keyboard or mouse for FRONT_QUIET_S (QUIT_SIZE), the keyboard's or mouse's use with the game in front beside
-        it; waiting on what the game in front doesn't mend (`_waiting_not_on_the_game`: her idle hunter's build failing
-        at that very size, full screen or windowed at another size with the window fix off or given up, among it), once
-        that's over too
+        whoever brings the game forward (`_for_good`: FRONT_UNSEEN, KEPT_UNSEEN, TAKEN_UNSEEN), or, nothing of the
+        agent's own brought forward there, she parks once someone has set it back and brought it there and nobody has
+        used the keyboard or mouse for FRONT_QUIET_S (QUIT_SIZE), the keyboard's or mouse's use with the game in front
+        beside it; waiting on what the game in front doesn't mend (`_waiting_not_on_the_game`: her idle hunter's build
+        failing at that very size, full screen or windowed at another size with the window fix off or given up, among
+        it), once that's over too
         (QUIT_SIZE_WAITS). The review
         of 994b93f8 found the rule of the game brought forward at once said there, and QUIT_SIZE's of a park that
         couldn't come; the review of 8b5753a1, its "brought there, she parks" said where her idle hunter can't be
@@ -6004,7 +6122,9 @@ class Supervisor:
         """(the park kept for the agent's next start, or passed to `run --restart`'s new agent: `_kept`, and its reply's
         words, `_quit_answer`, KEPT_WHEN) Whether it's kept with a Lie Detector's pass dialog not seen gone, so that
         start holds every park of hers till a look has the dialog not up (marker.UNSEEN, `park_unseen`): kept so at a
-        quit's or a restart's bound, or at the agent's end in a hunt's wait on it (`_park_unseen`), or kept while the
+        quit's or a restart's bound, or at the agent's end in a hunt's wait on it, or after a hunt taken over in its
+        wait to resume with it not seen gone (`_park_unseen`, till `park_unseen` finds a look has had it not up:
+        `_taken_waiting`, the review of ac3c5f24), or kept while the
         agent is halted on a Lie Detector whose cycle isn't over for her moves (`_in_cycle`: its alarm up, its clear's
         settle or its pass dialog's wait under way, whatever ends the agent then: Ctrl+C, the console's close, a quit's
         end that won't clear by itself), the dialog maybe up after it at the next start. The review of 8b5753a1 found
@@ -6450,8 +6570,10 @@ class Supervisor:
         of it, HALTED on it till what a resume would have waited is over (`_settle`, `_take_cycle`), and so after a hard
         stop's `ctl resume` where a hard stop ended it there with the alarm read gone then (the cycle kept,
         `_own_cycle`, the alarm down: `_back_to_cycle`); the Lie Detector unanswered,
-        HALTED on it with no park wanted at its clear; taken over (the game sent behind too often while she hunted: the
-        person's), no retreat of the loop's own and no park wanted at an alarm's clear, HALTED on the alarm if it's up,
+        HALTED on it with no park wanted at its clear; taken over (the game sent behind too often while she hunted, or
+        in its resume's wait after a Lie Detector: the person's), no retreat of the loop's own and no park wanted at an
+        alarm's clear, its cycle not the agent's (none handed over: `_taken_waiting`, every park of hers held for a look
+        at its pass dialog where it left that dialog not seen gone, `_park_unseen`), HALTED on the alarm if it's up,
         else IDLE or WAITING, the front held till `ctl hunt`; else the alarm first (up at the end of her last park, her
         retreat from it), then IDLE or WAITING. All of it is still its hunt's for a held stop (`_ended_held`: none of
         the agent's own begins once it has come, one running stopped where she is). A `ctl stop --quit` asked of it is
@@ -6866,8 +6988,9 @@ def _for_good(why: str | None) -> bool:
     """(a `ctl stop --quit`'s wait: `_quit_not_front`, `_size_rule`, `_on_quit`) Whether its why holds her park on the
     Lie Detector's pass dialog whatever is done in its wait but setting the client right, the look her park waits for
     not coming there (`_park_held`: FRONT_UNSEEN after the agent's own bring-forward, KEPT_UNSEEN after a park the agent
-    before kept with that dialog not seen gone), no quiet lifting it."""
-    return why is not None and why.startswith((FRONT_UNSEEN_HEAD, KEPT_UNSEEN))
+    before kept with that dialog not seen gone, TAKEN_UNSEEN after a hunt taken over in its wait to resume with it not
+    seen gone), no quiet lifting it."""
+    return why is not None and why.startswith((FRONT_UNSEEN_HEAD, KEPT_UNSEEN, TAKEN_UNSEEN))
 
 
 def _test_seen(info: dict | None) -> str | None:
