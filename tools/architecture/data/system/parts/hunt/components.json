@@ -69,7 +69,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1562,
+                 "line": 1595,
                  "symbol": "Supervisor.run_once"
                 }
                ],
@@ -591,12 +591,12 @@
      "evidence": [
                   {
                    "path": "gamelab/agent/supervisor.py",
-                   "line": 1562,
+                   "line": 1595,
                    "symbol": "Supervisor.run_once"
                   },
                   {
                    "path": "gamelab/agent/supervisor.py",
-                   "line": 1579,
+                   "line": 1612,
                    "symbol": "Supervisor._after"
                   },
                   {
@@ -915,7 +915,7 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1602,
+       "line": 1635,
        "symbol": "notifier.page"
       },
       {

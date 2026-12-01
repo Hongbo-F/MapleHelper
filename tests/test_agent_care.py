@@ -29,7 +29,7 @@ from gamelab.agent.supervisor import (BUILD_AGAIN_S, CLICK_S, DIALOG_LEFT, DIALO
                                       NO_MAP, NO_MAP_TO_HUNT, NOT_KNOWN, QUIT_TITLE, RESUME_WAITS, HardStop,
                                       Hunt, Park, Reply, Resume, Status, Stop, Supervisor, idle_yours)
 from gamelab.agent.supervisor import DIALOG_TITLE, IDLE_LOOK, LOOK_FRONT, dialog_page_yours
-from gamelab.agent.supervisor import DIALOG_UNSURE, KEPT_UNSEEN, KEPT_WHEN, QUIT_SIZE, QUIT_SIZE_END
+from gamelab.agent.supervisor import DIALOG_UNSURE, KEPT_UNSEEN, KEPT_WHEN, QUIT_SIZE, QUIT_SIZE_END, UNSEEN_START
 from gamelab.agent.supervisor import FRONT_UNSEEN, IN_USE, KEPT_ONCE
 from gamelab.agent.supervisor import QUIT_SIZE_WAITS, QUIT_WAITS_OUT, RESTARTING
 from gamelab.behavior import guard as g
@@ -46,7 +46,7 @@ from gamelab.perception.framecheck import Problem
 from test_pet import _Actions, _Eyes, _Game, _in_play
 from test_pet import state, waiting  # noqa: F401 (fixtures: her pet's file, a PetWait on a fake window)
 from test_supervisor import EPOCH, GAME, MAP, WENT, World, _grinds, _run, _seq, _spans, states  # noqa: F401 (states)
-from test_supervisor import IDLE_HELD, LIE_OVER
+from test_supervisor import IDLE_HELD, LIE_OVER, OTHER_MAP
 from test_window_size import BACK, MONITOR, Game
 
 TITLE = "MapleStory"
@@ -4440,7 +4440,7 @@ def test_a_quits_look_at_the_pass_dialog_isnt_made_at_a_size_its_not_looked_at(m
                                      "its own; she's where she was, and the new agent wants her parked, on this game "
                                      "and map: its guard's once the game is in front and nobody plays her, and a look "
                                      "has the Lie Detector's pass dialog not up"), reply
-    assert not reply.ok and marker.read()["wanted"]["dialog"] == marker.UNSEEN and world.sent == []
+    assert not reply.ok and marker.read()["dialog"] == marker.dialog(GAME) and world.sent == []
     assert len([line for line in sup.said if WRONG_1920 in line and "doesn't park yet" in line or
                 f"the game not brought to the front to look at the pass dialog: {WRONG_1920}" in line]) == 1
 
@@ -4672,7 +4672,7 @@ LOOKED_NOT_UP = ("agent: a look has had the Lie Detector's pass dialog not up si
 def test_a_park_kept_with_its_pass_dialog_not_seen_gone_waits_at_the_next_start_for_a_look(monkeypatch, desk, states,
                                                                                          case):
     """The audit of S1J: a quit's or a restart's Lie Detector pass dialog's bound keeps the park after it for the next
-    start (or the new agent) with that dialog not seen gone said (the crash marker's `wanted` `dialog`, marker.UNSEEN):
+    start (or the new agent) with that dialog not seen gone said (the crash marker's `dialog`, marker.UNSEEN):
     one rule wherever her retreat got her, where it had been made at the next start blind to the dialog where her
     retreat fell short, and none kept where it got her there with someone's input since. The next start's guard holds
     it till a look since that start has the dialog not up (Supervisor.park_unseen: one made with the game in front at
@@ -4691,9 +4691,9 @@ def test_a_park_kept_with_its_pass_dialog_not_seen_gone_waits_at_the_next_start_
         game.area = dict(BACK)
     went = _trips(monkeypatch, world)
     previous = {"pid": 1, "clean": True, "state": "waiting", "map": MAP,
-                "wanted": {**marker.wanted(WantedPark("after the Lie Detector", False, EPOCH + 900.0, "lie detector"),
-                                           GAME, unseen=True)}}
-    assert previous["wanted"]["dialog"] == marker.UNSEEN and marker.unseen(previous)
+                "wanted": marker.wanted(WantedPark("after the Lie Detector", False, EPOCH + 900.0, "lie detector"),
+                                        GAME), "dialog": marker.dialog(GAME)}
+    assert previous["dialog"]["seen"] == marker.UNSEEN and marker.unseen(previous, lambda: GAME)
     sup = _fit_agent(monkeypatch, world, game, previous=previous)
     _dialog_at_its_own_size(world, game, sup)
     made = sup.build
@@ -4767,7 +4767,7 @@ def test_a_park_kept_as_the_agent_ends_halted_on_a_lie_detector_waits_at_the_nex
     assert _seq(states)[-1] == "halted (lie detector)", _seq(states)
     kept = marker.read()
     assert (kept["wanted"]["why"], kept["wanted"]["by"]) == ("not parked: too late", "lie detector"), kept["wanted"]
-    assert kept["wanted"]["dialog"] == marker.UNSEEN and marker.unseen(kept), kept["wanted"]
+    assert kept["dialog"] == marker.dialog(GAME) and marker.unseen(kept, lambda: GAME), kept
     previous = dict(kept, clean=True)  # (agent.main writes `clean` at its end)
     world, game, nxt, went = _sized_quit(monkeypatch, desk, (1366, 768), previous=previous)
     world.front = game.front = True
@@ -4783,12 +4783,81 @@ def test_a_park_kept_as_the_agent_ends_halted_on_a_lie_detector_waits_at_the_nex
     assert nxt.park_unseen() == KEPT_UNSEEN
 
 
+@pytest.mark.parametrize("case", ["her retreat there", "her retreat there, another map next",
+                                  "her retreat short, another map next", "a hard stop before its end"])
+def test_a_pass_dialog_not_seen_gone_as_the_agent_ends_holds_the_next_starts_parks_whatever_park_is_kept(
+        monkeypatch, desk, states, case):
+    """The audit of run J: the next start's hold on a Lie Detector's pass dialog the agent before ended with not seen
+    gone (Supervisor.park_unseen, KEPT_UNSEEN) was kept inside a kept park alone (the crash marker's `wanted`), so it
+    was lost where no park was wanted (the agent's plain end in an idle Lie Detector's pass dialog's wait, her retreat
+    from it there) and where the next start watched another map (marker.carried dropping the park, the hold with it).
+    Now the dialog is kept apart from any park (the marker's `dialog`, marker.UNSEEN, with the game's process), and the
+    next start on that same process reads it whatever its map and whether a park is kept (marker.unseen). Idle at
+    1366x768, the game in front, the Lie Detector 1010 to 1040 answered at the game, its pass dialog up from 1038 and
+    never closed (nobody clicking its OK here), the agent's end at 1100 (Ctrl+C), halted in that dialog's wait:
+    - "her retreat there" (a safe platform: no park wanted after it): no park kept, the dialog kept;
+    - "her retreat there, another map next": the same, the next start watching another map;
+    - "her retreat short, another map next": the park her short retreat left wanted kept, dropped by the next start on
+      another map (she may be on another), the dialog's hold kept all the same;
+    - "a hard stop before its end" (`ctl stop --now` at 1090): none kept (owner question 73).
+    The next start (its end clean, the same game), the dialog up still, its look not known till 1020 (the perception
+    service's look failing, say), then not up, nobody at the PC: a `ctl park` (1002) is told why, nothing sent, a park
+    wanted, the guard's once a look has had that dialog not up (KEPT_ONCE); a `ctl stop --quit` (1005), the game in
+    front, has her park held till that look (1020), then made, ok. After the hard stop, the `ctl park` parks her at
+    once."""
+    monkeypatch.setattr(client, "alarm_retreat", lambda: (world.t - world.alarm_at, 9.0, "mini-game notice"))
+    world, game, sup, _ = _sized_quit(monkeypatch, desk, (1366, 768))
+    there = case.startswith("her retreat there")
+    went = _trips(monkeypatch, world, there=("park", "stop", "lie_detector") if there else ("park", "stop"))
+    world.front = game.front = True  # (in front through the Lie Detector: answered at the game)
+    desk.front = TITLE
+    _plays(world, desk, 1012.0, 1037.0)
+    world.lie_detector(1010.0, 1040.0)
+    world.pass_dialog(1038.0, True)  # (up in truth, never closed)
+    hard = case == "a hard stop before its end"
+    _run(sup, world, 1100.0, [(1090.0, Stop(now=True))] if hard else [])  # (the agent's end then: Ctrl+C)
+    assert [(w[2], w[3]) for w in went] == [("lie_detector", "there" if there else "not there")], went
+    kept = marker.read()
+    if hard:
+        assert _seq(states)[-1] == "halted (stopped)" and kept["wanted"] is None and kept["dialog"] is None, kept
+    else:
+        assert _seq(states)[-1] == "halted (lie detector)", _seq(states)
+        assert kept["dialog"] == marker.dialog(GAME), kept  # (apart from any park: none if her retreat got her there)
+        assert (kept["wanted"] is None) == there and "dialog" not in (kept["wanted"] or {}), kept["wanted"]
+    previous = dict(kept, clean=True)  # (agent.main writes `clean` at its end)
+    world, game, nxt, went = _sized_quit(monkeypatch, desk, (1366, 768), previous=previous)
+    if case.endswith("another map next"):
+        nxt.map_id = OTHER_MAP
+    world.front = game.front = True
+    desk.front, desk.input_at = TITLE, None  # (nobody at the PC)
+    world.dialog, world.dialog_since = None, None  # (up in truth still, its look not known)
+    world.pass_dialog(1020.0, False)  # (closed meanwhile, its look made then)
+    posts = [(1002.0, Park())] + ([] if hard else [(1005.0, Stop(quit=True))])
+    t = _run(nxt, world, 1060.0, posts)
+    if hard:
+        assert t[0].reply.ok and [(w[2], w[3]) for w in went] == [("park", "there")], (t[0].reply, went)
+        assert went[0][0] < 1002.5 and f"agent: {UNSEEN_START}" not in nxt.said, went
+        return
+    assert UNSEEN_START == ("the Lie Detector's pass dialog wasn't seen gone as the agent before ended: every park of "
+                            "hers waits till a look has it not up (a look made with the game in front at its own "
+                            "1366x768 alone)")
+    assert f"agent: {UNSEEN_START}" in nxt.said
+    held = f"{KEPT_UNSEEN}: nothing sent; a park wanted, the guard's {KEPT_ONCE}"
+    assert t[0].reply == Reply(False, held), t[0].reply
+    assert t[1].reply == Reply(True, WENT.said()) and [(w[2], w[3]) for w in went] == [("park", "there")], went
+    assert 1020.0 <= went[0][0] <= 1020.5, went  # (held till the look at 1020, then made at once)
+    assert not [s for s in world.sent if s[0] < 1020.0] and LOOKED_NOT_UP in nxt.said
+    if case == "her retreat short, another map next":  # (the park kept dropped for another map, the hold not)
+        assert any(line.startswith("agent: the park the agent before still wanted as it ended isn't wanted now: the "
+                                   f"agent before watched map {MAP}, this one map {OTHER_MAP}") for line in nxt.said)
+
+
 def _kept_unseen() -> dict:
     """The crash marker of an agent that ended cleanly keeping its park after a Lie Detector with that Lie Detector's
-    pass dialog not seen gone (a quit's or a restart's bound: marker.UNSEEN), on this game and map."""
-    wanted = marker.wanted(WantedPark("after the Lie Detector", False, EPOCH + 900.0, "lie detector"), GAME,
-                           unseen=True)
-    return {"pid": 1, "clean": True, "state": "halted", "halt": "lie detector", "map": MAP, "wanted": wanted}
+    pass dialog not seen gone (a quit's or a restart's bound: its `dialog`, marker.UNSEEN), on this game and map."""
+    wanted = marker.wanted(WantedPark("after the Lie Detector", False, EPOCH + 900.0, "lie detector"), GAME)
+    return {"pid": 1, "clean": True, "state": "halted", "halt": "lie detector", "map": MAP, "wanted": wanted,
+            "dialog": marker.dialog(GAME)}
 
 
 @pytest.mark.parametrize("case", ["at the wrong resolution, behind",
@@ -4825,7 +4894,7 @@ def test_a_next_starts_quit_waits_on_the_pass_dialog_its_kept_park_was_kept_with
     assert t[0].reply == Reply(False, f"not parked: {WRONG_1920}; she's where she was, and nothing watches her until "
                                       "the agent starts again (its next start wants her parked, on this game and map: "
                                       f"its guard's once the game is in front {KEPT_WHEN})"), t[0].reply
-    assert marker.read()["wanted"]["dialog"] == marker.UNSEEN and sup.park_unseen() == f"{KEPT_UNSEEN}: {WRONG_1920}"
+    assert marker.read()["dialog"] == marker.dialog(GAME) and sup.park_unseen() == f"{KEPT_UNSEEN}: {WRONG_1920}"
 
 
 @pytest.mark.parametrize("case", ["ctl park", "ctl stop", "played by hand, then ctl park", "a park asked"])

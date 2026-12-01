@@ -644,11 +644,11 @@ class Agent:
             return 1
         normal_priority(self.log)
         # Its own record: none of the agent before's Supervisor's fields (what it did, its map, a hard stop it was in,
-        # the park it still wanted: `previous`, read before this, takes that to its Supervisor) kept, nor whose keys
-        # were let go of: its Supervisor writes them at its loop's start.
+        # the park it still wanted, a pass dialog it ended with not seen gone: `previous`, read before this, takes that
+        # to its Supervisor) kept, nor whose keys were let go of: its Supervisor writes them at its loop's start.
         marker.update(pid=self.process_id, created=_created(self.process_id), elevated=self.elevated,
                       character=self.character, clean=False, children={}, started=self.started, state=None, halt=None,
-                      activity=None, command=None, map=None, t=None, wanted=None, keys_let_go=None)
+                      activity=None, command=None, map=None, t=None, wanted=None, dialog=None, keys_let_go=None)
         self._marked = True
         try:
             self.title = self.parts.setup()[0].game_window_title
@@ -1007,19 +1007,22 @@ class Agent:
 
     def _unkeep(self, by_hand: bool) -> None:
         """(its shutdown's last step, its mutex still held) No park kept for its next start (the crash marker's
-        `wanted`: the Supervisor's, which that start wants again after a clean end, agent.marker.carried) when a
-        lab/STOP was touched by hand as it shut down (`by_hand`: one seen before its player's stop touched it; or one
-        there now, Keeper.stopped_by_hand: any time but the Keeper's own touches'), a hard stop no Keeper's tick reads
-        then: `stop-player` or `ctl stop --now` once its control pipe is closed, which touch it themselves while its
-        mutex says it runs (agent.ctl.stop_here), or the file touched (owner question 73, as the Supervisor's `_unkeep`
-        has it for a hard stop its control pipe took as it shut down: the review of S1X-quit found that park kept, and
-        the next start making it). Said when one is dropped."""
+        `wanted`: the Supervisor's, which that start wants again after a clean end, agent.marker.carried), nor a pass
+        dialog's hold (its `dialog`: every park of hers held at that start for a look at a Lie Detector's pass dialog
+        not seen gone, agent.marker.unseen) when a lab/STOP was touched by hand as it shut down (`by_hand`: one seen
+        before its player's stop touched it; or one there now, Keeper.stopped_by_hand: any time but the Keeper's own
+        touches'), a hard stop no Keeper's tick reads then: `stop-player` or `ctl stop --now` once its control pipe is
+        closed, which touch it themselves while its mutex says it runs (agent.ctl.stop_here), or the file touched (owner
+        question 73, as the Supervisor's `_unkeep` has it for a hard stop its control pipe took as it shut down: the
+        review of S1X-quit found that park kept, and the next start making it). Said when one is dropped."""
         if not (by_hand or self.keeper.stopped_by_hand(None)):
             return
-        if (marker.read() or {}).get("wanted") is None:
+        record = marker.read() or {}
+        if record.get("wanted") is None and record.get("dialog") is None:
             return
-        marker.update(wanted=None)
-        self.log("agent: lab/STOP touched by hand as it shut down (a hard stop): no park kept for its next start")
+        marker.update(wanted=None, dialog=None)
+        self.log("agent: lab/STOP touched by hand as it shut down (a hard stop): no park kept for its next start, nor "
+                 "its hold on a Lie Detector's pass dialog")
 
     def _pages_out(self, timeout: float) -> None:
         """(its shutdown's last step; `run`'s after a start refused or failed) Its pages so far let go before the

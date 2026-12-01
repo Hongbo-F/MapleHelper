@@ -846,6 +846,11 @@
                    "meaning": "what it's doing, who asked, when"
                   },
                   {
+                   "name": "wanted, dialog",
+                   "type": "dict, dict",
+                   "meaning": "the park the agent wants, with the game's process it was first wanted on, and apart from it a Lie Detector's pass dialog not seen gone as it ended, with the game's process: the next start's to want again, and to hold every park of hers for (none after a hard stop)"
+                  },
+                  {
                    "name": "elevated, clean, children, character",
                    "type": "bool, bool, dict, str",
                    "meaning": "the process's own: clean true once its shutdown is over"

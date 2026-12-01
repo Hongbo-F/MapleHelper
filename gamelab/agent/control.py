@@ -122,10 +122,10 @@ QUIT_REPLY_S = 1270.0
 # hers, either not told, her hunt's stack not built yet); agent.main.passes_park reads them by the restart's
 # `--guard` (RESTART_GUARD said then: on, the first; off or on alert only, the second); and, kept or passed on at a
 # quit's or a restart's Lie Detector pass dialog's bound with that dialog not seen gone (agent.supervisor's
-# `_park_unseen`, the crash marker's marker.UNSEEN), what it adds to that park's "once the game is in front": that
-# agent holds it, every park of hers with it, till a look has the dialog not up (agent.supervisor's `park_unseen`), as
-# agent.main says it after the reply (RESTART_HELD: the review of 994b93f8 found "it parks her ... whenever a park is
-# wanted" said of it)
+# `_park_unseen`, the crash marker's `dialog`, marker.UNSEEN), what it adds to that park's "once the game is in
+# front": that agent holds it, every park of hers with it, till a look has the dialog not up (agent.supervisor's
+# `park_unseen`), as agent.main says it after the reply (RESTART_HELD: the review of 994b93f8 found "it parks her ...
+# whenever a park is wanted" said of it)
 NEW_WANTS = "the new agent wants her parked"
 WONT_PARK = "the new agent won't park her"
 KEPT_WHEN = ("and a look has the Lie Detector's pass dialog not up (not seen gone as the agent ended; a look made with "

@@ -236,8 +236,12 @@ class FrontWatch:
     (`departures`), so its word of that return, told later, changes nothing, and only a departure it tells after it has
     the game behind again (the Supervisor's at-once gate for her hunt's stop: the review of S1J-restart-park found the
     word from before it, still standing till Windows told the return, letting the game be brought forward again over a
-    departure not told yet, the takeover's among them). `word()`: where the game is and the takeover's words, read in
-    one hold of its lock, as `told` sets them."""
+    departure not told yet, the takeover's among them); where Windows told a foreground it couldn't read as it ran,
+    that word stands (not known: the gate fails closed on it), but the game is taken for in front by the agent's own
+    bring-forward behind it (`_came_unread`), so the next other window Windows tells is a departure, and a loss while
+    a segment runs or that wait counts (the audit of run J found that send-behind, None to behind, counted nothing, and
+    a third meant as a takeover uncounted). `word()`: where the game is and the takeover's words, read in one hold of
+    its lock, as `told` sets them."""
 
     def __init__(self, now: Callable[[], float], in_front: Callable[[], bool | None] | None = None,
                  on_taken: Callable[[str], None] | None = None, say: Callable[[str], None] = print,
@@ -255,6 +259,10 @@ class FrontWatch:
         # departures told so far (the game from in front to behind, armed or not: `told`): one told while the agent's
         # own bring-forward runs wins over its `came`
         self._left = 0
+        # (`came`, Windows having told a foreground it couldn't read as the agent's own bring-forward ran: `front` None
+        # standing) the game in front by that bring-forward behind that word, till Windows tells a foreground it can
+        # read (`told`, `arm`'s answer): the next other window then a departure, a loss while counted
+        self._came_unread = False
         self._lock = threading.Lock()
 
     def start(self, losses: int, window_s: float) -> None:
@@ -276,6 +284,7 @@ class FrontWatch:
             self.armed = on
             if on and self._told == told:
                 self.front = front
+                self._came_unread = self._came_unread and front is None  # (known now: that word's, not the return's)
 
     def _asked(self) -> bool | None:
         try:
@@ -295,11 +304,15 @@ class FrontWatch:
 
     def told(self, front: bool | None) -> None:
         """(any thread: the desktop's) The foreground now the game's (`front`), another window's, or not known
-        (None)."""
+        (None). Not known since the agent's own bring-forward came behind such a word (`came`: `_came_unread`), the
+        game is taken for in front by it: another window told then is a departure, as from in front."""
         said = taken = None
         with self._lock:
             self.heard, self._told = True, self._told + 1
             was, self.front = self.front, front
+            if was is None and self._came_unread:  # (in front by the agent's own bring-forward, behind that word)
+                was = True
+            self._came_unread = self._came_unread and front is None  # (a word it can read: that one's from now)
             if was is True and front is False:
                 self._left += 1
             if not ((self.armed or self.counting) and was is True and front is False) or self.taken is not None:
@@ -345,10 +358,16 @@ class FrontWatch:
         """(the agent's own bring-forward of the game came: Supervisor._quit_front) The game in front from now, unless
         Windows has told it leave the front since `since` (`departures()` as that bring-forward began: that word is
         newer, and stands), or told a foreground it couldn't read meanwhile (`front` None: a gate that let it begin had
-        it known, so that word is newer, and stands, the gate failing closed on it: the review of S1J-restart-park)."""
+        it known, so that word is newer, and stands, the gate failing closed on it: the review of S1J-restart-park);
+        then the game is taken for in front by it behind that word (`_came_unread`), so the next other window Windows
+        tells is a departure, and a loss where losses count (`told`: the audit of run J found the third send-behind of a
+        takeover uncounted after such a word)."""
         with self._lock:
-            if self._left == since and self.front is not None:
-                self.front = True
+            if self._left == since:
+                if self.front is not None:
+                    self.front = True
+                else:
+                    self._came_unread = True
 
     def word(self) -> tuple[bool | None, str | None]:
         """Where the game is by the last word (`front`) and the takeover's words (`taken`: None, none), in one hold of

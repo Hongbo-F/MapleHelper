@@ -1599,6 +1599,60 @@ def test_the_agents_own_bring_forward_has_the_game_in_front_till_windows_tells_a
     assert watch.word()[0] is None and watch.departures() == since
 
 
+def test_a_send_behind_after_an_unreadable_foreground_in_the_agents_own_bring_forward_is_a_loss():
+    """The audit of run J (FrontWatch.came): a foreground Windows told as one it couldn't read while the agent's own
+    bring-forward ran stands (not known: the gate fails closed on it), but the game is in front by that bring-forward
+    behind it, so the next other window Windows tells is a departure, and a loss while a segment runs: two losses, a
+    bring-forward with such a word in it, then the person's third send-behind takes the hunt over. Before, that word
+    standing (None) had the third told from not known to behind, no departure and no loss counted, so no takeover, and
+    her hunt's stop's at-once gate let the next bring-forward through over the person who had taken the hunt over. A
+    readable word after it is that word's (another unreadable one keeps it so); between hunts, a departure counted, no
+    loss."""
+    clock, taken = Clock(), []
+    watch = FrontWatch(clock.monotonic, in_front=lambda: True, on_taken=taken.append, say=lambda text: None)
+    watch.start(3, 60.0)
+    watch.told(True)
+    watch.arm(True)
+    for _ in range(2):  # (two losses: the game sent behind, and back to the front between them)
+        watch.told(False)
+        watch.told(True)
+    watch.told(False)
+    assert len(watch.lost) == 3 and watch.taken is not None  # (a third told from in front: taken over, as ever)
+    watch.start(3, 60.0)  # (afresh: a session's start)
+    taken.clear()
+    for _ in range(2):  # (two losses)
+        watch.told(True)
+        watch.told(False)
+    assert len(watch.lost) == 2 and watch.taken is None and watch.word() == (False, None)
+    since = watch.departures()  # (the agent's own bring-forward begins: her hunt's stop's, the game behind)
+    watch.told(None)  # (a foreground Windows couldn't read as it ran)
+    watch.came(since)  # (it came: the game in front by it, that word standing)
+    assert watch.word() == (None, None) and watch.departures() == since  # (the gate still fails closed on it)
+    watch.told(None)  # (another such word: the game still taken for in front by that bring-forward)
+    watch.told(False)  # (the person sends it behind a third time)
+    assert watch.departures() == since + 1 and len(watch.lost) == 3
+    assert taken == [watch.taken] == ["the game sent behind 3 times in 0 s while she hunted"]
+    # A readable word after it is that word's, as ever: the game told in front, then a foreground Windows couldn't
+    # read, then another window: no departure, no loss (a change not read isn't one, nor is the next told after it).
+    watch.start(3, 60.0)
+    watch.told(True)
+    since = watch.departures()
+    watch.told(None)
+    watch.came(since)
+    watch.told(True)
+    watch.told(None)
+    watch.told(False)
+    assert watch.departures() == since and len(watch.lost) == 0
+    # Between hunts: the departure counted (her hunt's stop's gate goes by it), no loss.
+    watch.arm(False)
+    watch.told(True)
+    since = watch.departures()
+    watch.told(None)
+    watch.came(since)
+    watch.told(False)
+    assert watch.departures() == since + 1 and len(watch.lost) == 0
+
+
 def test_the_losses_within_the_window_take_it_over_once_and_zero_never_does():
     """FrontWatch: `losses` within `window_s` take it over (one aged out doesn't count), told once (`on_taken`, its
     words), `check` raising FrontTaken from then on; a session's start counts afresh; 0 never; 1 the first."""

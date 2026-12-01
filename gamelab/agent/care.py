@@ -32,8 +32,8 @@ HardStopped), or cut by it once written.
   with it up), the episode kept, "She can't park yet" said once an episode, as with the game not in front; after a
   Lie Detector no pass at all till it's seen gone, the agent halted on it, but after a hunt taken over in its wait to
   resume with that dialog not seen gone (the agent not halted on it then: the Supervisor's `_taken_waiting`), its park
-  held till a look has the dialog not up (the Supervisor's `park_unseen`, as after a park the agent before kept with
-  it not seen gone). No pass with no game window (owner question
+  held till a look has the dialog not up (the Supervisor's `park_unseen`, as after the agent before ended with it not
+  seen gone, a park kept or not). No pass with no game window (owner question
   60: a closed game can't touch her, and a park wanted stays wanted), nor with the client unfit to read (`calibrated`
   given). An episode
   pending on a game since started again (another process than the one it was set off on: she's at login or in town) is
@@ -780,8 +780,8 @@ class GuardFeature:
 
     def _dialog(self) -> bool | str:
         """(its Pass's `dialog`) Whether the Lie Detector's pass dialog is seen up now (the Supervisor's
-        `pass_dialog_up`: no move of hers starts while it is), or, the agent before having kept a park with that dialog
-        not seen gone, or a hunt taken over in its wait to resume with it not seen gone (the review of ac3c5f24), why
+        `pass_dialog_up`: no move of hers starts while it is), or, the agent before having ended with that dialog not
+        seen gone, or a hunt taken over in its wait to resume with it not seen gone (the review of ac3c5f24), why
         its park waits till a look has it not up (the Supervisor's `park_unseen`, in words, whatever park is wanted
         since, as every park of hers waits so: the audit of S1J, the review of 994b93f8): its park held,
         the episode kept, "She can't park yet" said once an episode, as with the game not in front; she parks once it's

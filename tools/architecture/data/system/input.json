@@ -566,22 +566,22 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 5202,
+     "line": 5273,
      "symbol": "Supervisor._quit_front"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 2869,
+     "line": 2932,
      "symbol": "Supervisor._resume_front"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 4126,
+     "line": 4196,
      "symbol": "Supervisor._idle_front"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1756,
+     "line": 1789,
      "symbol": "Supervisor.front_refused"
     },
     {
@@ -1044,7 +1044,7 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1579,
+     "line": 1612,
      "symbol": "Supervisor._after"
     },
     {
@@ -1088,12 +1088,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 1256,
+     "line": 1284,
      "symbol": "ParkActivity"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 6287,
+     "line": 6376,
      "symbol": "Supervisor._park_now"
     },
     {
@@ -1589,12 +1589,12 @@
    "evidence": [
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3255,
+     "line": 3321,
      "symbol": "Supervisor._stop_posted"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3660,
+     "line": 3726,
      "symbol": "Supervisor._cut"
     },
     {
@@ -1604,7 +1604,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3210,
+     "line": 3276,
      "symbol": "Supervisor._hard_posted"
     },
     {

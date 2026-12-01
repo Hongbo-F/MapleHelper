@@ -303,7 +303,7 @@ class Pass:
     `busy()` what hunts now (None: running_hunt, the HUNTING hook's), `parked(since)` how her last park or stop's
     retreat came out since `since`, (there, in words) or None (None: none known), and `dialog()` whether the Lie
     Detector's pass dialog is up now (the agent's: her moves held while it's seen up, agent.supervisor; None: never),
-    or, in words, why it holds her park where it isn't seen up (the agent's: a park the agent before kept with it not
+    or, in words, why it holds her park where it isn't seen up (the agent's: the agent before having ended with it not
     seen gone, till a look has it not up), which holds her park as the game not in front does."""
 
     def __init__(self, guard: Guard, latest: Callable, low: Callable, title: str, vitals: Vitals, *,

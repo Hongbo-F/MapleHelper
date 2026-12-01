@@ -1444,23 +1444,28 @@ def test_the_shutdown_waits_for_its_pages_and_their_pushes_before_the_process_en
             assert sup.ports.notifier.flush(5.0) and notify.wait_sent(5.0)
 
 
+@pytest.mark.parametrize("kept", ["a park and its dialog", "its dialog alone"])
 @pytest.mark.parametrize("when", [None, "its controller's end", "its control pipe closed"])
-def test_a_stop_by_hand_as_the_agent_shuts_down_keeps_no_park_for_its_next_start(monkeypatch, tmp_path, when):
+def test_a_stop_by_hand_as_the_agent_shuts_down_keeps_no_park_for_its_next_start(monkeypatch, tmp_path, when, kept):
     """A lab/STOP touched by hand as the agent shuts down, where no Keeper's tick reads it (its main loop is over): as
     its controller ends, before its player's stop touches lab/STOP itself, or once its control pipe is closed, while
     its mutex still says it runs (`stop-player` and `ctl stop --now` find no pipe then and touch it themselves:
     agent.ctl.stop_here). That hard stop keeps no park for its next start (the crash marker's `wanted`, which the
     Supervisor's loop's end wrote: owner question 73, as one its control pipe took has it, the Supervisor's `_unkeep`),
-    said; with none by hand, the park is kept (the Keeper's own touch, the player's stop, isn't one). The review of
-    S1X-quit found that park kept, and the next start on the same game and map making it."""
+    nor its hold on a Lie Detector's pass dialog not seen gone (the marker's `dialog`, kept apart from any park: the
+    audit of run J; "its dialog alone", no park wanted, dropped all the same), said; with none by hand, both are kept
+    (the Keeper's own touch, the player's stop, isn't one). The review of S1X-quit found that park kept, and the next
+    start on the same game and map making it."""
     from gamelab.agent import ctl
     agent, events, clock = _running(monkeypatch, tmp_path)
-    wanted = {"why": "`ctl stop --quit` with no hunt running (the game isn't in front)", "urgent": False, "t": 9.0,
-              "by": "ctl stop --quit", "game": [4040, 7]}
+    wanted = None if kept == "its dialog alone" else {
+        "why": "`ctl stop --quit` with no hunt running (the game isn't in front)", "urgent": False, "t": 9.0,
+        "by": "ctl stop --quit", "game": [4040, 7]}
+    dialog = marker.dialog((4040, 7))
 
-    def controller_end(why):  # (the Supervisor's loop's end: its marker written, the park kept for the next start)
+    def controller_end(why):  # (the Supervisor's loop's end: its marker written, what it keeps for the next start)
         events.append("controller.shutdown")
-        marker.update(wanted=wanted)
+        marker.update(wanted=wanted, dialog=dialog)
         if when == "its controller's end":
             ctl.stop_here()  # (`stop-player` as the agent shuts down)
     agent.controller = SimpleNamespace(shutdown=controller_end)
@@ -1470,11 +1475,13 @@ def test_a_stop_by_hand_as_the_agent_shuts_down_keeps_no_park_for_its_next_start
     record = marker.read()
     assert record["clean"] is True and events[-1] == "mutex closed"
     log = paths.AGENT_LOG.read_text(encoding="utf-8")
-    said = "agent: lab/STOP touched by hand as it shut down (a hard stop): no park kept for its next start"
+    said = ("agent: lab/STOP touched by hand as it shut down (a hard stop): no park kept for its next start, nor its "
+            "hold on a Lie Detector's pass dialog")
     if when is None:
-        assert record["wanted"] == wanted and said not in log and events.count("STOP") == 1
+        assert (record["wanted"], record["dialog"]) == (wanted, dialog) and said not in log
+        assert events.count("STOP") == 1
     else:
-        assert record["wanted"] is None and said in log and events.count("STOP") == 2
+        assert record["wanted"] is None and record["dialog"] is None and said in log and events.count("STOP") == 2
 
 
 def test_shutdown_with_the_alarm_up_cuts_nothing(monkeypatch, tmp_path):

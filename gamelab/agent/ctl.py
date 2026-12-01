@@ -148,7 +148,7 @@ HELD_ASKED = ("`ctl stop` asked: the hunt ends with `tour --loop`, where she is 
 # park never coming), the game the person's to set back and bring forward, she parking once it's set back (her idle
 # hunter isn't built till then: QUIT_SIZE_WAITS; the review of 8b5753a1 found "bring it to the front yourself" said
 # there) but where her park waits on such a look all the same (`_park_held`: a minimized game the agent restored to
-# read its size, or a park the agent before kept with that dialog not seen gone; the review of 994b93f8 found "bring
+# read its size, or the agent before having ended with that dialog not seen gone; the review of 994b93f8 found "bring
 # it to the front yourself" said of a park that couldn't come) ...
 QUIT_ASKED = ("`ctl stop --quit`: she parks, then the agent ends. The agent brings the game to the front now and parks "
               "her: keep your hands off the keyboard and mouse till then (touched before she parks, or with the game "

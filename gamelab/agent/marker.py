@@ -7,25 +7,28 @@ hunt's lab/hunt.json before S1).
 Its fields, the union of the specs' (one file, one writer at a time): `pid` and `created` (the agent's process, and
 when Windows says it started: a pid given again later isn't it), `started` (the agent's start, wall time), `state` and
 `halt` (agent.states' values), `activity` (what runs: its telemetry name) and `command` (who asked for it), `map`, `t`
-(the write's wall time) and `wanted` (the park the Supervisor wants, with the game's process it was first wanted on,
-and, kept with a Lie Detector's pass dialog not seen gone, at a quit's or a restart's bound or with the agent halted on
-that Lie Detector's cycle, `dialog` UNSEEN: `wanted`, `unseen`; none: none wanted, none kept, or no game window then);
-and the process's own, which `python -m
-gamelab run` writes (agent.main, [AGT] 6.2): `elevated`, `clean` (false from its start, true once its shutdown is over),
-`children` ({name: {pid, created}}, at each child's start), `character` and `keys_let_go` (after an agent that died,
-whose keys a start let go of: that dead agent's {pid, created}, kept by a start that refused after it, so the next
-lets go of none again for that death); at its start it writes the Supervisor's fields afresh too (none of the agent
-before's kept: an agent's start is a fresh one, a hard stop lasting while the agent runs). `update` merges fields
-into what's there and puts the file in place whole (os.replace: a reader never sees half of it); `read` gives it
-(None: none, or one that can't be read). An agent whose marker isn't clean and whose process is gone died (`died`):
-its next start adopts the key player it left running (agent.oldstack) or lets go of the keys its player may have held
-(agent.keys), once a death (`keys_let_go`), and its Supervisor wants her parked if it died hunting, parking or
-retreating (`left_behind`). After an end that was clean, its next start wants the park it still wanted then, on the
+(the write's wall time), `wanted` (the park the Supervisor wants, with the game's process it was first wanted on:
+`wanted`; none: none wanted, none kept, or no game window then) and, apart from it, `dialog` (a Lie Detector's pass
+dialog not seen gone, `seen` UNSEEN, with the game's process it may be up on: at a quit's or a restart's bound, parked
+or not, or with the agent halted on that Lie Detector's cycle, its own or a hunt's wait's, whatever ends it then;
+none after a hard stop: `dialog`, `unseen`; the audit of run J found it kept inside a kept park alone, so lost with no
+park wanted, another map watched next or a quit answered parked at that bound); and the process's own, which
+`python -m gamelab run` writes (agent.main, [AGT] 6.2): `elevated`, `clean` (false from its start, true once its
+shutdown is over), `children` ({name: {pid, created}}, at each child's start), `character` and `keys_let_go` (after an
+agent that died, whose keys a start let go of: that dead agent's {pid, created}, kept by a start that refused after
+it, so the next lets go of none again for that death); at its start it writes the Supervisor's fields afresh too (none
+of the agent before's kept: an agent's start is a fresh one, a hard stop lasting while the agent runs). `update`
+merges fields into what's there and puts the file in place whole (os.replace: a reader never sees half of it); `read`
+gives it (None: none, or one that can't be read). An agent whose marker isn't clean and whose process is gone died
+(`died`): its next start adopts the key player it left running (agent.oldstack) or lets go of the keys its player may
+have held (agent.keys), once a death (`keys_let_go`), and its Supervisor wants her parked if it died hunting, parking
+or retreating (`left_behind`). After an end that was clean, its next start wants the park it still wanted then, on the
 game's same process alone (`carried`: the owner's answer 2 of 2026-11-22, `ctl stop --quit` with the game behind the
 console it was typed in; a game started again since has her at login or in town) and on the same map (another may
 have her elsewhere); none after a hard stop, nor halted on the Truth Booth (she may be on another map), whose
 Supervisor keeps none (owner question 73); the game's process with it is the one the park was first wanted on (the
-Supervisor's `wanted_park`), not the one at the write."""
+Supervisor's `wanted_park`), not the one at the write. Whatever its end and its map, its next start holds every park of
+hers for a look at a pass dialog it ended with not seen gone, on the game's same process (`unseen`)."""
 
 import dataclasses
 import json
@@ -41,7 +44,7 @@ WRITE_RETRY_S = 0.5  # s the file's replace is tried again while a reader holds 
 # The states a marker left behind by an agent that died means she was left where it had her (a park's due at once)
 LEFT_BEHIND = (State.HUNTING.value, State.PARKING.value, State.RETREATING.value)
 CRASH = "crash"  # whom the park wanted after a dead agent is for (WantedPark.by)
-UNSEEN = "not seen gone"  # (`wanted`'s `dialog`) a park kept with its Lie Detector's pass dialog not seen gone
+UNSEEN = "not seen gone"  # (`dialog`'s `seen`) a Lie Detector's pass dialog not seen gone as the agent ended
 
 _LOCK = threading.Lock()  # (one update at a time in a process: read, merged, written)
 
@@ -111,29 +114,48 @@ def left_behind(record: dict | None = None, now: float | None = None) -> WantedP
                       True, time.time() if now is None else now, CRASH)
 
 
-def wanted(park: WantedPark | None, game, unseen: bool = False) -> dict | None:
+def wanted(park: WantedPark | None, game) -> dict | None:
     """A park wanted (the Supervisor's wanted_park) as the marker keeps it (`wanted`): its fields, and the game's
     process it was first wanted on (`game`: its pid and when Windows says it started, as agent.ports' window `process`
-    gives them; a game started again is another), and, `unseen` (kept with a Lie Detector's pass dialog not seen gone:
-    a quit's or a restart's at its bound, or with the agent halted on that Lie Detector's cycle, the Supervisor's
-    `_kept_unseen`), that it was (`dialog`: UNSEEN), so the next start holds it, every park of hers with it, till a look
-    has the dialog not up (`unseen`); None with none wanted, or with the game's process not known (no game window then:
-    she was in no game for a park)."""
+    gives them; a game started again is another); None with none wanted, or with the game's process not known (no game
+    window then: she was in no game for a park). A pass dialog not seen gone is kept apart from it (`dialog`)."""
     if park is None or not game:
         return None
-    kept = {**dataclasses.asdict(park), "game": [game[0], game[1]]}
-    if unseen:
-        kept["dialog"] = UNSEEN
-    return kept
+    return {**dataclasses.asdict(park), "game": [game[0], game[1]]}
 
 
-def unseen(record: dict | None) -> bool:
-    """Whether the park the agent before still wanted as it ended (`record`'s `wanted`, as `carried` reads it) was kept
-    with its Lie Detector's pass dialog not seen gone (`wanted`'s `dialog`, UNSEEN): the next start holds every park
-    of hers till a look has the dialog not up (the audit of S1J found it made blind to the dialog, its look not known;
-    the review of 994b93f8, the guard's alone held)."""
-    kept = record.get("wanted") if isinstance(record, dict) else None
-    return isinstance(kept, dict) and kept.get("dialog") == UNSEEN
+def dialog(game) -> dict | None:
+    """A Lie Detector's pass dialog not seen gone as the agent ends (the Supervisor's `_kept_unseen`: at a quit's or a
+    restart's bound, parked or not, or halted on that Lie Detector's cycle, its own or a hunt's wait's) as the marker
+    keeps it (`dialog`), apart from any park wanted (`wanted`): `seen` UNSEEN, and the game's process it may be up on
+    (`game`: its pid and when Windows says it started, as agent.ports' window `process` gives them; a game started again
+    has none up), so the next start on that process holds every park of hers till a look has the dialog not up
+    (`unseen`); None with the game's process not known (no game window: no dialog either)."""
+    if not game:
+        return None
+    return {"seen": UNSEEN, "game": [game[0], game[1]]}
+
+
+def unseen(record: dict | None, game) -> bool:
+    """Whether the agent before ended with a Lie Detector's pass dialog not seen gone (`record`'s `dialog`, the marker
+    as it was before this agent wrote its own: `dialog`) on the game's same process now (`game()`: its pid and when it
+    started, asked only then; `same_game`), whatever map it watched and whether a park is kept (`carried`), its end
+    clean or not: the next start holds every park of hers till a look has the dialog not up (the Supervisor's
+    `park_unseen`; the audit of S1J found that park made blind to the dialog, its look not known; the review of
+    994b93f8, the guard's alone held; the audit of run J, the hold kept inside a kept park alone, so lost with none
+    wanted, another map watched or a quit answered parked at its bound). Its game's process not read (a record written
+    otherwise): held all the same, fail closed; no game window now: none (a game started again has her at login)."""
+    kept = record.get("dialog") if isinstance(record, dict) else None
+    if not isinstance(kept, dict) or kept.get("seen") != UNSEEN:
+        return False
+    now = game()
+    if not now:
+        return False
+    try:
+        pid, created = kept["game"]
+    except (KeyError, TypeError, ValueError):
+        return True
+    return same_game((pid, created), now)
 
 
 def same_game(was, now) -> bool:

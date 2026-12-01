@@ -122,7 +122,7 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 1059,
+     "line": 1062,
      "symbol": "Agent._let_go"
     },
     {
@@ -164,7 +164,7 @@
    "direction": "one-way",
    "transport": "file",
    "name": "gamelab/lab/session.json (paths.SESSION)",
-   "carries": "The agent's crash marker: {pid, created, started, state, halt, activity, command, map, t, wanted, elevated, clean, children, character, keys_let_go}. The next agent's start reads it as it was (an agent that died hunting, parking or retreating: an urgent park wanted, `left_behind`; its orphan player adopted or its keys let go of, once a death: `keys_let_go`, kept by a start refused after it, written only with every one let go of; after a clean end, the park it still wanted then, `wanted`, with the game's process it was first wanted on, wanted again on that same process and map alone: `carried`); `run` and `ctl` say the agent's state from it while the pipe doesn't answer (elevate.status_now); a child knows it's the agent's by its pid (winsec.agent_child: perceive's `ensure` and a dev command's refusal ask it).",
+   "carries": "The agent's crash marker: {pid, created, started, state, halt, activity, command, map, t, wanted, dialog, elevated, clean, children, character, keys_let_go}. The next agent's start reads it as it was (an agent that died hunting, parking or retreating: an urgent park wanted, `left_behind`; its orphan player adopted or its keys let go of, once a death: `keys_let_go`, kept by a start refused after it, written only with every one let go of; after a clean end, the park it still wanted then, `wanted`, with the game's process it was first wanted on, wanted again on that same process and map alone: `carried`; a Lie Detector's pass dialog it ended with not seen gone, `dialog`, apart from any park, every park of hers held for a look at it on that same process whatever the map: `unseen`); `run` and `ctl` say the agent's state from it while the pipe doesn't answer (elevate.status_now); a child knows it's the agent's by its pid (winsec.agent_child: perceive's `ensure` and a dev command's refusal ask it).",
    "format": "JSON, written whole (a file of its own, then os.replace)",
    "rate": "at each of the agent's loop's transitions, and its children's starts and ends",
    "lifecycle": "Written by agent.marker.update (the Supervisor's loop, the agent's process fields); `clean` false from the agent's start, true once its shutdown is over. Never deleted: the next start reads it.",
@@ -176,32 +176,32 @@
     },
     {
      "path": "gamelab/agent/marker.py",
-     "line": 58,
+     "line": 61,
      "symbol": "update"
     },
     {
      "path": "gamelab/agent/marker.py",
-     "line": 49,
+     "line": 52,
      "symbol": "read"
     },
     {
      "path": "gamelab/agent/marker.py",
-     "line": 92,
+     "line": 95,
      "symbol": "died"
     },
     {
      "path": "gamelab/agent/marker.py",
-     "line": 99,
+     "line": 102,
      "symbol": "left_behind"
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 6891,
+     "line": 6985,
      "symbol": "Supervisor._mark"
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 1201,
+     "line": 1204,
      "symbol": "Agent._mark_children"
     },
     {
@@ -337,7 +337,7 @@
     },
     {
      "path": "gamelab/agent/main.py",
-     "line": 1159,
+     "line": 1162,
      "symbol": "Agent._settings_look"
     },
     {
@@ -357,7 +357,7 @@
     },
     {
      "path": "gamelab/agent/supervisor.py",
-     "line": 3671,
+     "line": 3737,
      "symbol": "Supervisor._guard"
     },
     {
@@ -926,7 +926,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 3660,
+                 "line": 3726,
                  "symbol": "Supervisor._cut"
                 },
                 {
@@ -1153,12 +1153,12 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 2231,
+                 "line": 2294,
                  "symbol": "Supervisor._player_held"
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 2839,
+                 "line": 2902,
                  "symbol": "Supervisor._resume_waits"
                 },
                 {
@@ -1643,7 +1643,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1602,
+                 "line": 1635,
                  "symbol": "notifier.page"
                 },
                 {
@@ -1954,7 +1954,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1626,
+                 "line": 1659,
                  "symbol": "keep_recent"
                 },
                 {
@@ -2184,7 +2184,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1317,
+                 "line": 1345,
                  "symbol": "telemetry_activity"
                 }
                ]
@@ -2393,12 +2393,12 @@
                 },
                 {
                  "path": "gamelab/agent/marker.py",
-                 "line": 83,
+                 "line": 86,
                  "symbol": "alive"
                 },
                 {
                  "path": "gamelab/agent/marker.py",
-                 "line": 92,
+                 "line": 95,
                  "symbol": "died"
                 },
                 {
@@ -2574,7 +2574,7 @@
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 1756,
+                 "line": 1789,
                  "symbol": "Supervisor.front_refused"
                 },
                 {
@@ -2720,12 +2720,12 @@
                 },
                 {
                  "path": "gamelab/agent/session.py",
-                 "line": 296,
+                 "line": 305,
                  "symbol": "FrontWatch.told"
                 },
                 {
                  "path": "gamelab/agent/supervisor.py",
-                 "line": 2220,
+                 "line": 2283,
                  "symbol": "Supervisor._input_age"
                 }
                ]

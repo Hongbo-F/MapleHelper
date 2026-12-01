@@ -5,7 +5,7 @@
   {
    "process": "agent",
    "is_os_process": true,
-   "plain_md": "**The agent** is a standalone Windows process: `pythonw` (no console) or `python` with `--foreground`, **elevated** (one UAC prompt, or its logon task with none), so every child it starts is elevated with no prompt of its own.\n\n**You start it once:** `python -m gamelab run` from any shell (it starts the logon task `\\gamelab\\agent` when there is one, else asks for the UAC prompt), or the logon task starts it 30 s after you log on. One runs at a time (`Local\\gamelab-agent`).\n\n**What it does.** Between hunts it guards her (a pass every 0.5 s: touched twice in 30 s, her HP low, or a park wanted, it parks her itself if nobody plays her), tells your phone when her potions run out or she dies, keeps her pet fed, sets a client full screen or windowed at another size right with Alt+Enter when the game is in front and nobody plays her, and warns you (in `ctl status`, with beeps and a toast on the PC, and on your phone) when the game is windowed at 1920x1080, or at another size than its native 1366x768 that Alt+Enter twice comes back to, the wrong resolution, which you set in the game's options: nothing that needs her eyes runs till then. `ctl hunt` starts a hunt in it; `ctl stop` stops it (she parks); `ctl stop --now` (or `stop-player`) stops every input at once and holds the player until `ctl resume` or the agent's end (a new start is a fresh one). It keeps perceive, the key player and the viewer running, restarting them by policy.\n\n**How it ends.** `ctl stop --quit` (she parks first, but where the guard knows she's parked already, by this agent's last park and nobody touching the game since, it ends at once with no park; else the agent brings the game to the front itself at once and she parks (hands off the keyboard and mouse, as it says at once; with the game in front already, or touched before she parks, 10 s after their last use; at the wrong resolution it ends at once, not parked, saying so, hunting too; at another size with the window fix off or given up, where the Lie Detector's pass dialog isn't looked at, nothing of the agent's own brought forward, she parks once you set it back and bring it there, but not after its own restore of a minimized game there, nor at a start after a park the agent before kept with that dialog not seen gone, till a look has it not up), 30 s at most; not parked, it says so, pages it, and its next start wants the park, on the same game and map), `run --restart` (at once, its park passed to the new agent; where that agent won't take it over, after her park first by the quit's rule), Ctrl+C or the console's close in the foreground, your logoff or shutdown, or a kill (its next start sees the crash marker and, if it died while she hunted, parked or retreated, wants an urgent park, which the guard makes: its mode on, nobody playing her, the game in front, the key player up). It doesn't restart itself in S1.",
+   "plain_md": "**The agent** is a standalone Windows process: `pythonw` (no console) or `python` with `--foreground`, **elevated** (one UAC prompt, or its logon task with none), so every child it starts is elevated with no prompt of its own.\n\n**You start it once:** `python -m gamelab run` from any shell (it starts the logon task `\\gamelab\\agent` when there is one, else asks for the UAC prompt), or the logon task starts it 30 s after you log on. One runs at a time (`Local\\gamelab-agent`).\n\n**What it does.** Between hunts it guards her (a pass every 0.5 s: touched twice in 30 s, her HP low, or a park wanted, it parks her itself if nobody plays her), tells your phone when her potions run out or she dies, keeps her pet fed, sets a client full screen or windowed at another size right with Alt+Enter when the game is in front and nobody plays her, and warns you (in `ctl status`, with beeps and a toast on the PC, and on your phone) when the game is windowed at 1920x1080, or at another size than its native 1366x768 that Alt+Enter twice comes back to, the wrong resolution, which you set in the game's options: nothing that needs her eyes runs till then. `ctl hunt` starts a hunt in it; `ctl stop` stops it (she parks); `ctl stop --now` (or `stop-player`) stops every input at once and holds the player until `ctl resume` or the agent's end (a new start is a fresh one). It keeps perceive, the key player and the viewer running, restarting them by policy.\n\n**How it ends.** `ctl stop --quit` (she parks first, but where the guard knows she's parked already, by this agent's last park and nobody touching the game since, it ends at once with no park; else the agent brings the game to the front itself at once and she parks (hands off the keyboard and mouse, as it says at once; with the game in front already, or touched before she parks, 10 s after their last use; at the wrong resolution it ends at once, not parked, saying so, hunting too; at another size with the window fix off or given up, where the Lie Detector's pass dialog isn't looked at, nothing of the agent's own brought forward, she parks once you set it back and bring it there, but not after its own restore of a minimized game there, nor at a start after the agent before ended with that dialog not seen gone, a park kept or not, till a look has it not up), 30 s at most; not parked, it says so, pages it, and its next start wants the park, on the same game and map), `run --restart` (at once, its park passed to the new agent; where that agent won't take it over, after her park first by the quit's rule), Ctrl+C or the console's close in the foreground, your logoff or shutdown, or a kill (its next start sees the crash marker and, if it died while she hunted, parked or retreated, wants an urgent park, which the guard makes: its mode on, nobody playing her, the game in front, the key player up). It doesn't restart itself in S1.",
    "expected_start": "you, once (`python -m gamelab run`, or `ctl start`), or the logon task 30 s after you log on",
    "started_by": [
     "user",
@@ -103,7 +103,7 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 1159,
+       "line": 1162,
        "symbol": "Agent._settings_look"
       },
       {
@@ -292,32 +292,32 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2982,
+       "line": 3045,
        "symbol": "Supervisor.loop"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3957,
+       "line": 4026,
        "symbol": "Supervisor._tick"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 406,
+       "line": 417,
        "symbol": "TICK_S"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3086,
+       "line": 3151,
        "symbol": "Supervisor.submit"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 6797,
+       "line": 6891,
        "symbol": "Supervisor._to"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2989,
+       "line": 3054,
        "symbol": "set_front_gate"
       }
      ]
@@ -350,22 +350,22 @@
      "evidence": [
       {
        "path": "gamelab/agent/session.py",
-       "line": 589,
+       "line": 608,
        "symbol": "HuntSession"
       },
       {
        "path": "gamelab/agent/session.py",
-       "line": 722,
+       "line": 741,
        "symbol": "Segment"
       },
       {
        "path": "gamelab/agent/session.py",
-       "line": 663,
+       "line": 682,
        "symbol": "HuntSession.rebuild"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 2243,
+       "line": 2306,
        "symbol": "Supervisor.run_session"
       },
       {
@@ -403,7 +403,7 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 4571,
+       "line": 4642,
        "symbol": "Supervisor._idle_hunter"
       },
       {
@@ -418,22 +418,22 @@
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 442,
+       "line": 453,
        "symbol": "BUILD_AGAIN_S"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 812,
+       "line": 835,
        "symbol": "NO_MAP"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3878,
+       "line": 3944,
        "symbol": "Supervisor._start"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 6210,
+       "line": 6299,
        "symbol": "Supervisor._on_resume"
       },
       {
@@ -756,12 +756,12 @@
       },
       {
        "path": "gamelab/agent/main.py",
-       "line": 1076,
+       "line": 1079,
        "symbol": "Agent._foreground"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1717,
+       "line": 1750,
        "symbol": "Supervisor.foreground"
       }
      ]
@@ -865,22 +865,22 @@
      "evidence": [
       {
        "path": "gamelab/agent/marker.py",
-       "line": 58,
+       "line": 61,
        "symbol": "update"
       },
       {
        "path": "gamelab/agent/marker.py",
-       "line": 99,
+       "line": 102,
        "symbol": "left_behind"
       },
       {
        "path": "gamelab/agent/marker.py",
-       "line": 92,
+       "line": 95,
        "symbol": "died"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 6891,
+       "line": 6985,
        "symbol": "Supervisor._mark"
       }
      ]
@@ -924,12 +924,12 @@
      "evidence": [
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 1317,
+       "line": 1345,
        "symbol": "telemetry_activity"
       },
       {
        "path": "gamelab/agent/supervisor.py",
-       "line": 3914,
+       "line": 3983,
        "symbol": "gcstats.report_every"
       },
       {
